@@ -39,6 +39,7 @@ import {
   slotBand,
   weaponCooldown,
   weaponDamage,
+  weaponSchool,
   type WeaponId,
   type WeaponSchool,
 } from "../config/weapons";
@@ -90,6 +91,7 @@ import { ACHIEVEMENTS } from "../config/achievements";
 import { ACH_CATEGORY_MEDAL, ACH_CATEGORY_NAME, ACH_CATEGORY_OF, JUICE, RANK_MEDAL, SNAKE_R6, type AchCategory } from "../config/r6";
 import { ZONE_BANNER } from "../config/r7";
 import { BOSS_PART_NAME, BOSS_WARN, COMBO, LEVEL_CAT, PART_BREAK } from "../config/r8";
+import { GUIDE_CLEARANCE, SKILL_READY } from "../config/r9";
 import {
   createGuideState,
   guideCopy,
@@ -118,6 +120,22 @@ import {
   type HighlightKind,
   type LevelDraftCard,
 } from "../gameplay/r8";
+import {
+  abandonButtonLabel,
+  applyEmpSurviveHeal,
+  clickAbandon,
+  comboGoldBonusPct,
+  comboGoldLabel,
+  comboGoldTier,
+  createAbandonConfirm,
+  newlyReadySkills,
+  resetAbandonConfirm,
+  settleBuildSummary,
+  skillReadyFlags,
+  tickAbandonConfirm,
+  type AbandonConfirmState,
+  type SkillReadyFlags,
+} from "../gameplay/r9";
 import { perkIcon } from "../ui/perkIcons";
 import { ENDLESS_SHOP, HEAT_FAIR, HYPER_CORE, PORTRAIT_BY_SNAKE, type GameSettings, type ShakeLevel } from "../config/r5";
 import { dashVisual, gradeRun, isSharpTurn, recoilOffset, sparkCount } from "../gameplay/r6";
@@ -355,6 +373,7 @@ interface Run {
   combo: number;
   maxCombo: number;
   comboT: number;
+  partsBroken: number;
   coilCount: number;
   appleSurgeT: number;
   nanobotT: number;
@@ -490,7 +509,13 @@ export class Game {
   recoilClock = 0;
   lastRank: "S" | "A" | "B" = "B";
   lastWin = false;
+  lastChar: SnakeId = "neon";
   guide: GuideState = createGuideState();
+  abandonConfirm: AbandonConfirmState = createAbandonConfirm();
+  skillReadyPrev: SkillReadyFlags = { q: true, e: true, ult: false, dash: true };
+  skillReadyPulse: Record<string, number> = { q: 0, e: 0, ult: 0, dash: 0 };
+  comboGoldPulse = 0;
+  comboGoldPrevTier: 0 | 10 | 25 | 50 = 0;
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -631,6 +656,11 @@ export class Game {
         this.beginWaveIntro();
         return;
       }
+      if (action.type === "settleRetry") {
+        e.preventDefault();
+        this.retrySameSnake();
+        return;
+      }
       if (e.code === "KeyM") $("soundBtn").click();
       if (e.code === "KeyQ" && this.state === "play") this.tryOverclock();
       if (e.code === "KeyE" && this.state === "play") this.tryPulse();
@@ -680,6 +710,7 @@ export class Game {
     if (this.state === "cutin" && this.cutin && this.cutin.t <= 0.6 && this.run) {
       this.state = "play";
     }
+    this.tickAbandonTimer(dt);
     if (this.state === "play" && this.run) {
       this.updatePlay(dt);
       this.audio.setCombatBeat(true);
@@ -736,6 +767,9 @@ export class Game {
     R.combo = comboNext.n;
     R.comboT = comboNext.t;
     R.maxCombo = comboNext.max;
+    this.syncComboGoldTier();
+    this.comboGoldPulse = Math.max(0, this.comboGoldPulse - dt);
+    this.tickSkillReady(dt);
     this.highlightT = Math.max(0, this.highlightT - dt);
     this.clearT = Math.max(0, this.clearT - dt);
     if (this.clearT <= 0) this.clearKills = 0;
@@ -882,7 +916,7 @@ export class Game {
       const left = R.segs[i - 1]?.weaponId || null;
       const right = R.segs[i + 1]?.weaponId || null;
       const syn = applySynergyBoost(computeSynergy(i, s.weaponId, left, right), R.chips);
-      const bond = schoolBond(countSchool(R.segs.map((x) => x.weaponId), WEAPONS[s.weaponId!].tag));
+      const bond = schoolBond(countSchool(R.segs.map((x) => x.weaponId), weaponSchool(s.weaponId!)));
       const br = applyBranches(s.branch3, s.branch5);
       let rate = 1 + 0.1 * (R.perks.rapid || 0) + 0.3 * (R.perks.ammo || 0);
       rate /= bond.cdMul;
@@ -944,7 +978,7 @@ export class Game {
     const def = WEAPONS[id];
     const br = applyBranches(s.branch3, s.branch5);
     const range = def.range * syn.rangeMul * br.rangeMul * (1 + 0.15 * (this.run!.perks.eagle || 0));
-    const bond = schoolBond(countSchool(this.run!.segs.map((x) => x.weaponId), WEAPONS[id].tag));
+    const bond = schoolBond(countSchool(this.run!.segs.map((x) => x.weaponId), weaponSchool(id)));
     const dmg = weaponDamage(id, s.weaponLv) * this.dmgMul() * syn.dmgMul * br.dmg * bond.dmgMul;
     const t = id === "mine" || id === "shockwave" || id === "plague" ? this.nearest(s.x, s.y, Math.max(range, 140)) : this.nearest(s.x, s.y, range);
     const aim = t ? Math.atan2(t.y - s.y, t.x - s.x) : s.ang;
@@ -1352,7 +1386,7 @@ export class Game {
     const xpMul = e.elite && !e.boss ? ELITE.xpMul : 1;
     const goldMul = e.elite && !e.boss ? ELITE.goldMul : 1;
     if (e.xp) this.pickups.push({ x: e.x, y: e.y, kind: "gem", v: e.xp * xpMul * (this.blood > 0 ? 2 : 1) });
-    if (e.gold && Math.random() < Math.min(1, e.gold * goldMul + 0.2)) this.pickups.push({ x: e.x + 8, y: e.y, kind: "coin", v: Math.max(1, Math.round((1 + Math.floor((this.run?.wave || 0) / 3)) * goldMul * (this.run?.eliteZone ? 2 : 1))) });
+    if (e.gold && Math.random() < Math.min(1, e.gold * goldMul + 0.2)) this.pickups.push({ x: e.x + 8, y: e.y, kind: "coin", v: Math.max(1, Math.round((1 + Math.floor((this.run?.wave || 0) / 3)) * goldMul * (this.run?.eliteZone ? 2 : 1) * comboGoldMul(this.run?.combo || 0))) });
     if (e.convoy) this.pickups.push({ x: e.x, y: e.y, kind: "apple", v: 1 });
     if (e.bounty && this.run) {
       this.run.gold += EVENT_RULES.bountyGold;
@@ -1361,7 +1395,7 @@ export class Game {
       this.openChipSelect("fight");
     }
     if (e.type === "goldbug") {
-      for (let i = 0; i < 18; i++) this.pickups.push({ x: e.x + rnd(-30, 30), y: e.y + rnd(-30, 30), kind: "coin", v: 3 });
+      for (let i = 0; i < 18; i++) this.pickups.push({ x: e.x + rnd(-30, 30), y: e.y + rnd(-30, 30), kind: "coin", v: Math.max(1, Math.round(3 * comboGoldMul(this.run?.combo || 0))) });
       this.dropCrate(e.x, e.y);
     }
     if (e.type === "splitter") for (let i = 0; i < 2; i++) this.spawnEnemy("mini");
@@ -1820,7 +1854,7 @@ export class Game {
       this.tryGrow();
       if (R.pendingLv > 0 && this.state === "play") this.openLevelUp();
     } else if (p.kind === "coin") {
-      let g = p.v * (1 + 0.1 * this.save.meta("greed") + 0.15 * (R.perks.greedy || 0)) * goldMulOf(R.chips) * comboGoldMul(R.combo);
+      let g = p.v * (1 + 0.1 * this.save.meta("greed") + 0.15 * (R.perks.greedy || 0)) * goldMulOf(R.chips);
       if (R.char === "midas") g *= 1.3;
       if (R.perks.midas) g *= 2;
       const add = Math.max(1, Math.round(g));
@@ -2402,6 +2436,7 @@ export class Game {
       combo: 0,
       maxCombo: 0,
       comboT: 0,
+      partsBroken: 0,
       coilCount: 0,
       appleSurgeT: 0,
       nanobotT: CHIP_RULES.nanobotInterval,
@@ -2447,6 +2482,12 @@ export class Game {
     this.beginWaveIntro();
     this.showPlayChrome(true);
     this.syncBgm();
+    this.lastChar = char;
+    this.skillReadyPrev = skillReadyFlags({ qCd: 0, eCd: 0, ult: this.run?.ult || 0, energy: 100, energyMax: MOVE.energyMax, dashLocked: false });
+    this.skillReadyPulse = { q: 0, e: 0, ult: 0, dash: 0 };
+    this.comboGoldPrevTier = 0;
+    this.comboGoldPulse = 0;
+    this.abandonConfirm = resetAbandonConfirm();
   }
 
   buildArena(chapter: number): void {
@@ -2774,6 +2815,8 @@ export class Game {
     $("soundBtn").classList.toggle("hidden", !on);
     const coarse = window.matchMedia("(pointer:coarse)").matches || window.innerWidth < 900;
     $("touch").classList.toggle("hidden", !on || !coarse);
+    if (on) this.dockHudChrome();
+    else this.undockHudChrome();
   }
 
   showMenu(): void {
@@ -2911,7 +2954,7 @@ export class Game {
     if (tab === "snakes") {
       body = SNAKE_IDS.map((id) => `<div class="mi codex-card snake-codex"><img class="codex-portrait" alt="${SNAKES[id].name}" src="${assetUrl(`${PORTRAIT_BY_SNAKE[id]}.webp`)}" /><b>${SNAKES[id].name}</b><div>${SNAKES[id].passive}</div><div>大招 ${SNAKES[id].ultName}</div></div>`).join("");
     } else if (tab === "weapons") {
-      body = BASE_WEAPON_IDS.map((id) => `<div class="mi codex-card"><canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><b>${WEAPONS[id].name}</b><div>${SCHOOL_NAME[WEAPONS[id].tag]} · ${WEAPONS[id].desc}</div><div>伤害 ${WEAPONS[id].dmg} · 冷却 ${WEAPONS[id].cd}</div></div>`).join("")
+      body = BASE_WEAPON_IDS.map((id) => `<div class="mi codex-card"><canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><b>${WEAPONS[id].name}</b><div>${SCHOOL_NAME[weaponSchool(id)]} · ${WEAPONS[id].desc}</div><div>伤害 ${WEAPONS[id].dmg} · 冷却 ${WEAPONS[id].cd}</div></div>`).join("")
         + EVOS.map((ev) => `<div class="mi codex-card"><canvas class="shop-ico" data-weapon="${ev.to}" width="56" height="56"></canvas><b>${WEAPONS[ev.to].name}</b><div>${this.save.data.evos[ev.to] ? "已解锁" : "未解锁"} · ${WEAPONS[ev.a].name} Lv5 + ${WEAPONS[ev.b].name}</div><div>${WEAPONS[ev.to].desc}</div></div>`).join("");
     } else if (tab === "chips") {
       body = (Object.keys(CHIPS) as ChipId[]).map((id) => `<div class="mi codex-card">${chipIcon(id, 22)}<b>${CHIPS[id].name}</b><div>${CHIPS[id].desc}</div></div>`).join("");
@@ -3163,6 +3206,7 @@ export class Game {
     const rankScore = { S: 3, A: 2, B: 1, "": 0 } as const;
     this.lastRank = grade;
     this.lastWin = win;
+    this.lastChar = this.run.char;
     if (rankScore[grade] > rankScore[this.save.data.bestRank || ""]) this.save.data.bestRank = grade;
     if (win && this.run.heat >= 10) this.save.data.gloryHeat10 = true;
     if ((this.run.endless && this.run.wave >= 25) || this.save.data.stats.endlessBest >= 25) this.save.data.gloryEndless = true;
@@ -3184,17 +3228,50 @@ export class Game {
       ${this.rankBannerHtml()}
       <div class="souls" style="font-size:36px">+${souls} 蛇魂</div>
       <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高DPS ${Math.round(this.save.data.stats.bestDps)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
+      ${this.settleBuildHtml()}
       ${this.dpsReportHtml()}
-      <div class="settle-actions"><button data-act="meta">进化树</button><button class="alt" data-act="start">再来一局</button><button class="alt" data-act="menu">返回机库</button></div></div>`;
+      <div class="settle-actions"><button data-act="meta">进化树</button><button class="gold" data-act="retrySame">同蛇再来一局<span class="hotkey-cap inline">Enter</span></button><button class="alt" data-act="menu">返回机库</button></div></div>`;
+  }
+
+  settleBuildHtml(): string {
+    if (!this.run) return "";
+    const summary = settleBuildSummary({
+      char: this.run.char,
+      weaponIds: this.run.segs.map((s) => s.weaponId),
+      chips: this.run.chips,
+      maxCombo: this.run.maxCombo,
+      partsBroken: this.run.partsBroken,
+    });
+    const bonds = summary.bonds.length
+      ? summary.bonds.map((b) => `<span class="syn-chip on settle-bond">${b.label}</span>`).join("")
+      : `<span class="sub">未激活羁绊</span>`;
+    const chips = this.run.chips.length
+      ? this.run.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].name}">${chipIcon(id, 16)}</span>`).join("")
+      : `<span class="sub">无芯片</span>`;
+    return `<div class="settle-build">
+      <h3>本局构筑速览</h3>
+      <div class="settle-build-row"><span class="settle-snake">${snakeIcon(this.run.char, 16)} ${summary.snakeName}</span>${bonds}</div>
+      <div class="settle-build-row"><span>芯片 ${summary.chipCount}</span>${chips}</div>
+      <div class="settle-build-row"><span>最高 Combo ${summary.maxCombo}</span><span>破部位 ${summary.partsBroken}</span></div>
+    </div>`;
+  }
+
+  retrySameSnake(): void {
+    const char = this.run?.char || this.lastChar || this.save.data.char;
+    this.save.data.char = char;
+    this.save.persist();
+    this.startRun();
   }
 
   togglePause(): void {
     if (this.state === "play") {
       this.state = "pause";
+      this.abandonConfirm = resetAbandonConfirm();
       this.renderPause();
       this.syncBgm();
     } else if (this.state === "pause") {
       this.state = "play";
+      this.abandonConfirm = resetAbandonConfirm();
       $("overlay").classList.add("hidden");
     }
   }
@@ -3203,11 +3280,19 @@ export class Game {
     $("overlay").classList.remove("hidden", "settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel pause-panel"><h2>暂停</h2>
       ${this.pauseBuildHtml()}
-      <button data-act="resume">继续</button>
+      <button data-act="resume">继续 (Esc)</button>
       <button class="alt" data-act="settings">设置</button>
       <button class="alt" data-act="codex">图鉴</button>
-      <button class="alt" data-act="abandon">放弃本局返回机库</button>
+      <button class="abandon-btn ${this.abandonConfirm.armed ? "armed" : ""}" data-act="abandon">${abandonButtonLabel(this.abandonConfirm.armed)}</button>
     </div>`;
+  }
+
+  tickAbandonTimer(dt: number): void {
+    if (!this.abandonConfirm.armed) return;
+    const next = tickAbandonConfirm(this.abandonConfirm, dt);
+    const expired = this.abandonConfirm.armed && !next.armed;
+    this.abandonConfirm = next;
+    if (expired && this.state === "pause") this.renderPause();
   }
 
   pauseBuildHtml(): string {
@@ -3392,17 +3477,24 @@ export class Game {
       this.state = "play";
       $("overlay").classList.add("hidden");
     } else if (act === "resume") {
+      this.abandonConfirm = resetAbandonConfirm();
       if (this.state === "pause") this.togglePause();
       else {
         this.state = "play";
         $("overlay").classList.add("hidden");
       }
     } else if (act === "pauseBack") {
+      this.abandonConfirm = resetAbandonConfirm();
       if (this.run && (this.state === "pause" || this.state === "ui" || this.state === "play")) {
         this.state = "pause";
         this.renderPause();
       } else this.togglePause();
-    } else if (act === "abandon") this.runEnd(false);
+    } else if (act === "abandon") {
+      const next = clickAbandon(this.abandonConfirm);
+      this.abandonConfirm = next.state;
+      if (next.abandon) this.runEnd(false);
+      else this.renderPause();
+    } else if (act === "retrySame") this.retrySameSnake();
     else if (act === "relic") {
       this.addPerk(arg);
       this.buildArena(chapterOf(this.run!.wave));
@@ -3918,6 +4010,7 @@ export class Game {
     const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${CHIPS[this.chipTip].name}：${CHIPS[this.chipTip].desc}</div>` : "";
     const nextBtn = document.getElementById("nextBtn");
     if (nextBtn && nextBtn.parentElement !== $("app")) $("app").appendChild(nextBtn);
+    this.undockHudChrome();
     $("hud").innerHTML = `
       <div class="hud-tl hud-plate">
         <div class="hud-kicker">${snakeIcon(R.char, 14)} ${SNAKES[R.char].name}</div>
@@ -3934,10 +4027,10 @@ export class Game {
           <div class="bar ult"><i style="width:${R.ult}%"></i></div>
         </div>
         <div class="skill-keys">
-          <span class="skill-key ${R.qCd <= 0 ? "ready" : ""} ${this.skillFlash.q > 0 ? "pop" : ""}">${r34Icon("skill_overclock_q", 12)} <kbd class="desk-key">Q</kbd> 超频齐射 ${R.qCd > 0 ? R.qCd.toFixed(1) : "就绪"}</span>
-          <span class="skill-key ${R.eCd <= 0 ? "ready" : ""} ${this.skillFlash.e > 0 ? "pop" : ""}">${r34Icon("skill_shield_pulse_e", 12)} <kbd class="desk-key">E</kbd> 护盾脉冲 ${R.eCd > 0 ? R.eCd.toFixed(1) : "就绪"}</span>
-          <span class="skill-key ${R.ult >= 100 ? "ready" : ""} ${this.skillFlash.ult > 0 ? "pop" : ""}"><kbd class="desk-key">R/右键</kbd> 大招</span>
-          <span class="skill-key ready"><kbd class="desk-key">Space/Shift</kbd> 冲刺</span>
+          <span class="skill-key ${R.qCd <= 0 ? "ready" : ""} ${this.skillFlash.q > 0 ? "pop" : ""} ${this.skillReadyPulse.q > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.q > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.q).toFixed(3)}s` : ""}">${r34Icon("skill_overclock_q", 12)} <kbd class="desk-key">Q</kbd> 超频齐射 ${R.qCd > 0 ? R.qCd.toFixed(1) : "就绪"}</span>
+          <span class="skill-key ${R.eCd <= 0 ? "ready" : ""} ${this.skillFlash.e > 0 ? "pop" : ""} ${this.skillReadyPulse.e > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.e > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.e).toFixed(3)}s` : ""}">${r34Icon("skill_shield_pulse_e", 12)} <kbd class="desk-key">E</kbd> 护盾脉冲 ${R.eCd > 0 ? R.eCd.toFixed(1) : "就绪"}</span>
+          <span class="skill-key ${R.ult >= 100 ? "ready" : ""} ${this.skillFlash.ult > 0 ? "pop" : ""} ${this.skillReadyPulse.ult > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.ult > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.ult).toFixed(3)}s` : ""}"><kbd class="desk-key">R/右键</kbd> 大招</span>
+          <span class="skill-key ${R.energy >= MOVE.energyMax - 1e-6 && !R.dashLocked ? "ready" : ""} ${this.skillReadyPulse.dash > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.dash > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.dash).toFixed(3)}s` : ""}"><kbd class="desk-key">Space/Shift</kbd> 冲刺</span>
         </div>
         ${this.synergyHudHtml()}
         <div class="hud-coil ${coilReady ? "ready" : "cool"}">${svgIcon("coil-strangle", 13)} 盘绕绞杀 ${coilReady ? "就绪" : R.coilCd.toFixed(1) + "s"}</div>
@@ -3957,10 +4050,33 @@ export class Game {
         ${this.highlightT > 0 ? `<div class="combo-toast">${this.highlight}</div>` : ""}
         ${this.cutin ? `<div class="banner-line">${this.cutin.title} ${this.cutin.sub}</div>` : ""}
       </div>
-      <div class="hud-tr">${R.combo >= 2 ? `<div class="combo-hud combo-${comboTier(R.combo)}">×${R.combo} COMBO</div>` : ""}${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="132" height="88"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}</div>
+      <div class="hud-tr">
+        <div class="hud-tr-main">
+          ${R.combo >= 2 ? `<div class="combo-hud combo-${comboTier(R.combo)} ${this.comboGoldPulse > 0 ? "gold-pulse" : ""}">×${R.combo} COMBO${comboGoldBonusPct(R.combo) > 0 ? `<span class="combo-gold">${comboGoldLabel(R.combo)}</span>` : ""}</div>` : ""}
+          ${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="132" height="88"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}
+        </div>
+        <div class="hud-tr-actions" id="hudTrActions"></div>
+      </div>
       <div class="hud-bc"><div class="segstrip">${chips}</div></div>`;
     this.drawMinimap();
     this.syncRestNextBtn();
+    this.syncTouchSkillReady();
+    this.dockHudChrome();
+  }
+
+  undockHudChrome(): void {
+    const app = $("app");
+    const pause = $("pauseBtn");
+    const sound = $("soundBtn");
+    if (pause.parentElement !== app) app.appendChild(pause);
+    if (sound.parentElement !== app) app.appendChild(sound);
+  }
+
+  dockHudChrome(): void {
+    const slot = document.getElementById("hudTrActions");
+    if (!slot) return;
+    slot.appendChild($("pauseBtn"));
+    slot.appendChild($("soundBtn"));
   }
 
   bossHudHtml(boss: Enemy): string {
@@ -4197,6 +4313,7 @@ export class Game {
     this.run.combo = next.n;
     this.run.comboT = next.t;
     this.run.maxCombo = next.max;
+    this.syncComboGoldTier();
   }
 
   triggerHighlight(kind: HighlightKind): void {
@@ -4237,6 +4354,7 @@ export class Game {
     }
     if (p.hp > 0) return;
     this.save.data.partsBroken++;
+    if (this.run) this.run.partsBroken++;
     p.dead = false;
     p.hp = 0;
     if (p.part === "turret" || p.part === "valve" || p.part === "carapace" || p.part === "eye") {
@@ -4566,12 +4684,15 @@ export class Game {
 
   openRouteSelect(): void {
     if (!this.run) return;
-    this.routeChoices = pickTwoRoutes();
+    const head = this.run.segs[0];
+    const hpRatio = head.maxHp > 0 ? head.hp / head.maxHp : 1;
+    const hasParalyzed = this.run.segs.some((s) => s.paralyzed && (s.kind === "weapon" || s.kind === "ultimate"));
+    this.routeChoices = pickTwoRoutes(Math.random, { hpRatio, hasParalyzed });
     this.state = "ui";
     $("overlay").classList.remove("hidden");
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel route-panel"><h2>战区二选一</h2><div class="sub">选择下一段远征路线，风险与奖励同时生效。<span class="desk-key"> 按 1 / 2 快速选择</span></div><div class="cards">${this.routeChoices
-      .map((id, i) => `<div class="card route-card" data-act="route" data-arg="${id}" data-hot="${i + 1}"><span class="hotkey-cap">${i + 1}</span><div class="route-banner"><img alt="${ROUTES[id].name}" src="${assetUrl(ZONE_BANNER[id] + ".webp")}" /><div class="route-banner-mask"></div><div class="route-banner-title">${ROUTES[id].name}</div></div>${r34Icon(ROUTES[id].icon, 22)}<div class="nm">${ROUTES[id].name}</div><div class="ds route-risk">风险：${ROUTES[id].risk}</div><div class="ds route-reward">奖励：${ROUTES[id].reward}</div></div>`)
+      .map((id, i) => `<div class="card route-card" data-act="route" data-arg="${id}" data-hot="${i + 1}"><span class="hotkey-cap">${i + 1}</span><div class="route-banner"><img alt="" src="${assetUrl(ZONE_BANNER[id] + ".webp")}" /><div class="route-banner-mask"></div><div class="route-banner-title">${ROUTES[id].name}</div></div>${r34Icon(ROUTES[id].icon, 22)}<div class="ds route-risk">风险：${ROUTES[id].risk}</div><div class="ds route-reward">奖励：${ROUTES[id].reward}</div></div>`)
       .join("")}</div></div>`;
     this.syncBgm();
   }
@@ -4718,6 +4839,8 @@ export class Game {
       if (this.liveEvent.id === "emp_storm") {
         this.run.gold += EVENT_RULES.empGold;
         this.run.goldEarned += EVENT_RULES.empGold;
+        applyEmpSurviveHeal(this.run.segs, EVENT_RULES.empHeal);
+        this.showBanner("电磁风暴结束 · 全蛇恢复 15%");
       }
       this.liveEvent = null;
     } else if (this.liveEvent.failed) this.liveEvent = null;
@@ -4954,6 +5077,7 @@ export class Game {
       return;
     }
     if (ctx === "pause") {
+      this.abandonConfirm = resetAbandonConfirm();
       this.togglePause();
       return;
     }
@@ -5013,6 +5137,24 @@ export class Game {
     el.textContent = guideCopy(coarse);
     el.style.opacity = String(this.guide.fade);
     el.classList.remove("hidden");
+    this.placeMicroGuide(el, coarse);
+  }
+
+  placeMicroGuide(el: HTMLElement, coarse: boolean): void {
+    el.style.top = "";
+    if (!coarse) {
+      el.style.bottom = "";
+      return;
+    }
+    const strip = document.querySelector(".segstrip") as HTMLElement | null;
+    if (!strip) {
+      el.style.bottom = "";
+      return;
+    }
+    const rect = strip.getBoundingClientRect();
+    const gap = GUIDE_CLEARANCE.stripGap;
+    const bottom = Math.max(gap, window.innerHeight - rect.top + gap);
+    el.style.bottom = `${bottom}px`;
   }
 
   hideMicroGuide(): void {
@@ -5020,6 +5162,63 @@ export class Game {
     if (!el) return;
     el.classList.add("hidden");
     el.style.opacity = "0";
+    el.style.bottom = "";
+    el.style.top = "";
+  }
+
+  syncComboGoldTier(): void {
+    const n = this.run?.combo || 0;
+    const tier = comboGoldTier(n);
+    if (tier > this.comboGoldPrevTier) {
+      this.comboGoldPulse = 0.45;
+      this.audio.comboGoldPulse();
+    }
+    this.comboGoldPrevTier = tier;
+  }
+
+  tickSkillReady(dt: number): void {
+    if (!this.run) return;
+    const next = skillReadyFlags({
+      qCd: this.run.qCd,
+      eCd: this.run.eCd,
+      ult: this.run.ult,
+      energy: this.run.energy,
+      energyMax: MOVE.energyMax,
+      dashLocked: this.run.dashLocked,
+    });
+    const fresh = newlyReadySkills(this.skillReadyPrev, next);
+    for (const key of fresh) {
+      this.skillReadyPulse[key] = SKILL_READY.pulseSec;
+      this.audio.skillReady();
+    }
+    this.skillReadyPrev = next;
+    for (const key of Object.keys(this.skillReadyPulse)) {
+      this.skillReadyPulse[key] = Math.max(0, (this.skillReadyPulse[key] || 0) - dt);
+    }
+  }
+
+  syncTouchSkillReady(): void {
+    if (!this.run) return;
+    const flags = skillReadyFlags({
+      qCd: this.run.qCd,
+      eCd: this.run.eCd,
+      ult: this.run.ult,
+      energy: this.run.energy,
+      energyMax: MOVE.energyMax,
+      dashLocked: this.run.dashLocked,
+    });
+    const map: [string, keyof SkillReadyFlags][] = [
+      ["skillQBtn", "q"],
+      ["skillEBtn", "e"],
+      ["ultBtn", "ult"],
+      ["boostBtn", "dash"],
+    ];
+    for (const [id, key] of map) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.classList.toggle("ready", flags[key]);
+      el.classList.toggle("ready-pulse", (this.skillReadyPulse[key] || 0) > 0);
+    }
   }
 
   markCoilEver(): void {
@@ -5185,9 +5384,41 @@ export class Game {
         this.run.kills = 260;
         this.run.dmgAcc = 18000;
         this.run.runT = 420;
+        this.run.maxCombo = Math.max(this.run.maxCombo, 28);
+        this.run.partsBroken = Math.max(this.run.partsBroken, 4);
+        this.giveWeapon("tesla", 1);
+        this.giveWeapon("frost", 1);
+        if (!this.run.chips.includes("coil_cd")) this.run.chips.push("coil_cd");
         this.run.dmgByWeapon = { blaster: 6200, tesla: 4100, coil: 2800, subgun: 1900 };
         this.save.data.gloryHeat10 = true;
         this.runEnd(true);
+      },
+      stageDefeatSettle: () => {
+        if (!this.run) this.startRun();
+        if (!this.run) return;
+        this.run.wavesCleared = 7;
+        this.run.kills = 64;
+        this.run.maxCombo = 11;
+        this.run.partsBroken = 1;
+        this.run.dmgAcc = 2400;
+        this.run.runT = 180;
+        this.giveWeapon("shotgun", 1);
+        this.run.dmgByWeapon = { blaster: 1400, shotgun: 1000 };
+        this.runEnd(false);
+      },
+      openMinimap: () => {
+        this.minimapOpen = true;
+        this.renderHud();
+      },
+      stageComboGold: (n = 25) => {
+        if (!this.run) this.startRun();
+        this.startWave();
+        if (!this.run) return;
+        this.run.combo = n;
+        this.run.comboT = 30;
+        this.run.maxCombo = Math.max(this.run.maxCombo, n);
+        this.syncComboGoldTier();
+        this.renderHud();
       },
       stageCombatJuice: () => {
         if (!this.run) this.startRun();
@@ -5257,6 +5488,7 @@ export class Game {
           this.run.combo = 12;
           this.run.comboT = 3.5;
           this.run.maxCombo = 12;
+          this.syncComboGoldTier();
         }
         this.triggerHighlight("part");
         this.renderHud();

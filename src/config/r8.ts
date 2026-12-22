@@ -4,6 +4,12 @@ export const COMBO = {
   window: 3.5,
   magnetAt: 10,
   magnetMul: 1.15,
+  goldAt10: 10,
+  goldAt25: 25,
+  goldAt50: 50,
+  goldMul10: 1.05,
+  goldMul25: 1.1,
+  goldMul50: 1.15,
   clearKills: 8,
   clearWindow: 2.4,
 } as const;

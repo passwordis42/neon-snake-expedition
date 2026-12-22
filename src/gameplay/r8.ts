@@ -153,7 +153,10 @@ export function comboMagnetMul(n: number): number {
 }
 
 export function comboGoldMul(n: number): number {
-  return n >= COMBO.magnetAt ? COMBO.magnetMul : 1;
+  if (n >= COMBO.goldAt50) return COMBO.goldMul50;
+  if (n >= COMBO.goldAt25) return COMBO.goldMul25;
+  if (n >= COMBO.goldAt10) return COMBO.goldMul10;
+  return 1;
 }
 
 export function comboTier(n: number): "cyan" | "gold" | "rose" {

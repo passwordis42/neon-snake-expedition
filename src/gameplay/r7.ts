@@ -52,6 +52,7 @@ export type HotkeyAction =
   | { type: "choice"; index: number }
   | { type: "shopReroll" }
   | { type: "shopNext" }
+  | { type: "settleRetry" }
   | { type: "closeModal" }
   | { type: "togglePause" }
   | { type: "resume" };
@@ -80,7 +81,7 @@ export function previewShopPurchase(segs: ShopSegLite[], id: WeaponId): ShopPrev
   const beforeIds = segs.map((s) => s.weaponId);
   const sim = simulateBuyWeapon(segs, id);
   const afterIds = sim.segs.map((s) => s.weaponId);
-  const school: WeaponSchool = WEAPONS[id].tag;
+  const school: WeaponSchool = WEAPONS[id].school;
   const beforeTier = schoolBond(countSchool(beforeIds, school)).tier;
   const afterTier = schoolBond(countSchool(afterIds, school)).tier;
   const badges: ShopPreviewBadge[] = [];
@@ -153,6 +154,7 @@ export function resolveHotkey(ctx: HotkeyContext, code: string): HotkeyAction {
     if (code === "KeyR") return { type: "shopReroll" };
     if (code === "Enter" || code === "Space") return { type: "shopNext" };
   }
+  if (ctx === "settle" && code === "Enter") return { type: "settleRetry" };
   return { type: "none" };
 }
 

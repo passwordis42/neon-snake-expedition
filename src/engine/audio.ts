@@ -226,6 +226,17 @@ export class AudioBus {
       this.tone(freq, 0.08, "triangle", 0.028, freq * 1.25);
     });
   }
+  skillReady(): void {
+    this.thr("skill-ready", 160, () => {
+      this.tone(920, 0.06, "triangle", 0.026, 1380);
+      this.tone(1380, 0.05, "sine", 0.016, 1760);
+    });
+  }
+  comboGoldPulse(): void {
+    this.thr("combo-gold", 180, () => {
+      this.tone(740, 0.07, "triangle", 0.022, 980);
+    });
+  }
   setCombatBeat(on: boolean): void {
     this.beatOn = on && this.enabled;
   }

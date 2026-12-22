@@ -54,7 +54,7 @@ export const EVENTS: Record<
   orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，开启免费武器箱与 35 金币", icon: "event_airdrop", dur: 26 },
   energy_surge: { id: "energy_surge", name: "能源过载", desc: "持续 12 秒，全蛇射速 +40%，敌移速 +20%", icon: "event_overload", dur: 12 },
   bounty_hunter: { id: "bounty_hunter", name: "赏金猎手", desc: "限时击杀高速逃逸精英，掉落 120 金币与芯片 3 选 1", icon: "event_bounty", dur: 25 },
-  emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒扣 6 血，存活奖励 50 金币", icon: "event_emp_storm", dur: 18 },
+  emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒扣 6 血，存活奖励 65 金币并全蛇恢复 15% 生命值", icon: "event_emp_storm", dur: 18 },
   medic_convoy: { id: "medic_convoy", name: "修复无人机群", desc: "8 架医疗机横穿战场，每击落 1 架必掉 1 颗能源苹果", icon: "event_repair_swarm", dur: 20 },
 };
 
@@ -80,7 +80,8 @@ export const EVENT_RULES = {
   empSafeW: 1600,
   empSafeH: 1100,
   empDps: 6,
-  empGold: 50,
+  empGold: 65,
+  empHeal: 0.15,
   medicCount: 8,
   medicDur: 20,
 } as const;
