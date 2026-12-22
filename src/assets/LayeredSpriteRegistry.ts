@@ -24,6 +24,7 @@ export const V4_DECALS = ["decal_ch1_neon", "decal_ch2_lava", "decal_ch3_void", 
 export const V4_PROJECTILES = ["proj_missile", "proj_blade", "proj_plasma"] as const;
 export const V5_PORTRAITS = ["portrait_neon", "portrait_lava", "portrait_thunder", "portrait_frost", "portrait_gold"] as const;
 export const V5_VFX_HI = ["boss_warning_emblem", "emp_shock", "fusion_burst", "overclock_wave"] as const;
+export const V6_MEDALS = ["rank_s", "rank_a", "rank_b", "medal_heat10", "medal_endless", "ach_basic", "ach_build", "ach_skill", "ach_endgame", "ach_endless"] as const;
 
 export const REQUIRED_HANDDRAWN = [
   ...V2_ENEMIES.map((id) => `enemies/${id}`),
@@ -43,6 +44,7 @@ export const REQUIRED_HANDDRAWN = [
   "bg/title_emblem",
   ...V5_PORTRAITS.map((id) => `portraits/${id}`),
   ...V5_VFX_HI.map((id) => `vfx_hi/${id}`),
+  ...V6_MEDALS.map((id) => `medals/${id}`),
 ] as const;
 
 const ALIAS: Record<string, string> = {
@@ -141,6 +143,9 @@ export class LayeredSpriteRegistry {
     }
     for (const kind of V5_VFX_HI) {
       jobs.push(this.loadOptional(`vfx_hi/${kind}`, `${baseUrl}vfx_hi/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V6_MEDALS) {
+      jobs.push(this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
     }
     await Promise.all(jobs);
     this.applyAliases();

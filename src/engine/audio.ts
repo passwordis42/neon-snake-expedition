@@ -1,4 +1,5 @@
 import type { WeaponFx } from "../config/weapons";
+import { AUDIO_MIX } from "../config/r6";
 
 export type BgmTrack = "menu" | "combat" | "boss" | "shop";
 
@@ -18,7 +19,10 @@ export class AudioBus {
   private beatOn = false;
   private bgm: BgmTrack | null = null;
   private voices: BgmVoice[] = [];
+  private fading: BgmVoice[] = [];
   private master: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private sfxVoices = 0;
 
   setEnabled(v: boolean): void {
     this.enabled = v;
@@ -39,7 +43,7 @@ export class AudioBus {
 
   setBgmOn(v: boolean): void {
     this.bgmOn = v;
-    if (!v) this.stopBgm(0.12);
+    if (!v) this.stopBgm(AUDIO_MIX.bgmFade);
     else if (this.bgm) {
       const keep = this.bgm;
       this.bgm = null;
@@ -47,35 +51,82 @@ export class AudioBus {
     }
   }
 
+  mixInfo(): { threshold: number; ratio: number; attack: number; release: number; maxVoices: number; fade: number } {
+    return {
+      threshold: AUDIO_MIX.threshold,
+      ratio: AUDIO_MIX.ratio,
+      attack: AUDIO_MIX.attack,
+      release: AUDIO_MIX.release,
+      maxVoices: AUDIO_MIX.maxVoices,
+      fade: AUDIO_MIX.bgmFade,
+    };
+  }
+
   private ac(): AudioContext | null {
     if (!this.enabled) return null;
     try {
       this.ctx = this.ctx || new AudioContext();
+      this.ensureGraph(this.ctx);
       return this.ctx;
     } catch {
       return null;
     }
   }
 
+  private ensureGraph(ctx: AudioContext): void {
+    if (this.master && this.compressor) return;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.volume;
+    this.compressor = ctx.createDynamicsCompressor();
+    this.compressor.threshold.value = AUDIO_MIX.threshold;
+    this.compressor.ratio.value = AUDIO_MIX.ratio;
+    this.compressor.attack.value = AUDIO_MIX.attack;
+    this.compressor.release.value = AUDIO_MIX.release;
+    this.compressor.knee.value = 8;
+    this.master.connect(this.compressor);
+    this.compressor.connect(ctx.destination);
+  }
+
+  private jitter(freq: number): number {
+    return freq * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
+  }
+
+  private takeVoice(): boolean {
+    if (this.sfxVoices >= AUDIO_MIX.maxVoices) return false;
+    this.sfxVoices++;
+    return true;
+  }
+
+  private releaseVoice(dur: number): void {
+    const wait = Math.max(20, dur * 1000 + 30);
+    setTimeout(() => {
+      this.sfxVoices = Math.max(0, this.sfxVoices - 1);
+    }, wait);
+  }
+
   tone(freq: number, dur = 0.1, type: OscillatorType = "square", vol = 0.04, freq2 = 0): void {
     const ctx = this.ac();
-    if (!ctx) return;
+    if (!ctx || !this.master) return;
+    if (!this.takeVoice()) return;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq2), t + dur);
-    g.gain.setValueAtTime(vol * this.volume, t);
+    const f0 = this.jitter(freq);
+    o.frequency.setValueAtTime(f0, t);
+    if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(20, this.jitter(freq2)), t + dur);
+    g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(ctx.destination);
+    o.connect(g).connect(this.master);
     o.start(t);
     o.stop(t + dur + 0.02);
+    this.releaseVoice(dur);
   }
 
   noise(dur = 0.08, vol = 0.03, hp = 800): void {
     const ctx = this.ac();
-    if (!ctx) return;
+    if (!ctx || !this.master) return;
+    if (!this.takeVoice()) return;
     const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
     const buf = ctx.createBuffer(1, n, ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -86,9 +137,10 @@ export class AudioBus {
     filter.type = "highpass";
     filter.frequency.value = hp;
     const g = ctx.createGain();
-    g.gain.value = vol * this.volume;
-    src.connect(filter).connect(g).connect(ctx.destination);
+    g.gain.value = vol;
+    src.connect(filter).connect(g).connect(this.master);
     src.start();
+    this.releaseVoice(dur);
   }
 
   thr(key: string, ms: number, fn: () => void): void {
@@ -99,7 +151,8 @@ export class AudioBus {
   }
 
   shoot(tag: WeaponFx | "sub" = "kinetic"): void {
-    this.thr("shoot-" + tag, tag === "fire" ? 40 : 70, () => {
+    const gap = tag === "fire" ? 36 : tag === "sub" ? 48 : AUDIO_MIX.shootGapMs;
+    this.thr("shoot-" + tag, gap, () => {
       if (tag === "scatter") {
         this.noise(0.07, 0.028, 400);
         this.tone(240, 0.06, "square", 0.012, 90);
@@ -124,7 +177,7 @@ export class AudioBus {
     });
   }
   hit(): void {
-    this.thr("hit", 40, () => this.tone(220, 0.04, "square", 0.014));
+    this.thr("hit", AUDIO_MIX.hitGapMs, () => this.tone(220, 0.04, "square", 0.014));
   }
   hurt(): void {
     this.thr("hurt", 120, () => this.tone(180, 0.22, "sawtooth", 0.06, 50));
@@ -172,14 +225,11 @@ export class AudioBus {
 
   playBgm(track: BgmTrack): void {
     if (this.bgm === track && this.voices.length) return;
-    this.stopBgm(0.45);
+    this.crossfadeOut(AUDIO_MIX.bgmFade);
     this.bgm = track;
     if (!this.enabled || !this.bgmOn) return;
     const ctx = this.ac();
-    if (!ctx) return;
-    this.master = this.master || ctx.createGain();
-    this.master.gain.value = this.volume;
-    this.master.connect(ctx.destination);
+    if (!ctx || !this.master) return;
     const spec = {
       menu: { freqs: [110, 164.8, 196], type: "sine" as OscillatorType, vol: 0.018, lfo: 0.08 },
       combat: { freqs: [82.4, 123.5, 164.8], type: "triangle" as OscillatorType, vol: 0.016, lfo: 0.18 },
@@ -193,7 +243,7 @@ export class AudioBus {
       osc.type = spec.type;
       osc.frequency.value = freq;
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(spec.vol, t + 0.5);
+      gain.gain.linearRampToValueAtTime(spec.vol, t + AUDIO_MIX.bgmFade);
       osc.connect(gain).connect(this.master);
       osc.start(t);
       const lfo = ctx.createOscillator();
@@ -206,22 +256,31 @@ export class AudioBus {
     }
   }
 
-  stopBgm(fade = 0.4): void {
+  stopBgm(fade: number = AUDIO_MIX.bgmFade): void {
+    this.crossfadeOut(fade);
+    this.bgm = this.enabled && this.bgmOn ? this.bgm : null;
+  }
+
+  private crossfadeOut(fade: number): void {
     const ctx = this.ctx;
     const dying = this.voices;
     this.voices = [];
+    this.fading.push(...dying);
     if (!ctx) return;
     const t = ctx.currentTime;
     for (const v of dying) {
       try {
         v.gain.gain.cancelScheduledValues(t);
         v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
-        v.gain.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+        v.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
         v.osc.stop(t + fade + 0.05);
         v.lfo?.stop(t + fade + 0.05);
       } catch {
         /* already stopped */
       }
     }
+    setTimeout(() => {
+      this.fading = this.fading.filter((v) => !dying.includes(v));
+    }, fade * 1000 + 80);
   }
 }

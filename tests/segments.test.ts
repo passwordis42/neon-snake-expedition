@@ -60,18 +60,18 @@ describe("成长与融合", () => {
     expect(scoreToGrow(29)).toBe(Math.round(56 + (29 - 28) * 5.5));
   });
 
-  it("普通节满 12 时尾部 3 合 1 为重甲", () => {
+  it("普通节满 9 时尾部 3 合 1 为重甲", () => {
     const segs: FuseSeg[] = [{ kind: "head", hp: 180, maxHp: 180, overclock: 0 }];
-    for (let i = 0; i < 12; i++) segs.push({ kind: "normal", hp: 45, maxHp: 45, overclock: 0 });
+    for (let i = 0; i < 9; i++) segs.push({ kind: "normal", hp: 45, maxHp: 45, overclock: 0 });
     const next = fuseNormals(segs, 0);
-    expect(next.filter((s) => s.kind === "normal").length).toBe(9);
+    expect(next.filter((s) => s.kind === "normal").length).toBe(6);
     expect(next.filter((s) => s.kind === "heavy").length).toBe(1);
   });
 
   it("重甲满 6 后改为超频镀层", () => {
     const segs: FuseSeg[] = [{ kind: "head", hp: 180, maxHp: 180, overclock: 0 }];
     for (let i = 0; i < 6; i++) segs.push({ kind: "heavy", hp: 165, maxHp: 165, overclock: 0 });
-    for (let i = 0; i < 12; i++) segs.push({ kind: "normal", hp: 45, maxHp: 45, overclock: 0 });
+    for (let i = 0; i < 9; i++) segs.push({ kind: "normal", hp: 45, maxHp: 45, overclock: 0 });
     const next = fuseNormals(segs, 0);
     expect(next.filter((s) => s.kind === "heavy").length).toBe(6);
     expect(next.some((s) => s.kind === "heavy" && s.overclock >= 1)).toBe(true);

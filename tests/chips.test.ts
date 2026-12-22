@@ -32,13 +32,13 @@ describe("机甲核心芯片", () => {
     expect(rollChipChoices(owned, 3, () => 0)).toHaveLength(2);
   });
 
-  it("early_fuse 把融合阈值降到 9", () => {
-    expect(fusionThresholdOf([])).toBe(12);
-    expect(fusionThresholdOf(["early_fuse"])).toBe(9);
+  it("early_fuse 把融合阈值降到 6", () => {
+    expect(fusionThresholdOf([])).toBe(9);
+    expect(fusionThresholdOf(["early_fuse"])).toBe(6);
     const segs: FuseSeg[] = [{ kind: "head", hp: 180, maxHp: 180, overclock: 0 }];
-    for (let i = 0; i < 9; i++) segs.push({ kind: "normal", hp: 45, maxHp: 45, overclock: 0 });
+    for (let i = 0; i < 6; i++) segs.push({ kind: "normal", hp: 45, maxHp: 45, overclock: 0 });
     const next = fuseNormals(segs, 0, false, fusionThresholdOf(["early_fuse"]));
-    expect(next.filter((s) => s.kind === "normal").length).toBe(6);
+    expect(next.filter((s) => s.kind === "normal").length).toBe(3);
     expect(next.filter((s) => s.kind === "heavy").length).toBe(1);
   });
 

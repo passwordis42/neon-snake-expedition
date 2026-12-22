@@ -41,6 +41,8 @@ const v2Slots = [
   "portraits/portrait_neon", "portraits/portrait_lava", "portraits/portrait_thunder",
   "portraits/portrait_frost", "portraits/portrait_gold",
   "vfx_hi/boss_warning_emblem", "vfx_hi/emp_shock", "vfx_hi/fusion_burst", "vfx_hi/overclock_wave",
+  "medals/rank_s", "medals/rank_a", "medals/rank_b", "medals/medal_heat10", "medals/medal_endless",
+  "medals/ach_basic", "medals/ach_build", "medals/ach_skill", "medals/ach_endgame", "medals/ach_endless",
 ];
 for (const slot of v2Slots) {
   const webp = slot + ".webp";

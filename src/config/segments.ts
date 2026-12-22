@@ -16,7 +16,7 @@ export const RESTART = {
 } as const;
 
 export const FUSION = {
-  normalThreshold: 12,
+  normalThreshold: 9,
   fuseCount: 3,
   heavyCap: 6,
   overclockHp: 35,

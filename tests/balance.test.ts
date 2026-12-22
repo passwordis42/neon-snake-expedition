@@ -5,6 +5,9 @@ import { schoolBond } from "../src/config/weapons";
 import { bountyHpMulFor, dualAffixAllowed, endlessHpMul, scaleDmgR5, scaleHpR5 } from "../src/gameplay/r5";
 import { ENDLESS_SCALE, HEAT_FAIR, PERF_CAPS } from "../src/config/r5";
 import { EVENT_RULES } from "../src/config/r4";
+import { SNAKE_IDS } from "../src/config/snakes";
+import { simulateSnakeCampaign, snakeBalanceReport } from "../src/gameplay/r6";
+import { FUSION } from "../src/config/segments";
 
 describe("1-20 波平衡压测", () => {
   it("14 把基础武器 DPS 极差不超过 1.8 倍", () => {
@@ -128,5 +131,20 @@ describe("1-20 波平衡压测", () => {
     expect(createEvent("energy_surge", 0, 0).max).toBe(12);
     expect(createEvent("bounty_hunter", 0, 0).max).toBe(25);
     expect(createEvent("medic_convoy", 0, 0).max).toBe(20);
+  });
+
+  it("5 条机甲蛇前 1-3 波、6-12 波与 20 波终局强度极差不超过 1.25 倍", () => {
+    expect(FUSION.normalThreshold).toBe(9);
+    const report = snakeBalanceReport();
+    for (const id of SNAKE_IDS) {
+      const waves = simulateSnakeCampaign(id);
+      for (const w of waves.slice(0, 3)) expect(w.ttk).toBeLessThan(14);
+      const mid = waves.slice(5, 12);
+      expect(mid.every((w) => w.gold > 0)).toBe(true);
+      expect(waves[6].fused).toBe(true);
+    }
+    const golds = SNAKE_IDS.map((id) => simulateSnakeCampaign(id).slice(5, 12).reduce((a, w) => a + w.gold, 0));
+    expect(Math.max(...golds) / Math.min(...golds)).toBeLessThanOrEqual(1.35);
+    expect(report.ratio).toBeLessThanOrEqual(1.25);
   });
 });
