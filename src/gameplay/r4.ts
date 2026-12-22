@@ -16,7 +16,8 @@ import {
   type RouteId,
 } from "../config/r4";
 import type { PocketId } from "../config/campaign";
-import { WEAPONS, computeSynergy, type WeaponId } from "../config/weapons";
+import { WEAPONS, computeSynergy, weaponSchool, type WeaponId } from "../config/weapons";
+import { HEALTHY_ROUTE_POOL } from "../config/r9";
 import type { SegKind } from "../config/segments";
 
 export interface HeatMods {
@@ -96,14 +97,14 @@ function rearScore(s: FormSeg): number {
   return 0;
 }
 
-function pairKey(a: WeaponId, b: WeaponId): string {
+export function pairKey(a: WeaponId, b: WeaponId): string {
   const ice = (id: WeaponId) => WEAPONS[id].fx === "frost" || id === "zero";
   const bolt = (id: WeaponId) => WEAPONS[id].fx === "lightning" || id === "stormgun";
   const fire = (id: WeaponId) => WEAPONS[id].fx === "fire" || id === "dragon";
   const tox = (id: WeaponId) => WEAPONS[id].fx === "poison" || id === "plague";
   if ((ice(a) && bolt(b)) || (bolt(a) && ice(b))) return "superconduct";
   if ((fire(a) && tox(b)) || (tox(a) && fire(b))) return "detonate";
-  if (WEAPONS[a].tag === WEAPONS[b].tag) return "school";
+  if (weaponSchool(a) === weaponSchool(b)) return "school";
   return "";
 }
 
@@ -188,11 +189,30 @@ export function applyFormationPreset<T extends FormSeg>(segs: T[], preset: Prese
   return [head, ...ordered];
 }
 
-export function pickTwoRoutes(rng = Math.random): [RouteId, RouteId] {
-  const pool = [...ROUTE_IDS];
-  const a = pool.splice(Math.floor(rng() * pool.length), 1)[0];
-  const b = pool.splice(Math.floor(rng() * pool.length), 1)[0];
+export interface RoutePickContext {
+  hpRatio?: number;
+  hasParalyzed?: boolean;
+}
+
+function drawTwo(pool: RouteId[], rng: () => number): [RouteId, RouteId] {
+  const next = [...pool];
+  const a = next.splice(Math.floor(rng() * next.length), 1)[0];
+  const b = next.splice(Math.floor(rng() * next.length), 1)[0];
   return [a, b];
+}
+
+export function pickTwoRoutes(rng: () => number = Math.random, ctx: RoutePickContext = {}): [RouteId, RouteId] {
+  const hpRatio = ctx.hpRatio ?? 1;
+  const hasParalyzed = !!ctx.hasParalyzed;
+  if (hpRatio < 0.6 || hasParalyzed) {
+    const rest = ROUTE_IDS.filter((id) => id !== "repair_zone");
+    const other = rest[Math.floor(rng() * rest.length) % rest.length];
+    return rng() < 0.5 ? ["repair_zone", other] : [other, "repair_zone"];
+  }
+  if (hpRatio >= 0.9 && !hasParalyzed) {
+    return drawTwo([...HEALTHY_ROUTE_POOL], rng);
+  }
+  return drawTwo([...ROUTE_IDS], rng);
 }
 
 export function pickRift(rng = Math.random): PocketId {

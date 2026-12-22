@@ -50,7 +50,7 @@ describe("R8 抽卡去重、连击、破甲与章节首刷", () => {
     expect(new Set(branches.map((b) => b.id)).size).toBe(branches.length);
   });
 
-  it("Combo 3.5 秒窗口内叠加，超时清零，满 10 层只加磁吸与金币 15%", () => {
+  it("Combo 3.5 秒窗口内叠加，超时清零，满 10 层磁吸 15%，金币按 10/25/50 档结算", () => {
     let s = createComboState();
     s = bumpCombo(s, 1);
     s = bumpCombo(s, 2);
@@ -62,8 +62,10 @@ describe("R8 抽卡去重、连击、破甲与章节首刷", () => {
     expect(s.n).toBe(0);
     expect(comboMagnetMul(9)).toBe(1);
     expect(comboMagnetMul(10)).toBeCloseTo(1.15);
-    expect(comboGoldMul(10)).toBeCloseTo(1.15);
-    expect(comboGoldMul(10)).toBe(comboMagnetMul(10));
+    expect(comboGoldMul(9)).toBe(1);
+    expect(comboGoldMul(10)).toBeCloseTo(1.05);
+    expect(comboGoldMul(25)).toBeCloseTo(1.1);
+    expect(comboGoldMul(50)).toBeCloseTo(1.15);
   });
 
   it("Boss 部位破甲后易伤倍率为 1.25", () => {

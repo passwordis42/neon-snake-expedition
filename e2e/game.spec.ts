@@ -23,6 +23,24 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(ART, name), fullPage: true });
 }
 
+function boxesOverlap(
+  a: { x: number; y: number; width: number; height: number } | null,
+  b: { x: number; y: number; width: number; height: number } | null,
+) {
+  if (!a || !b) return false;
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+async function boxOf(page: Page, sel: string) {
+  return page.evaluate((selector) => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  }, sel);
+}
+
 async function assertClean(page: Page, errors: string[], notFound: string[]) {
   expect(errors, errors.join("\n")).toEqual([]);
   expect(notFound, notFound.join("\n")).toEqual([]);
@@ -850,10 +868,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "远征胜利" })).toBeVisible();
     await expect(page.locator(".settle-banner")).toBeVisible();
     await expect(page.locator(".rank-medal")).toBeVisible();
-    await expect(page.getByRole("button", { name: "再来一局" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "同蛇再来一局" })).toBeVisible();
     await expect(page.getByRole("button", { name: "返回机库" })).toBeVisible();
     const settleBox = await page.locator(".settle-panel").boundingBox();
-    const retryBox = await page.getByRole("button", { name: "再来一局" }).boundingBox();
+    const retryBox = await page.getByRole("button", { name: "同蛇再来一局" }).boundingBox();
     const hangarBox = await page.getByRole("button", { name: "返回机库" }).boundingBox();
     expect(settleBox).toBeTruthy();
     expect(retryBox).toBeTruthy();
@@ -862,7 +880,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (retryBox!.y + retryBox!.height > vh || hangarBox!.y + hangarBox!.height > vh) {
       await page.getByRole("button", { name: "返回机库" }).scrollIntoViewIfNeeded();
     }
-    await expect(page.getByRole("button", { name: "再来一局" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "同蛇再来一局" })).toBeVisible();
     await expect(page.getByRole("button", { name: "返回机库" })).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "r7_victory_banner.png");
 
@@ -1046,6 +1064,167 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return out;
     }, webps);
     for (const p of webps) expect(loaded[p], p).toBe(200);
+
+    await assertClean(page, errors, notFound);
+  });
+
+  test("R9 微引导防遮挡、战区去重、Combo HUD、结算速览与暂停确认", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.addInitScript(() => {
+      localStorage.removeItem("neonSnakeArmed_v3");
+      localStorage.removeItem("neonSnakeArmed_v2");
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(280);
+
+    if (info.project.name === "mobile-portrait") {
+      await expect(page.locator("#microGuide")).toBeVisible();
+      await expect(page.locator("#microGuide")).toContainText("左侧摇杆移动");
+      await expect(page.locator(".segstrip")).toBeVisible();
+      await page.waitForTimeout(80);
+      const guideBox = await boxOf(page, "#microGuide");
+      const stripBox = await boxOf(page, ".segstrip");
+      const hudBox = await boxOf(page, ".hud-tl");
+      expect(guideBox).toBeTruthy();
+      expect(stripBox).toBeTruthy();
+      expect(hudBox).toBeTruthy();
+      expect(boxesOverlap(guideBox, stripBox)).toBeFalsy();
+      expect(boxesOverlap(guideBox, hudBox)).toBeFalsy();
+      expect(guideBox!.y + guideBox!.height).toBeLessThanOrEqual(stripBox!.y - 12 + 0.5);
+      await shot(page, "r9_mobile_micro_guide.png");
+    }
+
+    await page.evaluate(() => (window as unknown as { __NS: { openRouteSelect: () => void } }).__NS.openRouteSelect());
+    await expect(page.getByRole("heading", { name: "战区二选一" })).toBeVisible();
+    const routeCards = page.locator(".route-card");
+    await expect(routeCards).toHaveCount(2);
+    for (let i = 0; i < 2; i++) {
+      const card = routeCards.nth(i);
+      const title = (await card.locator(".route-banner-title").innerText()).trim();
+      const text = await card.innerText();
+      const hits = text.split(title).length - 1;
+      expect(hits, `${title} in ${text}`).toBe(1);
+      await expect(card.locator(".nm")).toHaveCount(0);
+    }
+    if (info.project.name === "desktop") await shot(page, "r9_route_unique_title.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r9_mobile_route_unique_title.png");
+    await page.locator(".route-card").filter({ hasNotText: "异世界裂隙区" }).first().click();
+    await page.waitForTimeout(80);
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageShopSynergy: () => void } }).__NS.stageShopSynergy());
+    await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
+    await expect(page.locator(".gold-badge").first()).toBeVisible();
+    await page.evaluate(() => {
+      const ns = (window as unknown as { __NS: { game: { run: { wave: number; shopFreeRefresh: number }; renderShop: () => void } } }).__NS;
+      ns.game.run.wave = 5;
+      ns.game.run.shopFreeRefresh = Math.max(ns.game.run.shopFreeRefresh, 1);
+      ns.game.renderShop();
+    });
+    await expect(page.getByRole("button", { name: /免费刷新 \(1\)/ })).toBeVisible();
+    await expect(page.locator(".gold-badge").first()).toBeVisible();
+    await page.locator(".shop-panel").evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    if (info.project.name === "desktop") await shot(page, "r9_shop_panel.png");
+    await page.getByRole("button", { name: /免费刷新 \(1\)/ }).scrollIntoViewIfNeeded();
+    if (info.project.name === "mobile-portrait") await shot(page, "r9_mobile_shop_panel.png");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "开始", exact: true }).click();
+    await page.waitForTimeout(180);
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageComboGold: (n?: number) => void } }).__NS.stageComboGold(25));
+    await expect(page.locator(".combo-hud")).toBeVisible();
+    await expect(page.locator(".combo-hud")).toContainText("COMBO");
+    await expect(page.locator(".combo-gold")).toContainText("+10% 金币");
+    if (info.project.name !== "desktop") {
+      await page.evaluate(() => (window as unknown as { __NS: { openMinimap: () => void } }).__NS.openMinimap());
+    }
+    await expect(page.locator("#minimap")).toBeVisible();
+    await expect(page.locator(".combo-hud")).toBeVisible();
+    const waveBox = await boxOf(page, ".hud-tc");
+    const comboBox = await boxOf(page, ".combo-hud");
+    const mapBox = await boxOf(page, "#minimap");
+    const pauseBox = await boxOf(page, "#pauseBtn");
+    const soundBox = await boxOf(page, "#soundBtn");
+    expect(waveBox).toBeTruthy();
+    expect(comboBox).toBeTruthy();
+    expect(mapBox).toBeTruthy();
+    expect(pauseBox).toBeTruthy();
+    expect(soundBox).toBeTruthy();
+    expect(boxesOverlap(comboBox, waveBox)).toBeFalsy();
+    const hudParts = [comboBox, mapBox, pauseBox, soundBox];
+    for (let i = 0; i < hudParts.length; i++) {
+      for (let j = i + 1; j < hudParts.length; j++) {
+        expect(boxesOverlap(hudParts[i], hudParts[j]), `hud overlap ${i}-${j}`).toBeFalsy();
+      }
+    }
+    if (info.project.name === "desktop") await shot(page, "r9_combo_hud_tr.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r9_mobile_combo_hud_tr.png");
+
+    await page.keyboard.press("KeyP");
+    await expect(page.getByRole("heading", { name: "暂停" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "继续 (Esc)" })).toBeVisible();
+    await page.getByRole("button", { name: "放弃本局返回机库" }).click();
+    await expect(page.getByRole("button", { name: "再次点击确认放弃本局" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("heading", { name: "暂停" })).toHaveCount(0);
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageVictoryMedals: () => void } }).__NS.stageVictoryMedals());
+    await expect(page.getByRole("heading", { name: "远征胜利" })).toBeVisible();
+    await expect(page.locator(".settle-banner")).toBeVisible();
+    await expect(page.locator(".rank-medal")).toBeVisible();
+    await expect(page.locator(".settle-build")).toBeVisible();
+    await expect(page.locator(".settle-build")).toContainText("本局构筑速览");
+    await expect(page.locator(".settle-build")).toContainText("霓虹零号机");
+    await expect(page.locator(".settle-build")).toContainText("最高 Combo");
+    await expect(page.locator(".settle-build")).toContainText("破部位");
+    await page.getByRole("button", { name: "同蛇再来一局" }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole("button", { name: "同蛇再来一局" })).toBeVisible();
+    await page.locator(".settle-panel").evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    if (info.project.name === "desktop") await shot(page, "r9_victory_settle.png");
+    if (info.project.name === "mobile-portrait") {
+      await page.getByRole("button", { name: "同蛇再来一局" }).scrollIntoViewIfNeeded();
+      await shot(page, "r9_mobile_victory_settle.png");
+    }
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageDefeatSettle: () => void } }).__NS.stageDefeatSettle());
+    await expect(page.getByRole("heading", { name: "远征结束" })).toBeVisible();
+    await expect(page.locator(".settle-banner")).toBeVisible();
+    await expect(page.locator(".settle-build")).toBeVisible();
+    await expect(page.locator(".settle-build")).toContainText("本局构筑速览");
+    await page.getByRole("button", { name: "同蛇再来一局" }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole("button", { name: "同蛇再来一局" })).toBeVisible();
+    const retry = await page.getByRole("button", { name: "同蛇再来一局" }).boundingBox();
+    expect(retry).toBeTruthy();
+    const vw = info.project.name === "mobile-portrait" ? 390 : info.project.name === "mobile-landscape" ? 844 : 1280;
+    expect(retry!.x).toBeGreaterThanOrEqual(0);
+    expect(retry!.x + retry!.width).toBeLessThanOrEqual(vw + 1);
+    await page.locator(".settle-panel").evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    if (info.project.name === "desktop") await shot(page, "r9_defeat_settle.png");
+    if (info.project.name === "mobile-portrait") {
+      await page.getByRole("button", { name: "同蛇再来一局" }).scrollIntoViewIfNeeded();
+      await shot(page, "r9_mobile_defeat_settle.png");
+    }
 
     await assertClean(page, errors, notFound);
   });

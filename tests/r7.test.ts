@@ -70,6 +70,7 @@ describe("R7 横幅、羁绊预览、微引导与快捷键", () => {
     expect(resolveHotkey("settings", "Escape")).toEqual({ type: "closeModal" });
     expect(resolveHotkey("modal", "Escape")).toEqual({ type: "closeModal" });
     expect(resolveHotkey("play", "KeyR")).toEqual({ type: "none" });
+    expect(resolveHotkey("settle", "Enter")).toEqual({ type: "settleRetry" });
   });
 
   it("旧 v3 缺 coilEver/guideDone 时默认 false，音量档位可回推", () => {
