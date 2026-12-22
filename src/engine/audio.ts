@@ -212,6 +212,20 @@ export class AudioBus {
     this.tone(110, 0.28, "sawtooth", 0.05, 70);
     this.tone(146, 0.32, "square", 0.035, 90);
   }
+  partBreak(): void {
+    this.thr("part-break", 90, () => {
+      this.tone(90, 0.16, "sawtooth", 0.05, 42);
+      this.noise(0.12, 0.03, 240);
+      this.tone(520, 0.1, "square", 0.02, 180);
+    });
+  }
+  comboPing(kind: string, combo: number): void {
+    this.thr("combo-ping", 140, () => {
+      const base = kind === "part" ? 420 : kind === "coil" ? 520 : kind === "dodge" ? 640 : 480;
+      const freq = base + Math.min(12, combo) * 18;
+      this.tone(freq, 0.08, "triangle", 0.028, freq * 1.25);
+    });
+  }
   setCombatBeat(on: boolean): void {
     this.beatOn = on && this.enabled;
   }
