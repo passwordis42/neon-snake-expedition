@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite } from "pixi.js";
+import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
 import { LayeredSpriteRegistry } from "../assets/LayeredSpriteRegistry";
 import { APPLE, ARENA, COIL, MOVE, SUBGUN } from "../config/movement";
 import {
@@ -46,6 +46,7 @@ import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
 import { Input } from "./input";
 import { svgIcon } from "../ui/icons";
+import { drawHead, drawHull, drawTurret } from "../assets/procedural";
 
 type GameState = "menu" | "play" | "pause" | "ui" | "cutin" | "dying";
 
@@ -66,6 +67,7 @@ interface Seg {
   y: number;
   ang: number;
   aim: number;
+  recoil: number;
 }
 
 interface Enemy {
@@ -192,7 +194,9 @@ const $ = (id: string) => document.getElementById(id)!;
 export class Game {
   app = new Application();
   world = new Container();
+  floor = new TilingSprite({ texture: Texture.WHITE, width: ARENA.width, height: ARENA.height });
   fx = new Graphics();
+  fxTop = new Graphics();
   registry = new LayeredSpriteRegistry();
   save = new SaveManager();
   audio = new AudioBus();
@@ -234,6 +238,12 @@ export class Game {
   viewW = 1280;
   viewH = 720;
   zoom = 1;
+  shake = 0;
+  particles: { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; size: number }[] = [];
+  floats: { x: number; y: number; text: string; t: number; color: string; scale: number }[] = [];
+  muzzles: { x: number; y: number; ang: number; t: number; color: number }[] = [];
+  coilFx: { x: number; y: number; r: number; t: number } | null = null;
+  floorChapter = -1;
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -245,9 +255,12 @@ export class Game {
       resolution: Math.min(2, window.devicePixelRatio || 1),
     });
     $("stage").appendChild(this.app.canvas);
+    this.world.addChild(this.floor);
     this.world.addChild(this.fx);
     this.app.stage.addChild(this.world);
+    this.app.stage.addChild(this.fxTop);
     await this.registry.load("./assets/");
+    this.ensureFloor(0);
     this.input.attach(this.app.canvas);
     this.bindUi();
     this.showMenu();
@@ -395,6 +408,8 @@ export class Game {
     this.empT = Math.max(0, this.empT - dt);
     this.ghosts = this.ghosts.filter((g) => (g.t -= dt) > 0);
     this.lava = this.lava.filter((g) => (g.t -= dt) > 0);
+    this.updateFx(dt);
+    for (const s of R.segs) s.recoil = Math.max(0, s.recoil - dt * 8);
   }
 
   syncBody(): void {
@@ -455,7 +470,7 @@ export class Game {
           spd: SUBGUN.bulletSpeed,
           dmg,
           r: 4,
-          color: "#9ad7c8",
+          color: "#8aa8a0",
           alpha: SUBGUN.bulletAlpha,
           life: SUBGUN.range / SUBGUN.bulletSpeed,
         });
@@ -481,6 +496,12 @@ export class Game {
       s.cd -= dt * rate;
       if (s.cd > 0) continue;
       const fired = this.fireWeapon(s, i, syn);
+      if (fired) {
+        s.recoil = 1;
+        const mx = s.x + Math.cos(s.aim) * 22;
+        const my = s.y + Math.sin(s.aim) * 22;
+        this.muzzles.push({ x: mx, y: my, ang: s.aim, t: 0.08, color: parseInt(WEAPONS[s.weaponId].color.slice(1), 16) });
+      }
       s.cd = fired ? weaponCooldown(s.weaponId, s.weaponLv) * syn.cdMul : 0.12;
     }
     if (R.perks.drone) {
@@ -813,8 +834,11 @@ export class Game {
     if (e.freezeT > 0 && this.run?.char === "frost") dmg *= 1.35;
     if (opt?.syn?.superconduct && e.slowT > 0) dmg *= 1.25;
     if (opt?.syn?.detonate && e.poisonT > 0) dmg += 35;
+    const crit = dmg > 0 && Math.random() < 0.12;
     e.hp -= dmg;
     e.flash = 0.08;
+    this.spawnFloat(e.x, e.y - e.r, String(Math.round(dmg)), crit ? "#ffe27a" : "#ffffff", crit ? 1.35 : 1);
+    this.burst(e.x, e.y, crit ? 0xffe27a : 0xffffff, crit ? 8 : 4, 90);
     if (opt?.slow) e.slowT = Math.max(e.slowT, opt.slow);
     if (opt?.freeze) e.freezeT = Math.max(e.freezeT, e.boss ? opt.freeze * 0.3 : opt.freeze);
     this.audio.hit();
@@ -824,6 +848,8 @@ export class Game {
   killEnemy(e: Enemy): void {
     if (e.dead) return;
     e.dead = true;
+    this.burst(e.x, e.y, parseInt(e.color.slice(1), 16), e.boss ? 28 : 12, e.boss ? 220 : 140);
+    this.shake = Math.max(this.shake, e.boss ? 10 : 3.2);
     if (this.run) this.run.kills++;
     if (e.xp) this.pickups.push({ x: e.x, y: e.y, kind: "gem", v: e.xp * (this.blood > 0 ? 2 : 1) });
     if (e.gold && Math.random() < e.gold + 0.2) this.pickups.push({ x: e.x + 8, y: e.y, kind: "coin", v: 1 + Math.floor((this.run?.wave || 0) / 3) });
@@ -1191,6 +1217,7 @@ export class Game {
       y: tail.y,
       ang: tail.ang,
       aim: 0,
+      recoil: 0,
     });
   }
 
@@ -1238,6 +1265,7 @@ export class Game {
           y: tail.y,
           ang: tail.ang,
           aim: 0,
+          recoil: 0,
         });
       } else {
         if (old) rebuilt.push(old);
@@ -1291,6 +1319,7 @@ export class Game {
       y: tail.y,
       ang: tail.ang,
       aim: 0,
+      recoil: 0,
     });
     this.checkEvolve();
     void owned;
@@ -1345,6 +1374,11 @@ export class Game {
     }
     this.audio.coil();
     this.showBanner("盘绕绞杀");
+    this.shake = Math.max(this.shake, 8);
+    const cx = hit.loop.reduce((a, p) => a + p.x, 0) / hit.loop.length;
+    const cy = hit.loop.reduce((a, p) => a + p.y, 0) / hit.loop.length;
+    this.coilFx = { x: cx, y: cy, r: Math.sqrt(hit.area / Math.PI), t: 0.55 };
+    this.playCutin("盘绕绞杀", "闭合能量环", SNAKES[R.char].color);
   }
 
   updatePassives(dt: number): void {
@@ -1571,6 +1605,7 @@ export class Game {
         y: ARENA.height / 2,
         ang: 0,
         aim: 0,
+        recoil: 0,
       },
     ];
     this.run = {
@@ -1605,6 +1640,7 @@ export class Game {
     this.save.data.stats.runs++;
     this.save.persist();
     this.buildArena(0);
+    this.ensureFloor(0);
     this.beginWaveIntro();
     this.showPlayChrome(true);
   }
@@ -1674,6 +1710,7 @@ export class Game {
     if (!R || this.state !== "play" || R.ult < 100) return;
     R.ult = 0;
     this.playCutin("大招", SNAKES[R.char].ultName, SNAKES[R.char].color);
+    this.shake = Math.max(this.shake, 9);
     this.audio.ult();
     const sc = this.dmgMul();
     if (R.char === "neon") {
@@ -1747,6 +1784,7 @@ export class Game {
       const own = !!this.save.data.chars[id];
       const sel = this.save.data.char === id;
       return `<div class="card ${own ? "" : "lock"} ${sel ? "sel" : ""}" data-act="char" data-arg="${id}" style="color:${c.color}">
+        <canvas class="snake-preview" data-snake="${id}" width="176" height="84"></canvas>
         <div class="nm">${c.name}</div><div class="ds">${c.passive}</div>
         <div class="ev">大招 ${c.ultName}<br>${c.ultDesc}</div>
         <div>${own ? (sel ? "已选择" : "点击选择") : svgIcon("lock") + " " + c.cost + " 蛇魂"}</div>
@@ -1762,6 +1800,20 @@ export class Game {
       <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
       <div class="sub">WASD 或方向键八向移动，鼠标指向可瞄准转向，空格冲刺，E 释放大招。手机使用虚拟摇杆。</div>
     </div>`;
+    this.paintMenuPreviews();
+  }
+
+  paintMenuPreviews(): void {
+    document.querySelectorAll<HTMLCanvasElement>("canvas.snake-preview").forEach((cv) => {
+      const id = cv.dataset.snake as SnakeId;
+      const def = SNAKES[id];
+      const ctx = cv.getContext("2d")!;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(drawHull("normal"), 2, 22, 46, 46);
+      ctx.drawImage(drawHull("weapon"), 44, 16, 54, 54);
+      if (def.startWeapons[0]) ctx.drawImage(drawTurret(def.startWeapons[0]), 46, 18, 50, 50);
+      ctx.drawImage(drawHead(id), 96, 2, 78, 78);
+    });
   }
 
   showMeta(): void {
@@ -1832,11 +1884,15 @@ export class Game {
     const R = this.run!;
     const segs = R.segs
       .map((s, i) => {
-        if (i === 0) return `<div class="shop-seg">蛇头<br>${Math.ceil(s.hp)}/${s.maxHp}</div>`;
+        if (i === 0) return `<div class="shop-seg head"><canvas class="shop-ico" data-kind="head" width="48" height="48"></canvas>蛇头<div class="shop-hp"><i style="width:${(s.hp / s.maxHp) * 100}%"></i></div>${Math.ceil(s.hp)}/${s.maxHp}</div>`;
         const band = i <= 3 ? "front" : i <= 7 ? "mid" : "rear";
         const name = s.kind === "weapon" || s.kind === "ultimate" ? WEAPONS[s.weaponId!].name : s.kind === "heavy" ? "重甲护卫" : "普通节";
-        return `<div class="shop-seg ${band} ${this.shopSel === i ? "sel" : ""}" draggable="true" data-act="selSeg" data-arg="${i}" data-idx="${i}">
-          ${name}<br>${s.paralyzed ? "瘫痪" : Math.ceil(s.hp) + "/" + s.maxHp}<br>${band === "front" ? "前段" : band === "mid" ? "中段" : "尾段"}
+        const synBadge = this.synergyBadge(i);
+        return `<div class="shop-seg ${band} ${this.shopSel === i ? "sel" : ""} ${synBadge ? "linked" : ""}" draggable="true" data-act="selSeg" data-arg="${i}" data-idx="${i}">
+          ${synBadge ? `<div class="syn-badge">${synBadge}</div>` : ""}
+          <canvas class="shop-ico" data-kind="${s.kind}" data-weapon="${s.weaponId || ""}" width="48" height="48"></canvas>
+          <div class="shop-lv">${s.weaponId ? "Lv" + s.weaponLv : s.kind === "heavy" ? "重甲" : "普通"}</div>
+          ${name}<div class="shop-hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${s.paralyzed ? "瘫痪" : Math.ceil(s.hp) + "/" + s.maxHp}<br><span class="band-tag ${band}">${band === "front" ? "前段" : band === "mid" ? "中段" : "尾段"}</span>
         </div>`;
       })
       .join("");
@@ -1852,7 +1908,7 @@ export class Game {
     const miss = missingHp(R.segs);
     const repairCost = miss <= 0 ? 0 : Math.max(8, Math.round(miss * 0.35));
     const offers = BASE_WEAPON_IDS.slice(0, 5)
-      .map((id, i) => `<div class="card" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}"><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="goldt">金币 ${28 + R.wave * 3}</div></div>`)
+      .map((id, i) => `<div class="card shop-offer" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}"><canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="goldt">金币 ${28 + R.wave * 3}</div></div>`)
       .join("");
     $("overlay").classList.remove("hidden");
     $("overlay").innerHTML = `<div class="panel">
@@ -1868,6 +1924,33 @@ export class Game {
       <button class="alt" data-act="leaveShop">返回地图</button>
     </div>`;
     this.bindShopDrag();
+    this.paintShopIcons();
+  }
+
+  synergyBadge(i: number): string {
+    const R = this.run!;
+    const s = R.segs[i];
+    if (!s.weaponId) return "";
+    const mods = computeSynergy(i, s.weaponId, R.segs[i - 1]?.weaponId || null, R.segs[i + 1]?.weaponId || null);
+    if (mods.superconduct) return "超导";
+    if (mods.detonate) return "爆燃";
+    if (mods.overload) return "同频";
+    return "";
+  }
+
+  paintShopIcons(): void {
+    document.querySelectorAll<HTMLCanvasElement>("canvas.shop-ico").forEach((cv) => {
+      const ctx = cv.getContext("2d")!;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const weapon = cv.dataset.weapon as WeaponId | "";
+      const kind = cv.dataset.kind;
+      if (kind === "head" && this.run) ctx.drawImage(drawHead(this.run.char), 0, 0, cv.width, cv.height);
+      else if (weapon) {
+        ctx.drawImage(drawHull(kind === "ultimate" ? "ultimate" : "weapon"), 0, 0, cv.width, cv.height);
+        ctx.drawImage(drawTurret(weapon), 0, 0, cv.width, cv.height);
+      } else if (kind === "heavy") ctx.drawImage(drawHull("heavy"), 0, 0, cv.width, cv.height);
+      else ctx.drawImage(drawHull("normal"), 0, 0, cv.width, cv.height);
+    });
   }
 
   bindShopDrag(): void {
@@ -2039,6 +2122,7 @@ export class Game {
     else if (act === "relic") {
       this.addPerk(arg);
       this.buildArena(chapterOf(this.run!.wave));
+      this.ensureFloor(chapterOf(this.run!.wave));
       this.phase = "rest";
       this.state = "play";
       $("overlay").classList.add("hidden");
@@ -2054,50 +2138,250 @@ export class Game {
       this.run.heat[Number(arg)] = !this.run.heat[Number(arg)];
     } else if (act === "heatGo") {
       this.buildArena(chapterOf(this.run!.wave));
+      this.ensureFloor(chapterOf(this.run!.wave));
       this.phase = "rest";
       this.state = "play";
       $("overlay").classList.add("hidden");
     }
   }
 
+  ensureFloor(chapter: number): void {
+    if (this.floorChapter === chapter && this.floor.texture) return;
+    this.floor.texture = this.registry.get(`floors/${chapter}`);
+    this.floor.width = ARENA.width;
+    this.floor.height = ARENA.height;
+    this.floor.tileScale.set(1);
+    this.floorChapter = chapter;
+  }
+
+  updateFx(dt: number): void {
+    this.shake = Math.max(0, this.shake - dt * 18);
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      this.floats[i].y -= 28 * dt;
+      this.floats[i].t -= dt;
+      if (this.floats[i].t <= 0) this.floats.splice(i, 1);
+    }
+    for (let i = this.muzzles.length - 1; i >= 0; i--) {
+      this.muzzles[i].t -= dt;
+      if (this.muzzles[i].t <= 0) this.muzzles.splice(i, 1);
+    }
+    if (this.coilFx) {
+      this.coilFx.t -= dt;
+      if (this.coilFx.t <= 0) this.coilFx = null;
+    }
+    if (this.run) {
+      for (const s of this.run.segs) {
+        if (s.paralyzed && Math.random() < dt * 10) {
+          this.particles.push({ x: s.x + rnd(-8, 8), y: s.y, vx: rnd(-12, 12), vy: rnd(-40, -16), life: 0.7, max: 0.7, color: 0x6a6a72, size: 4 });
+        }
+        if (s.paralyzed && Math.random() < dt * 4) {
+          this.particles.push({ x: s.x, y: s.y, vx: rnd(-50, 50), vy: rnd(-50, 50), life: 0.12, max: 0.12, color: 0xffe27a, size: 2.4 });
+        }
+        if (!s.paralyzed && s.hp < s.maxHp * 0.55 && Math.random() < dt * 3) {
+          this.particles.push({ x: s.x, y: s.y, vx: rnd(-40, 40), vy: rnd(-40, 40), life: 0.1, max: 0.1, color: 0xffc060, size: 2 });
+        }
+      }
+    }
+  }
+
+  burst(x: number, y: number, color: number, n: number, spd: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = spd * (0.35 + Math.random() * 0.65);
+      this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.28 + Math.random() * 0.22, max: 0.5, color, size: 2 + Math.random() * 3 });
+    }
+  }
+
+  spawnFloat(x: number, y: number, text: string, color: string, scale: number): void {
+    this.floats.push({ x, y, text, t: 0.7, color, scale });
+    if (this.floats.length > 40) this.floats.shift();
+  }
+
   renderWorld(): void {
+    const chapter = chapterOf(this.run?.wave || 0);
+    this.ensureFloor(chapter);
+    const shakeX = this.shake ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = this.shake ? (Math.random() - 0.5) * this.shake : 0;
     this.world.scale.set(this.zoom);
-    this.world.x = this.viewW / 2 - this.cam.x * this.zoom;
-    this.world.y = this.viewH / 2 - this.cam.y * this.zoom;
+    this.world.x = this.viewW / 2 - this.cam.x * this.zoom + shakeX;
+    this.world.y = this.viewH / 2 - this.cam.y * this.zoom + shakeY;
     this.fx.clear();
-    const ch = CHAPTERS[chapterOf(this.run?.wave || 0)];
-    this.fx.rect(0, 0, ARENA.width, ARENA.height).fill({ color: ch.bg });
-    for (let x = 0; x <= ARENA.width; x += 80) this.fx.moveTo(x, 0).lineTo(x, ARENA.height).stroke({ width: 1, color: 0x1a2438, alpha: 0.35 });
-    for (let y = 0; y <= ARENA.height; y += 80) this.fx.moveTo(0, y).lineTo(ARENA.width, y).stroke({ width: 1, color: 0x1a2438, alpha: 0.35 });
-    this.fx.rect(0, 0, ARENA.width, ARENA.height).stroke({ width: 10, color: 0x1a2233 });
-    for (const h of this.hazards) {
-      if (h.kind === "boost") this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x1d4d62, alpha: 0.55 });
-      if (h.kind === "cover" && (h.hp || 0) > 0) this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x2a3348 });
-      if (h.kind === "vent") this.fx.circle(h.x + 35, h.y + 35, h.warn ? 54 : 28).stroke({ width: 3, color: h.warn ? 0xff3355 : 0x662211 });
-      if (h.kind === "gate") this.fx.circle(h.x + 20, h.y + 20, 22).stroke({ width: 3, color: 0x9b6bff });
-      if (h.kind === "tower" && (h.hp || 0) > 0) this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x1d6a62 });
+    this.fxTop.clear();
+    const ch = CHAPTERS[chapter];
+    this.fx.rect(0, 0, ARENA.width, ARENA.height).fill({ color: ch.bg, alpha: 0.18 });
+    this.drawArenaWalls(ch.accent);
+    for (const h of this.hazards) this.drawHazard(h);
+    if (this.phase === "rest") {
+      this.fx.circle(this.station.x, this.station.y, 62).stroke({ width: 4, color: 0x7dff9a, alpha: 0.85 });
+      this.fx.circle(this.station.x, this.station.y, 48).stroke({ width: 2, color: 0x3dffd0, alpha: 0.45 });
     }
-    if (this.phase === "rest") this.fx.circle(this.station.x, this.station.y, 54).stroke({ width: 3, color: 0x7dff9a });
-    for (const z of this.zones) this.fx.circle(z.x, z.y, z.r).fill({ color: 0x88ff66, alpha: 0.18 });
-    for (const p of this.pickups) {
-      const col = p.kind === "apple" ? 0xff5d6d : p.kind === "coin" ? 0xffd24a : p.kind === "crate" ? 0xffd24a : 0x7dffcf;
-      this.fx.circle(p.x, p.y, p.kind === "crate" ? 12 : 7).fill({ color: col });
+    for (const z of this.zones) {
+      const col = z.kind === "vent" || z.kind === "fire" ? 0xff5a22 : z.kind.startsWith("mine") ? 0xff5d78 : 0x88ff66;
+      this.fx.circle(z.x, z.y, z.r).fill({ color: col, alpha: 0.2 });
+      this.fx.circle(z.x, z.y, z.r).stroke({ width: 2, color: col, alpha: 0.55 });
     }
-    for (const p of this.portals) this.fx.circle(p.x, p.y, 22).stroke({ width: 3, color: 0xc9a0ff });
-    for (const a of this.altars) this.fx.rect(a.x - 12, a.y - 16, 24, 32).fill({ color: 0xff9f1c });
+    for (const p of this.portals) {
+      this.fx.circle(p.x, p.y, 26).stroke({ width: 3, color: 0xc9a0ff });
+      this.fx.circle(p.x, p.y, 16).stroke({ width: 2, color: 0xffffff, alpha: 0.45 });
+    }
+    for (const a of this.altars) {
+      this.fx.rect(a.x - 14, a.y - 18, 28, 36).fill({ color: 0x3a2410 });
+      this.fx.rect(a.x - 14, a.y - 18, 28, 36).stroke({ width: 2, color: 0xff9f1c });
+    }
     for (const e of this.enemies) {
-      this.fx.circle(e.x, e.y, e.r).fill({ color: e.flash > 0 ? 0xffffff : parseInt(e.color.slice(1), 16) });
-      if (e.segs) for (const s of e.segs) this.fx.circle(s.x, s.y, e.r * 0.7).fill({ color: 0x14554c });
+      if (e.type === "sniperE" && this.run) {
+        const h = this.run.segs[0];
+        this.fx.moveTo(e.x, e.y).lineTo(h.x, h.y).stroke({ width: 1.4, color: 0xff3355, alpha: 0.55 });
+      }
+      if (e.type === "charger") {
+        this.fx.moveTo(e.x, e.y).lineTo(e.x + Math.cos(Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x)) * 70, e.y + Math.sin(Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x)) * 70).stroke({ width: 2, color: 0xff3355, alpha: 0.5 });
+      }
+      if (e.type === "tank") this.fx.arc(e.x, e.y, e.r + 10, Math.PI * 0.55, Math.PI * 1.45).stroke({ width: 5, color: 0xd8b0ff, alpha: 0.8 });
+      if (e.segs) for (const s of e.segs) this.fx.circle(s.x, s.y, e.r * 0.62).fill({ color: 0x14554c, alpha: 0.9 });
+      if (e.boss) {
+        const ratio = Math.max(0, e.hp / e.maxHp);
+        this.fx.rect(e.x - 46, e.y - e.r - 18, 92, 8).fill({ color: 0x1a1018, alpha: 0.85 });
+        this.fx.rect(e.x - 46, e.y - e.r - 18, 92 * ratio, 8).fill({ color: parseInt(e.color.slice(1), 16) });
+        const phase = ratio < 0.35 ? 0.9 : ratio < 0.7 ? 0.55 : 0.28;
+        this.fx.circle(e.x, e.y, e.r + 8).stroke({ width: 3, color: parseInt(e.color.slice(1), 16), alpha: phase });
+      }
     }
-    for (const b of this.bullets) {
-      if (b.enemy) {
-        this.fx.circle(b.x, b.y, b.r + 2).fill({ color: 0xff4d9a });
-        this.fx.circle(b.x, b.y, b.r * 0.45).fill({ color: 0xffffff });
-      } else this.fx.circle(b.x, b.y, b.r).fill({ color: parseInt(b.color.slice(1), 16), alpha: b.alpha });
+    for (const b of this.bullets) this.drawBullet(b);
+    for (const m of this.muzzles) {
+      this.fx.circle(m.x, m.y, 8).fill({ color: 0xffffff, alpha: 0.85 });
+      this.fx.circle(m.x, m.y, 12).fill({ color: m.color, alpha: 0.45 });
+    }
+    if (this.coilFx) {
+      const k = 1 - this.coilFx.t / 0.55;
+      this.fx.circle(this.coilFx.x, this.coilFx.y, this.coilFx.r * (1 - k * 0.35)).stroke({ width: 6, color: 0x3dffd0, alpha: 0.85 });
+      this.fx.circle(this.coilFx.x, this.coilFx.y, this.coilFx.r * (0.4 + k * 0.5)).stroke({ width: 3, color: 0xffffff, alpha: 0.55 });
+      this.fx.rect(this.coilFx.x - 8, this.coilFx.y - this.coilFx.r, 16, this.coilFx.r * 2).fill({ color: 0x9ffff0, alpha: 0.18 });
+    }
+    for (const p of this.particles) {
+      this.fx.circle(p.x, p.y, p.size * (p.life / p.max)).fill({ color: p.color, alpha: Math.max(0.15, p.life / p.max) });
     }
     this.syncSprites();
-    if (this.cutin) {
-      this.fx.rect(this.cam.x - this.viewW / 2, this.cam.y - 80, this.viewW, 160).fill({ color: 0x000000, alpha: 0.55 });
+    this.drawFloats();
+    if (this.cutin) this.drawCutinBanner();
+  }
+
+  drawArenaWalls(accent: string): void {
+    const col = parseInt(accent.slice(1), 16);
+    this.fx.rect(0, 0, ARENA.width, ARENA.height).stroke({ width: 18, color: col, alpha: 0.85 });
+    this.fx.rect(10, 10, ARENA.width - 20, ARENA.height - 20).stroke({ width: 4, color: 0xffffff, alpha: 0.28 });
+    for (let x = 0; x < ARENA.width; x += 36) {
+      this.fx.moveTo(x, 0).lineTo(x + 18, 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
+      this.fx.moveTo(x, ARENA.height).lineTo(x + 18, ARENA.height - 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
+    }
+    for (let y = 0; y < ARENA.height; y += 36) {
+      this.fx.moveTo(0, y).lineTo(18, y + 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
+      this.fx.moveTo(ARENA.width, y).lineTo(ARENA.width - 18, y + 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
+    }
+  }
+
+  drawHazard(h: Hazard): void {
+    if (h.kind === "cover" && (h.hp || 0) <= 0) return;
+    if (h.kind === "tower" && (h.hp || 0) <= 0) return;
+    if (h.kind === "boost") {
+      this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x0c3040, alpha: 0.72 });
+      this.fx.rect(h.x, h.y, h.w, h.h).stroke({ width: 2, color: 0x3dffd0, alpha: 0.7 });
+      const shift = (this.time * 80) % 28;
+      for (let i = 0; i < 6; i++) {
+        const x = h.x + 12 + i * 34 + shift;
+        if (x > h.x + h.w - 10) continue;
+        this.fx.moveTo(x, h.y + h.h / 2).lineTo(x + 12, h.y + 12).lineTo(x + 12, h.y + h.h - 12).closePath().fill({ color: 0x7dffe8, alpha: 0.55 });
+      }
+    } else if (h.kind === "cover") {
+      this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x243044 });
+      this.fx.rect(h.x, h.y, h.w, h.h).stroke({ width: 2, color: 0x8aa0b8 });
+      for (let i = 0; i < 5; i++) this.fx.rect(h.x + 6 + i * 12, h.y + 4, 6, h.h - 8).fill({ color: 0xc9a227, alpha: 0.35 });
+    } else if (h.kind === "vent") {
+      const warn = !!h.warn;
+      this.fx.circle(h.x + 35, h.y + 35, 26).fill({ color: 0x2a1008, alpha: 0.9 });
+      this.fx.circle(h.x + 35, h.y + 35, warn ? 54 : 28).stroke({ width: warn ? 4 : 2, color: warn ? 0xff3355 : 0x662211, alpha: warn ? 0.95 : 0.7 });
+      if (warn) this.fx.circle(h.x + 35, h.y + 35, 54).fill({ color: 0xff3355, alpha: 0.12 });
+    } else if (h.kind === "gate") {
+      const spin = this.time * 1.6;
+      this.fx.circle(h.x + 20, h.y + 20, 24).stroke({ width: 3, color: 0x9b6bff });
+      this.fx.arc(h.x + 20, h.y + 20, 16, spin, spin + 2.2).stroke({ width: 3, color: 0xe0d0ff, alpha: 0.8 });
+    } else if (h.kind === "tower") {
+      this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x123830 });
+      this.fx.rect(h.x, h.y, h.w, h.h).stroke({ width: 2, color: 0x2dffd2 });
+      this.fx.circle(h.x + h.w / 2, h.y + 16, 8).fill({ color: 0x7dffe8, alpha: 0.85 });
+    }
+  }
+
+  drawBullet(b: Bullet): void {
+    const ang = Math.atan2(b.vy, b.vx);
+    if (b.enemy) {
+      const tx = b.x - Math.cos(ang) * 16;
+      const ty = b.y - Math.sin(ang) * 16;
+      this.fx.moveTo(tx, ty).lineTo(b.x, b.y).stroke({ width: b.r + 2, color: 0xff4d9a, alpha: 0.55 });
+      this.fx.circle(b.x, b.y, b.r + 3).stroke({ width: 2.4, color: 0xff7a22 });
+      this.fx.circle(b.x, b.y, b.r + 1.4).fill({ color: 0xff4d9a });
+      this.fx.circle(b.x, b.y, Math.max(2.2, b.r * 0.48)).fill({ color: 0xffffff });
+      return;
+    }
+    const sub = b.alpha <= 0.55 && b.r <= 4.5;
+    if (sub) {
+      this.fx.circle(b.x, b.y, b.r).fill({ color: 0x8aa8a0, alpha: 0.5 });
+      return;
+    }
+    const col = parseInt(b.color.slice(1), 16);
+    if (b.flame) {
+      this.fx.circle(b.x, b.y, b.r + 3).fill({ color: 0xff6a1a, alpha: 0.35 });
+      this.fx.circle(b.x, b.y, b.r).fill({ color: 0xffd27a, alpha: 0.8 });
+      return;
+    }
+    if (b.homing) {
+      this.fx.moveTo(b.x - Math.cos(ang) * 18, b.y - Math.sin(ang) * 18).lineTo(b.x, b.y).stroke({ width: 3, color: 0xb0b0b8, alpha: 0.45 });
+      this.fx.circle(b.x, b.y, b.r).fill({ color: col, alpha: 0.9 });
+      return;
+    }
+    if (b.orb) {
+      this.fx.circle(b.x, b.y, b.r + 4).fill({ color: col, alpha: 0.28 });
+      this.fx.circle(b.x, b.y, b.r).fill({ color: col, alpha: 0.85 });
+      this.fx.circle(b.x, b.y, b.r * 0.4).fill({ color: 0xffffff, alpha: 0.8 });
+      return;
+    }
+    if (b.boomer) {
+      this.fx.circle(b.x, b.y, b.r).stroke({ width: 3, color: col, alpha: 0.9 });
+      this.fx.circle(b.x - Math.cos(ang) * 10, b.y - Math.sin(ang) * 10, 4).fill({ color: col, alpha: 0.35 });
+      return;
+    }
+    this.fx.moveTo(b.x - Math.cos(ang) * 12, b.y - Math.sin(ang) * 12).lineTo(b.x, b.y).stroke({ width: 2.4, color: col, alpha: 0.45 });
+    this.fx.circle(b.x, b.y, b.r).fill({ color: col, alpha: Math.max(0.7, b.alpha) });
+    this.fx.circle(b.x, b.y, Math.max(1.6, b.r * 0.35)).fill({ color: 0xffffff, alpha: 0.75 });
+  }
+
+  drawFloats(): void {
+    const layer = document.getElementById("dmgLayer");
+    if (!layer) return;
+    layer.innerHTML = this.floats
+      .map((f) => {
+        const sx = this.world.x + f.x * this.zoom;
+        const sy = this.world.y + f.y * this.zoom;
+        const pop = f.t > 0.48 ? 1.28 : 1;
+        return `<div class="dmg-num" style="left:${sx}px;top:${sy}px;color:${f.color};transform:translate(-50%,-50%) scale(${f.scale * pop})">${f.text}</div>`;
+      })
+      .join("");
+  }
+
+  drawCutinBanner(): void {
+    if (!this.cutin) return;
+    const y = this.viewH * 0.38;
+    this.fxTop.rect(0, y, this.viewW, 92).fill({ color: 0x05060c, alpha: 0.72 });
+    this.fxTop.moveTo(0, y).lineTo(this.viewW, y - 18).stroke({ width: 3, color: 0xffffff, alpha: 0.35 });
+    this.fxTop.moveTo(0, y + 92).lineTo(this.viewW, y + 74).stroke({ width: 3, color: parseInt(this.cutin.color.slice(1), 16), alpha: 0.7 });
+    for (let i = 0; i < 16; i++) {
+      this.fxTop.moveTo(40 + i * 80, y + 8).lineTo(90 + i * 80, y + 84).stroke({ width: 2, color: 0xffffff, alpha: 0.12 });
     }
   }
 
@@ -2119,22 +2403,44 @@ export class Game {
       sp.scale.set(scale);
       sp.alpha = alpha;
     };
+    for (const h of this.hazards) {
+      if ((h.kind === "cover" || h.kind === "tower") && (h.hp || 0) <= 0) continue;
+      const hx = h.x + h.w / 2;
+      const hy = h.y + h.h / 2;
+      const sc = h.kind === "boost" ? Math.max(h.w, h.h) / 90 : h.kind === "cover" ? 0.72 : 0.7;
+      put("hz" + h.kind + h.x.toFixed(0) + h.y.toFixed(0), `hazards/${h.kind}`, hx, hy, h.kind === "gate" ? this.time * 0.8 : 0, sc, 0.95);
+    }
     if (this.run) {
       for (let i = this.run.segs.length - 1; i >= 0; i--) {
         const s = this.run.segs[i];
-        if (s.kind === "head") put("head", `heads/${this.run.char}`, s.x, s.y, s.ang, 0.62, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : 1);
+        if (s.kind === "head") put("head", `heads/${this.run.char}`, s.x, s.y, s.ang, 0.86, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : 1);
         else {
           const hull = s.kind === "heavy" ? "heavy" : s.kind === "ultimate" ? "ultimate" : s.kind === "weapon" ? "weapon" : "normal";
-          put("h" + s.id, `hulls/${hull}`, s.x, s.y, s.ang, s.kind === "ultimate" ? 0.7 : 0.55, s.paralyzed ? 0.45 : 1);
-          if (s.weaponId) put("t" + s.id, `turrets/${s.weaponId}`, s.x, s.y, s.aim, 0.5, s.paralyzed ? 0.4 : 1);
-          if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, 0.55, 0.8);
-          if (s.paralyzed) put("p" + s.id, "overlays/paralyzed", s.x, s.y, s.ang, 0.55, 0.9);
+          const hs = s.kind === "ultimate" ? 0.92 : s.kind === "heavy" ? 0.86 : 0.74;
+          put("h" + s.id, `hulls/${hull}`, s.x, s.y, s.ang, hs, s.paralyzed ? 0.42 : 1);
+          if (s.weaponId) {
+            const rec = s.recoil * 7;
+            put("t" + s.id, `turrets/${s.weaponId}`, s.x - Math.cos(s.aim) * rec, s.y - Math.sin(s.aim) * rec, s.aim, 0.68, s.paralyzed ? 0.38 : 1);
+          }
+          if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, 0.6, 0.55 + 0.35 * Math.abs(Math.sin(this.time * 14)));
+          if (s.paralyzed) put("p" + s.id, "overlays/paralyzed", s.x, s.y, s.ang, 0.62, 0.92);
         }
+      }
+      for (const p of this.pickups) {
+        const bob = Math.sin(this.time * 4 + p.x * 0.01) * 2;
+        put("pk" + p.kind + p.x.toFixed(0) + p.y.toFixed(0), `pickups/${p.kind}`, p.x, p.y + bob, this.time * (p.kind === "crate" ? 0.8 : 0.2), p.kind === "crate" ? 0.62 : 0.5, 1);
+        if (p.pull) this.fx.circle(p.x, p.y, 14).stroke({ width: 2, color: 0x7dffcf, alpha: 0.5 });
+      }
+      for (const e of this.enemies) {
+        if (e.boss) continue;
+        const sc = Math.max(0.55, e.r / 16);
+        put("e" + e.id, `enemies/${e.type}`, e.x, e.y, e.ang || Math.atan2((this.run.segs[0].y - e.y), (this.run.segs[0].x - e.x)), sc, e.flash > 0 ? 1 : 0.96);
+        if (e.flash > 0) put("ef" + e.id, `enemies/${e.type}`, e.x, e.y, 0, sc, 0.55);
       }
       const boss = this.enemies.find((e) => e.boss);
       if (boss) {
         const names = ["beetle", "furnace", "void", "python", "abyss"];
-        put("boss", `bosses/${names[boss.kind]}`, boss.x, boss.y, boss.ang, 0.9);
+        put("boss", `bosses/${names[boss.kind]}`, boss.x, boss.y, boss.ang, 1.12, boss.flash > 0 ? 1 : 0.98);
       }
     }
     for (const [k, sp] of this.sprites) {
@@ -2151,13 +2457,15 @@ export class Game {
     const head = R.segs[0];
     const chips = R.segs
       .map((s, i) => {
-        const name = i === 0 ? "头" : s.kind === "heavy" ? "甲" : s.kind === "ultimate" ? "极" : s.kind === "weapon" ? "武" : "普";
-        return `<div class="segchip ${s.paralyzed ? "para" : ""}">${name}<div class="hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div></div>`;
+        const name = i === 0 ? "头" : s.kind === "heavy" ? "甲" : s.kind === "ultimate" ? "极" : s.kind === "weapon" ? WEAPONS[s.weaponId!].name.slice(0, 2) : "普";
+        const tone = i === 0 ? "head" : s.kind;
+        return `<div class="segchip ${tone} ${s.paralyzed ? "para" : ""}"><span class="dot"></span>${name}<div class="hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div></div>`;
       })
       .join("");
     const boss = this.enemies.find((e) => e.boss);
     $("hud").innerHTML = `
-      <div class="hud-tl">
+      <div class="hud-tl hud-plate">
+        <div class="hud-kicker">${SNAKES[R.char].name}</div>
         <div class="bar"><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
         <div class="hud-label">蛇头 ${Math.ceil(head.hp)} / ${head.maxHp}</div>
         <div class="bar energy"><i style="width:${R.energy}%"></i></div>
@@ -2167,10 +2475,10 @@ export class Game {
         <div class="hud-label">金币 ${R.gold} · 得分 ${Math.floor(R.score)} · 蛇魂 ${this.save.data.souls}</div>
       </div>
       <div class="hud-tc">
-        <div>${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
-        <div>${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT)) + "s"}</div>
-        ${this.bannerT > 0 ? `<div>${this.banner}</div>` : ""}
-        ${this.cutin ? `<div>${this.cutin.title} ${this.cutin.sub}</div>` : ""}
+        <div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
+        <div class="wave-time">${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT)) + "s"}</div>
+        ${this.bannerT > 0 ? `<div class="banner-line">${this.banner}</div>` : ""}
+        ${this.cutin ? `<div class="banner-line">${this.cutin.title} ${this.cutin.sub}</div>` : ""}
       </div>
       <div class="hud-tr"><canvas class="minimap" id="minimap" width="132" height="88"></canvas></div>
       <div class="hud-bc"><div class="segstrip">${chips}</div></div>`;
@@ -2232,6 +2540,25 @@ export class Game {
       },
       giveWeapon: (id: WeaponId) => this.giveWeapon(id, 1),
       hurtHead: (n: number) => this.run && this.hurtSeg(this.run.segs[0], n),
+      stageCombatShot: () => {
+        if (!this.run) return;
+        const h = this.run.segs[0];
+        const types = ["grunt", "bomber", "tank", "sniperE", "charger", "splitter", "shooter"];
+        types.forEach((t, i) => {
+          const a = (i / types.length) * Math.PI * 2;
+          this.spawnEnemy(t, false, { x: h.x + Math.cos(a) * 180, y: h.y + Math.sin(a) * 140 });
+        });
+        this.dropCrate(h.x + 90, h.y + 40);
+        this.pickups.push({ x: h.x - 70, y: h.y + 50, kind: "apple", v: 1 });
+        this.pickups.push({ x: h.x + 40, y: h.y - 60, kind: "coin", v: 2 });
+        if (this.run.segs[2]) {
+          this.run.segs[2].hp = this.run.segs[2].maxHp * 0.4;
+        }
+        if (this.run.segs[1]) {
+          this.run.segs[1].paralyzed = this.run.segs[1].kind === "weapon";
+          if (this.run.segs[1].paralyzed) this.run.segs[1].hp = 0;
+        }
+      },
     };
     (window as unknown as { __NS: typeof api }).__NS = api;
   }

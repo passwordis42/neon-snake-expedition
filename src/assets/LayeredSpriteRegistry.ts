@@ -2,6 +2,7 @@ import { Texture } from "pixi.js";
 import { SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { BASE_WEAPON_IDS, EVOS, type WeaponId } from "../config/weapons";
 import { drawBoss, drawCutin, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
+import { drawEnemy, drawFloorTile, drawHazardSprite, drawPickup, ENEMY_TYPES } from "./proceduralWorld";
 
 export class LayeredSpriteRegistry {
   textures = new Map<string, Texture>();
@@ -27,6 +28,18 @@ export class LayeredSpriteRegistry {
     const bosses = ["beetle", "furnace", "void", "python", "abyss"];
     for (let i = 0; i < 5; i++) {
       jobs.push(this.loadOrDraw(`bosses/${bosses[i]}`, `${baseUrl}bosses/${bosses[i]}.png`, () => drawBoss(i)));
+    }
+    for (const type of ENEMY_TYPES) {
+      jobs.push(this.loadOrDraw(`enemies/${type}`, `${baseUrl}enemies/${type}.png`, () => drawEnemy(type)));
+    }
+    for (const kind of ["gem", "coin", "apple", "crate"] as const) {
+      jobs.push(this.loadOrDraw(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind)));
+    }
+    for (let i = 0; i < 4; i++) {
+      jobs.push(this.loadOrDraw(`floors/${i}`, `${baseUrl}floors/${i}.png`, () => drawFloorTile(i)));
+    }
+    for (const kind of ["boost", "cover", "vent", "gate", "tower"] as const) {
+      jobs.push(this.loadOrDraw(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(kind)));
     }
     await Promise.all(jobs);
   }
