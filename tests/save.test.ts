@@ -75,5 +75,7 @@ describe("存档迁移", () => {
     expect(data.bestRank).toBe("");
     expect(data.coilEver).toBe(false);
     expect(data.guideDone).toBe(false);
+    expect(data.daily.lastDate).toBe("");
+    expect(data.daily.history).toEqual([]);
   });
 });
