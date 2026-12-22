@@ -1,5 +1,5 @@
 {
-  "version": "4.0.0",
+  "version": "5.0.0",
   "style": "hand-drawn-japanese-anime-mecha",
   "orientation": "top-down-90deg-facing-right-0deg",
   "format": {
@@ -1507,6 +1507,116 @@
       "height": 256,
       "facing_deg": null,
       "alpha": true
+    },
+    "portraits/portrait_neon": {
+      "category": "portraits",
+      "key": "portrait_neon",
+      "pack": "v5",
+      "webp": "webp/portraits/portrait_neon.webp",
+      "png": "png/portraits/portrait_neon.png",
+      "width": 384,
+      "height": 512,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "portraits/portrait_lava": {
+      "category": "portraits",
+      "key": "portrait_lava",
+      "pack": "v5",
+      "webp": "webp/portraits/portrait_lava.webp",
+      "png": "png/portraits/portrait_lava.png",
+      "width": 384,
+      "height": 512,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "portraits/portrait_thunder": {
+      "category": "portraits",
+      "key": "portrait_thunder",
+      "pack": "v5",
+      "webp": "webp/portraits/portrait_thunder.webp",
+      "png": "png/portraits/portrait_thunder.png",
+      "width": 384,
+      "height": 512,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "portraits/portrait_frost": {
+      "category": "portraits",
+      "key": "portrait_frost",
+      "pack": "v5",
+      "webp": "webp/portraits/portrait_frost.webp",
+      "png": "png/portraits/portrait_frost.png",
+      "width": 384,
+      "height": 512,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "portraits/portrait_gold": {
+      "category": "portraits",
+      "key": "portrait_gold",
+      "pack": "v5",
+      "webp": "webp/portraits/portrait_gold.webp",
+      "png": "png/portraits/portrait_gold.png",
+      "width": 384,
+      "height": 512,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "vfx_hi/fusion_burst": {
+      "category": "vfx_hi",
+      "key": "fusion_burst",
+      "pack": "v5",
+      "webp": "webp/vfx_hi/fusion_burst.webp",
+      "png": "png/vfx_hi/fusion_burst.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "vfx_hi/overclock_wave": {
+      "category": "vfx_hi",
+      "key": "overclock_wave",
+      "pack": "v5",
+      "webp": "webp/vfx_hi/overclock_wave.webp",
+      "png": "png/vfx_hi/overclock_wave.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "vfx_hi/emp_shock": {
+      "category": "vfx_hi",
+      "key": "emp_shock",
+      "pack": "v5",
+      "webp": "webp/vfx_hi/emp_shock.webp",
+      "png": "png/vfx_hi/emp_shock.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "vfx_hi/boss_warning_emblem": {
+      "category": "vfx_hi",
+      "key": "boss_warning_emblem",
+      "pack": "v5",
+      "webp": "webp/vfx_hi/boss_warning_emblem.webp",
+      "png": "png/vfx_hi/boss_warning_emblem.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "bg/title_emblem": {
+      "category": "bg",
+      "key": "title_emblem",
+      "pack": "v5",
+      "webp": "webp/bg/title_emblem.webp",
+      "png": "png/bg/title_emblem.png",
+      "width": 512,
+      "height": 288,
+      "facing_deg": null,
+      "alpha": true
     }
   },
   "summary": {
@@ -1519,5 +1629,5 @@
   "v2_webp_bytes": 786476,
   "v3_count": 13,
   "v3_webp_bytes": 398796,
-  "total_assets": 115
+  "total_assets": 125
 }

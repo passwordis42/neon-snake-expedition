@@ -3,6 +3,8 @@ import { ENEMY, enemyPool, scaleHp } from "../config/enemies";
 import { APPLE } from "../config/movement";
 import { eliteChance } from "../config/r3";
 import { heatMods } from "./r4";
+import { endlessHpMul, endlessShotMul, endlessSpdMul, scaleDmgR5 } from "./r5";
+import { PERF_CAPS, ENDLESS_SCALE } from "../config/r5";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, weaponDps, type WeaponId } from "../config/weapons";
 
 export interface WaveSim {
@@ -88,14 +90,55 @@ export function shopPrice(waveIndex: number): number {
   return 28 + waveIndex * 3;
 }
 
-export function simulateHeatCurve(heat: number): { wave: number; ttk: number; enemyHpMul: number; bossHpMul: number }[] {
+export function simulateHeatCurve(heat: number): { wave: number; ttk: number; enemyHpMul: number; bossHpMul: number; appleCover: number }[] {
   const mods = heatMods(heat);
-  return simulateCampaign().map((w) => ({
-    wave: w.wave,
-    ttk: w.ttk * mods.enemyHp * (w.boss ? mods.bossHp : 1) * (mods.level >= 10 ? 1.08 : 1) * (mods.level >= 7 ? 1.04 : 1),
-    enemyHpMul: mods.enemyHp,
-    bossHpMul: mods.bossHp,
-  }));
+  return simulateCampaign().map((w) => {
+    const heal = w.heal * mods.appleHeal / Math.max(1, mods.appleInterval);
+    const loss = w.expectedLoss * mods.enemyDmg * (mods.level >= 10 ? 1.08 : 1);
+    return {
+      wave: w.wave,
+      ttk: w.ttk * mods.enemyHp * (w.boss ? mods.bossHp : 1) * (mods.level >= 10 ? 1.08 : 1) * (mods.level >= 7 ? 1.04 : 1),
+      enemyHpMul: mods.enemyHp,
+      bossHpMul: mods.bossHp,
+      appleCover: heal / Math.max(0.001, loss),
+    };
+  });
+}
+
+export function simulateEndlessWave(waveDisplay: number): {
+  wave: number;
+  k: number;
+  hpMul: number;
+  dmgMul: number;
+  spdMul: number;
+  shotMul: number;
+  enemyCap: number;
+  bulletCap: number;
+  particleCap: number;
+} {
+  const waveIndex = waveDisplay - 1;
+  return {
+    wave: waveDisplay,
+    k: Math.max(0, waveDisplay - 20),
+    hpMul: endlessHpMul(waveIndex),
+    dmgMul: scaleDmgR5(waveIndex),
+    spdMul: endlessSpdMul(waveIndex),
+    shotMul: endlessShotMul(waveIndex),
+    enemyCap: PERF_CAPS.enemies,
+    bulletCap: PERF_CAPS.enemyBullets,
+    particleCap: PERF_CAPS.particles,
+  };
+}
+
+export function endlessCapsHold(from = 21, to = 35): boolean {
+  for (let w = from; w <= to; w++) {
+    const s = simulateEndlessWave(w);
+    if (s.spdMul > ENDLESS_SCALE.spdCap + 1e-9) return false;
+    if (s.shotMul > ENDLESS_SCALE.shotCap + 1e-9) return false;
+    if (s.dmgMul > ENDLESS_SCALE.dmgCap + 1e-9) return false;
+    if (s.enemyCap > 65 || s.bulletCap > 220 || s.particleCap > 180) return false;
+  }
+  return true;
 }
 
 export function goldAtBossGates(): Record<number, number> {

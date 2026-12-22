@@ -51,8 +51,8 @@ export function heatMods(level: number): HeatMods {
     shotSpd: lv >= 1 ? 1.2 : 1,
     bossHp: lv >= 2 ? 1.25 : 1,
     bossPartHp: lv >= 2 ? 1.2 : 1,
-    appleHeal: lv >= 3 ? 0.75 : 1,
-    appleInterval: lv >= 3 ? 1.2 : 1,
+    appleHeal: lv >= 3 ? 0.85 : 1,
+    appleInterval: lv >= 3 ? 1.15 : 1,
     eliteRateAdd: lv >= 4 ? 0.1 : 0,
     eliteStartWave: lv >= 4 ? 2 : 3,
     enemyHp: lv >= 5 ? 1.3 : 1,
@@ -303,7 +303,8 @@ export function shopPriceOf(wave: number, heat: number, blackMarket: boolean): n
 
 export function repairCostOf(missing: number, heat: number): number {
   if (missing <= 0) return 0;
-  return Math.max(8, Math.round(missing * 0.35 * heatMods(heat).shopCost));
+  const mul = heat >= 8 ? Math.min(1.2, heatMods(heat).shopCost) : heatMods(heat).shopCost;
+  return Math.max(8, Math.round(missing * 0.35 * mul));
 }
 
 export { PRESET_IDS };

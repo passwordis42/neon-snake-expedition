@@ -22,6 +22,8 @@ export const V4_CUTINS = ["cutin_boss_beetle", "cutin_boss_furnace", "cutin_boss
 export const V4_AURAS = ["aura_frenzy", "aura_split", "aura_fortress", "aura_vamp"] as const;
 export const V4_DECALS = ["decal_ch1_neon", "decal_ch2_lava", "decal_ch3_void", "decal_ch4_waste"] as const;
 export const V4_PROJECTILES = ["proj_missile", "proj_blade", "proj_plasma"] as const;
+export const V5_PORTRAITS = ["portrait_neon", "portrait_lava", "portrait_thunder", "portrait_frost", "portrait_gold"] as const;
+export const V5_VFX_HI = ["boss_warning_emblem", "emp_shock", "fusion_burst", "overclock_wave"] as const;
 
 export const REQUIRED_HANDDRAWN = [
   ...V2_ENEMIES.map((id) => `enemies/${id}`),
@@ -38,6 +40,9 @@ export const REQUIRED_HANDDRAWN = [
   ...V4_AURAS.map((id) => `auras/${id}`),
   ...V4_DECALS.map((id) => `decals/${id}`),
   ...V4_PROJECTILES.map((id) => `projectiles/${id}`),
+  "bg/title_emblem",
+  ...V5_PORTRAITS.map((id) => `portraits/${id}`),
+  ...V5_VFX_HI.map((id) => `vfx_hi/${id}`),
 ] as const;
 
 const ALIAS: Record<string, string> = {
@@ -129,6 +134,13 @@ export class LayeredSpriteRegistry {
     }
     for (const kind of V4_PROJECTILES) {
       jobs.push(this.loadOptional(`projectiles/${kind}`, `${baseUrl}projectiles/${kind}.png`, () => drawPickup("crate")));
+    }
+    jobs.push(this.loadOptional("bg/title_emblem", `${baseUrl}bg/title_emblem.png`, () => drawFloorTile(0)));
+    for (const kind of V5_PORTRAITS) {
+      jobs.push(this.loadOptional(`portraits/${kind}`, `${baseUrl}portraits/${kind}.png`, () => drawHead("neon")));
+    }
+    for (const kind of V5_VFX_HI) {
+      jobs.push(this.loadOptional(`vfx_hi/${kind}`, `${baseUrl}vfx_hi/${kind}.png`, () => drawPickup("relic")));
     }
     await Promise.all(jobs);
     this.applyAliases();

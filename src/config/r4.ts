@@ -95,12 +95,12 @@ export const HEAT_LEVELS: {
   { lv: 0, id: "heat_none", name: "标准远征", desc: "无额外热度修正", soul: 0 },
   { lv: 1, id: "heat_shot_spd", name: "弹幕加速", desc: "敌弹速 +20%", soul: 20 },
   { lv: 2, id: "heat_boss_hp", name: "首领装甲", desc: "Boss 总血量 +25%，可破坏部位血量 +20%", soul: 40 },
-  { lv: 3, id: "heat_wither", name: "枯萎果园", desc: "苹果回复 -25%，刷新间隔 +20%", soul: 60 },
+  { lv: 3, id: "heat_wither", name: "枯萎果园", desc: "苹果回复 -15%，刷新间隔 +15%", soul: 60 },
   { lv: 4, id: "heat_elite_rate", name: "精英潮汐", desc: "精英率 +10%，Wave 2 起出现", soul: 80 },
   { lv: 5, id: "heat_enemy_hp", name: "硬化敌群", desc: "普通与精英敌兵血量 +30%", soul: 100 },
   { lv: 6, id: "heat_hazard_freq", name: "机关过载", desc: "地形机关触发频率 +35%", soul: 125 },
   { lv: 7, id: "heat_double_affix", name: "双重词条", desc: "第 3 章起精英怪 40% 携带双词条", soul: 150 },
-  { lv: 8, id: "heat_repair_cost", name: "昂贵维修", desc: "补给站修复与刷新费用 +35%", soul: 175 },
+  { lv: 8, id: "heat_repair_cost", name: "昂贵维修", desc: "补给站刷新费用 +35%，修复费涨幅上限 +20%", soul: 175 },
   { lv: 9, id: "heat_boss_rage", name: "提前狂怒", desc: "Boss 半血二阶段提前至 65% 触发", soul: 200 },
   { lv: 10, id: "heat_iron_snake", name: "钢铁战蛇", desc: "蛇头受击无敌帧 0.45 秒降至 0.34 秒，全敌伤 +20%", soul: 250 },
 ];
@@ -161,4 +161,6 @@ export const ELEMENT_WEAPONS: WeaponId[] = ["tesla", "frost", "poison", "stormgu
 
 export const PARTICLE_CAP = 180;
 export const BULLET_CAP = 280;
+export const ENEMY_CAP = 65;
+export const ENEMY_BULLET_CAP = 220;
 export const VFX_CAP = 48;

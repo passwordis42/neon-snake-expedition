@@ -11,6 +11,8 @@ interface BgmVoice {
 export class AudioBus {
   private ctx: AudioContext | null = null;
   enabled = true;
+  volume = 0.85;
+  bgmOn = true;
   private last: Record<string, number> = {};
   private beatT = 0;
   private beatOn = false;
@@ -24,6 +26,21 @@ export class AudioBus {
       this.beatOn = false;
       this.stopBgm(0.12);
     } else if (this.bgm) {
+      const keep = this.bgm;
+      this.bgm = null;
+      this.playBgm(keep);
+    }
+  }
+
+  setVolume(v: number): void {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.master) this.master.gain.value = this.volume;
+  }
+
+  setBgmOn(v: boolean): void {
+    this.bgmOn = v;
+    if (!v) this.stopBgm(0.12);
+    else if (this.bgm) {
       const keep = this.bgm;
       this.bgm = null;
       this.playBgm(keep);
@@ -49,7 +66,7 @@ export class AudioBus {
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq2), t + dur);
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(vol * this.volume, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(ctx.destination);
     o.start(t);
@@ -69,7 +86,7 @@ export class AudioBus {
     filter.type = "highpass";
     filter.frequency.value = hp;
     const g = ctx.createGain();
-    g.gain.value = vol;
+    g.gain.value = vol * this.volume;
     src.connect(filter).connect(g).connect(ctx.destination);
     src.start();
   }
@@ -157,11 +174,11 @@ export class AudioBus {
     if (this.bgm === track && this.voices.length) return;
     this.stopBgm(0.45);
     this.bgm = track;
-    if (!this.enabled) return;
+    if (!this.enabled || !this.bgmOn) return;
     const ctx = this.ac();
     if (!ctx) return;
     this.master = this.master || ctx.createGain();
-    this.master.gain.value = 1;
+    this.master.gain.value = this.volume;
     this.master.connect(ctx.destination);
     const spec = {
       menu: { freqs: [110, 164.8, 196], type: "sine" as OscillatorType, vol: 0.018, lfo: 0.08 },

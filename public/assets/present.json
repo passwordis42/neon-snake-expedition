@@ -4,6 +4,7 @@
   "auras/aura_split.webp",
   "auras/aura_vamp.webp",
   "bg/hangar_hero.webp",
+  "bg/title_emblem.webp",
   "boss_cutins/cutin_boss_abyss_eye.webp",
   "boss_cutins/cutin_boss_beetle.webp",
   "boss_cutins/cutin_boss_furnace.webp",
@@ -71,6 +72,11 @@
   "pickups/portal.webp",
   "pickups/relic.webp",
   "pickups/xp.webp",
+  "portraits/portrait_frost.webp",
+  "portraits/portrait_gold.webp",
+  "portraits/portrait_lava.webp",
+  "portraits/portrait_neon.webp",
+  "portraits/portrait_thunder.webp",
   "projectiles/proj_blade.webp",
   "projectiles/proj_missile.webp",
   "projectiles/proj_plasma.webp",
@@ -117,5 +123,9 @@
   "vfx/explosion_ring.webp",
   "vfx/heal_pulse.webp",
   "vfx/hit_spark.webp",
-  "vfx/shield_dome.webp"
+  "vfx/shield_dome.webp",
+  "vfx_hi/boss_warning_emblem.webp",
+  "vfx_hi/emp_shock.webp",
+  "vfx_hi/fusion_burst.webp",
+  "vfx_hi/overclock_wave.webp"
 ]
