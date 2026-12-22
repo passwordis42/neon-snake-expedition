@@ -115,6 +115,24 @@ import {
   type DailyMods,
   type Gizmo,
 } from "../gameplay/r10";
+import { COIL_POLY, DASH_GHOST, FUSION_SHOW, GRAZE, MAGNETIC_FIELD, R11_MUTATORS, type R11MutatorId } from "../config/r11";
+import {
+  assignEliteTraits,
+  bumpBounty,
+  canSplitCore,
+  collectGrazeThreats,
+  createBounty,
+  inMagneticField,
+  magneticSlowMul,
+  mirrorShieldMul,
+  overdriveCritAdd,
+  overdriveSpdMul,
+  shouldStartBounty,
+  splitCoreSpawn,
+  tickBounty,
+  tryGraze,
+  type BountyState,
+} from "../gameplay/r11";
 import {
   createGuideState,
   guideCopy,
@@ -301,6 +319,9 @@ interface Enemy {
   skillKind?: "charge" | "laser" | "star" | "furnace";
   slowMul?: number;
   burnMulT?: number;
+  mutators?: R11MutatorId[];
+  splitChild?: boolean;
+  grazed?: boolean;
 }
 
 interface Bullet {
@@ -332,6 +353,7 @@ interface Bullet {
   trav?: number;
   seg?: number;
   hit: Set<number>;
+  grazed?: boolean;
 }
 
 interface Pickup {
@@ -436,6 +458,12 @@ interface Run {
   shopBuys: number;
   gizmoFireT: number;
   appleDropT: number;
+  bountyDone: boolean[];
+  bountyWins: number;
+  bountyGold: number;
+  bountySouls: number;
+  grazeCount: number;
+  grazeUltWave: number;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -557,6 +585,15 @@ export class Game {
   skillReadyPulse: Record<string, number> = { q: 0, e: 0, ult: 0, dash: 0 };
   comboGoldPulse = 0;
   comboGoldPrevTier: 0 | 10 | 25 | 50 = 0;
+  bounty: BountyState | null = null;
+  bountyFlashT = 0;
+  waveEventFired = false;
+  grazeCd = 0;
+  magFields: { x: number; y: number; r: number; t: number }[] = [];
+  fusionShow: { t: number; name: string; x: number; y: number } | null = null;
+  coilPoly: { pts: { x: number; y: number }[]; t: number } | null = null;
+  dashGhosts: { x: number; y: number; t: number; layer: number }[] = [];
+  heatVentLatch = new Set<number>();
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -827,6 +864,8 @@ export class Game {
     }
     let spd = currentSpeed(dashing, R.energy, 1 + 0.06 * (R.perks.agile || 0));
     spd *= this.boostMul(head.x, head.y);
+    const inMag = this.magFields.some((f) => inMagneticField(head.x, head.y, f.x, f.y, f.r));
+    spd *= magneticSlowMul(inMag, dashing);
     head.x = clamp(head.x + Math.cos(R.heading) * spd * dt, ARENA.margin, ARENA.width - ARENA.margin);
     head.y = clamp(head.y + Math.sin(R.heading) * spd * dt, ARENA.margin, ARENA.height - ARENA.margin);
     this.trail.push(head.x, head.y);
@@ -838,6 +877,7 @@ export class Game {
     this.updateWeapons(dt);
     this.updateBullets(dt);
     this.updateEnemies(dt);
+    this.tryWorldGraze();
     this.updatePickups(dt);
     this.updateCoil(dt);
     this.tickCoilPull(dt);
@@ -847,6 +887,7 @@ export class Game {
     this.updateUltFx(dt);
     this.updateR3(dt);
     this.updateR4(dt);
+    this.tickR11(dt);
     if (this.pocket) this.updatePocket(dt);
     else this.updateWave(dt);
     const k = 1 - Math.exp(-dt * MOVE.cameraLerp);
@@ -1375,8 +1416,12 @@ export class Game {
       return;
     }
     const chips = this.run?.chips || [];
-    if (Math.random() < 0.05 + 0.08 * (this.run?.perks.crit || 0) + (opt?.critRate || 0)) dmg *= 2 + (opt?.critDmg || 0);
+    const overCrit = e.mutators?.includes("overdrive_frenzy") ? overdriveCritAdd(e.hp, e.maxHp) : 0;
+    if (Math.random() < 0.05 + 0.08 * (this.run?.perks.crit || 0) + (opt?.critRate || 0) + overCrit) dmg *= 2 + (opt?.critDmg || 0);
     if (e.type === "shielder") dmg *= shielderDamageMul(e.ang, opt?.fromX, opt?.fromY, e.x, e.y, opt);
+    if (e.mutators?.includes("mirror_shield")) {
+      dmg *= mirrorShieldMul({ enemyAng: e.ang, fromX: opt?.fromX, fromY: opt?.fromY, ex: e.x, ey: e.y, coil: !!opt?.coil });
+    }
     if (e.affix === "elite_shield" && (e.shieldHp || 0) > 0) {
       const next = applyEliteShield(e.shieldHp || 0, dmg, !!(opt?.flame || opt?.explosive || opt?.src === "flamer" || opt?.src === "dragon" || opt?.src === "missile"));
       e.shieldHp = next.shield;
@@ -1450,7 +1495,12 @@ export class Game {
       this.dropCrate(e.x, e.y);
     }
     if (e.type === "splitter") for (let i = 0; i < 2; i++) this.spawnEnemy("mini");
-    if (e.elite && !e.boss && Math.random() < ELITE.crateChance) {
+    if (e.mutators?.includes("magnetic_field")) {
+      this.magFields.push({ x: e.x, y: e.y, r: MAGNETIC_FIELD.radius, t: MAGNETIC_FIELD.duration });
+    }
+    if (canSplitCore(e)) this.spawnSplitCore(e);
+    if (e.elite && !e.boss && !e.splitChild) this.noteBounty("elite_hunter", 1);
+    if (e.elite && !e.boss && !e.splitChild && Math.random() < ELITE.crateChance) {
       if (Math.random() < 0.5) this.dropCrate(e.x, e.y);
       else this.pickups.push({ x: e.x, y: e.y, kind: "relic", v: 1 });
     }
@@ -1596,7 +1646,8 @@ export class Game {
       e.ang = Math.atan2(dy, dx);
       const baseSpd = ENEMY[e.type]?.spd || e.spd;
       const slowMul = e.slowT > 0 ? ((e as Enemy & { slowMul?: number }).slowMul || 0.55) : 1;
-      const rawSpd = e.spd * slowMul * (this.surgeT > 0 ? EVENT_RULES.surgeEnemySpd : 1) * (this.run.blackMarket ? 1.18 : 1) * this.dailyMods().enemySpdMul;
+      const frenzyMul = e.mutators?.includes("overdrive_frenzy") ? overdriveSpdMul(e.hp, e.maxHp) : 1;
+      const rawSpd = e.spd * slowMul * frenzyMul * (this.surgeT > 0 ? EVENT_RULES.surgeEnemySpd : 1) * (this.run.blackMarket ? 1.18 : 1) * this.dailyMods().enemySpdMul;
       const sp = e.boss ? rawSpd : Math.min(rawSpd, baseSpd * 1.45);
       if (e.boss) this.bossAI(e, dt, ux, uy, d);
       else if (e.type === "shooter" || e.type === "sniperE") {
@@ -1746,7 +1797,9 @@ export class Game {
     const w = this.run.wave;
     const live = this.enemies.filter((e) => !e.dead).length;
     const comp = overflowCompensation(live, this.run.overflowSkip);
-    const affix = elite || (comp.eliteAdd > 0 && Math.random() < comp.eliteAdd) ? pickEliteAffix() : undefined;
+    const asElite = !!(elite || (comp.eliteAdd > 0 && Math.random() < comp.eliteAdd));
+    const traits = assignEliteTraits({ wave: w, heat: this.run.heat, elite: asElite });
+    const affix = traits.r3[0];
     const mods = affix ? ELITE_MODS[affix] : null;
     const hp = D.hp * scaleHp(w) * (mods ? mods.hp : 1) * heatMods(this.run.heat).enemyHp * comp.hpMul;
     const e: Enemy = {
@@ -1758,11 +1811,11 @@ export class Game {
       maxHp: hp,
       spd: D.spd * capEnemySpdMul((mods ? mods.spd : 1) * (isEndlessWave(w) ? Math.min(1.45, 1 + 0.028 * Math.max(0, displayedWaveOf(w) - 20)) : 1)),
       dmg: D.dmg * scaleDmg(w) * (mods ? mods.dmg : 1) * heatMods(this.run.heat).enemyDmg,
-      r: D.r * (mods ? ELITE.radiusMul : 1),
+      r: D.r * (asElite ? ELITE.radiusMul : 1),
       color: D.color,
       xp: D.xp,
       gold: D.gold,
-      elite,
+      elite: asElite,
       boss: false,
       kind: 0,
       ang: 0,
@@ -1776,6 +1829,8 @@ export class Game {
       flash: 0,
       dead: false,
       affix,
+      affix2: traits.r3[1],
+      mutators: traits.r11,
       fireMul: mods ? mods.fire : 1,
       shieldHp: mods?.shield ? hp * mods.shield : 0,
       shieldMax: mods?.shield ? hp * mods.shield : 0,
@@ -1787,10 +1842,9 @@ export class Game {
       e.trail = [];
       e.segs = Array.from({ length: 6 }, () => ({ x: p.x, y: p.y, hp: 1, maxHp: 1 }));
     }
-    if (affix && heatMods(this.run.heat).doubleAffix && chapterOf(w) >= 2 && Math.random() < 0.4) {
-      const second = pickDoubleAffix(affix);
-      const liveDual = this.enemies.filter((x) => x.affix && x.affix2 && !x.dead).length;
-      if (dualAffixAllowed(type, affix, second, this.run.heat, liveDual)) e.affix2 = second;
+    if (traits.all.length > (this.run.heat >= 7 ? 2 : 1)) {
+      e.affix2 = undefined;
+      e.mutators = (e.mutators || []).slice(0, Math.max(0, (this.run.heat >= 7 ? 2 : 1) - (e.affix ? 1 : 0)));
     }
     this.enemies.push(e);
     return e;
@@ -2105,7 +2159,7 @@ export class Game {
     R.segs = R.segs.filter((s) => s.id !== partner.id);
     this.save.data.evos[ev.to] = true;
     this.save.persist();
-    this.playCutin("究极合体", WEAPONS[ev.to].name, WEAPONS[ev.to].color);
+    this.playFusionShowcase(WEAPONS[ev.to].name, main.x, main.y);
     this.audio.evo();
     this.spawnVfx("vfx_hi/fusion_burst", main.x, main.y, 168, 0.55);
     this.syncBody();
@@ -2185,6 +2239,8 @@ export class Game {
     this.playCutin("盘绕绞杀", `COIL ×${Math.max(1, coilKills)}`, SNAKES[R.char].color);
     this.maybeSpeedLines(coilKills);
     this.chargeGizmosFromCoil(hit);
+    this.coilPoly = { pts: hit.loop.map((p) => ({ x: p.x, y: p.y })), t: COIL_POLY.duration };
+    if (coilKills >= 5) this.noteBounty("coil_kill_5", 5);
   }
 
   updatePassives(dt: number): void {
@@ -2543,6 +2599,12 @@ export class Game {
       shopBuys: 0,
       gizmoFireT: 0,
       appleDropT: DAILY_RULES.appleDropInterval,
+      bountyDone: [false, false, false, false],
+      bountyWins: 0,
+      bountyGold: 0,
+      bountySouls: 0,
+      grazeCount: 0,
+      grazeUltWave: 0,
     };
     for (const id of def.startWeapons) this.giveWeapon(id, 1);
     if (daily) {
@@ -2638,6 +2700,11 @@ export class Game {
     this.eventDelay = eventTriggerDelay();
     this.surgeT = 0;
     this.bountyId = null;
+    this.bounty = null;
+    this.waveEventFired = false;
+    this.grazeCd = 0;
+    this.heatVentLatch.clear();
+    if (this.run) this.run.grazeUltWave = 0;
     this.applyRouteWaveSetup();
     $("overlay").classList.add("hidden");
     $("overlay").classList.remove("menu-hangar", "settle-scene", "settle-win", "settle-lose");
@@ -3157,42 +3224,49 @@ export class Game {
         const preview = shopPreviewHtml(previewShopPurchase(shopSegs, id));
         const dmgPct = Math.max(8, Math.min(100, Math.round((WEAPONS[id].dmg / Math.max(ownedAvg, WEAPONS[id].dmg)) * 100)));
         const cdPct = Math.max(8, Math.min(100, Math.round((0.9 / Math.max(0.12, WEAPONS[id].cd || 0.9)) * 70)));
-        return `<div class="card shop-offer ${R.shopLocked[i] ? "locked" : ""}" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" data-inspect-w="${id}" style="color:${WEAPONS[id].color}">${R.shopLocked[i] ? `<span class="lock-keep">锁定商品保留至下波</span>` : ""}<button type="button" class="inspect-btn" data-act="inspectW" data-arg="${id}" aria-label="详情速查">i</button><canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="lv-ico-frame shop-svg">${weaponIcon(id, 22)}</div><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="stat-bars"><span>伤害</span><i style="width:${dmgPct}%"></i><span>射速</span><i class="rate" style="width:${cdPct}%"></i></div>${preview}<div class="goldt">${svgIcon("gold", 14)} ${price}</div><button type="button" class="alt lock-btn" data-act="lockOffer" data-arg="${i}">${svgIcon("lock", 12)} ${R.shopLocked[i] ? "已锁定" : "锁定"}</button></div>`;
+        return `<div class="card shop-offer ${R.shopLocked[i] ? "locked" : ""}" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" data-inspect-w="${id}" style="color:${WEAPONS[id].color}">${R.shopLocked[i] ? `<span class="lock-keep">锁定商品保留至下波</span>` : ""}<button type="button" class="inspect-btn" data-act="inspectW" data-arg="${id}" aria-label="详情速查">i</button><div class="shop-art"><canvas class="shop-ico" data-weapon="${id}" width="48" height="48"></canvas><span class="shop-school" title="${WEAPONS[id].school}">${weaponIcon(id, 16)}</span></div><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="stat-bars"><span>伤害</span><i style="width:${dmgPct}%"></i><span>射速</span><i class="rate" style="width:${cdPct}%"></i></div>${preview}<div class="goldt">${svgIcon("gold", 14)} ${price}</div><div class="shop-offer-actions"><button type="button" class="buy-btn" data-act="buyW" data-arg="${id}">购买</button><button type="button" class="alt lock-btn" data-act="lockOffer" data-arg="${i}">${svgIcon("lock", 12)} ${R.shopLocked[i] ? "已锁定" : "锁定"}</button></div></div>`;
       })
       .join("");
     const lockedN = R.shopLocked.filter(Boolean).length;
     const nextZone = R.route ? ROUTES[R.route].name : "未选定战区";
     const rerollCost = shopRerollCost(R.heat, R.shopRerollN);
     const rerollText = shopRerollLabel(R.shopFreeRefresh, R.blackMarket, rerollCost);
+    this.hideInspect(false);
     $("overlay").classList.remove("hidden");
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel shop-panel">
-      <h2>中央补给站</h2>
-      <div class="shop-head">
-        <span>${svgIcon("gold", 14)} 金币 ${R.gold}</span>
-        <span>下一波 ${nextZone}</span>
-        <span>锁定 ${lockedN}</span>
-        <span>刷新 ${R.shopFreeRefresh > 0 || R.blackMarket ? "免费" : rerollCost + " 金币"}</span>
+      <div class="shop-title-row">
+        <h2>中央补给站</h2>
+        <div class="shop-head">
+          <span>${svgIcon("gold", 14)} 金币 ${R.gold}</span>
+          <span>下一波 ${nextZone}</span>
+          <span>锁定 ${lockedN}</span>
+        </div>
       </div>
-      <div class="sub">拖拽或点选两节交换顺序 · 前中尾站位会高亮<span class="desk-key"> · R 刷新 · Enter/空格 下一波</span></div>
-      <div class="preset-row">${PRESET_IDS.map((id) => `<button class="alt preset-btn" data-act="preset" data-arg="${id}">${r34Icon(PRESETS[id].icon, 16)} ${PRESETS[id].name}</button>`).join("")}</div>
-      <div class="shop-bands">
-        <span class="band-tag front">前段 1-3 · 近战/散射 +15% · 护甲 +1</span>
-        <span class="band-tag mid">中段 4-7 · 冷却 -10% · 双侧共鸣</span>
-        <span class="band-tag rear">尾段 8+ · 射程 +20% · 后排伤害 +18%</span>
+      <div class="shop-body">
+        <div class="cards shop-offers">${offers}</div>
+        <div class="preset-row">${PRESET_IDS.map((id) => `<button class="alt preset-btn" data-act="preset" data-arg="${id}">${r34Icon(PRESETS[id].icon, 16)} ${PRESETS[id].name}</button>`).join("")}</div>
+        <div class="shop-bands">
+          <span class="band-tag front">前段 1-3 · 近战/散射 +15% · 护甲 +1</span>
+          <span class="band-tag mid">中段 4-7 · 冷却 -10% · 双侧共鸣</span>
+          <span class="band-tag rear">尾段 8+ · 射程 +20% · 后排伤害 +18%</span>
+        </div>
+        <div class="shop-segs" id="shopSegs">${segs}</div>
+        <div class="chip-strip">${R.chips.length ? R.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].desc}">${chipIcon(id, 16)} ${CHIPS[id].name}</span>`).join("") : "尚未装入核心芯片"}</div>
+        ${R.shopChip ? `<div class="chip-shop"><b>限时芯片</b> ${chipIcon(R.shopChip, 18)} ${CHIPS[R.shopChip].name} · ${CHIPS[R.shopChip].desc} <button data-act="buyChip" ${R.gold < CHIP_PRICE ? "disabled" : ""}>${svgIcon("gold", 14)} ${CHIP_PRICE}</button></div>` : ""}
+        <div class="syn-line">${syn.join(" ｜ ") || "当前没有邻接共鸣"}</div>
+        <div class="shop-tools">
+          <button data-act="repair" ${R.gold < repairCost || miss <= 0 ? "disabled" : ""}>${svgIcon("repair", 16)} 一键修复 ${repairCost} 金币</button>
+          <button class="alt" data-act="fuse">${svgIcon("fuse", 16)} 手动三合一融合</button>
+          <button class="alt" data-act="sell" ${this.shopSel < 1 ? "disabled" : ""}>卖出武器并退回普通节</button>
+        </div>
+        ${isEndlessWave(R.wave) || R.endless ? this.endlessShopHtml() : ""}
       </div>
-      <div class="shop-segs" id="shopSegs">${segs}</div>
-      <div class="chip-strip">${R.chips.length ? R.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].desc}">${chipIcon(id, 16)} ${CHIPS[id].name}</span>`).join("") : "尚未装入核心芯片"}</div>
-      ${R.shopChip ? `<div class="chip-shop"><b>限时芯片</b> ${chipIcon(R.shopChip, 18)} ${CHIPS[R.shopChip].name} · ${CHIPS[R.shopChip].desc} <button data-act="buyChip" ${R.gold < CHIP_PRICE ? "disabled" : ""}>${svgIcon("gold", 14)} ${CHIP_PRICE}</button></div>` : ""}
-      <div class="syn-line">${syn.join(" ｜ ") || "当前没有邻接共鸣"}</div>
-      <button data-act="repair" ${R.gold < repairCost || miss <= 0 ? "disabled" : ""}>${svgIcon("repair", 16)} 一键修复 ${repairCost} 金币</button>
-      <button class="alt" data-act="fuse">${svgIcon("fuse", 16)} 手动三合一融合</button>
-      <button class="alt" data-act="sell" ${this.shopSel < 1 ? "disabled" : ""}>卖出武器并退回普通节</button>
-      <div class="cards">${offers}</div>
-      <button class="alt" data-act="rerollShop">${rerollText}${R.shopFreeRefresh > 0 || R.blackMarket ? "" : " " + svgIcon("gold", 14) + " " + rerollCost}<span class="hotkey-cap inline">R</span></button>
-      ${isEndlessWave(R.wave) || R.endless ? this.endlessShopHtml() : ""}
-      <button class="gold" data-act="nextWave">开始下一波<span class="hotkey-cap inline">Enter</span></button>
-      <button class="alt" data-act="leaveShop">返回地图</button>
+      <div class="shop-footer">
+        <button class="alt" data-act="rerollShop">${rerollText}${R.shopFreeRefresh > 0 || R.blackMarket ? "" : " " + svgIcon("gold", 14) + " " + rerollCost}<span class="hotkey-cap inline">R</span></button>
+        <button class="gold" data-act="nextWave">开始下一波<span class="hotkey-cap inline">Enter</span></button>
+        <button class="alt" data-act="leaveShop">返回地图</button>
+      </div>
     </div>`;
     this.bindShopDrag();
     this.paintShopIcons();
@@ -3328,7 +3402,7 @@ export class Game {
       ${this.rankBannerHtml()}
       ${this.run.daily ? `<div class="daily-settle"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><span class="daily-badge">今日挑战</span>${this.dailyRefresh ? `<span class="daily-best">刷新今日最佳</span>` : ""}${this.dailyFirstClear ? `<span class="daily-best">首通 +${DAILY_RULES.firstClearSouls} 蛇魂</span>` : ""}</div>` : ""}
       <div class="souls" style="font-size:36px">+${souls} 蛇魂</div>
-      <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高DPS ${Math.round(this.save.data.stats.bestDps)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
+      <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>赏金 ${this.run.bountyWins}</span><span>擦弹 ${this.run.grazeCount}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高DPS ${Math.round(this.save.data.stats.bestDps)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
       ${this.settleBuildHtml()}
       ${this.dpsReportHtml()}
       <div class="settle-actions"><button data-act="meta">进化树</button><button class="gold" data-act="retrySame">同蛇再来一局<span class="hotkey-cap inline">Enter</span></button><button class="alt" data-act="menu">返回机库</button></div></div>`;
@@ -3354,6 +3428,7 @@ export class Game {
       <div class="settle-build-row"><span class="settle-snake">${snakeIcon(this.run.char, 16)} ${summary.snakeName}</span>${bonds}</div>
       <div class="settle-build-row"><span>芯片 ${summary.chipCount}</span>${chips}</div>
       <div class="settle-build-row"><span>最高 Combo ${summary.maxCombo}</span><span>破部位 ${summary.partsBroken}</span></div>
+      <div class="settle-build-row"><span>赏金合约 ${this.run.bountyWins}</span><span>赏金币 ${this.run.bountyGold}</span><span>赏金蛇魂 ${this.run.bountySouls}</span><span>擦弹 ${this.run.grazeCount}</span></div>
     </div>`;
   }
 
@@ -3780,8 +3855,15 @@ export class Game {
       if (e.type === "tank") this.fx.arc(e.x, e.y, e.r + 10, Math.PI * 0.55, Math.PI * 1.45).stroke({ width: 5, color: 0xd8b0ff, alpha: 0.8 });
       if (e.type === "shielder") this.fx.arc(e.x, e.y, e.r + 12, e.ang - Math.PI / 3, e.ang + Math.PI / 3).stroke({ width: 5, color: 0x7dd3fc, alpha: 0.9 });
       if (e.elite && !e.boss) {
-        const col = parseInt((e.affix ? ELITE_MODS[e.affix].color : "#ff7a22").slice(1), 16);
+        const mut = e.mutators?.[0];
+        const col = parseInt((mut ? R11_MUTATORS[mut].color : e.affix ? ELITE_MODS[e.affix].color : "#ff7a22").slice(1), 16);
         this.fx.circle(e.x, e.y, e.r + 8).stroke({ width: 2.4, color: col, alpha: 0.55 + 0.25 * Math.sin(this.time * 6) });
+        if (mut) {
+          this.fx.circle(e.x, e.y - e.r - 12, 7).fill({ color: col, alpha: 0.9 });
+        }
+        if (e.mutators?.includes("overdrive_frenzy") && e.hp / e.maxHp <= 0.35) {
+          this.fx.circle(e.x, e.y, e.r + 12).stroke({ width: 2, color: 0xff7a22, alpha: 0.45 + 0.4 * Math.abs(Math.sin(this.time * 14)) });
+        }
       }
       if (e.affix === "elite_shield" && (e.shieldHp || 0) > 0) this.fx.circle(e.x, e.y, e.r + 14).stroke({ width: 3, color: 0x4cc9f0, alpha: 0.7 });
       if (e.affix === "elite_gravity" && (e.gravOn || 0) > 0) this.fx.circle(e.x, e.y, GRAVITY.radius).stroke({ width: 2, color: 0xc084fc, alpha: 0.45 });
@@ -3810,6 +3892,7 @@ export class Game {
       this.fxTop.rect(0, this.viewH * 0.18, this.viewW, 46).fill({ color: 0x1a0810, alpha: 0.72 });
     }
     this.drawR4World();
+    this.drawR11World();
     if (this.coilFx) {
       const k = 1 - this.coilFx.t / 0.55;
       this.fx.circle(this.coilFx.x, this.coilFx.y, this.coilFx.r * (1 - k * 0.35)).stroke({ width: 6, color: 0x3dffd0, alpha: 0.85 });
@@ -4070,6 +4153,10 @@ export class Game {
           const aura = AURA_BY_AFFIX[e.affix];
           if (this.registry.hasFile(aura)) put("ea" + e.id, aura, e.x, e.y + e.r * 0.35, this.time * 1.6, Math.max(54, e.r * 2.6), 0.82, true);
         }
+        if (e.mutators?.length) {
+          const key = e.mutators[0] === "magnetic_field" ? "vfx/mut_emp_field" : e.mutators[0] === "mirror_shield" ? "vfx/mut_mirror_shield" : e.mutators[0] === "split_core" ? "vfx/mut_split_core" : "vfx/mut_berserk_overdrive";
+          if (this.registry.hasFile(key)) put("em" + e.id, key, e.x, e.y, this.time * 0.7, Math.max(62, e.r * 3.1), 0.88, true);
+        }
       }
       const boss = this.enemies.find((e) => e.boss);
       if (boss) {
@@ -4172,6 +4259,7 @@ export class Game {
         <div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
         <div class="wave-time">${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT)) + "s"}</div>
         ${boss ? this.bossHudHtml(boss) : ""}
+        ${this.bountyHudHtml()}
         ${this.bannerT > 0 ? `<div class="banner-line rest-hint">${this.banner}</div>` : ""}
         ${this.highlightT > 0 ? `<div class="combo-toast">${this.highlight}</div>` : ""}
         ${this.cutin ? `<div class="banner-line">${this.cutin.title} ${this.cutin.sub}</div>` : ""}
@@ -4905,7 +4993,10 @@ export class Game {
       this.eventDelay -= dt;
       if (this.eventDelay <= 0) {
         this.eventTried = true;
-        if (Math.random() < EVENT_RULES.chance) this.startLiveEvent(pickEvent());
+        if (Math.random() < EVENT_RULES.chance) {
+          this.startLiveEvent(pickEvent());
+          this.waveEventFired = true;
+        }
       }
     }
     void dt;
@@ -4913,6 +5004,7 @@ export class Game {
 
   startLiveEvent(id: EventId): void {
     if (!this.run) return;
+    this.waveEventFired = true;
     const h = this.run.segs[0];
     this.liveEvent = createEvent(id, clamp(h.x + rnd(-220, 220), 160, ARENA.width - 160), clamp(h.y + rnd(-180, 180), 160, ARENA.height - 160), eventWindow());
     this.showBanner(EVENTS[id].name);
@@ -5435,9 +5527,18 @@ export class Game {
         const near = R.segs.some((s) => dist(s.x, s.y, g.x, g.y) < 90);
         const chargedByShot = this.bullets.some((b) => !b.enemy && dist(b.x, b.y, g.x, g.y) < 28);
         const fired = tickCapacitor(g, { dt, near, coiled: false, chargedByShot }).fired;
-        if (fired) this.fireCapacitor(g);
+        if (fired) {
+          this.fireCapacitor(g);
+          this.noteBounty("gizmo_master", 1);
+        }
       } else if (g.kind === "heatvent") {
         const st = tickHeatVent(g, dt);
+        if (st.erupt) {
+          if (!this.heatVentLatch.has(g.id)) {
+            this.heatVentLatch.add(g.id);
+            this.noteBounty("gizmo_master", 1);
+          }
+        } else this.heatVentLatch.delete(g.id);
         if (st.erupt) {
           for (const e of this.enemies) {
             if (e.dead) continue;
@@ -5455,9 +5556,15 @@ export class Game {
         }
       } else if (g.kind === "frostpillar") {
         const trigger = dist(head.x, head.y, g.x, g.y) <= GIZMO.frost.triggerR;
-        if (tickFrostPillar(g, dt, trigger).fired) this.fireFrost(g);
+        if (tickFrostPillar(g, dt, trigger).fired) {
+          this.fireFrost(g);
+          this.noteBounty("gizmo_master", 1);
+        }
       } else {
-        if (tickGravityAnchor(g, dt).pulling) {
+        const wasIdle = g.phase !== "active";
+        const pulling = tickGravityAnchor(g, dt).pulling;
+        if (pulling && wasIdle) this.noteBounty("gizmo_master", 1);
+        if (pulling) {
           for (const e of this.enemies) {
             if (e.dead || e.boss) continue;
             const d = dist(e.x, e.y, g.x, g.y) || 1;
@@ -5609,6 +5716,266 @@ export class Game {
     });
   }
 
+  bountyHudHtml(): string {
+    if (!this.bounty || this.bounty.failed) return "";
+    const pct = Math.max(0, Math.min(100, (this.bounty.progress / this.bounty.goal) * 100));
+    const flash = this.bountyFlashT > 0 ? " bounty-flash" : "";
+    return `<div class="bounty-hud${flash}" data-bounty="${this.bounty.id}">
+      <img class="bounty-medal" alt="" src="${assetUrl("webp/medals/medal_bounty.webp")}" width="18" height="18" />
+      <span class="bounty-name">${this.bounty.name}</span>
+      <span class="bounty-prog">${this.bounty.progress}/${this.bounty.goal}</span>
+      <span class="bounty-time">${Math.ceil(this.bounty.t)}s</span>
+      <i style="width:${pct}%"></i>
+    </div>`;
+  }
+
+  noteBounty(id: BountyState["id"], amount = 1): void {
+    if (!this.bounty || this.bounty.done || this.bounty.failed) return;
+    this.bounty = bumpBounty(this.bounty, id, amount);
+    if (this.bounty.done) this.completeBounty();
+  }
+
+  completeBounty(): void {
+    if (!this.run || !this.bounty) return;
+    this.run.gold += this.bounty.gold;
+    this.run.goldEarned += this.bounty.gold;
+    this.run.bountyGold += this.bounty.gold;
+    this.run.bountySouls += this.bounty.souls;
+    this.run.bountyWins += 1;
+    this.save.data.souls += this.bounty.souls;
+    this.save.persist();
+    const ch = this.bounty.chapter;
+    if (ch >= 0 && ch < this.run.bountyDone.length) this.run.bountyDone[ch] = true;
+    this.bountyFlashT = 0.55;
+    this.audio.bountyClear();
+    this.showBanner(`赏金达成 +${this.bounty.gold} 金币 +${this.bounty.souls} 蛇魂`);
+  }
+
+  tickR11(dt: number): void {
+    if (!this.run) return;
+    this.grazeCd = Math.max(0, this.grazeCd - dt);
+    this.bountyFlashT = Math.max(0, this.bountyFlashT - dt);
+    for (let i = this.magFields.length - 1; i >= 0; i--) {
+      this.magFields[i].t -= dt;
+      if (this.magFields[i].t <= 0) this.magFields.splice(i, 1);
+    }
+    if (this.fusionShow) {
+      this.fusionShow.t -= dt;
+      if (this.fusionShow.t <= 0) {
+        this.fusionShow = null;
+        document.getElementById("fusionBanner")?.classList.add("hidden");
+      }
+    }
+    if (this.coilPoly) {
+      this.coilPoly.t -= dt;
+      if (this.coilPoly.t <= 0) this.coilPoly = null;
+    }
+    this.dashGhosts = this.dashGhosts.filter((g) => (g.t -= dt) > 0);
+    const ulting = !!this.ultFx;
+    if (this.dashHeld || this.run.overclockT > 0 || ulting) {
+      for (const s of this.run.segs) {
+        for (let layer = 0; layer < DASH_GHOST.layers; layer++) {
+          this.dashGhosts.push({ x: s.x, y: s.y, t: DASH_GHOST.life * (1 - layer * 0.22), layer });
+        }
+      }
+      if (this.dashGhosts.length > 90) this.dashGhosts.splice(0, this.dashGhosts.length - 90);
+    }
+    if (this.bounty && !this.bounty.done && !this.bounty.failed) {
+      this.bounty = tickBounty(this.bounty, dt);
+      if (this.bounty.failed) this.bounty = null;
+    }
+    if (!this.bounty && this.phase === "fight") {
+      const ch = Math.min(3, Math.max(0, Math.floor(this.run.wave / 5) % 4));
+      const chapterDone = !!this.run.bountyDone[ch];
+      if (
+        shouldStartBounty({
+          wave: this.run.wave,
+          chapterDone,
+          eventTriggered: this.waveEventFired || !!this.liveEvent,
+          eventTried: this.eventTried || this.run.wave + 1 < 2,
+          alreadyActive: false,
+          bossWave: this.run.wave % 5 === 4,
+        })
+      ) {
+        this.bounty = createBounty(this.run.wave, this.run.daily ? this.runRng : Math.random);
+      }
+    }
+  }
+
+  tryWorldGraze(): void {
+    if (!this.run || this.phase !== "fight") return;
+    const head = this.run.segs[0];
+    const chargerLive = this.enemies.filter((e) => !e.dead && ((e.charge || 0) > 0 || (e.type === "charger" && (e.windup || 0) > 0)));
+    const chargers = chargerLive.map((e) => ({
+      grazed: e.grazed,
+      charging: true,
+      x: e.x,
+      y: e.y,
+      r: e.r,
+    }));
+    const threats = collectGrazeThreats(head.x, head.y, head.radius, this.bullets, chargers);
+    const result = tryGraze(
+      {
+        headX: head.x,
+        headY: head.y,
+        headR: head.radius,
+        invuln: head.invuln,
+        cooldown: this.grazeCd,
+        waveUlt: this.run.grazeUltWave,
+        dashing: this.dashHeld,
+      },
+      threats,
+    );
+    if (!result.triggered) return;
+    this.grazeCd = result.cooldown;
+    this.run.grazeUltWave = result.waveUlt;
+    this.run.grazeCount += 1;
+    this.run.ult = Math.min(100, this.run.ult + result.ultGain);
+    this.run.energy = Math.min(MOVE.energyMax, this.run.energy + result.dashEnergy);
+    this.audio.graze();
+    this.spawnFloat(head.x, head.y - 18, "GRAZE", "#d8fbff", 1.05, 0);
+    this.burst(head.x, head.y, 0xd8fbff, 6, 70);
+    this.noteBounty("graze_dancer", 1);
+    for (let i = 0; i < chargerLive.length; i++) chargerLive[i].grazed = !!chargers[i].grazed;
+    for (const e of this.enemies) {
+      if ((e.charge || 0) <= 0 && !((e.type === "charger" && (e.windup || 0) > 0))) e.grazed = false;
+    }
+  }
+
+  spawnSplitCore(parent: Enemy): void {
+    const spec = splitCoreSpawn(parent);
+    for (const off of spec.offsets) {
+      const child = this.spawnEnemy("mini", false, { x: off.x, y: off.y });
+      if (!child) continue;
+      child.hp = spec.hp;
+      child.maxHp = spec.hp;
+      child.spd = spec.spd;
+      child.r = spec.r;
+      child.gold = 0;
+      child.xp = 0;
+      child.splitChild = true;
+      child.elite = false;
+      child.affix = undefined;
+      child.affix2 = undefined;
+      child.mutators = [];
+    }
+  }
+
+  playFusionShowcase(name: string, x: number, y: number): void {
+    if (this.settings.shake === "off" && !this.settings.hitstop) {
+      this.showBanner("超限融合 · " + name);
+      return;
+    }
+    this.fusionShow = { t: FUSION_SHOW.duration, name, x, y };
+    this.audio.fusionChord();
+    const el = document.getElementById("fusionBanner");
+    if (el) {
+      el.classList.remove("hidden");
+      const img = el.querySelector(".fusion-banner-art") as HTMLImageElement | null;
+      if (img) img.src = assetUrl("webp/cutins/evo_overdrive_banner.webp");
+      const copy = el.querySelector(".fusion-banner-copy");
+      if (copy) copy.textContent = "超限融合 · " + name;
+    }
+  }
+
+  drawR11World(): void {
+    for (const f of this.magFields) {
+      this.fx.circle(f.x, f.y, f.r).stroke({ width: 3, color: 0x7c5cff, alpha: 0.55 });
+      this.fx.circle(f.x, f.y, f.r * 0.72).stroke({ width: 2, color: 0x67e8f9, alpha: 0.4 });
+    }
+    for (const g of this.dashGhosts) {
+      const a = Math.max(0.08, g.t / DASH_GHOST.life) * (0.42 - g.layer * 0.1);
+      this.fx.circle(g.x, g.y, 10 - g.layer * 1.6).fill({ color: g.layer === 0 ? 0x22d3ee : g.layer === 1 ? 0x38bdf8 : 0xf59e0b, alpha: a });
+    }
+    if (this.coilPoly && this.coilPoly.pts.length >= 2) {
+      const pts = this.coilPoly.pts;
+      const alpha = Math.max(0.15, this.coilPoly.t / COIL_POLY.duration);
+      this.fx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) this.fx.lineTo(pts[i].x, pts[i].y);
+      this.fx.lineTo(pts[0].x, pts[0].y);
+      this.fx.stroke({ width: 4, color: 0x3dffd0, alpha });
+      for (const p of pts) this.fx.circle(p.x, p.y, 4).fill({ color: 0xffe27a, alpha });
+    }
+    if (this.fusionShow) {
+      const k = 1 - this.fusionShow.t / FUSION_SHOW.duration;
+      if (this.settings.shake !== "off") {
+        this.fxTop.rect(0, 0, this.viewW, this.viewH).fill({ color: 0x02040a, alpha: FUSION_SHOW.vignette * (1 - k) * 0.55 });
+      }
+      this.fx.circle(this.fusionShow.x, this.fusionShow.y, 28 + k * 90).stroke({ width: 5, color: 0x67e8f9, alpha: 0.85 * (1 - k) });
+      this.fx.circle(this.fusionShow.x, this.fusionShow.y, 18 + k * 70).stroke({ width: 3, color: 0xf59e0b, alpha: 0.75 * (1 - k) });
+    }
+    if (this.bountyFlashT > 0) {
+      this.fxTop.rect(0, 0, this.viewW, this.viewH).fill({ color: 0x67e8f9, alpha: 0.12 * (this.bountyFlashT / 0.55) });
+    }
+  }
+
+  stageR11Bounty(): void {
+    if (!this.run) this.startRun();
+    this.startWave();
+    if (!this.run) return;
+    this.run.wave = 1;
+    this.eventTried = true;
+    this.waveEventFired = false;
+    this.liveEvent = null;
+    this.bounty = createBounty(1, () => 0.2);
+    this.renderHud();
+  }
+
+  stageR11Mutator(): void {
+    if (!this.run) this.startRun();
+    if (!this.run) return;
+    this.run.wave = 7;
+    this.bossParts = [];
+    this.startWave();
+    this.enemies = [];
+    this.bossParts = [];
+    this.bullets = [];
+    const h = this.run.segs[0];
+    const ids: R11MutatorId[] = ["magnetic_field", "mirror_shield", "split_core", "overdrive_frenzy"];
+    ids.forEach((id, i) => {
+      const e = this.spawnEnemy("grunt", true, { x: h.x + 150, y: h.y - 90 + i * 58 });
+      if (!e) return;
+      e.mutators = [id];
+      e.affix = undefined;
+      e.affix2 = undefined;
+      e.r = 16;
+      if (id === "overdrive_frenzy") e.hp = e.maxHp * 0.3;
+    });
+    this.cam.x = h.x + 70;
+    this.cam.y = h.y;
+    this.zoom = 1;
+    this.renderWorld();
+    this.renderHud();
+  }
+
+  stageR11Graze(): void {
+    if (!this.run) this.startRun();
+    this.startWave();
+    if (!this.run) return;
+    const h = this.run.segs[0];
+    h.invuln = 0;
+    this.grazeCd = 0;
+    this.enemies = [];
+    this.bullets = [];
+    this.spawnBullet(h.x + h.radius + 18, h.y, Math.PI, { spd: 0, dmg: 8, r: 6, color: "#ff4d9a", alpha: 1, life: 3, enemy: true });
+    this.tryWorldGraze();
+    this.renderHud();
+  }
+
+  stageR11Fusion(): void {
+    if (!this.run) this.startRun();
+    this.startWave();
+    if (!this.run) return;
+    this.giveWeapon("tesla", 1);
+    for (const s of this.run.segs) {
+      if (s.weaponId === "blaster" || s.weaponId === "tesla") s.weaponLv = 5;
+    }
+    this.run.pendingBranches = [];
+    $("overlay").classList.add("hidden");
+    this.checkEvolve();
+    this.renderHud();
+  }
+
   stageGizmos(): void {
     if (!this.run) this.startRun();
     this.startWave();
@@ -5639,6 +6006,16 @@ export class Game {
       showDaily: () => this.showDailyModal(),
       startDaily: () => this.startDailyRun(),
       stageGizmos: () => this.stageGizmos(),
+      stageR11Bounty: () => this.stageR11Bounty(),
+      stageR11Mutator: () => this.stageR11Mutator(),
+      stageR11Graze: () => this.stageR11Graze(),
+      stageR11Fusion: () => this.stageR11Fusion(),
+      r11State: () => ({
+        bounty: this.bounty,
+        grazeCd: this.grazeCd,
+        fusion: this.fusionShow,
+        mutators: this.enemies.filter((e) => e.mutators?.length).map((e) => e.mutators),
+      }),
       openInspect: (kind: "weapon" | "chip" | "seg", arg: string) => this.showInspect(kind, arg),
       closeInspect: () => this.hideInspect(),
       startWave: () => this.startWave(),

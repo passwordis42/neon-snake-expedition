@@ -1,5 +1,5 @@
 {
-  "version": "8.0.0",
+  "version": "9.0.0",
   "style": "hand-drawn-japanese-anime-mecha",
   "orientation": "top-down-90deg-facing-right-0deg",
   "format": {
@@ -1848,6 +1848,72 @@
       "height": 256,
       "facing_deg": null,
       "alpha": true
+    },
+    "vfx/mut_emp_field": {
+      "category": "vfx",
+      "key": "mut_emp_field",
+      "pack": "v9",
+      "webp": "webp/vfx/mut_emp_field.webp",
+      "png": "png/vfx/mut_emp_field.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "vfx/mut_mirror_shield": {
+      "category": "vfx",
+      "key": "mut_mirror_shield",
+      "pack": "v9",
+      "webp": "webp/vfx/mut_mirror_shield.webp",
+      "png": "png/vfx/mut_mirror_shield.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "vfx/mut_split_core": {
+      "category": "vfx",
+      "key": "mut_split_core",
+      "pack": "v9",
+      "webp": "webp/vfx/mut_split_core.webp",
+      "png": "png/vfx/mut_split_core.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "vfx/mut_berserk_overdrive": {
+      "category": "vfx",
+      "key": "mut_berserk_overdrive",
+      "pack": "v9",
+      "webp": "webp/vfx/mut_berserk_overdrive.webp",
+      "png": "png/vfx/mut_berserk_overdrive.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/medal_bounty": {
+      "category": "medals",
+      "key": "medal_bounty",
+      "pack": "v9",
+      "webp": "webp/medals/medal_bounty.webp",
+      "png": "png/medals/medal_bounty.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "cutins/evo_overdrive_banner": {
+      "category": "cutins",
+      "key": "evo_overdrive_banner",
+      "pack": "v9",
+      "webp": "webp/cutins/evo_overdrive_banner.webp",
+      "png": "png/cutins/evo_overdrive_banner.png",
+      "width": 512,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": false
     }
   },
   "summary": {
@@ -1860,5 +1926,5 @@
   "v2_webp_bytes": 786476,
   "v3_count": 13,
   "v3_webp_bytes": 398796,
-  "total_assets": 146
+  "total_assets": 152
 }
