@@ -64,8 +64,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await expect(page.getByText("霓虹零号机")).toBeVisible();
-    await expect(page.getByText("熔核霸王")).toBeVisible();
+    await expect(page.locator(".snake-cards").getByText("霓虹零号机", { exact: true })).toBeVisible();
+    await expect(page.locator(".snake-cards").getByText("熔核霸王", { exact: true })).toBeVisible();
     await expect(page.locator(".snake-preview").first()).toBeVisible();
     await expect(page.locator(".snake-badge svg").first()).toBeVisible();
 
@@ -165,6 +165,71 @@ test.describe("霓虹蛇武装远征 v3", () => {
     }
     const repair = page.getByRole("button", { name: /一键修复/ });
     if (await repair.isEnabled()) await repair.click();
+
+    await assertClean(page, errors, notFound);
+  });
+
+  test("R2 芯片三选一、分支改造、进化树与战报结算", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    if (info.project.name === "mobile-portrait") {
+      await expect(page.locator("#snakeSummary")).toBeVisible();
+      await expect(page.locator("#snakeDots i").first()).toBeVisible();
+      await shot(page, "r2_mobile_home.png");
+    }
+
+    await page.getByRole("button", { name: "进化树" }).first().click();
+    await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "装甲生存" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "火力武装" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "战术经济" })).toBeVisible();
+    await page.getByRole("button", { name: "返回" }).click();
+
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void; grantChip: (id: string) => void } }).__NS.grantChip("coil_cd"));
+    await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void } }).__NS.stageCombatShot());
+    await page.waitForTimeout(250);
+    await expect(page.locator(".chip-tray")).toBeVisible();
+    await expect(page.locator(".hud-coil")).toBeVisible();
+    if (info.project.name === "desktop") await shot(page, "r2_combat_hud.png");
+
+    await page.evaluate(() => (window as unknown as { __NS: { openChipSelect: () => void } }).__NS.openChipSelect());
+    await expect(page.getByRole("heading", { name: "机甲核心芯片" })).toBeVisible();
+    await expect(page.locator(".chip-card").first()).toBeVisible();
+    if (info.project.name === "desktop") await shot(page, "r2_chip_select.png");
+    await page.locator(".chip-card").first().click();
+
+    await page.evaluate(() => (window as unknown as { __NS: { openBranchSelect: (id?: string) => void } }).__NS.openBranchSelect("blaster"));
+    await expect(page.getByRole("heading", { name: "特化分支" })).toBeVisible();
+    await expect(page.locator(".branch-card")).toHaveCount(2);
+    if (info.project.name === "desktop") await shot(page, "r2_branch_select.png");
+    await page.keyboard.press("Digit1");
+    await page.waitForTimeout(150);
+
+    await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
+    await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await expect(page.locator(".chip-strip")).toBeVisible();
+
+    await page.evaluate(() => (window as unknown as { __NS: { forceSettle: () => void } }).__NS.forceSettle());
+    await expect(page.getByRole("heading", { name: "远征结束" })).toBeVisible();
+    await expect(page.locator(".dps-report")).toBeVisible();
+    await expect(page.getByText("最高连杀")).toBeVisible();
+    await expect(page.locator(".dps-report").getByText("盘绕绞杀")).toBeVisible();
 
     await assertClean(page, errors, notFound);
   });

@@ -14,6 +14,8 @@ export const ENEMY_TYPES = [
   "sniperE",
   "worm",
   "goldbug",
+  "shielder",
+  "medicDrone",
 ] as const;
 
 export function drawEnemy(type: string): HTMLCanvasElement {
@@ -53,6 +55,12 @@ export function drawEnemy(type: string): HTMLCanvasElement {
       break;
     case "goldbug":
       drawGoldbug(ctx);
+      break;
+    case "shielder":
+      drawShielder(ctx);
+      break;
+    case "medicDrone":
+      drawMedic(ctx);
       break;
     default:
       drawGrunt(ctx);
@@ -184,7 +192,28 @@ function drawGoldbug(ctx: CanvasRenderingContext2D): void {
   core(ctx, 0, 0, 7, "#ffe27a");
 }
 
-export function drawPickup(kind: "gem" | "coin" | "apple" | "crate"): HTMLCanvasElement {
+function drawShielder(ctx: CanvasRenderingContext2D): void {
+  plate(ctx, -20, -18, 40, 36, metal(ctx, -16, -16, 16, 16, "#102038", "#2a78b8", "#b8e8ff"), 8, "#061018", 3);
+  ctx.strokeStyle = "#4cc9f0";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 26, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.stroke();
+  visor(ctx, 4, 0, 14, 6, "#d8f8ff", 0);
+}
+
+function drawMedic(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.fillStyle = metal(ctx, -14, -14, 14, 14, "#103028", "#2aaa78", "#c8ffe8");
+  ctx.fill();
+  strokeCel(ctx, "#041410", 2.6);
+  ctx.fillStyle = "#7dff9a";
+  ctx.fillRect(-3, -10, 6, 20);
+  ctx.fillRect(-10, -3, 20, 6);
+}
+
+export function drawPickup(kind: "gem" | "coin" | "apple" | "crate" | "xp" | "relic" | "portal"): HTMLCanvasElement {
   const [c, ctx] = canvas(64, 64);
   ctx.translate(32, 32);
   if (kind === "apple") {
@@ -209,6 +238,16 @@ export function drawPickup(kind: "gem" | "coin" | "apple" | "crate"): HTMLCanvas
     ctx.strokeStyle = rgba("#3dffd0", 0.8);
     ctx.stroke();
     core(ctx, 0, 0, 6, "#ffd24a");
+  } else if (kind === "relic") {
+    poly(ctx, [0, -16, 12, -6, 8, 16, -8, 16, -12, -6], metal(ctx, -10, -14, 10, 14, "#2a1840", "#8a5cff", "#e0d0ff"), "#100818", 2.4);
+    core(ctx, 0, 0, 6, "#c9a0ff");
+  } else if (kind === "portal") {
+    ctx.strokeStyle = "#c9a0ff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 16, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    core(ctx, 0, 0, 6, "#e0d0ff");
   } else {
     poly(ctx, [0, -14, 12, 0, 0, 14, -12, 0], metal(ctx, -8, -12, 8, 12, "#0c3830", "#3ad0b0", "#e8fff8"), "#061410", 2.4);
     core(ctx, 0, 0, 6, "#7dffcf");
@@ -298,7 +337,25 @@ export function drawFloorTile(chapter: number): HTMLCanvasElement {
   return c;
 }
 
-export function drawHazardSprite(kind: "boost" | "cover" | "vent" | "gate" | "tower"): HTMLCanvasElement {
+export function drawSegmentPart(kind: "tail_thruster" | "seg_joint"): HTMLCanvasElement {
+  const [c, ctx] = canvas(64, 64);
+  ctx.translate(32, 32);
+  if (kind === "tail_thruster") {
+    poly(ctx, [-18, -10, 10, -8, 20, 0, 10, 8, -18, 10], metal(ctx, -16, -10, 18, 10, "#102030", "#2a88a8", "#b8f0ff"), "#061018", 2.4);
+    ctx.fillStyle = "#7dffe8";
+    ctx.fillRect(-22, -4, 8, 8);
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fillStyle = metal(ctx, -10, -10, 10, 10, "#1a2430", "#4a6880", "#c8d8e8");
+    ctx.fill();
+    strokeCel(ctx, "#070b16", 2.4);
+    rivet(ctx, 0, 0, 2.2);
+  }
+  return c;
+}
+
+export function drawHazardSprite(kind: "boost" | "cover" | "vent" | "gate" | "tower" | "supply"): HTMLCanvasElement {
   const [c, ctx] = canvas(128, 96);
   if (kind === "boost") {
     ctx.fillStyle = "#0c2430";
@@ -356,6 +413,9 @@ export function drawHazardSprite(kind: "boost" | "cover" | "vent" | "gate" | "to
     ctx.ellipse(0, 0, 18, 14, 0.4, 0, Math.PI * 2);
     ctx.stroke();
     core(ctx, 0, 0, 8, "#c9b6ff");
+  } else if (kind === "supply") {
+    plate(ctx, 18, 16, 92, 64, metal(ctx, 20, 18, 100, 70, "#102418", "#2a8a58", "#b8ffd0"), 8, "#061410", 3);
+    core(ctx, 64, 48, 10, "#7dff9a");
   } else {
     ctx.fillStyle = "#123830";
     ctx.fillRect(48, 10, 32, 76);

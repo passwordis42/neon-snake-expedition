@@ -2,8 +2,32 @@ import { Texture } from "pixi.js";
 import { SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { BASE_WEAPON_IDS, EVOS, type WeaponId } from "../config/weapons";
 import { drawBoss, drawCutin, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
-import { drawEnemy, drawFloorTile, drawHazardSprite, drawPickup, ENEMY_TYPES } from "./proceduralWorld";
+import { drawEnemy, drawFloorTile, drawHazardSprite, drawPickup, drawSegmentPart, ENEMY_TYPES } from "./proceduralWorld";
 import { assetBase } from "./assetUrl";
+
+export const V2_ENEMIES = [
+  "grunt", "runner", "shooter", "splitter", "mini", "tank", "bomber", "ghost",
+  "charger", "summoner", "sniperE", "worm", "goldbug", "shielder", "medicDrone",
+] as const;
+
+export const V2_PICKUPS = ["apple", "xp", "coin", "crate", "relic", "portal"] as const;
+export const V2_TILES = ["ch1_neon", "ch2_lava", "ch3_void", "ch4_waste"] as const;
+export const V2_HAZARDS = ["barricade", "boost_pad", "lava_vent", "warp_gate", "emp_tower", "supply_station"] as const;
+export const V2_SEGMENTS = ["tail_thruster", "seg_joint"] as const;
+
+const ALIAS: Record<string, string> = {
+  "pickups/gem": "pickups/xp",
+  "floors/0": "tiles/ch1_neon",
+  "floors/1": "tiles/ch2_lava",
+  "floors/2": "tiles/ch3_void",
+  "floors/3": "tiles/ch4_waste",
+  "hazards/cover": "hazards/barricade",
+  "hazards/boost": "hazards/boost_pad",
+  "hazards/vent": "hazards/lava_vent",
+  "hazards/gate": "hazards/warp_gate",
+  "hazards/tower": "hazards/emp_tower",
+  "hazards/supply": "hazards/supply_station",
+};
 
 export class LayeredSpriteRegistry {
   textures = new Map<string, Texture>();
@@ -37,13 +61,27 @@ export class LayeredSpriteRegistry {
     for (const kind of ["gem", "coin", "apple", "crate"] as const) {
       jobs.push(this.loadOrDraw(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind)));
     }
+    for (const kind of V2_PICKUPS) {
+      jobs.push(this.loadOptional(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind === "xp" ? "gem" : kind)));
+    }
     for (let i = 0; i < 4; i++) {
       jobs.push(this.loadOrDraw(`floors/${i}`, `${baseUrl}floors/${i}.png`, () => drawFloorTile(i)));
+    }
+    for (let i = 0; i < V2_TILES.length; i++) {
+      jobs.push(this.loadOptional(`tiles/${V2_TILES[i]}`, `${baseUrl}tiles/${V2_TILES[i]}.png`, () => drawFloorTile(i)));
     }
     for (const kind of ["boost", "cover", "vent", "gate", "tower"] as const) {
       jobs.push(this.loadOrDraw(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(kind)));
     }
+    for (const kind of V2_HAZARDS) {
+      const fallback = kind === "barricade" ? "cover" : kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";
+      jobs.push(this.loadOptional(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(fallback)));
+    }
+    for (const kind of V2_SEGMENTS) {
+      jobs.push(this.loadOptional(`segments/${kind}`, `${baseUrl}segments/${kind}.png`, () => drawSegmentPart(kind)));
+    }
     await Promise.all(jobs);
+    this.applyAliases();
   }
 
   get(key: string): Texture {
@@ -58,12 +96,38 @@ export class LayeredSpriteRegistry {
     return [...this.source.entries()].filter(([, src]) => src === "file").map(([key]) => key);
   }
 
+  private applyAliases(): void {
+    for (const [from, to] of Object.entries(ALIAS)) {
+      if (this.source.get(to) === "file") {
+        const tex = this.textures.get(to);
+        const img = this.images.get(to);
+        if (tex && img) {
+          this.textures.set(from, tex);
+          this.images.set(from, img);
+          this.source.set(from, "file");
+        }
+      }
+    }
+  }
+
+  private async loadOptional(key: string, url: string, draw: () => HTMLCanvasElement): Promise<void> {
+    const relPng = key + ".png";
+    const relWebp = key + ".webp";
+    if (!this.present.has(relWebp) && !this.present.has(relPng)) return;
+    await this.loadOrDraw(key, url, draw);
+  }
+
   private async loadOrDraw(key: string, url: string, draw: () => HTMLCanvasElement): Promise<void> {
     const relPng = key + ".png";
     const relWebp = key + ".webp";
+    const alias = ALIAS[key];
     let file: { tex: Texture; image: CanvasImageSource } | null = null;
     if (this.present.has(relWebp)) file = await tryLoad(url.replace(/\.png$/, ".webp"));
     else if (this.present.has(relPng)) file = await tryLoad(url);
+    else if (alias) {
+      if (this.present.has(alias + ".webp")) file = await tryLoad(url.replace(key, alias).replace(/\.png$/, ".webp"));
+      else if (this.present.has(alias + ".png")) file = await tryLoad(url.replace(key, alias));
+    }
     if (file) {
       this.textures.set(key, file.tex);
       this.images.set(key, file.image);

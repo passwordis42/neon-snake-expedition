@@ -1,10 +1,10 @@
 {
-  "version": 2,
+  "version": 3,
   "view": "top-down-90deg-facing-right-0deg",
   "light": "cool-top-left",
   "turretAnchor": "center",
   "turretMuzzle": "right-0deg",
-  "hotSwap": "将透明底 PNG 或 WebP 按下列路径放入 public/assets/ 即可零代码替换程序化贴图",
+  "hotSwap": "将透明底 PNG 或 WebP 按下列路径放入 public/assets/ 即可零代码替换程序化贴图。V2 槽位文件尚未放入时继续走当前程序化贴图，放入后自动热替换，不会产生 404。",
   "slots": {
     "heads": [
       "heads/neon.webp",
@@ -59,6 +59,49 @@
       "cutins/volt.webp",
       "cutins/frost.webp",
       "cutins/midas.webp"
+    ],
+    "enemies": [
+      "enemies/grunt.webp",
+      "enemies/runner.webp",
+      "enemies/shooter.webp",
+      "enemies/splitter.webp",
+      "enemies/mini.webp",
+      "enemies/tank.webp",
+      "enemies/bomber.webp",
+      "enemies/ghost.webp",
+      "enemies/charger.webp",
+      "enemies/summoner.webp",
+      "enemies/sniperE.webp",
+      "enemies/worm.webp",
+      "enemies/goldbug.webp",
+      "enemies/shielder.webp",
+      "enemies/medicDrone.webp"
+    ],
+    "pickups": [
+      "pickups/apple.webp",
+      "pickups/xp.webp",
+      "pickups/coin.webp",
+      "pickups/crate.webp",
+      "pickups/relic.webp",
+      "pickups/portal.webp"
+    ],
+    "tiles": [
+      "tiles/ch1_neon.webp",
+      "tiles/ch2_lava.webp",
+      "tiles/ch3_void.webp",
+      "tiles/ch4_waste.webp"
+    ],
+    "hazards": [
+      "hazards/barricade.webp",
+      "hazards/boost_pad.webp",
+      "hazards/lava_vent.webp",
+      "hazards/warp_gate.webp",
+      "hazards/emp_tower.webp",
+      "hazards/supply_station.webp"
+    ],
+    "segments": [
+      "segments/tail_thruster.webp",
+      "segments/seg_joint.webp"
     ]
   }
 }

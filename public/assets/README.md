@@ -17,4 +17,12 @@
 
 未放入文件时，游戏会用离屏 Canvas 生成赛博机甲赛璐璐分层纹理。
 
-可选扩展槽（同样支持热替换）：`enemies/`、`pickups/`、`floors/`、`hazards/`。
+V2 分层热替换槽（文件尚未放入时继续走程序化贴图，放入即自动热替换，零 404）：
+
+- `enemies/`：grunt, runner, shooter, splitter, mini, tank, bomber, ghost, charger, summoner, sniperE, worm, goldbug, shielder, medicDrone
+- `pickups/`：apple, xp, coin, crate, relic, portal
+- `tiles/`：ch1_neon, ch2_lava, ch3_void, ch4_waste
+- `hazards/`：barricade, boost_pad, lava_vent, warp_gate, emp_tower, supply_station
+- `segments/`：tail_thruster, seg_joint
+
+旧路径 `floors/`、`hazards/cover` 等仍可用；若同时放入 V2 路径，优先使用 V2。

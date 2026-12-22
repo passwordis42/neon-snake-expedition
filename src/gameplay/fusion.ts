@@ -11,9 +11,9 @@ export function countKind(segs: FuseSeg[], kind: SegKind): number {
   return segs.filter((s) => s.kind === kind).length;
 }
 
-export function fuseNormals(segs: FuseSeg[], wave: number, force = false): FuseSeg[] {
+export function fuseNormals(segs: FuseSeg[], wave: number, force = false, threshold: number = FUSION.normalThreshold): FuseSeg[] {
   const next = segs.map((s) => ({ ...s }));
-  while (countKind(next, "normal") >= FUSION.normalThreshold || (force && countKind(next, "normal") >= FUSION.fuseCount)) {
+  while (countKind(next, "normal") >= threshold || (force && countKind(next, "normal") >= FUSION.fuseCount)) {
     const idxs: number[] = [];
     for (let i = next.length - 1; i >= 1 && idxs.length < FUSION.fuseCount; i--) {
       if (next[i].kind === "normal") idxs.push(i);
@@ -34,7 +34,7 @@ export function fuseNormals(segs: FuseSeg[], wave: number, force = false): FuseS
       const maxHp = heavyMaxHp(wave, 0);
       next.splice(insertAt, 0, { kind: "heavy", hp: maxHp, maxHp, overclock: 0 });
     }
-    if (!force && countKind(next, "normal") < FUSION.normalThreshold) break;
+    if (!force && countKind(next, "normal") < threshold) break;
     if (force) break;
   }
   return next;

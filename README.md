@@ -1,6 +1,6 @@
 # 霓虹蛇 · 武装远征
 
-开放竞技场日漫机甲战蛇。玩家自由移动，蛇身按路径尾随，每节拥有独立装甲血量。普通节默认发射轻型副炮，武器节负责主力输出。盘绕闭合可触发绞杀。
+开放竞技场日漫机甲战蛇。玩家自由移动，蛇身按路径尾随，每节拥有独立装甲血量。普通节默认发射轻型副炮，武器节负责主力输出。盘绕闭合可触发绞杀。R2 加入 18 枚机甲核心芯片与 14 种武器 Lv3/Lv5 特化分支。
 
 本版本是 Vite + TypeScript + PixiJS 纯静态网页，可直接部署到 GitHub Pages 子路径 `/neon-snake-expedition/`。
 
@@ -51,6 +51,8 @@ npm run test:e2e
 - `cutins/` 大招与合体演出
 
 放入文件后运行 `node scripts/write-present.mjs`，或直接执行 `npm run build`，会自动更新 `present.json`。未放入文件时，游戏使用程序化赛博机甲分层纹理。
+
+V2 预埋槽包括 `enemies/`、`pickups/`、`tiles/`、`hazards/`、`segments/`。对应 WebP 尚未放入时继续走程序化贴图，放入后自动热替换，不会产生 404。
 
 ## GitHub Pages
 

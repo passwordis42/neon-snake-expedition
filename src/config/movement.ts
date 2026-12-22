@@ -12,7 +12,12 @@ export const MOVE = {
   dashCost: 32,
   dashRegen: 18,
   energyMax: 100,
+  dashHysteresis: 8,
   turnRate: 6.2,
+  dashTurnRate: 7.9,
+  sharpTurnMul: 1.25,
+  sharpTurnAngle: Math.PI / 2,
+  mouseDeadzone: 28,
   minTurnRadius: 38,
   cameraLerp: 8.5,
 } as const;

@@ -12,7 +12,7 @@ export interface CoilHit {
 export function detectCoil(
   body: { x: number; y: number }[],
   minSegments = COIL.minSegments,
-  minArea = COIL.minArea,
+  minArea: number = COIL.minArea,
   closeDist = COIL.closeDist,
 ): CoilHit | null {
   const n = body.length;

@@ -1,10 +1,15 @@
+import type { WeaponFx } from "../config/weapons";
+
 export class AudioBus {
   private ctx: AudioContext | null = null;
   enabled = true;
   private last: Record<string, number> = {};
+  private beatT = 0;
+  private beatOn = false;
 
   setEnabled(v: boolean): void {
     this.enabled = v;
+    if (!v) this.beatOn = false;
   }
 
   private ac(): AudioContext | null {
@@ -33,6 +38,24 @@ export class AudioBus {
     o.stop(t + dur + 0.02);
   }
 
+  noise(dur = 0.08, vol = 0.03, hp = 800): void {
+    const ctx = this.ac();
+    if (!ctx) return;
+    const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "highpass";
+    filter.frequency.value = hp;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.connect(filter).connect(g).connect(ctx.destination);
+    src.start();
+  }
+
   thr(key: string, ms: number, fn: () => void): void {
     const n = performance.now();
     if (n - (this.last[key] || 0) < ms) return;
@@ -40,8 +63,30 @@ export class AudioBus {
     fn();
   }
 
-  shoot(): void {
-    this.thr("shoot", 70, () => this.tone(780, 0.05, "square", 0.012, 280));
+  shoot(tag: WeaponFx | "sub" = "kinetic"): void {
+    this.thr("shoot-" + tag, tag === "fire" ? 40 : 70, () => {
+      if (tag === "scatter") {
+        this.noise(0.07, 0.028, 400);
+        this.tone(240, 0.06, "square", 0.012, 90);
+      } else if (tag === "pierce" || tag === "sniper") {
+        this.tone(tag === "sniper" ? 980 : 720, 0.09, "sawtooth", 0.016, 180);
+      } else if (tag === "lightning") {
+        this.tone(1400, 0.05, "square", 0.012, 420);
+        this.noise(0.04, 0.018, 1800);
+      } else if (tag === "fire") {
+        this.noise(0.09, 0.02, 220);
+        this.tone(160, 0.07, "sawtooth", 0.01, 70);
+      } else if (tag === "frost") {
+        this.tone(1180, 0.08, "triangle", 0.014, 640);
+      } else if (tag === "blast") {
+        this.tone(90, 0.12, "sawtooth", 0.02, 40);
+        this.noise(0.1, 0.022, 180);
+      } else if (tag === "sub") {
+        this.tone(520, 0.04, "square", 0.008, 220);
+      } else {
+        this.tone(780, 0.05, "square", 0.012, 280);
+      }
+    });
   }
   hit(): void {
     this.thr("hit", 40, () => this.tone(220, 0.04, "square", 0.014));
@@ -64,6 +109,29 @@ export class AudioBus {
     this.tone(784, 0.25, "triangle", 0.05);
   }
   coil(): void {
-    this.tone(140, 0.3, "sawtooth", 0.05, 40);
+    this.tone(70, 0.42, "sawtooth", 0.07, 28);
+    this.tone(140, 0.28, "square", 0.03, 40);
+  }
+  fuse(): void {
+    this.tone(180, 0.18, "triangle", 0.04, 520);
+    this.tone(640, 0.22, "square", 0.03, 220);
+  }
+  chip(): void {
+    this.tone(660, 0.08, "triangle", 0.03);
+    this.tone(990, 0.12, "triangle", 0.025);
+  }
+  bossWarn(): void {
+    this.tone(110, 0.28, "sawtooth", 0.05, 70);
+    this.tone(146, 0.32, "square", 0.035, 90);
+  }
+  setCombatBeat(on: boolean): void {
+    this.beatOn = on && this.enabled;
+  }
+  tickBeat(dt: number): void {
+    if (!this.beatOn || !this.enabled) return;
+    this.beatT -= dt;
+    if (this.beatT > 0) return;
+    this.beatT = 0.5;
+    this.tone(62, 0.08, "sine", 0.012, 48);
   }
 }
