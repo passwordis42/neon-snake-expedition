@@ -2,6 +2,7 @@ import { BOSSES, isBossWave, waveDuration } from "../config/campaign";
 import { ENEMY, enemyPool, scaleHp } from "../config/enemies";
 import { APPLE } from "../config/movement";
 import { eliteChance } from "../config/r3";
+import { heatMods } from "./r4";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, weaponDps, type WeaponId } from "../config/weapons";
 
 export interface WaveSim {
@@ -85,6 +86,16 @@ export function simulateCampaign(): WaveSim[] {
 
 export function shopPrice(waveIndex: number): number {
   return 28 + waveIndex * 3;
+}
+
+export function simulateHeatCurve(heat: number): { wave: number; ttk: number; enemyHpMul: number; bossHpMul: number }[] {
+  const mods = heatMods(heat);
+  return simulateCampaign().map((w) => ({
+    wave: w.wave,
+    ttk: w.ttk * mods.enemyHp * (w.boss ? mods.bossHp : 1) * (mods.level >= 10 ? 1.08 : 1) * (mods.level >= 7 ? 1.04 : 1),
+    enemyHpMul: mods.enemyHp,
+    bossHpMul: mods.bossHp,
+  }));
 }
 
 export function goldAtBossGates(): Record<number, number> {

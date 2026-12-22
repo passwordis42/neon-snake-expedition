@@ -18,6 +18,10 @@ export const V3_BOSSES_P2 = ["boss_beetle_p2", "boss_furnace_p2", "boss_void_p2"
 export const V3_PARTS = ["part_turret", "part_core", "part_shield_gen", "part_wreck"] as const;
 export const V3_VFX = ["hit_spark", "explosion_ring", "coil_burst", "dash_trail", "shield_dome", "heal_pulse"] as const;
 export const V3_PROPS = ["orbital_drop", "black_market"] as const;
+export const V4_CUTINS = ["cutin_boss_beetle", "cutin_boss_furnace", "cutin_boss_void", "cutin_boss_mech_python", "cutin_boss_abyss_eye"] as const;
+export const V4_AURAS = ["aura_frenzy", "aura_split", "aura_fortress", "aura_vamp"] as const;
+export const V4_DECALS = ["decal_ch1_neon", "decal_ch2_lava", "decal_ch3_void", "decal_ch4_waste"] as const;
+export const V4_PROJECTILES = ["proj_missile", "proj_blade", "proj_plasma"] as const;
 
 export const REQUIRED_HANDDRAWN = [
   ...V2_ENEMIES.map((id) => `enemies/${id}`),
@@ -30,6 +34,10 @@ export const REQUIRED_HANDDRAWN = [
   ...V3_VFX.map((id) => `vfx/${id}`),
   ...V3_PROPS.map((id) => `props/${id}`),
   "bg/hangar_hero",
+  ...V4_CUTINS.map((id) => `boss_cutins/${id}`),
+  ...V4_AURAS.map((id) => `auras/${id}`),
+  ...V4_DECALS.map((id) => `decals/${id}`),
+  ...V4_PROJECTILES.map((id) => `projectiles/${id}`),
 ] as const;
 
 const ALIAS: Record<string, string> = {
@@ -110,6 +118,18 @@ export class LayeredSpriteRegistry {
       jobs.push(this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
     }
     jobs.push(this.loadOptional("bg/hangar_hero", `${baseUrl}bg/hangar_hero.png`, () => drawFloorTile(0)));
+    for (const kind of V4_CUTINS) {
+      jobs.push(this.loadOptional(`boss_cutins/${kind}`, `${baseUrl}boss_cutins/${kind}.png`, () => drawCutin("neon")));
+    }
+    for (const kind of V4_AURAS) {
+      jobs.push(this.loadOptional(`auras/${kind}`, `${baseUrl}auras/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V4_DECALS) {
+      jobs.push(this.loadOptional(`decals/${kind}`, `${baseUrl}decals/${kind}.png`, () => drawFloorTile(0)));
+    }
+    for (const kind of V4_PROJECTILES) {
+      jobs.push(this.loadOptional(`projectiles/${kind}`, `${baseUrl}projectiles/${kind}.png`, () => drawPickup("crate")));
+    }
     await Promise.all(jobs);
     this.applyAliases();
   }

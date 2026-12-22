@@ -50,4 +50,13 @@ describe("存档迁移", () => {
     expect(d.chars.neon).toBe(true);
     expect(d.char).toBe("neon");
   });
+
+  it("v3 热度字段向后兼容，缺省为 Heat 0", () => {
+    const storage = new Mem();
+    storage.setItem(SAVE_KEY_V3, JSON.stringify({ version: 3, souls: 12, meta: {}, chars: { neon: true }, char: "neon", sound: true, stats: {}, evos: {} }));
+    const data = loadAndMigrate(storage);
+    expect(data.heat).toBe(0);
+    expect(data.heatMax).toBe(0);
+    expect(data.heatTest).toBe(false);
+  });
 });

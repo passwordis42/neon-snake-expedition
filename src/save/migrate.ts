@@ -23,6 +23,8 @@ export interface SaveData {
   stats: SaveStats;
   evos: Record<string, boolean>;
   heat: number;
+  heatMax: number;
+  heatTest: boolean;
   migratedFrom?: "v2";
 }
 
@@ -39,6 +41,8 @@ export function defaultSave(): SaveData {
     stats: { ...DEFAULT_STATS },
     evos: {},
     heat: 0,
+    heatMax: 0,
+    heatTest: false,
   };
 }
 
@@ -84,6 +88,8 @@ export function migrateV2(raw: unknown): SaveData {
     },
     evos,
     heat: 0,
+    heatMax: 0,
+    heatTest: false,
     migratedFrom: "v2",
   };
 }
@@ -92,7 +98,16 @@ export function parseV3(raw: unknown): SaveData {
   const s = asRecord(raw);
   if (s.version !== 3) return migrateV2(raw);
   const base = migrateV2(raw);
-  return { ...base, version: 3, heat: Math.max(0, Math.floor(num(s.heat, 0))), migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined };
+  const heat = Math.max(0, Math.min(10, Math.floor(num(s.heat, 0))));
+  const heatMax = Math.max(heat, Math.min(10, Math.floor(num(s.heatMax, heat))));
+  return {
+    ...base,
+    version: 3,
+    heat,
+    heatMax,
+    heatTest: s.heatTest === true,
+    migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined,
+  };
 }
 
 export interface StorageLike {
