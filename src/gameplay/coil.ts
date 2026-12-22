@@ -1,4 +1,4 @@
-import { COIL } from "../config/movement";
+import { ARENA, COIL } from "../config/movement";
 import { dist, pointInPoly, polygonArea } from "./math";
 
 export interface CoilHit {
@@ -60,4 +60,30 @@ export function shouldExecute(hp: number, maxHp: number, isBoss: boolean): boole
 
 export function insideCoil(x: number, y: number, hit: CoilHit): boolean {
   return pointInPoly(x, y, hit.loop);
+}
+
+/** 盘绕判定使用蛇身真实采样点，禁止再次按竞技场边界 clamp，避免贴墙闭合被裁切。 */
+export function coilBodySnapshot(body: { x: number; y: number }[]): { x: number; y: number }[] {
+  return body.map((p) => ({ x: p.x, y: p.y }));
+}
+
+export function detectCoilFromBody(
+  body: { x: number; y: number }[],
+  minSegments = COIL.minSegments,
+  minArea: number = COIL.minArea,
+  closeDist = COIL.closeDist,
+): CoilHit | null {
+  return detectCoil(coilBodySnapshot(body), minSegments, minArea, closeDist);
+}
+
+export function canTriggerCoil(coilCd: number, hit: CoilHit | null): boolean {
+  return coilCd <= 0 && hit !== null;
+}
+
+export function coilLoopClippedByArena(loop: { x: number; y: number }[], inset = 0): boolean {
+  const minX = ARENA.margin + inset;
+  const minY = ARENA.margin + inset;
+  const maxX = ARENA.width - ARENA.margin - inset;
+  const maxY = ARENA.height - ARENA.margin - inset;
+  return loop.some((p) => p.x < minX || p.y < minY || p.x > maxX || p.y > maxY);
 }

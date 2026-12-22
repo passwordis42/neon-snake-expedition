@@ -54,7 +54,7 @@ describe("R6 勋章、手感、混音与压测", () => {
       attack: 0.003,
       release: 0.12,
       maxVoices: 12,
-      fade: 0.6,
+      fade: 0.22,
     });
     expect(AUDIO_MIX.shootGapMs).toBeGreaterThanOrEqual(35);
     expect(AUDIO_MIX.shootGapMs).toBeLessThanOrEqual(55);

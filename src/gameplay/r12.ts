@@ -282,9 +282,16 @@ export function topWeaponShares(dmgByWeapon: Record<string, number>, n = ANALYTI
   }));
 }
 
-export function lowHpWarnActive(hp: number, maxHp: number, reduceMotion: boolean): boolean {
-  if (reduceMotion || maxHp <= 0) return false;
+export function lowHpWarnActive(hp: number, maxHp: number, reduceMotion = false): boolean {
+  void reduceMotion;
+  if (maxHp <= 0) return false;
   return hp / maxHp < LOW_HP.ratio;
+}
+
+export function weatherDrawAlpha(life: number, max: number, reduceMotion: boolean): number {
+  const cap = reduceMotion ? Math.min(WEATHER.alpha, 0.25) : WEATHER.alpha;
+  const fade = Math.max(0.35, life / Math.max(0.2, max));
+  return Math.min(cap, cap * fade);
 }
 
 export function partInViewport(

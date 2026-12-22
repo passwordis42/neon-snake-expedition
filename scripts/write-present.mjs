@@ -49,6 +49,8 @@ const v2Slots = [
   "medals/medal_daily",
   "vfx/mut_emp_field", "vfx/mut_mirror_shield", "vfx/mut_split_core", "vfx/mut_berserk_overdrive",
   "medals/medal_bounty", "cutins/evo_overdrive_banner",
+  "medals/proto_standard", "medals/proto_coil", "medals/proto_firepower", "medals/proto_tactical",
+  "vfx/boss_weakpoint_reticle",
 ];
 for (const slot of v2Slots) {
   const webp = slot + ".webp";

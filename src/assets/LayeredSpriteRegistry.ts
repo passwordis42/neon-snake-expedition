@@ -32,6 +32,8 @@ export const V8_MEDALS = ["medal_daily"] as const;
 export const V9_VFX = ["mut_emp_field", "mut_mirror_shield", "mut_split_core", "mut_berserk_overdrive"] as const;
 export const V9_MEDALS = ["medal_bounty"] as const;
 export const V9_CUTINS = ["evo_overdrive_banner"] as const;
+export const V10_PROTO_MEDALS = ["proto_standard", "proto_coil", "proto_firepower", "proto_tactical"] as const;
+export const V10_VFX = ["boss_weakpoint_reticle"] as const;
 
 export const REQUIRED_HANDDRAWN = [
   ...V2_ENEMIES.map((id) => `enemies/${id}`),
@@ -59,6 +61,16 @@ export const REQUIRED_HANDDRAWN = [
   ...V9_VFX.map((id) => `vfx/${id}`),
   ...V9_MEDALS.map((id) => `medals/${id}`),
   ...V9_CUTINS.map((id) => `cutins/${id}`),
+  ...V10_PROTO_MEDALS.map((id) => `medals/${id}`),
+  ...V10_VFX.map((id) => `vfx/${id}`),
+] as const;
+
+export const CRITICAL_HOME_KEYS = [
+  "bg/title_emblem",
+  "bg/hangar_hero",
+  ...V5_PORTRAITS.map((id) => `portraits/${id}`),
+  "medals/medal_daily",
+  ...V10_PROTO_MEDALS.map((id) => `medals/${id}`),
 ] as const;
 
 const ALIAS: Record<string, string> = {
@@ -80,110 +92,158 @@ export class LayeredSpriteRegistry {
   source = new Map<string, "file" | "procedural">();
   images = new Map<string, CanvasImageSource>();
   private present = new Set<string>();
+  private baseUrl = assetBase();
+  criticalReady = false;
+  deferredReady = false;
+  private deferredPromise: Promise<void> | null = null;
 
   async load(baseUrl = assetBase()): Promise<void> {
+    await this.loadCritical(baseUrl);
+    await this.loadDeferred();
+  }
+
+  async loadCritical(baseUrl = assetBase()): Promise<void> {
+    this.baseUrl = baseUrl;
     this.present = await loadPresent(`${baseUrl}present.json`);
     const jobs: Promise<void>[] = [];
-    for (const id of SNAKE_IDS) {
-      jobs.push(this.loadOrDraw(`heads/${id}`, `${baseUrl}heads/${id}.png`, () => drawHead(id)));
-      jobs.push(this.loadOrDraw(`cutins/${id}`, `${baseUrl}cutins/${id}.png`, () => drawCutin(id)));
-    }
-    for (const kind of ["normal", "heavy", "weapon", "ultimate"] as const) {
-      jobs.push(this.loadOrDraw(`hulls/${kind}`, `${baseUrl}hulls/${kind}.png`, () => drawHull(kind)));
-    }
-    jobs.push(this.loadOrDraw("overlays/damage", `${baseUrl}overlays/damage.png`, () => drawOverlay("damage")));
-    jobs.push(this.loadOrDraw("overlays/paralyzed", `${baseUrl}overlays/paralyzed.png`, () => drawOverlay("paralyzed")));
-    const turrets: WeaponId[] = [...BASE_WEAPON_IDS, ...EVOS.map((e) => e.to)];
-    for (const id of turrets) {
-      jobs.push(this.loadOrDraw(`turrets/${id}`, `${baseUrl}turrets/${id}.png`, () => drawTurret(id)));
-    }
-    const bosses = ["beetle", "furnace", "void", "python", "abyss"];
-    for (let i = 0; i < 5; i++) {
-      jobs.push(this.loadOrDraw(`bosses/${bosses[i]}`, `${baseUrl}bosses/${bosses[i]}.png`, () => drawBoss(i)));
-    }
-    for (const type of ENEMY_TYPES) {
-      jobs.push(this.loadOrDraw(`enemies/${type}`, `${baseUrl}enemies/${type}.png`, () => drawEnemy(type)));
-    }
-    for (const kind of ["gem", "coin", "apple", "crate"] as const) {
-      jobs.push(this.loadOrDraw(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind)));
-    }
-    for (const kind of V2_PICKUPS) {
-      jobs.push(this.loadOptional(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind === "xp" ? "gem" : kind)));
-    }
-    for (let i = 0; i < 4; i++) {
-      jobs.push(this.loadOrDraw(`floors/${i}`, `${baseUrl}floors/${i}.png`, () => drawFloorTile(i)));
-    }
-    for (let i = 0; i < V2_TILES.length; i++) {
-      jobs.push(this.loadOptional(`tiles/${V2_TILES[i]}`, `${baseUrl}tiles/${V2_TILES[i]}.png`, () => drawFloorTile(i)));
-    }
-    for (const kind of ["boost", "cover", "vent", "gate", "tower"] as const) {
-      jobs.push(this.loadOrDraw(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(kind)));
-    }
-    for (const kind of V2_HAZARDS) {
-      const fallback = kind === "barricade" ? "cover" : kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";
-      jobs.push(this.loadOptional(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(fallback)));
-    }
-    for (const kind of V2_SEGMENTS) {
-      jobs.push(this.loadOptional(`segments/${kind}`, `${baseUrl}segments/${kind}.png`, () => drawSegmentPart(kind === "seg_joint" ? "seg_joint" : "tail_thruster")));
-    }
-    for (const kind of V3_BOSSES_P2) {
-      jobs.push(this.loadOptional(`bosses_p2/${kind}`, `${baseUrl}bosses_p2/${kind}.png`, () => drawBoss(V3_BOSSES_P2.indexOf(kind))));
-    }
-    for (const kind of V3_PARTS) {
-      jobs.push(this.loadOptional(`boss_parts/${kind}`, `${baseUrl}boss_parts/${kind}.png`, () => drawPickup("crate")));
-    }
-    for (const kind of V3_VFX) {
-      jobs.push(this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V3_PROPS) {
-      jobs.push(this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
-    }
     jobs.push(this.loadOptional("bg/hangar_hero", `${baseUrl}bg/hangar_hero.png`, () => drawFloorTile(0)));
-    for (const kind of V4_CUTINS) {
-      jobs.push(this.loadOptional(`boss_cutins/${kind}`, `${baseUrl}boss_cutins/${kind}.png`, () => drawCutin("neon")));
-    }
-    for (const kind of V4_AURAS) {
-      jobs.push(this.loadOptional(`auras/${kind}`, `${baseUrl}auras/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V4_DECALS) {
-      jobs.push(this.loadOptional(`decals/${kind}`, `${baseUrl}decals/${kind}.png`, () => drawFloorTile(0)));
-    }
-    for (const kind of V4_PROJECTILES) {
-      jobs.push(this.loadOptional(`projectiles/${kind}`, `${baseUrl}projectiles/${kind}.png`, () => drawPickup("crate")));
-    }
     jobs.push(this.loadOptional("bg/title_emblem", `${baseUrl}bg/title_emblem.png`, () => drawFloorTile(0)));
     for (const kind of V5_PORTRAITS) {
       jobs.push(this.loadOptional(`portraits/${kind}`, `${baseUrl}portraits/${kind}.png`, () => drawHead("neon")));
     }
-    for (const kind of V5_VFX_HI) {
-      jobs.push(this.loadOptional(`vfx_hi/${kind}`, `${baseUrl}vfx_hi/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V6_MEDALS) {
+    jobs.push(this.loadOptional("medals/medal_daily", `${baseUrl}medals/medal_daily.png`, () => drawPickup("relic")));
+    for (const kind of V10_PROTO_MEDALS) {
       jobs.push(this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
     }
-    for (const kind of V7_ZONES) {
-      jobs.push(this.loadOptional(`zones/${kind}`, `${baseUrl}zones/${kind}.png`, () => drawFloorTile(0)));
-    }
-    for (const kind of V7_BANNERS) {
-      jobs.push(this.loadOptional(`bg/${kind}`, `${baseUrl}bg/${kind}.png`, () => drawFloorTile(0)));
-    }
-    for (const kind of V8_PROPS) {
-      jobs.push(this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
-    }
-    for (const kind of V8_MEDALS) {
-      jobs.push(this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V9_VFX) {
-      jobs.push(this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V9_MEDALS) {
-      jobs.push(this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V9_CUTINS) {
-      jobs.push(this.loadOptional(`cutins/${kind}`, `${baseUrl}cutins/${kind}.png`, () => drawCutin("neon")));
+    for (const id of SNAKE_IDS) {
+      jobs.push(this.loadOrDraw(`heads/${id}`, `${baseUrl}heads/${id}.png`, () => drawHead(id)));
     }
     await Promise.all(jobs);
     this.applyAliases();
+    this.criticalReady = true;
+  }
+
+  async loadDeferred(): Promise<void> {
+    if (this.deferredReady) return;
+    if (this.deferredPromise) return this.deferredPromise;
+    this.deferredPromise = this.loadDeferredNow();
+    return this.deferredPromise;
+  }
+
+  isCombatReady(): boolean {
+    return this.deferredReady;
+  }
+
+  isFullyReady(): boolean {
+    return this.criticalReady && this.deferredReady;
+  }
+
+  private async loadDeferredNow(): Promise<void> {
+    const baseUrl = this.baseUrl;
+    const jobs: Array<() => Promise<void>> = [];
+    for (const id of SNAKE_IDS) {
+      jobs.push(() => this.loadOrDraw(`cutins/${id}`, `${baseUrl}cutins/${id}.png`, () => drawCutin(id)));
+    }
+    for (const kind of ["normal", "heavy", "weapon", "ultimate"] as const) {
+      jobs.push(() => this.loadOrDraw(`hulls/${kind}`, `${baseUrl}hulls/${kind}.png`, () => drawHull(kind)));
+    }
+    jobs.push(() => this.loadOrDraw("overlays/damage", `${baseUrl}overlays/damage.png`, () => drawOverlay("damage")));
+    jobs.push(() => this.loadOrDraw("overlays/paralyzed", `${baseUrl}overlays/paralyzed.png`, () => drawOverlay("paralyzed")));
+    const turrets: WeaponId[] = [...BASE_WEAPON_IDS, ...EVOS.map((e) => e.to)];
+    for (const id of turrets) {
+      jobs.push(() => this.loadOrDraw(`turrets/${id}`, `${baseUrl}turrets/${id}.png`, () => drawTurret(id)));
+    }
+    const bosses = ["beetle", "furnace", "void", "python", "abyss"];
+    for (let i = 0; i < 5; i++) {
+      jobs.push(() => this.loadOrDraw(`bosses/${bosses[i]}`, `${baseUrl}bosses/${bosses[i]}.png`, () => drawBoss(i)));
+    }
+    for (const type of ENEMY_TYPES) {
+      jobs.push(() => this.loadOrDraw(`enemies/${type}`, `${baseUrl}enemies/${type}.png`, () => drawEnemy(type)));
+    }
+    for (const kind of ["gem", "coin", "apple", "crate"] as const) {
+      jobs.push(() => this.loadOrDraw(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind)));
+    }
+    for (const kind of V2_PICKUPS) {
+      jobs.push(() => this.loadOptional(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind === "xp" ? "gem" : kind)));
+    }
+    for (let i = 0; i < 4; i++) {
+      jobs.push(() => this.loadOrDraw(`floors/${i}`, `${baseUrl}floors/${i}.png`, () => drawFloorTile(i)));
+    }
+    for (let i = 0; i < V2_TILES.length; i++) {
+      jobs.push(() => this.loadOptional(`tiles/${V2_TILES[i]}`, `${baseUrl}tiles/${V2_TILES[i]}.png`, () => drawFloorTile(i)));
+    }
+    for (const kind of ["boost", "cover", "vent", "gate", "tower"] as const) {
+      jobs.push(() => this.loadOrDraw(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(kind)));
+    }
+    for (const kind of V2_HAZARDS) {
+      const fallback = kind === "barricade" ? "cover" : kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";
+      jobs.push(() => this.loadOptional(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(fallback)));
+    }
+    for (const kind of V2_SEGMENTS) {
+      jobs.push(() => this.loadOptional(`segments/${kind}`, `${baseUrl}segments/${kind}.png`, () => drawSegmentPart(kind === "seg_joint" ? "seg_joint" : "tail_thruster")));
+    }
+    for (const kind of V3_BOSSES_P2) {
+      jobs.push(() => this.loadOptional(`bosses_p2/${kind}`, `${baseUrl}bosses_p2/${kind}.png`, () => drawBoss(V3_BOSSES_P2.indexOf(kind))));
+    }
+    for (const kind of V3_PARTS) {
+      jobs.push(() => this.loadOptional(`boss_parts/${kind}`, `${baseUrl}boss_parts/${kind}.png`, () => drawPickup("crate")));
+    }
+    for (const kind of V3_VFX) {
+      jobs.push(() => this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V3_PROPS) {
+      jobs.push(() => this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
+    }
+    for (const kind of V4_CUTINS) {
+      jobs.push(() => this.loadOptional(`boss_cutins/${kind}`, `${baseUrl}boss_cutins/${kind}.png`, () => drawCutin("neon")));
+    }
+    for (const kind of V4_AURAS) {
+      jobs.push(() => this.loadOptional(`auras/${kind}`, `${baseUrl}auras/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V4_DECALS) {
+      jobs.push(() => this.loadOptional(`decals/${kind}`, `${baseUrl}decals/${kind}.png`, () => drawFloorTile(0)));
+    }
+    for (const kind of V4_PROJECTILES) {
+      jobs.push(() => this.loadOptional(`projectiles/${kind}`, `${baseUrl}projectiles/${kind}.png`, () => drawPickup("crate")));
+    }
+    for (const kind of V5_VFX_HI) {
+      jobs.push(() => this.loadOptional(`vfx_hi/${kind}`, `${baseUrl}vfx_hi/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V6_MEDALS) {
+      jobs.push(() => this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V7_ZONES) {
+      jobs.push(() => this.loadOptional(`zones/${kind}`, `${baseUrl}zones/${kind}.png`, () => drawFloorTile(0)));
+    }
+    for (const kind of V7_BANNERS) {
+      jobs.push(() => this.loadOptional(`bg/${kind}`, `${baseUrl}bg/${kind}.png`, () => drawFloorTile(0)));
+    }
+    for (const kind of V8_PROPS) {
+      jobs.push(() => this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
+    }
+    for (const kind of V8_MEDALS) {
+      if (kind === "medal_daily") continue;
+      jobs.push(() => this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V9_VFX) {
+      jobs.push(() => this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V9_MEDALS) {
+      jobs.push(() => this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V9_CUTINS) {
+      jobs.push(() => this.loadOptional(`cutins/${kind}`, `${baseUrl}cutins/${kind}.png`, () => drawCutin("neon")));
+    }
+    for (const kind of V10_VFX) {
+      jobs.push(() => this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
+    }
+    const batch = 8;
+    for (let i = 0; i < jobs.length; i += batch) {
+      await Promise.all(jobs.slice(i, i + batch).map((job) => job()));
+      await idleYield();
+    }
+    this.applyAliases();
+    this.deferredReady = true;
   }
 
   get(key: string): Texture {
@@ -257,6 +317,14 @@ export class LayeredSpriteRegistry {
     this.images.set(key, canvas);
     this.source.set(key, "procedural");
   }
+}
+
+async function idleYield(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const ric = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+    if (typeof ric === "function") ric(() => resolve(), { timeout: 48 });
+    else setTimeout(resolve, 0);
+  });
 }
 
 async function loadPresent(url: string): Promise<Set<string>> {

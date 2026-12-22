@@ -88,7 +88,7 @@ export const AUDIO_MIX = {
   hitGapMs: 38,
   pitchJitter: 0.06,
   maxVoices: 12,
-  bgmFade: 0.6,
+  bgmFade: 0.22,
 } as const;
 
 export const SNAKE_R6 = {

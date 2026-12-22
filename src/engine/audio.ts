@@ -1,13 +1,16 @@
 import type { WeaponFx } from "../config/weapons";
 import { AUDIO_MIX } from "../config/r6";
+import { R13_AUDIO } from "../config/r13";
 
-export type BgmTrack = "menu" | "combat" | "boss" | "shop";
+export type BgmTrack = "menu" | "combat" | "boss" | "shop" | "settle";
 
 interface BgmVoice {
   osc: OscillatorNode;
   gain: GainNode;
   lfo?: OscillatorNode;
 }
+
+const BGM_FADE = Math.min(R13_AUDIO.fadeMax, Math.max(R13_AUDIO.fadeMin, R13_AUDIO.bgmFade));
 
 export class AudioBus {
   private ctx: AudioContext | null = null;
@@ -23,27 +26,39 @@ export class AudioBus {
   private master: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private sfxVoices = 0;
+  private unlockBound = false;
+  private switchGen = 0;
 
   setEnabled(v: boolean): void {
     this.enabled = v;
     if (!v) {
       this.beatOn = false;
-      this.stopBgm(0.12);
-    } else if (this.bgm) {
-      const keep = this.bgm;
-      this.bgm = null;
-      this.playBgm(keep);
+      this.stopBgm(BGM_FADE);
+      this.silenceMaster();
+    } else {
+      this.restoreMaster();
+      if (this.bgm) {
+        const keep = this.bgm;
+        this.bgm = null;
+        this.playBgm(keep);
+      }
     }
   }
 
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
-    if (this.master) this.master.gain.value = this.volume;
+    if (this.master && this.ctx) {
+      try {
+        this.master.gain.setTargetAtTime(this.enabled ? this.volume : 0, this.ctx.currentTime, 0.03);
+      } catch {
+        this.master.gain.value = this.enabled ? this.volume : 0;
+      }
+    }
   }
 
   setBgmOn(v: boolean): void {
     this.bgmOn = v;
-    if (!v) this.stopBgm(AUDIO_MIX.bgmFade);
+    if (!v) this.stopBgm(BGM_FADE);
     else if (this.bgm) {
       const keep = this.bgm;
       this.bgm = null;
@@ -58,15 +73,46 @@ export class AudioBus {
       attack: AUDIO_MIX.attack,
       release: AUDIO_MIX.release,
       maxVoices: AUDIO_MIX.maxVoices,
-      fade: AUDIO_MIX.bgmFade,
+      fade: BGM_FADE,
     };
+  }
+
+  unlock(): void {
+    const ctx = this.ac();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => undefined);
+    }
+  }
+
+  bindUnlock(): void {
+    if (this.unlockBound || typeof window === "undefined") return;
+    this.unlockBound = true;
+    const kick = () => this.unlock();
+    window.addEventListener("pointerdown", kick, { passive: true });
+    window.addEventListener("keydown", kick);
+    window.addEventListener("touchstart", kick, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.suspend();
+      else this.unlock();
+    });
+  }
+
+  suspend(): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    void ctx.suspend().catch(() => undefined);
   }
 
   private ac(): AudioContext | null {
     if (!this.enabled) return null;
     try {
-      this.ctx = this.ctx || new AudioContext();
+      const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
+        || (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return null;
+      this.ctx = this.ctx || new Ctor();
       this.ensureGraph(this.ctx);
+      if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => undefined);
       return this.ctx;
     } catch {
       return null;
@@ -76,7 +122,7 @@ export class AudioBus {
   private ensureGraph(ctx: AudioContext): void {
     if (this.master && this.compressor) return;
     this.master = ctx.createGain();
-    this.master.gain.value = this.volume;
+    this.master.gain.value = this.enabled ? this.volume : 0;
     this.compressor = ctx.createDynamicsCompressor();
     this.compressor.threshold.value = AUDIO_MIX.threshold;
     this.compressor.ratio.value = AUDIO_MIX.ratio;
@@ -85,6 +131,30 @@ export class AudioBus {
     this.compressor.knee.value = 8;
     this.master.connect(this.compressor);
     this.compressor.connect(ctx.destination);
+  }
+
+  private silenceMaster(): void {
+    if (!this.master || !this.ctx) return;
+    try {
+      const t = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(t);
+      this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), t);
+      this.master.gain.linearRampToValueAtTime(0.0001, t + BGM_FADE);
+    } catch {
+      this.master.gain.value = 0;
+    }
+  }
+
+  private restoreMaster(): void {
+    if (!this.master || !this.ctx) return;
+    try {
+      const t = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(t);
+      this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), t);
+      this.master.gain.linearRampToValueAtTime(this.volume, t + BGM_FADE);
+    } catch {
+      this.master.gain.value = this.volume;
+    }
   }
 
   private jitter(freq: number): number {
@@ -108,18 +178,23 @@ export class AudioBus {
     const ctx = this.ac();
     if (!ctx || !this.master) return;
     if (!this.takeVoice()) return;
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = type;
-    const f0 = this.jitter(freq);
-    o.frequency.setValueAtTime(f0, t);
-    if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(20, this.jitter(freq2)), t + dur);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + dur + 0.02);
+    try {
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      const f0 = this.jitter(freq);
+      o.frequency.setValueAtTime(f0, t);
+      if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(20, this.jitter(freq2)), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol), t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    } catch {
+      /* suspended or closed */
+    }
     this.releaseVoice(dur);
   }
 
@@ -127,19 +202,24 @@ export class AudioBus {
     const ctx = this.ac();
     if (!ctx || !this.master) return;
     if (!this.takeVoice()) return;
-    const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
-    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "highpass";
-    filter.frequency.value = hp;
-    const g = ctx.createGain();
-    g.gain.value = vol;
-    src.connect(filter).connect(g).connect(this.master);
-    src.start();
+    try {
+      const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.value = hp;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.linearRampToValueAtTime(vol, ctx.currentTime + 0.01);
+      src.connect(filter).connect(g).connect(this.master);
+      src.start();
+    } catch {
+      /* ignore */
+    }
     this.releaseVoice(dur);
   }
 
@@ -265,38 +345,45 @@ export class AudioBus {
 
   playBgm(track: BgmTrack): void {
     if (this.bgm === track && this.voices.length) return;
-    this.crossfadeOut(AUDIO_MIX.bgmFade);
+    const gen = ++this.switchGen;
+    this.crossfadeOut(BGM_FADE);
     this.bgm = track;
     if (!this.enabled || !this.bgmOn) return;
     const ctx = this.ac();
     if (!ctx || !this.master) return;
+    if (gen !== this.switchGen) return;
     const spec = {
       menu: { freqs: [110, 164.8, 196], type: "sine" as OscillatorType, vol: 0.018, lfo: 0.08 },
       combat: { freqs: [82.4, 123.5, 164.8], type: "triangle" as OscillatorType, vol: 0.016, lfo: 0.18 },
       boss: { freqs: [73.4, 98, 146.8], type: "sawtooth" as OscillatorType, vol: 0.012, lfo: 0.28 },
       shop: { freqs: [130.8, 164.8, 196], type: "sine" as OscillatorType, vol: 0.015, lfo: 0.06 },
+      settle: { freqs: [98, 146.8, 196], type: "triangle" as OscillatorType, vol: 0.014, lfo: 0.05 },
     }[track];
     const t = ctx.currentTime;
     for (const freq of spec.freqs) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = spec.type;
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(spec.vol, t + AUDIO_MIX.bgmFade);
-      osc.connect(gain).connect(this.master);
-      osc.start(t);
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      lfo.frequency.value = spec.lfo;
-      lfoGain.gain.value = freq * 0.012;
-      lfo.connect(lfoGain).connect(osc.frequency);
-      lfo.start(t);
-      this.voices.push({ osc, gain, lfo });
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = spec.type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(spec.vol, t + BGM_FADE);
+        osc.connect(gain).connect(this.master);
+        osc.start(t);
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = spec.lfo;
+        lfoGain.gain.value = freq * 0.012;
+        lfo.connect(lfoGain).connect(osc.frequency);
+        lfo.start(t);
+        this.voices.push({ osc, gain, lfo });
+      } catch {
+        /* ignore start races */
+      }
     }
   }
 
-  stopBgm(fade: number = AUDIO_MIX.bgmFade): void {
+  stopBgm(fade: number = BGM_FADE): void {
     this.crossfadeOut(fade);
     this.bgm = this.enabled && this.bgmOn ? this.bgm : null;
   }
@@ -308,19 +395,20 @@ export class AudioBus {
     this.fading.push(...dying);
     if (!ctx) return;
     const t = ctx.currentTime;
+    const dur = Math.min(R13_AUDIO.fadeMax, Math.max(R13_AUDIO.fadeMin, fade));
     for (const v of dying) {
       try {
         v.gain.gain.cancelScheduledValues(t);
         v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
-        v.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
-        v.osc.stop(t + fade + 0.05);
-        v.lfo?.stop(t + fade + 0.05);
+        v.gain.gain.linearRampToValueAtTime(0.0001, t + dur);
+        v.osc.stop(t + dur + 0.04);
+        v.lfo?.stop(t + dur + 0.04);
       } catch {
         /* already stopped */
       }
     }
     setTimeout(() => {
       this.fading = this.fading.filter((v) => !dying.includes(v));
-    }, fade * 1000 + 80);
+    }, dur * 1000 + 80);
   }
 }
