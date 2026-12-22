@@ -106,8 +106,8 @@ export const WEATHER = {
   dust: 16,
   star: 48,
   ring: 8,
-  alpha: 0.28,
-  reduceMul: 0.5,
+  alpha: 0.18,
+  reduceMul: 0.25,
 } as const;
 
 export const WEATHER_BY_CHAPTER: WeatherKind[] = ["rain", "ember", "frost", "void"];

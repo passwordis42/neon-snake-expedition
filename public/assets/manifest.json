@@ -1,5 +1,5 @@
 {
-  "version": "9.0.0",
+  "version": "10.0.0",
   "style": "hand-drawn-japanese-anime-mecha",
   "orientation": "top-down-90deg-facing-right-0deg",
   "format": {
@@ -1914,6 +1914,61 @@
       "height": 256,
       "facing_deg": null,
       "alpha": false
+    },
+    "medals/proto_standard": {
+      "category": "medals",
+      "key": "proto_standard",
+      "pack": "v10",
+      "webp": "webp/medals/proto_standard.webp",
+      "png": "png/medals/proto_standard.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/proto_coil": {
+      "category": "medals",
+      "key": "proto_coil",
+      "pack": "v10",
+      "webp": "webp/medals/proto_coil.webp",
+      "png": "png/medals/proto_coil.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/proto_firepower": {
+      "category": "medals",
+      "key": "proto_firepower",
+      "pack": "v10",
+      "webp": "webp/medals/proto_firepower.webp",
+      "png": "png/medals/proto_firepower.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/proto_tactical": {
+      "category": "medals",
+      "key": "proto_tactical",
+      "pack": "v10",
+      "webp": "webp/medals/proto_tactical.webp",
+      "png": "png/medals/proto_tactical.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "vfx/boss_weakpoint_reticle": {
+      "category": "vfx",
+      "key": "boss_weakpoint_reticle",
+      "pack": "v10",
+      "webp": "webp/vfx/boss_weakpoint_reticle.webp",
+      "png": "png/vfx/boss_weakpoint_reticle.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
     }
   },
   "summary": {
@@ -1926,5 +1981,5 @@
   "v2_webp_bytes": 786476,
   "v3_count": 13,
   "v3_webp_bytes": 398796,
-  "total_assets": 152
+  "total_assets": 157
 }

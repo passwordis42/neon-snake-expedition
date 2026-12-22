@@ -87,13 +87,13 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(parseV3({ version: 3, selectedProtocol: "coil_protocol" }).selectedProtocol).toBe("standard");
   });
 
-  it("四章天气对象池固定容量，低动效降采样 50% 且可静默", () => {
+  it("四章天气对象池固定容量，低动效降采样 25% 且可静默", () => {
     expect(weatherKindOf(0)).toBe("rain");
     expect(weatherKindOf(1)).toBe("ember");
     expect(weatherKindOf(2)).toBe("frost");
     expect(weatherKindOf(3)).toBe("void");
     expect(weatherBudget(false)).toBe(96);
-    expect(weatherBudget(true)).toBe(48);
+    expect(weatherBudget(true)).toBe(24);
     expect(weatherBudget(true, true)).toBe(0);
 
     const pool = new WeatherPool(96);
@@ -107,10 +107,10 @@ describe("R12 核心协议、天气、战报与手感", () => {
 
     pool.reset(1, true);
     expect(pool.kind).toBe("ember");
-    expect(pool.budget).toBe(48);
-    expect(pool.alive).toBe(48);
+    expect(pool.budget).toBe(24);
+    expect(pool.alive).toBe(24);
     pool.tick(0.2, 1800, 1200, 1280, 720, 1);
-    expect(pool.alive).toBe(48);
+    expect(pool.alive).toBe(24);
 
     pool.reset(3, true, true);
     expect(pool.budget).toBe(0);
@@ -139,7 +139,7 @@ describe("R12 核心协议、天气、战报与手感", () => {
 
     expect(lowHpWarnActive(24, 100, false)).toBe(true);
     expect(lowHpWarnActive(25, 100, false)).toBe(false);
-    expect(lowHpWarnActive(10, 100, true)).toBe(false);
+    expect(lowHpWarnActive(10, 100, true)).toBe(true);
 
     const parts = [
       { x: 100, y: 100, broken: false, part: "turret" },

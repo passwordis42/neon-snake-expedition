@@ -43,7 +43,7 @@ import {
   type WeaponId,
   type WeaponSchool,
 } from "../config/weapons";
-import { detectCoil, coilDamage, coilPreview, insideCoil, shouldExecute } from "../gameplay/coil";
+import { detectCoilFromBody, coilDamage, coilPreview, insideCoil, shouldExecute, canTriggerCoil, coilBodySnapshot } from "../gameplay/coil";
 import { BOSS_P2, ELITE, ELITE_MODS, ELITE_SHIELD, GRAVITY, MEDIC, SKILLS, eliteChance, pickEliteAffix, type EliteAffix } from "../config/r3";
 import { applyEliteShield, medicAnchor, shielderDamageMul } from "../gameplay/r3";
 import {
@@ -117,6 +117,7 @@ import {
 } from "../gameplay/r10";
 import { COIL_POLY, DASH_GHOST, FUSION_SHOW, GRAZE, MAGNETIC_FIELD, R11_MUTATORS, type R11MutatorId } from "../config/r11";
 import { PROTOCOLS, PROTOCOL_IDS, WEATHER, type ProtocolId } from "../config/r12";
+import { CTRL_HELP, TURN_FEEL_HINT, V10_RETICLE } from "../config/r13";
 import {
   WeatherPool,
   activeProtocol,
@@ -127,6 +128,7 @@ import {
   grazeUltCapOf,
   headHpWithProtocol,
   lowHpWarnActive,
+  weatherDrawAlpha,
   protocolDmgMul,
   protocolRateMul,
   shopRerollWithProtocol,
@@ -500,6 +502,8 @@ export class Game {
   weatherFx = new Graphics();
   fx = new Graphics();
   fxTop = new Graphics();
+  reticleLayer = new Container();
+  reticleSprites = new Map<string, Sprite>();
   weather = new WeatherPool(WEATHER.cap);
   aimSmooth: number | null = null;
   registry = new LayeredSpriteRegistry();
@@ -639,12 +643,15 @@ export class Game {
     this.world.addChild(this.fx);
     this.app.stage.addChild(this.world);
     this.app.stage.addChild(this.fxTop);
-    await this.registry.load();
+    this.app.stage.addChild(this.reticleLayer);
+    await this.registry.loadCritical();
     this.ensureFloor(0);
     this.input.attach(this.app.canvas);
     this.bindUi();
+    this.audio.bindUnlock();
     this.showMenu();
     this.audio.playBgm("menu");
+    this.scheduleAssetWarmup();
     this.last = performance.now();
     document.getElementById("bossCutin")?.addEventListener("click", () => this.skipBossCutin());
     this.app.ticker.add(() => this.frame());
@@ -657,6 +664,7 @@ export class Game {
     this.viewW = window.innerWidth;
     this.viewH = window.innerHeight;
     this.zoom = Math.max(0.92, Math.min(1.45, Math.min(this.viewW / 980, this.viewH / 640)));
+    document.documentElement.classList.toggle("touch-ui", this.isTouchUi());
   }
 
   bindUi(): void {
@@ -2204,11 +2212,11 @@ export class Game {
     void dt;
     const R = this.run!;
     if (R.coilCd > 0) return;
-    const body = R.segs.map((s) => ({ x: s.x, y: s.y }));
+    const body = coilBodySnapshot(R.segs.map((s) => ({ x: s.x, y: s.y })));
     const preview = coilPreview(body);
     this.coilPreviewPt = preview && preview.dist > COIL.closeDist ? preview : preview;
-    const hit = detectCoil(body, COIL.minSegments, coilMinAreaOf(R.chips), COIL.closeDist);
-    if (!hit) return;
+    const hit = detectCoilFromBody(body, COIL.minSegments, coilMinAreaOf(R.chips), COIL.closeDist);
+    if (!canTriggerCoil(R.coilCd, hit) || !hit) return;
     R.coilCd = coilCooldownOf(R.chips);
     R.coilCount++;
     const dmg = coilDamage(hit.segsInLoop) * this.dailyMods().coilMul * (1 + this.protocolMods().coilDmgAdd);
@@ -2274,7 +2282,7 @@ export class Game {
     this.playCutin("盘绕绞杀", `COIL ×${Math.max(1, coilKills)}`, SNAKES[R.char].color);
     this.maybeSpeedLines(coilKills);
     this.chargeGizmosFromCoil(hit);
-    this.coilPoly = { pts: hit.loop.map((p) => ({ x: p.x, y: p.y })), t: COIL_POLY.duration };
+    this.coilPoly = { pts: coilBodySnapshot(hit.loop), t: COIL_POLY.duration };
     if (coilKills >= 5) this.noteBounty("coil_kill_5", 5);
   }
 
@@ -2534,7 +2542,20 @@ export class Game {
     this.openRouteSelect();
   }
 
+  scheduleAssetWarmup(): void {
+    const kick = () => {
+      void this.registry.loadDeferred().then(() => {
+        this.floorChapter = -1;
+        this.ensureFloor(chapterOf(this.run?.wave || 0));
+      });
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+    if (typeof ric === "function") ric(kick, { timeout: 420 });
+    else setTimeout(kick, 0);
+  }
+
   startRun(): void {
+    if (!this.registry.isCombatReady()) this.scheduleAssetWarmup();
     const daily = this.dailyPending;
     this.dailyPending = null;
     const prevChar = this.save.data.char;
@@ -3439,14 +3460,22 @@ export class Game {
     this.applySettleScene(win);
     $("overlay").classList.remove("hidden");
     $("overlay").innerHTML = `<div class="panel evo-panel settle-panel"><div class="evo-sticky"><h2>${win ? "远征胜利" : "远征结束"}</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button></div>
-      <div class="settle-hero"><img class="settle-banner" alt="${win ? "凯旋" : "失联"}" src="${assetUrl(win ? "bg/victory_banner.webp" : "bg/defeat_banner.webp")}" /></div>
-      ${this.rankBannerHtml()}
-      ${this.run.daily ? `<div class="daily-settle"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><span class="daily-badge">今日挑战</span>${this.dailyRefresh ? `<span class="daily-best">刷新今日最佳</span>` : ""}${this.dailyFirstClear ? `<span class="daily-best">首通 +${DAILY_RULES.firstClearSouls} 蛇魂</span>` : ""}</div>` : ""}
-      <div class="souls" style="font-size:36px">+${souls} 蛇魂</div>
-      <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>赏金 ${this.run.bountyWins}</span><span>擦弹 ${this.run.grazeCount}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高DPS ${Math.round(this.save.data.stats.bestDps)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
-      ${this.settleBuildHtml()}
-      ${this.dpsReportHtml()}
+      <div class="settle-grid">
+        <div class="settle-col settle-col-left">
+          <div class="settle-hero"><img class="settle-banner" alt="${win ? "凯旋" : "失联"}" src="${assetUrl(win ? "bg/victory_banner.webp" : "bg/defeat_banner.webp")}" /></div>
+          ${this.rankBannerHtml()}
+          ${this.run.daily ? `<div class="daily-settle"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><span class="daily-badge">今日挑战</span>${this.dailyRefresh ? `<span class="daily-best">刷新今日最佳</span>` : ""}${this.dailyFirstClear ? `<span class="daily-best">首通 +${DAILY_RULES.firstClearSouls} 蛇魂</span>` : ""}</div>` : ""}
+          <div class="souls" style="font-size:32px">+${souls} 蛇魂</div>
+          <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>赏金 ${this.run.bountyWins}</span><span>擦弹 ${this.run.grazeCount}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高DPS ${Math.round(this.save.data.stats.bestDps)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
+        </div>
+        <div class="settle-col settle-col-right">
+          ${this.settleAnalyticsHtml()}
+          ${this.settleBuildHtml()}
+          ${this.dpsReportHtml()}
+        </div>
+      </div>
       <div class="settle-actions"><button data-act="meta">进化树</button><button class="gold" data-act="retrySame">同蛇再来一局<span class="hotkey-cap inline">Enter</span></button><button class="alt" data-act="menu">返回机库</button></div></div>`;
+    this.syncBgm();
   }
 
   settleBuildHtml(): string {
@@ -3470,7 +3499,6 @@ export class Game {
       <div class="settle-build-row"><span>芯片 ${summary.chipCount}</span>${chips}</div>
       <div class="settle-build-row"><span>最高 Combo ${summary.maxCombo}</span><span>破部位 ${summary.partsBroken}</span></div>
       <div class="settle-build-row"><span>赏金合约 ${this.run.bountyWins}</span><span>赏金币 ${this.run.bountyGold}</span><span>赏金蛇魂 ${this.run.bountySouls}</span><span>擦弹 ${this.run.grazeCount}</span></div>
-      ${this.settleAnalyticsHtml()}
     </div>`;
   }
 
@@ -3506,6 +3534,7 @@ export class Game {
       <button class="alt" data-act="settings">设置</button>
       <button class="alt" data-act="codex">图鉴</button>
       <button class="abandon-btn ${this.abandonConfirm.armed ? "armed" : ""}" data-act="abandon">${abandonButtonLabel(this.abandonConfirm.armed)}</button>
+      ${this.ctrlHelpHtml()}
     </div>`;
     this.bindInspect();
   }
@@ -4879,6 +4908,7 @@ export class Game {
   syncBgm(): void {
     const phase = this.phase as string;
     if (this.state === "menu") this.audio.playBgm("menu");
+    else if (document.querySelector(".settle-panel")) this.audio.playBgm("settle");
     else if (phase === "rest") this.audio.playBgm("shop");
     else if (this.run && isBossWave(this.run.wave) && phase === "fight") this.audio.playBgm("boss");
     else if (this.state === "play" || this.state === "cutin") this.audio.playBgm("combat");
@@ -5281,7 +5311,9 @@ export class Game {
       <div class="set-row"><span>顿帧 Hitstop</span><button class="${this.settings.hitstop ? "set-on" : "set-off"}" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>转向手感</span><button class="${this.settings.turnFeel !== "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="standard">标准平滑</button><button class="${this.settings.turnFeel === "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="agile">敏捷响应</button></div>
+      <div class="sub turn-feel-hint">${TURN_FEEL_HINT}</div>
       <div class="set-row"><span>减弱动态效果</span><button class="${this.settings.reduceMotion ? "set-on" : "set-off"}" data-act="setMotion">${this.settings.reduceMotion ? "开启" : "关闭"}</button></div>
+      ${this.ctrlHelpHtml()}
     </div>`;
   }
 
@@ -6077,12 +6109,16 @@ export class Game {
     this.showMenu();
   }
 
+  ctrlHelpHtml(): string {
+    return `<div class="ctrl-help desk-help">${CTRL_HELP.desktop}</div><div class="ctrl-help touch-help">${CTRL_HELP.touch}</div>`;
+  }
+
   protocolBarHtml(): string {
     const cur = this.save.data.selectedProtocol || "standard";
     const def = PROTOCOLS[cur] || PROTOCOLS.standard;
     const caps = PROTOCOL_IDS.map((id) => {
       const p = PROTOCOLS[id];
-      return `<button type="button" class="protocol-cap ${cur === id ? "sel" : ""}" data-act="protocol" data-arg="${id}" title="${p.plus}；${p.minus}">${p.name}</button>`;
+      return `<button type="button" class="protocol-cap ${cur === id ? "sel" : ""}" data-act="protocol" data-arg="${id}" title="${p.plus}；${p.minus}"><img class="protocol-ico" alt="" src="${assetUrl(`webp/medals/proto_${id}.webp`)}" width="14" height="14" />${p.name}</button>`;
     }).join("");
     return `<div class="protocol-bar" id="protocolBar"><span class="protocol-kicker">核心协议</span>${caps}<span class="protocol-hint">${def.plus} · ${def.minus}</span></div>`;
   }
@@ -6132,7 +6168,7 @@ export class Game {
       this.weatherFx.rect(x0, y0 + h - 28, w, 28).fill({ color: 0xff7a22, alpha: 0.05 });
     }
     this.weather.forEachAlive((p) => {
-      const a = Math.min(0.42, WEATHER.alpha + 0.1) * Math.max(0.35, p.life / Math.max(0.2, p.max));
+      const a = weatherDrawAlpha(p.life, p.max, this.settings.reduceMotion);
       if (kind === "rain") {
         if (p.kind) this.weatherFx.circle(p.x, p.y, p.size).stroke({ width: 1.4, color: 0x67e8f9, alpha: a * 0.75 });
         else this.weatherFx.moveTo(p.x, p.y).lineTo(p.x - 10, p.y - 22).stroke({ width: 1.35, color: 0x7dd3fc, alpha: a });
@@ -6158,15 +6194,42 @@ export class Game {
 
   drawBossReticle(): void {
     const targets = bossReticleTargets(this.bossParts, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
-    for (const t of targets) {
+    const keep = new Set<string>();
+    const useArt = this.registry.hasFile(V10_RETICLE);
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
       const sx = (t.x - this.cam.x) * this.zoom + this.viewW / 2;
       const sy = (t.y - this.cam.y) * this.zoom + this.viewH / 2;
       const rot = this.settings.reduceMotion ? 0 : this.time * 2.2;
+      if (useArt) {
+        const key = "reticle" + i;
+        keep.add(key);
+        let sp = this.reticleSprites.get(key);
+        if (!sp) {
+          sp = new Sprite(this.registry.get(V10_RETICLE));
+          sp.anchor.set(0.5);
+          this.reticleLayer.addChild(sp);
+          this.reticleSprites.set(key, sp);
+        }
+        sp.texture = this.registry.get(V10_RETICLE);
+        sp.x = sx;
+        sp.y = sy;
+        sp.rotation = rot;
+        sp.width = 42;
+        sp.height = 42;
+        sp.alpha = 0.96;
+      }
       this.fxTop.circle(sx, sy, 16).stroke({ width: 2, color: 0x67e8f9, alpha: 0.9 });
       this.fxTop.circle(sx, sy, 10).stroke({ width: 1.6, color: 0xf59e0b, alpha: 0.85 });
-      for (let i = 0; i < 4; i++) {
-        const a = rot + (i * Math.PI) / 2;
-        this.fxTop.moveTo(sx + Math.cos(a) * 12, sy + Math.sin(a) * 12).lineTo(sx + Math.cos(a) * 20, sy + Math.sin(a) * 20).stroke({ width: 2, color: i % 2 ? 0xf59e0b : 0x67e8f9, alpha: 0.95 });
+      for (let k = 0; k < 4; k++) {
+        const a = rot + (k * Math.PI) / 2;
+        this.fxTop.moveTo(sx + Math.cos(a) * 12, sy + Math.sin(a) * 12).lineTo(sx + Math.cos(a) * 20, sy + Math.sin(a) * 20).stroke({ width: 2, color: k % 2 ? 0xf59e0b : 0x67e8f9, alpha: 0.95 });
+      }
+    }
+    for (const [k, sp] of this.reticleSprites) {
+      if (!keep.has(k)) {
+        sp.destroy();
+        this.reticleSprites.delete(k);
       }
     }
   }
@@ -6182,6 +6245,7 @@ export class Game {
     const on = !!(this.run && this.state === "play" && head && lowHpWarnActive(head.hp, head.maxHp, this.settings.reduceMotion));
     el.classList.toggle("hidden", !on);
     el.classList.toggle("on", on);
+    el.classList.toggle("static", on && this.settings.reduceMotion);
   }
 
   stageR12Weather(): void {
@@ -6303,6 +6367,8 @@ export class Game {
       forceSettle: () => this.runEnd(false),
       assetSources: () => Object.fromEntries(this.registry.source),
       fileAssets: () => this.registry.fileKeys(),
+      assetsReady: () => this.registry.isFullyReady(),
+      combatAssetsReady: () => this.registry.isCombatReady(),
       hurtHead: (n: number) => this.run && this.hurtSeg(this.run.segs[0], n),
       stageBossP2: () => {
         if (!this.run) this.startRun();
