@@ -4,14 +4,28 @@ import path from "node:path";
 
 const ART = "/opt/cursor/artifacts";
 const EMOJI = /\p{Extended_Pictographic}/u;
+const KEY_WEBP = [
+  "assets/heads/neon.webp",
+  "assets/heads/ember.webp",
+  "assets/hulls/normal.webp",
+  "assets/hulls/weapon.webp",
+  "assets/turrets/blaster.webp",
+  "assets/turrets/stormgun.webp",
+  "assets/bosses/beetle.webp",
+  "assets/cutins/neon.webp",
+  "assets/overlays/damage.webp",
+  "assets/overlays/paralyzed.webp",
+  "assets/present.json",
+];
 
 async function shot(page: Page, name: string) {
   fs.mkdirSync(ART, { recursive: true });
   await page.screenshot({ path: path.join(ART, name), fullPage: true });
 }
 
-async function assertClean(page: Page, errors: string[]) {
+async function assertClean(page: Page, errors: string[], notFound: string[]) {
   expect(errors, errors.join("\n")).toEqual([]);
+  expect(notFound, notFound.join("\n")).toEqual([]);
   const text = await page.locator("body").innerText();
   expect(EMOJI.test(text)).toBeFalsy();
   const html = await page.content();
@@ -21,10 +35,17 @@ async function assertClean(page: Page, errors: string[]) {
 test.describe("霓虹蛇武装远征 v3", () => {
   test("主页选蛇、开战、移动开火、盘绕、补给站与存档迁移", async ({ page }, info) => {
     const errors: string[] = [];
+    const notFound: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
     });
     page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
 
     await page.addInitScript(() => {
       localStorage.setItem(
@@ -45,14 +66,42 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.getByText("霓虹零号机")).toBeVisible();
     await expect(page.getByText("熔核霸王")).toBeVisible();
+    await expect(page.locator(".snake-preview").first()).toBeVisible();
+    await expect(page.locator(".snake-badge svg").first()).toBeVisible();
+
+    const startBtn = page.getByRole("button", { name: "开始远征" });
+    await expect(startBtn).toBeVisible();
+    if (info.project.name === "mobile-portrait") {
+      const box = await startBtn.boundingBox();
+      expect(box).toBeTruthy();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+      expect(await page.evaluate(() => document.getElementById("overlay")!.scrollTop)).toBe(0);
+    }
     if (info.project.name === "desktop") await shot(page, "home_snake_select.png");
+
+    const loaded = await page.evaluate(async (paths) => {
+      const out: Record<string, number> = {};
+      for (const p of paths) {
+        const res = await fetch(p);
+        out[p] = res.status;
+      }
+      return out;
+    }, KEY_WEBP);
+    for (const p of KEY_WEBP) expect(loaded[p], p).toBe(200);
+
+    const sources = await page.evaluate(() => (window as unknown as { __NS: { fileAssets: () => string[] } }).__NS.fileAssets());
+    expect(sources.length).toBe(42);
+    expect(sources).toEqual(expect.arrayContaining(["heads/neon", "hulls/weapon", "turrets/blaster", "cutins/neon", "bosses/abyss"]));
 
     const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("neonSnakeArmed_v3") || "{}"));
     expect(migrated.souls).toBe(180);
     expect(migrated.chars.ember).toBeTruthy();
     expect(await page.evaluate(() => localStorage.getItem("neonSnakeArmed_v2"))).toBeTruthy();
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await startBtn.click();
+    await expect(page.locator(".wave-title")).toBeVisible();
+    await expect(page.getByRole("button", { name: "开始" })).toBeVisible();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(400);
     await page.keyboard.down("KeyD");
@@ -67,6 +116,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
     const combat = await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string; run: { segs: unknown[] } } } }).__NS.get());
     expect(combat.state).toBe("play");
     expect(combat.run.segs.length).toBeGreaterThan(1);
+    await expect(page.locator(".segstrip .segchip svg").first()).toBeVisible();
+    await expect(page.locator("#pauseBtn svg")).toBeVisible();
+    await expect(page.locator("#soundBtn svg")).toBeVisible();
     if (info.project.name === "desktop") {
       await shot(page, "combat_hud_segstrip.png");
       await shot(page, "combat_action.png");
@@ -95,8 +147,15 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.evaluate(() => (window as unknown as { __NS: { forceCoil: () => void } }).__NS.forceCoil());
     await page.waitForTimeout(200);
 
-    await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
+    await page.evaluate(() => {
+      const ns = (window as unknown as { __NS: { giveWeapon: (id: string) => void; skipToShop: () => void } }).__NS;
+      ns.giveWeapon("frost");
+      ns.giveWeapon("tesla");
+      ns.skipToShop();
+    });
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await expect(page.locator(".shop-bands")).toBeVisible();
+    await expect(page.locator(".shop-seg svg").first()).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "shop_reorder.png");
 
     const chips = page.locator(".shop-seg[data-idx]");
@@ -107,6 +166,6 @@ test.describe("霓虹蛇武装远征 v3", () => {
     const repair = page.getByRole("button", { name: /一键修复/ });
     if (await repair.isEnabled()) await repair.click();
 
-    await assertClean(page, errors);
+    await assertClean(page, errors, notFound);
   });
 });
