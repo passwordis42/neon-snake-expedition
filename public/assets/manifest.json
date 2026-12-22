@@ -1,64 +1,64 @@
 {
-  "version": 1,
-  "view": "top-down-oblique-75-85",
+  "version": 2,
+  "view": "top-down-90deg-facing-right-0deg",
   "light": "cool-top-left",
   "turretAnchor": "center",
   "turretMuzzle": "right-0deg",
   "hotSwap": "将透明底 PNG 或 WebP 按下列路径放入 public/assets/ 即可零代码替换程序化贴图",
   "slots": {
     "heads": [
-      "heads/neon.png",
-      "heads/ember.png",
-      "heads/volt.png",
-      "heads/frost.png",
-      "heads/midas.png"
+      "heads/neon.webp",
+      "heads/ember.webp",
+      "heads/volt.webp",
+      "heads/frost.webp",
+      "heads/midas.webp"
     ],
     "hulls": [
-      "hulls/normal.png",
-      "hulls/heavy.png",
-      "hulls/weapon.png",
-      "hulls/ultimate.png"
+      "hulls/normal.webp",
+      "hulls/heavy.webp",
+      "hulls/weapon.webp",
+      "hulls/ultimate.webp"
     ],
     "overlays": [
-      "overlays/damage.png",
-      "overlays/paralyzed.png"
+      "overlays/damage.webp",
+      "overlays/paralyzed.webp"
     ],
     "turrets": [
-      "turrets/blaster.png",
-      "turrets/shotgun.png",
-      "turrets/laser.png",
-      "turrets/missile.png",
-      "turrets/tesla.png",
-      "turrets/flamer.png",
-      "turrets/frost.png",
-      "turrets/blade.png",
-      "turrets/mine.png",
-      "turrets/sniper.png",
-      "turrets/boomerang.png",
-      "turrets/poison.png",
-      "turrets/plasma.png",
-      "turrets/shockwave.png",
-      "turrets/stormgun.png",
-      "turrets/dragon.png",
-      "turrets/zero.png",
-      "turrets/cluster.png",
-      "turrets/thousand.png",
-      "turrets/starbreaker.png",
-      "turrets/plague.png"
+      "turrets/blaster.webp",
+      "turrets/shotgun.webp",
+      "turrets/laser.webp",
+      "turrets/missile.webp",
+      "turrets/tesla.webp",
+      "turrets/flamer.webp",
+      "turrets/frost.webp",
+      "turrets/blade.webp",
+      "turrets/mine.webp",
+      "turrets/sniper.webp",
+      "turrets/boomerang.webp",
+      "turrets/poison.webp",
+      "turrets/plasma.webp",
+      "turrets/shockwave.webp",
+      "turrets/stormgun.webp",
+      "turrets/dragon.webp",
+      "turrets/zero.webp",
+      "turrets/cluster.webp",
+      "turrets/thousand.webp",
+      "turrets/starbreaker.webp",
+      "turrets/plague.webp"
     ],
     "bosses": [
-      "bosses/beetle.png",
-      "bosses/furnace.png",
-      "bosses/void.png",
-      "bosses/python.png",
-      "bosses/abyss.png"
+      "bosses/beetle.webp",
+      "bosses/furnace.webp",
+      "bosses/void.webp",
+      "bosses/python.webp",
+      "bosses/abyss.webp"
     ],
     "cutins": [
-      "cutins/neon.png",
-      "cutins/ember.png",
-      "cutins/volt.png",
-      "cutins/frost.png",
-      "cutins/midas.png"
+      "cutins/neon.webp",
+      "cutins/ember.webp",
+      "cutins/volt.webp",
+      "cutins/frost.webp",
+      "cutins/midas.webp"
     ]
   }
 }

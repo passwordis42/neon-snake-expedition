@@ -3,13 +3,15 @@ import { SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { BASE_WEAPON_IDS, EVOS, type WeaponId } from "../config/weapons";
 import { drawBoss, drawCutin, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
 import { drawEnemy, drawFloorTile, drawHazardSprite, drawPickup, ENEMY_TYPES } from "./proceduralWorld";
+import { assetBase } from "./assetUrl";
 
 export class LayeredSpriteRegistry {
   textures = new Map<string, Texture>();
   source = new Map<string, "file" | "procedural">();
+  images = new Map<string, CanvasImageSource>();
   private present = new Set<string>();
 
-  async load(baseUrl = "./assets/"): Promise<void> {
+  async load(baseUrl = assetBase()): Promise<void> {
     this.present = await loadPresent(`${baseUrl}present.json`);
     const jobs: Promise<void>[] = [];
     for (const id of SNAKE_IDS) {
@@ -48,19 +50,30 @@ export class LayeredSpriteRegistry {
     return this.textures.get(key) || Texture.WHITE;
   }
 
+  image(key: string): CanvasImageSource | null {
+    return this.images.get(key) || null;
+  }
+
+  fileKeys(): string[] {
+    return [...this.source.entries()].filter(([, src]) => src === "file").map(([key]) => key);
+  }
+
   private async loadOrDraw(key: string, url: string, draw: () => HTMLCanvasElement): Promise<void> {
     const relPng = key + ".png";
     const relWebp = key + ".webp";
-    let file: Texture | null = null;
+    let file: { tex: Texture; image: CanvasImageSource } | null = null;
     if (this.present.has(relWebp)) file = await tryLoad(url.replace(/\.png$/, ".webp"));
     else if (this.present.has(relPng)) file = await tryLoad(url);
     if (file) {
-      this.textures.set(key, file);
+      this.textures.set(key, file.tex);
+      this.images.set(key, file.image);
       this.source.set(key, "file");
       return;
     }
-    const tex = Texture.from(draw());
+    const canvas = draw();
+    const tex = Texture.from(canvas);
     this.textures.set(key, tex);
+    this.images.set(key, canvas);
     this.source.set(key, "procedural");
   }
 }
@@ -76,14 +89,14 @@ async function loadPresent(url: string): Promise<Set<string>> {
   }
 }
 
-async function tryLoad(url: string): Promise<Texture | null> {
+async function tryLoad(url: string): Promise<{ tex: Texture; image: CanvasImageSource } | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
     const blob = await res.blob();
-    if (!blob.type.startsWith("image/")) return null;
+    if (blob.type && !blob.type.startsWith("image/") && blob.type !== "application/octet-stream") return null;
     const bmp = await createImageBitmap(blob);
-    return Texture.from(bmp);
+    return { tex: Texture.from(bmp), image: bmp };
   } catch {
     return null;
   }

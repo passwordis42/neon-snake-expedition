@@ -32,6 +32,7 @@ import {
   WEAPONS,
   computeSynergy,
   findEvolution,
+  slotBand,
   weaponCooldown,
   weaponDamage,
   type WeaponId,
@@ -45,8 +46,9 @@ import { circlesHit, clamp, dist, pick, rand, rnd, segDist } from "../gameplay/m
 import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
 import { Input } from "./input";
-import { svgIcon } from "../ui/icons";
+import { segIcon, snakeIcon, svgIcon, synergyIcon, weaponIcon } from "../ui/icons";
 import { drawHead, drawHull, drawTurret } from "../assets/procedural";
+import { assetUrl } from "../assets/assetUrl";
 
 type GameState = "menu" | "play" | "pause" | "ui" | "cutin" | "dying";
 
@@ -259,7 +261,7 @@ export class Game {
     this.world.addChild(this.fx);
     this.app.stage.addChild(this.world);
     this.app.stage.addChild(this.fxTop);
-    await this.registry.load("./assets/");
+    await this.registry.load();
     this.ensureFloor(0);
     this.input.attach(this.app.canvas);
     this.bindUi();
@@ -283,7 +285,9 @@ export class Game {
       this.save.data.sound = !this.save.data.sound;
       this.audio.setEnabled(this.save.data.sound);
       this.save.persist();
+      this.syncChromeIcons();
     };
+    this.syncChromeIcons();
     $("nextBtn").onclick = () => this.beginWaveIntro();
     $("boostBtn").addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -350,13 +354,19 @@ export class Game {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
-    if (this.state === "cutin" && this.cutin) {
+    if (this.cutin) {
       this.cutin.t -= dt;
+      this.syncCutinDom();
       if (this.cutin.t <= 0) {
         this.cutin = null;
-        this.state = "play";
+        this.hideCutinDom();
+        if (this.state === "cutin") this.state = "play";
       }
-    } else if (this.state === "play" && this.run) {
+    }
+    if (this.state === "cutin" && this.cutin && this.cutin.t <= 0.6 && this.run) {
+      this.state = "play";
+    }
+    if (this.state === "play" && this.run) {
       this.updatePlay(dt);
     } else if (this.state === "dying" && this.run) {
       this.bannerT -= dt;
@@ -1679,11 +1689,11 @@ export class Game {
     const w = this.run.wave;
     const boss = isBossWave(w);
     $("overlay").classList.remove("hidden", "play");
-    $("overlay").innerHTML = `<div class="panel">
-      <div class="sub">${w >= CAMPAIGN ? "无尽模式" : "第 " + (Math.floor(w / WAVES_PER_CH) + 1) + " 章"} · ${CHAPTERS[chapterOf(w)].name}</div>
-      <h2>${boss ? "首领战 " + BOSSES[bossKindFor(w)].name : "波次 " + waveLabel(w)}</h2>
-      <div class="sub">${boss ? "击败首领即可过关。" : "坚持 " + waveDuration(w) + " 秒。"} 自由移动，盘绕可触发绞杀。</div>
-      <button data-act="go" data-hot="1">开始</button>
+    $("overlay").innerHTML = `<div class="panel wave-intro">
+      <div class="wave-kicker">${w >= CAMPAIGN ? "无尽模式" : "第 " + (Math.floor(w / WAVES_PER_CH) + 1) + " 章"} · ${CHAPTERS[chapterOf(w)].name}</div>
+      <h2 class="wave-title">${boss ? "首领战 " + BOSSES[bossKindFor(w)].name : "波次 " + waveLabel(w)}</h2>
+      <div class="sub wave-copy">${boss ? "击败首领即可过关。" : "坚持 " + waveDuration(w) + " 秒。"} 自由移动，盘绕可触发绞杀。</div>
+      <button class="wave-go" data-act="go" data-hot="1">开始</button>
     </div>`;
   }
 
@@ -1755,8 +1765,41 @@ export class Game {
   }
 
   playCutin(title: string, sub: string, color: string): void {
-    this.cutin = { title, sub, color, t: 1.15, snake: this.run?.char || "neon" };
+    this.cutin = { title, sub, color, t: 0.95, snake: this.run?.char || "neon" };
     this.state = "cutin";
+    this.showCutinDom();
+  }
+
+  showCutinDom(): void {
+    const el = document.getElementById("cutinBanner");
+    if (!el || !this.cutin) return;
+    el.classList.remove("hidden");
+    el.style.setProperty("--cutin-accent", this.cutin.color);
+    const art = el.querySelector(".cutin-art") as HTMLElement | null;
+    if (art) art.style.backgroundImage = `url("${assetUrl(`cutins/${this.cutin.snake}.webp`)}")`;
+    const kicker = el.querySelector(".cutin-kicker");
+    const title = el.querySelector(".cutin-title");
+    if (kicker) kicker.textContent = this.cutin.title;
+    if (title) title.textContent = this.cutin.sub;
+    this.syncCutinDom();
+  }
+
+  syncCutinDom(): void {
+    const el = document.getElementById("cutinBanner");
+    if (!el || !this.cutin) return;
+    const elapsed = 0.95 - this.cutin.t;
+    el.classList.toggle("in", elapsed < 0.15);
+    el.classList.toggle("hold", elapsed >= 0.15 && elapsed < 0.7);
+    el.classList.toggle("out", elapsed >= 0.7);
+  }
+
+  hideCutinDom(): void {
+    document.getElementById("cutinBanner")?.classList.add("hidden");
+  }
+
+  syncChromeIcons(): void {
+    $("pauseBtn").innerHTML = svgIcon("pause", 18);
+    $("soundBtn").innerHTML = svgIcon(this.save.data.sound ? "sound" : "mute", 18);
   }
 
   showBanner(text: string): void {
@@ -1784,19 +1827,22 @@ export class Game {
       const own = !!this.save.data.chars[id];
       const sel = this.save.data.char === id;
       return `<div class="card ${own ? "" : "lock"} ${sel ? "sel" : ""}" data-act="char" data-arg="${id}" style="color:${c.color}">
+        <div class="snake-badge">${snakeIcon(id, 22)}</div>
         <canvas class="snake-preview" data-snake="${id}" width="176" height="84"></canvas>
         <div class="nm">${c.name}</div><div class="ds">${c.passive}</div>
         <div class="ev">大招 ${c.ultName}<br>${c.ultDesc}</div>
         <div>${own ? (sel ? "已选择" : "点击选择") : svgIcon("lock") + " " + c.cost + " 蛇魂"}</div>
       </div>`;
     }).join("");
-    $("overlay").innerHTML = `<div class="panel">
+    $("overlay").innerHTML = `<div class="panel menu-panel">
       <h1>霓虹蛇 · 武装远征</h1>
       <div class="sub">开放竞技场自由移动。每节独立装甲血量，普通节副炮齐射，盘绕即可绞杀。</div>
-      <h3>选择机甲蛇</h3><div class="cards">${cards}</div>
-      <button data-act="start" data-hot="1">开始远征</button>
-      <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
-      <button class="alt" data-act="codex">进化图鉴</button>
+      <h3>选择机甲蛇</h3><div class="cards snake-cards">${cards}</div>
+      <div class="menu-actions">
+        <button data-act="start" data-hot="1">开始远征</button>
+        <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
+        <button class="alt" data-act="codex">进化图鉴</button>
+      </div>
       <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
       <div class="sub">WASD 或方向键八向移动，鼠标指向可瞄准转向，空格冲刺，E 释放大招。手机使用虚拟摇杆。</div>
     </div>`;
@@ -1809,10 +1855,10 @@ export class Game {
       const def = SNAKES[id];
       const ctx = cv.getContext("2d")!;
       ctx.clearRect(0, 0, cv.width, cv.height);
-      ctx.drawImage(drawHull("normal"), 2, 22, 46, 46);
-      ctx.drawImage(drawHull("weapon"), 44, 16, 54, 54);
-      if (def.startWeapons[0]) ctx.drawImage(drawTurret(def.startWeapons[0]), 46, 18, 50, 50);
-      ctx.drawImage(drawHead(id), 96, 2, 78, 78);
+      this.drawAsset(ctx, "hulls/normal", 2, 22, 46, 46, () => drawHull("normal"));
+      this.drawAsset(ctx, "hulls/weapon", 44, 16, 54, 54, () => drawHull("weapon"));
+      if (def.startWeapons[0]) this.drawAsset(ctx, `turrets/${def.startWeapons[0]}`, 46, 18, 50, 50, () => drawTurret(def.startWeapons[0]));
+      this.drawAsset(ctx, `heads/${id}`, 96, 2, 78, 78, () => drawHead(id));
     });
   }
 
@@ -1884,16 +1930,20 @@ export class Game {
     const R = this.run!;
     const segs = R.segs
       .map((s, i) => {
-        if (i === 0) return `<div class="shop-seg head"><canvas class="shop-ico" data-kind="head" width="48" height="48"></canvas>蛇头<div class="shop-hp"><i style="width:${(s.hp / s.maxHp) * 100}%"></i></div>${Math.ceil(s.hp)}/${s.maxHp}</div>`;
-        const band = i <= 3 ? "front" : i <= 7 ? "mid" : "rear";
+        if (i === 0) return `<div class="shop-seg head"><div class="band-bar head"></div>${svgIcon("core-head", 16)}<canvas class="shop-ico" data-kind="head" width="48" height="48"></canvas>蛇头<div class="shop-hp"><i style="width:${(s.hp / s.maxHp) * 100}%"></i></div>${Math.ceil(s.hp)}/${s.maxHp}</div>`;
+        const band = slotBand(i);
         const name = s.kind === "weapon" || s.kind === "ultimate" ? WEAPONS[s.weaponId!].name : s.kind === "heavy" ? "重甲护卫" : "普通节";
-        const synBadge = this.synergyBadge(i);
-        return `<div class="shop-seg ${band} ${this.shopSel === i ? "sel" : ""} ${synBadge ? "linked" : ""}" draggable="true" data-act="selSeg" data-arg="${i}" data-idx="${i}">
-          ${synBadge ? `<div class="syn-badge">${synBadge}</div>` : ""}
-          <canvas class="shop-ico" data-kind="${s.kind}" data-weapon="${s.weaponId || ""}" width="48" height="48"></canvas>
+        const synKind = this.synergyKind(i);
+        const synBadge = synKind === "superconduct" ? "超导" : synKind === "detonate" ? "爆燃" : synKind === "overload" ? "同频" : "";
+        const link = i < R.segs.length - 1 ? this.synergyKind(i + 1) : "";
+        return `<div class="shop-seg ${band} ${this.shopSel === i ? "sel" : ""} ${synBadge ? "linked" : ""} ${s.paralyzed ? "para" : ""}" draggable="true" data-act="selSeg" data-arg="${i}" data-idx="${i}">
+          <div class="band-bar ${band}"></div>
+          ${synBadge ? `<div class="syn-badge">${synergyIcon(synKind as "superconduct" | "detonate" | "overload", 12)} ${synBadge}</div>` : ""}
+          ${s.paralyzed ? `<div class="para-flag">${svgIcon("paralyzed", 12)}</div>` : ""}
+          <div class="shop-ico-wrap">${segIcon(s.kind, s.weaponId, 16)}<canvas class="shop-ico" data-kind="${s.kind}" data-weapon="${s.weaponId || ""}" width="48" height="48"></canvas></div>
           <div class="shop-lv">${s.weaponId ? "Lv" + s.weaponLv : s.kind === "heavy" ? "重甲" : "普通"}</div>
           ${name}<div class="shop-hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${s.paralyzed ? "瘫痪" : Math.ceil(s.hp) + "/" + s.maxHp}<br><span class="band-tag ${band}">${band === "front" ? "前段" : band === "mid" ? "中段" : "尾段"}</span>
-        </div>`;
+        </div>${link ? `<div class="syn-link ${link}" title="${link}">${synergyIcon(link, 14)}</div>` : ""}`;
       })
       .join("");
     const syn: string[] = [];
@@ -1901,41 +1951,60 @@ export class Game {
       const s = R.segs[i];
       if (!s.weaponId) continue;
       const mods = computeSynergy(i, s.weaponId, R.segs[i - 1]?.weaponId || null, R.segs[i + 1]?.weaponId || null);
-      if (mods.superconduct) syn.push(WEAPONS[s.weaponId].name + " 超导");
-      if (mods.detonate) syn.push(WEAPONS[s.weaponId].name + " 爆燃");
-      if (mods.overload) syn.push(WEAPONS[s.weaponId].name + " 同频过载");
+      if (mods.superconduct) syn.push(`${synergyIcon("superconduct", 14)} ${WEAPONS[s.weaponId].name} 超导 +25%`);
+      if (mods.detonate) syn.push(`${synergyIcon("detonate", 14)} ${WEAPONS[s.weaponId].name} 爆燃 +35`);
+      if (mods.overload) syn.push(`${synergyIcon("overload", 14)} ${WEAPONS[s.weaponId].name} 同频 +12%`);
     }
     const miss = missingHp(R.segs);
     const repairCost = miss <= 0 ? 0 : Math.max(8, Math.round(miss * 0.35));
     const offers = BASE_WEAPON_IDS.slice(0, 5)
-      .map((id, i) => `<div class="card shop-offer" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}"><canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="goldt">金币 ${28 + R.wave * 3}</div></div>`)
+      .map((id, i) => `<div class="card shop-offer" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}">${weaponIcon(id, 20)}<canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="goldt">${svgIcon("gold", 14)} ${28 + R.wave * 3}</div></div>`)
       .join("");
     $("overlay").classList.remove("hidden");
     $("overlay").innerHTML = `<div class="panel">
       <h2>中央补给站</h2>
-      <div class="sub">金币 ${R.gold} · 拖拽或点选两节交换顺序 · 前中尾站位会高亮</div>
+      <div class="sub">${svgIcon("gold", 14)} 金币 ${R.gold} · 拖拽或点选两节交换顺序 · 前中尾站位会高亮</div>
+      <div class="shop-bands">
+        <span class="band-tag front">前段 1-3 · 近战/散射 +15% · 护甲 +1</span>
+        <span class="band-tag mid">中段 4-7 · 冷却 -10% · 双侧共鸣</span>
+        <span class="band-tag rear">尾段 8+ · 射程 +20% · 后排伤害 +18%</span>
+      </div>
       <div class="shop-segs" id="shopSegs">${segs}</div>
       <div class="syn-line">${syn.join(" ｜ ") || "当前没有邻接共鸣"}</div>
-      <button data-act="repair" ${R.gold < repairCost || miss <= 0 ? "disabled" : ""}>一键修复 ${repairCost} 金币</button>
-      <button class="alt" data-act="fuse">手动三合一融合</button>
+      <button data-act="repair" ${R.gold < repairCost || miss <= 0 ? "disabled" : ""}>${svgIcon("repair", 16)} 一键修复 ${repairCost} 金币</button>
+      <button class="alt" data-act="fuse">${svgIcon("fuse", 16)} 手动三合一融合</button>
       <button class="alt" data-act="sell" ${this.shopSel < 1 ? "disabled" : ""}>卖出武器并退回普通节</button>
       <div class="cards">${offers}</div>
-      <button data-act="nextWave">开始下一波</button>
+      <button class="gold" data-act="nextWave">开始下一波</button>
       <button class="alt" data-act="leaveShop">返回地图</button>
     </div>`;
     this.bindShopDrag();
     this.paintShopIcons();
   }
 
-  synergyBadge(i: number): string {
+  synergyKind(i: number): "superconduct" | "detonate" | "overload" | "" {
     const R = this.run!;
     const s = R.segs[i];
     if (!s.weaponId) return "";
     const mods = computeSynergy(i, s.weaponId, R.segs[i - 1]?.weaponId || null, R.segs[i + 1]?.weaponId || null);
-    if (mods.superconduct) return "超导";
-    if (mods.detonate) return "爆燃";
-    if (mods.overload) return "同频";
+    if (mods.superconduct) return "superconduct";
+    if (mods.detonate) return "detonate";
+    if (mods.overload) return "overload";
     return "";
+  }
+
+  drawAsset(
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    fallback: () => HTMLCanvasElement,
+  ): void {
+    const img = this.registry.image(key);
+    if (img) ctx.drawImage(img, x, y, w, h);
+    else ctx.drawImage(fallback(), x, y, w, h);
   }
 
   paintShopIcons(): void {
@@ -1944,12 +2013,12 @@ export class Game {
       ctx.clearRect(0, 0, cv.width, cv.height);
       const weapon = cv.dataset.weapon as WeaponId | "";
       const kind = cv.dataset.kind;
-      if (kind === "head" && this.run) ctx.drawImage(drawHead(this.run.char), 0, 0, cv.width, cv.height);
+      if (kind === "head" && this.run) this.drawAsset(ctx, `heads/${this.run.char}`, 0, 0, cv.width, cv.height, () => drawHead(this.run!.char));
       else if (weapon) {
-        ctx.drawImage(drawHull(kind === "ultimate" ? "ultimate" : "weapon"), 0, 0, cv.width, cv.height);
-        ctx.drawImage(drawTurret(weapon), 0, 0, cv.width, cv.height);
-      } else if (kind === "heavy") ctx.drawImage(drawHull("heavy"), 0, 0, cv.width, cv.height);
-      else ctx.drawImage(drawHull("normal"), 0, 0, cv.width, cv.height);
+        this.drawAsset(ctx, kind === "ultimate" ? "hulls/ultimate" : "hulls/weapon", 0, 0, cv.width, cv.height, () => drawHull(kind === "ultimate" ? "ultimate" : "weapon"));
+        this.drawAsset(ctx, `turrets/${weapon}`, 0, 0, cv.width, cv.height, () => drawTurret(weapon));
+      } else if (kind === "heavy") this.drawAsset(ctx, "hulls/heavy", 0, 0, cv.width, cv.height, () => drawHull("heavy"));
+      else this.drawAsset(ctx, "hulls/normal", 0, 0, cv.width, cv.height, () => drawHull("normal"));
     });
   }
 
@@ -2387,7 +2456,7 @@ export class Game {
 
   syncSprites(): void {
     const keep = new Set<string>();
-    const put = (key: string, tex: string, x: number, y: number, rot: number, scale = 0.55, alpha = 1) => {
+    const put = (key: string, tex: string, x: number, y: number, rot: number, size = 0.55, alpha = 1, pixels = false) => {
       keep.add(key);
       let sp = this.sprites.get(key);
       if (!sp) {
@@ -2397,10 +2466,17 @@ export class Game {
         this.sprites.set(key, sp);
       }
       sp.texture = this.registry.get(tex);
+      sp.anchor.set(0.5);
       sp.x = x;
       sp.y = y;
       sp.rotation = rot;
-      sp.scale.set(scale);
+      if (pixels) {
+        sp.scale.set(1);
+        sp.width = size;
+        sp.height = size;
+      } else {
+        sp.scale.set(size);
+      }
       sp.alpha = alpha;
     };
     for (const h of this.hazards) {
@@ -2413,17 +2489,18 @@ export class Game {
     if (this.run) {
       for (let i = this.run.segs.length - 1; i >= 0; i--) {
         const s = this.run.segs[i];
-        if (s.kind === "head") put("head", `heads/${this.run.char}`, s.x, s.y, s.ang, 0.86, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : 1);
+        if (s.kind === "head") put("head", `heads/${this.run.char}`, s.x, s.y, s.ang, 58, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : 1, true);
         else {
           const hull = s.kind === "heavy" ? "heavy" : s.kind === "ultimate" ? "ultimate" : s.kind === "weapon" ? "weapon" : "normal";
-          const hs = s.kind === "ultimate" ? 0.92 : s.kind === "heavy" ? 0.86 : 0.74;
-          put("h" + s.id, `hulls/${hull}`, s.x, s.y, s.ang, hs, s.paralyzed ? 0.42 : 1);
+          const hs = s.kind === "ultimate" ? 54 : s.kind === "heavy" ? 46 : s.kind === "weapon" ? 42 : 36;
+          put("h" + s.id, `hulls/${hull}`, s.x, s.y, s.ang, hs, s.paralyzed ? 0.42 : 1, true);
           if (s.weaponId) {
             const rec = s.recoil * 7;
-            put("t" + s.id, `turrets/${s.weaponId}`, s.x - Math.cos(s.aim) * rec, s.y - Math.sin(s.aim) * rec, s.aim, 0.68, s.paralyzed ? 0.38 : 1);
+            const ts = WEAPONS[s.weaponId].evo ? 52 : 44;
+            put("t" + s.id, `turrets/${s.weaponId}`, s.x - Math.cos(s.aim) * rec, s.y - Math.sin(s.aim) * rec, s.aim, ts, s.paralyzed ? 0.38 : 1, true);
           }
-          if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, 0.6, 0.55 + 0.35 * Math.abs(Math.sin(this.time * 14)));
-          if (s.paralyzed) put("p" + s.id, "overlays/paralyzed", s.x, s.y, s.ang, 0.62, 0.92);
+          if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, hs, 0.55 + 0.35 * Math.abs(Math.sin(this.time * 14)), true);
+          if (s.paralyzed) put("p" + s.id, "overlays/paralyzed", s.x, s.y, s.ang, hs + 4, 0.92, true);
         }
       }
       for (const p of this.pickups) {
@@ -2440,7 +2517,7 @@ export class Game {
       const boss = this.enemies.find((e) => e.boss);
       if (boss) {
         const names = ["beetle", "furnace", "void", "python", "abyss"];
-        put("boss", `bosses/${names[boss.kind]}`, boss.x, boss.y, boss.ang, 1.12, boss.flash > 0 ? 1 : 0.98);
+        put("boss", `bosses/${names[boss.kind]}`, boss.x, boss.y, boss.ang, 148, boss.flash > 0 ? 1 : 0.98, true);
       }
     }
     for (const [k, sp] of this.sprites) {
@@ -2455,24 +2532,27 @@ export class Game {
     if (!this.run || this.state === "menu") return;
     const R = this.run;
     const head = R.segs[0];
+    const normals = R.segs.filter((s) => s.kind === "normal").length;
     const chips = R.segs
       .map((s, i) => {
-        const name = i === 0 ? "头" : s.kind === "heavy" ? "甲" : s.kind === "ultimate" ? "极" : s.kind === "weapon" ? WEAPONS[s.weaponId!].name.slice(0, 2) : "普";
+        if (s.kind === "normal") return "";
         const tone = i === 0 ? "head" : s.kind;
-        return `<div class="segchip ${tone} ${s.paralyzed ? "para" : ""}"><span class="dot"></span>${name}<div class="hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div></div>`;
+        const syn = i > 0 ? this.synergyKind(i) : "";
+        const lv = s.weaponId ? `<span class="lv">Lv.${s.weaponLv}</span>` : "";
+        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""}"><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div></div>`;
       })
-      .join("");
+      .join("") + (normals ? `<div class="segchip normal-count">${svgIcon("seg-normal", 16)}<span>普通节 ×${normals}</span></div>` : "");
     const boss = this.enemies.find((e) => e.boss);
     $("hud").innerHTML = `
       <div class="hud-tl hud-plate">
-        <div class="hud-kicker">${SNAKES[R.char].name}</div>
+        <div class="hud-kicker">${snakeIcon(R.char, 14)} ${SNAKES[R.char].name}</div>
         <div class="bar"><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
-        <div class="hud-label">蛇头 ${Math.ceil(head.hp)} / ${head.maxHp}</div>
+        <div class="hud-label">${svgIcon("hp", 13)} 蛇头 ${Math.ceil(head.hp)} / ${head.maxHp}</div>
         <div class="bar energy"><i style="width:${R.energy}%"></i></div>
-        <div class="hud-label">冲刺能量 ${Math.floor(R.energy)}</div>
+        <div class="hud-label">${svgIcon("dash", 13)} 冲刺能量 ${Math.floor(R.energy)}</div>
         <div class="bar ult"><i style="width:${R.ult}%"></i></div>
-        <div class="hud-label">大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName}</div>
-        <div class="hud-label">金币 ${R.gold} · 得分 ${Math.floor(R.score)} · 蛇魂 ${this.save.data.souls}</div>
+        <div class="hud-label">${svgIcon("ult", 13)} 大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName}</div>
+        <div class="hud-label">${svgIcon("gold", 13)} ${R.gold} · ${svgIcon("score-crystal", 13)} ${Math.floor(R.score)} · ${svgIcon("soul", 13)} ${this.save.data.souls}</div>
       </div>
       <div class="hud-tc">
         <div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
@@ -2539,6 +2619,8 @@ export class Game {
         this.updateCoil(0);
       },
       giveWeapon: (id: WeaponId) => this.giveWeapon(id, 1),
+      assetSources: () => Object.fromEntries(this.registry.source),
+      fileAssets: () => this.registry.fileKeys(),
       hurtHead: (n: number) => this.run && this.hurtSeg(this.run.segs[0], n),
       stageCombatShot: () => {
         if (!this.run) return;

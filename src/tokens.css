@@ -1,0 +1,77 @@
+/* 《霓虹蛇·武装远征》赛博机甲日漫手绘风 UI Design Tokens
+ * 严格遵循策划案三层明度规范：
+ * 1) 战场背景 <= 20% 明度
+ * 2) 我方蛇身 / UI 主体 55%–80% 明度（深钢灰半透明底板 + 高锐度机甲切角描边）
+ * 3) 敌方高危弹幕 / 瘫痪告警 90%–100% 明度（白芯荧光红/品红）
+ * 禁止使用任何 Emoji，所有图标统一使用 1.75px 描边 SVG。
+ */
+:root {
+  /* Layer 1: Arena & Backdrop (<= 20% L) */
+  --bg-void: #080b14;
+  --bg-arena: #0d1220;
+  --bg-panel: rgba(13, 19, 34, 0.88);
+  --bg-panel-solid: #11182b;
+  --bg-slot: rgba(20, 29, 50, 0.92);
+  --bg-slot-hover: rgba(32, 48, 82, 0.96);
+
+  /* Layer 2: Allied Mecha Accents (55%–80% L) */
+  --cyan-primary: #22d3ee;
+  --cyan-glow: rgba(34, 211, 238, 0.35);
+  --blue-weapon: #38bdf8;
+  --amber-gold: #f59e0b;
+  --amber-soft: #fbbf24;
+  --emerald-guard: #34d399;
+  --violet-evo: #c084fc;
+  --slate-normal: #94a3b8;
+
+  /* Layer 3: High-Danger / Paralyzed Alert (90%–100% L) */
+  --danger-core: #ffffff;
+  --danger-neon: #ff2e63;
+  --danger-glow: rgba(255, 46, 99, 0.45);
+  --warn-neon: #fb923c;
+
+  /* Borders & Ink */
+  --border-subtle: rgba(148, 163, 184, 0.24);
+  --border-cyan: rgba(34, 211, 238, 0.65);
+  --border-gold: rgba(245, 158, 11, 0.72);
+  --ink-strong: #f1f5f9;
+  --ink-muted: #94a3b8;
+  --ink-dim: #64748b;
+
+  /* Resonance Colors */
+  --res-superconduct: #38bdf8; /* 冰+雷 超导 */
+  --res-detonate: #fb923c;     /* 火+毒 爆燃 */
+  --res-overload: #fbbf24;     /* 同流派 同频过载 */
+
+  /* Typography */
+  --font-display: "Rajdhani", "Orbitron", "DIN Alternate", "Noto Sans CJK SC", sans-serif;
+  --font-sans: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "DIN Alternate", ui-monospace, monospace;
+
+  /* Mecha Chamfer Clip Paths */
+  --clip-chamfer-sm: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  --clip-chamfer-md: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  --clip-chamfer-lg: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+
+  /* Z-index layers */
+  --z-canvas: 0;
+  --z-hud: 20;
+  --z-touch: 25;
+  --z-cutin: 40;
+  --z-modal: 50;
+  --z-drag-ghost: 60;
+}
+
+/* 对齐《游戏 UI 与交互工程规格 v1.0》语义 Token 别名 */
+:root {
+  --ui-surface: rgba(11, 18, 32, 0.86);
+  --ui-border: #243b5e;
+  --ui-border-active: #38bdf8;
+  --accent-cyan: #00f0ff;
+  --accent-gold: #ffb800;
+  --status-hp: #22e58b;
+  --status-warn: #ff9900;
+  --status-danger: #ff2e63;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+}
