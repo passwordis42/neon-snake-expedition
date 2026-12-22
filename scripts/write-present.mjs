@@ -45,14 +45,20 @@ const v2Slots = [
   "medals/ach_basic", "medals/ach_build", "medals/ach_skill", "medals/ach_endgame", "medals/ach_endless",
   "zones/zone_combat", "zones/zone_elite", "zones/zone_supply", "zones/zone_mystery",
   "bg/victory_banner", "bg/defeat_banner",
+  "props/mech_capacitor", "props/mech_thermal_vent", "props/mech_cryo_pylon", "props/mech_gravity_anchor",
+  "medals/medal_daily",
 ];
 for (const slot of v2Slots) {
   const webp = slot + ".webp";
   const png = slot + ".png";
+  const webpV8 = "webp/" + webp;
+  const pngV8 = "webp/" + png;
   if (fs.existsSync(path.join(root, webp)) && !out.includes(webp)) out.push(webp);
+  else if (fs.existsSync(path.join(root, webpV8)) && !out.includes(webpV8)) out.push(webpV8);
   else if (fs.existsSync(path.join(root, png)) && !out.includes(png)) out.push(png);
+  else if (fs.existsSync(path.join(root, pngV8)) && !out.includes(pngV8)) out.push(pngV8);
 }
 out.sort();
 fs.writeFileSync(path.join(root, "present.json"), JSON.stringify(out, null, 2) + "\n");
 console.log(`present assets: ${out.length}`);
-console.log(`v2 slots ready: ${v2Slots.filter((s) => out.includes(s + ".webp") || out.includes(s + ".png")).length}/${v2Slots.length}`);
+console.log(`v2 slots ready: ${v2Slots.filter((s) => out.includes(s + ".webp") || out.includes(s + ".png") || out.includes("webp/" + s + ".webp") || out.includes("webp/" + s + ".png")).length}/${v2Slots.length}`);

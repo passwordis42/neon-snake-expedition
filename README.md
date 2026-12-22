@@ -54,7 +54,7 @@ npm run test:e2e
 
 放入文件后运行 `node scripts/write-present.mjs`，或直接执行 `npm run build`，会自动更新 `present.json`。未放入文件时，游戏使用程序化赛博机甲分层纹理。
 
-R3 已接入 V2+V3 手绘资源：`enemies/`、`pickups/`、`tiles/`、`hazards/`、`segments/`、`bosses_p2/`、`boss_parts/`、`vfx/`、`bg/`、`props/`。R4 继续接入 V4 精修包：`boss_cutins/`、`auras/`、`decals/`、`projectiles/`。R5 接入 V5 角色与高潮演出包：`bg/title_emblem.webp`、`portraits/`、`vfx_hi/`。R6 接入 V6 勋章包 `medals/`。R7 接入 V7 战区与结算横幅 `zones/`、`bg/victory_banner.webp`、`bg/defeat_banner.webp`，全库 145 枚手绘 WebP。全部 URL 走 `import.meta.env.BASE_URL`，兼容 GitHub Pages 子路径。无尽模式、成就勋章、荣耀评级、无障碍设置与首局引导标志写入 `neonSnakeArmed_v3`，旧档缺字段时自动补默认值。R8 锁定首页 3:4 立绘、升级三选一去重、Boss 部位耐久条、连击播报与章节首刷免费刷新。R9 修复微引导与右上 Combo HUD 遮挡，接入智能战区权重、Combo 金币档、电磁风暴存活补正、结算构筑速览与技能就绪脉冲。
+R3 已接入 V2+V3 手绘资源：`enemies/`、`pickups/`、`tiles/`、`hazards/`、`segments/`、`bosses_p2/`、`boss_parts/`、`vfx/`、`bg/`、`props/`。R4 继续接入 V4 精修包：`boss_cutins/`、`auras/`、`decals/`、`projectiles/`。R5 接入 V5 角色与高潮演出包：`bg/title_emblem.webp`、`portraits/`、`vfx_hi/`。R6 接入 V6 勋章包 `medals/`。R7 接入 V7 战区与结算横幅 `zones/`、`bg/victory_banner.webp`、`bg/defeat_banner.webp`，全库 145 枚手绘 WebP。全部 URL 走 `import.meta.env.BASE_URL`，兼容 GitHub Pages 子路径。无尽模式、成就勋章、荣耀评级、无障碍设置与首局引导标志写入 `neonSnakeArmed_v3`，旧档缺字段时自动补默认值。R8 锁定首页 3:4 立绘、升级三选一去重、Boss 部位耐久条、连击播报与章节首刷免费刷新。R9 修复微引导与右上 Combo HUD 遮挡，接入智能战区权重、Combo 金币档、电磁风暴存活补正、结算构筑速览与技能就绪脉冲。R10 接入每日挑战 Seed、四章可交互机关、武器/芯片详情速查，以及 V8 机关与每日徽章 `webp/props/`、`webp/medals/medal_daily.webp`，全库 150 枚手绘 WebP。
 
 ## GitHub Pages
 

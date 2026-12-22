@@ -1,5 +1,5 @@
 {
-  "version": "7.0.0",
+  "version": "8.0.0",
   "style": "hand-drawn-japanese-anime-mecha",
   "orientation": "top-down-90deg-facing-right-0deg",
   "format": {
@@ -1793,6 +1793,61 @@
       "height": 720,
       "facing_deg": null,
       "alpha": false
+    },
+    "props/mech_capacitor": {
+      "category": "props",
+      "key": "mech_capacitor",
+      "pack": "v8",
+      "webp": "webp/props/mech_capacitor.webp",
+      "png": "png/props/mech_capacitor.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "props/mech_thermal_vent": {
+      "category": "props",
+      "key": "mech_thermal_vent",
+      "pack": "v8",
+      "webp": "webp/props/mech_thermal_vent.webp",
+      "png": "png/props/mech_thermal_vent.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "props/mech_cryo_pylon": {
+      "category": "props",
+      "key": "mech_cryo_pylon",
+      "pack": "v8",
+      "webp": "webp/props/mech_cryo_pylon.webp",
+      "png": "png/props/mech_cryo_pylon.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "props/mech_gravity_anchor": {
+      "category": "props",
+      "key": "mech_gravity_anchor",
+      "pack": "v8",
+      "webp": "webp/props/mech_gravity_anchor.webp",
+      "png": "png/props/mech_gravity_anchor.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/medal_daily": {
+      "category": "medals",
+      "key": "medal_daily",
+      "pack": "v8",
+      "webp": "webp/medals/medal_daily.webp",
+      "png": "png/medals/medal_daily.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
     }
   },
   "summary": {
@@ -1805,5 +1860,5 @@
   "v2_webp_bytes": 786476,
   "v3_count": 13,
   "v3_webp_bytes": 398796,
-  "total_assets": 141
+  "total_assets": 146
 }

@@ -642,7 +642,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
     expect(webps.length).toBeGreaterThanOrEqual(135);
-    expect(webps.length).toBe(145);
+    expect(webps.length).toBe(150);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -766,7 +766,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(145);
+    expect(webps.length).toBe(150);
     expect(webps).toEqual(expect.arrayContaining(["zones/zone_elite.webp", "zones/zone_supply.webp", "zones/zone_combat.webp", "zones/zone_mystery.webp", "bg/victory_banner.webp", "bg/defeat_banner.webp"]));
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
@@ -1057,7 +1057,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(145);
+    expect(webps.length).toBe(150);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -1225,6 +1225,121 @@ test.describe("霓虹蛇武装远征 v3", () => {
       await page.getByRole("button", { name: "同蛇再来一局" }).scrollIntoViewIfNeeded();
       await shot(page, "r9_mobile_defeat_settle.png");
     }
+
+    await assertClean(page, errors, notFound);
+  });
+
+  test("R10 每日挑战入口、地形机关、详情浮层与 V8 资源", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "每日挑战" })).toBeVisible();
+    await expect(page.locator(".daily-entry img")).toBeVisible();
+    if (info.project.name === "desktop" || info.project.name === "mobile-portrait") {
+      const overflow = await page.evaluate(() => {
+        const overlay = document.getElementById("overlay")!;
+        return {
+          doc: document.documentElement.scrollHeight === document.documentElement.clientHeight,
+          overlay: overlay.scrollHeight === overlay.clientHeight,
+        };
+      });
+      expect(overflow.doc || overflow.overlay).toBeTruthy();
+      const actionBox = await page.locator(".menu-actions").boundingBox();
+      const cards = page.locator(".snake-card");
+      expect(actionBox).toBeTruthy();
+      for (let i = 0; i < 5; i++) {
+        const cardBox = await cards.nth(i).boundingBox();
+        expect(cardBox).toBeTruthy();
+        const overlap = cardBox!.x < actionBox!.x + actionBox!.width && cardBox!.x + cardBox!.width > actionBox!.x && cardBox!.y < actionBox!.y + actionBox!.height && cardBox!.y + cardBox!.height > actionBox!.y;
+        expect(overlap).toBeFalsy();
+      }
+    }
+    if (info.project.name === "desktop") await shot(page, "r10_home_daily_entry.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r10_home_daily_entry_mobile.png");
+
+    const v8 = [
+      "assets/webp/props/mech_capacitor.webp",
+      "assets/webp/props/mech_thermal_vent.webp",
+      "assets/webp/props/mech_cryo_pylon.webp",
+      "assets/webp/props/mech_gravity_anchor.webp",
+      "assets/webp/medals/medal_daily.webp",
+    ];
+    const loaded = await page.evaluate(async (paths) => {
+      const out: Record<string, number> = {};
+      for (const p of paths) out[p] = (await fetch(p)).status;
+      return out;
+    }, v8);
+    for (const p of v8) expect(loaded[p], p).toBe(200);
+
+    const manifest = await page.evaluate(async () => {
+      const res = await fetch("assets/present.json");
+      return (await res.json()) as string[];
+    });
+    expect(manifest).toEqual(expect.arrayContaining([
+      "webp/props/mech_capacitor.webp",
+      "webp/props/mech_thermal_vent.webp",
+      "webp/props/mech_cryo_pylon.webp",
+      "webp/props/mech_gravity_anchor.webp",
+      "webp/medals/medal_daily.webp",
+    ]));
+
+    await page.getByRole("button", { name: "每日挑战" }).click();
+    await expect(page.getByRole("heading", { name: "每日远征" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "返回（Esc）" })).toBeVisible();
+    await expect(page.locator(".daily-panel")).toContainText("今日日期");
+    await expect(page.locator(".daily-affix")).toHaveCount(2);
+    await expect(page.locator(".daily-medal")).toBeVisible();
+    if (info.project.name === "desktop") await shot(page, "r10_daily_modal.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r10_daily_modal_mobile.png");
+    await page.getByRole("button", { name: "开始今日挑战" }).click();
+    await expect(page.locator(".wave-title")).toBeVisible();
+    await expect(page.locator(".wave-kicker")).toContainText("今日挑战");
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(280);
+    const dailyRun = await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string; run: { daily: boolean; heat: number } } } }).__NS.get());
+    expect(dailyRun.state).toBe("play");
+    expect(dailyRun.run.daily).toBeTruthy();
+    expect(dailyRun.run.heat).toBe(0);
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageGizmos: () => void } }).__NS.stageGizmos());
+    await page.waitForTimeout(220);
+    const gizmos = await page.evaluate(() => (window as unknown as { __NS: { game: { gizmos: { kind: string }[] } } }).__NS.game.gizmos.length);
+    expect(gizmos).toBeGreaterThanOrEqual(2);
+    expect(gizmos).toBeLessThanOrEqual(3);
+    if (info.project.name === "desktop") await shot(page, "r10_gizmo_combat.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r10_gizmo_combat_mobile.png");
+
+    await page.evaluate(() => (window as unknown as { __NS: { stagePauseBuild: () => void } }).__NS.stagePauseBuild());
+    await expect(page.getByRole("heading", { name: "暂停" })).toBeVisible();
+    const pauseInfo = page.locator(".pause-build .inspect-btn").first();
+    await pauseInfo.click();
+    await expect(page.locator("#inspectLayer .inspect-card")).toBeVisible();
+    if (info.project.name === "desktop") await shot(page, "r10_inspect_pause.png");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#inspectLayer .inspect-card")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageShopSynergy: () => void } }).__NS.stageShopSynergy());
+    await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await page.locator(".shop-offer .inspect-btn").first().click();
+    await expect(page.locator("#inspectLayer .inspect-card")).toBeVisible();
+    await expect(page.locator("#inspectLayer .inspect-card")).toContainText("真实 DPS");
+    if (info.project.name === "desktop") await shot(page, "r10_inspect_shop.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r10_inspect_shop_mobile.png");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#inspectLayer .inspect-card")).toHaveCount(0);
 
     await assertClean(page, errors, notFound);
   });

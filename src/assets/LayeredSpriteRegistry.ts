@@ -27,6 +27,8 @@ export const V5_VFX_HI = ["boss_warning_emblem", "emp_shock", "fusion_burst", "o
 export const V6_MEDALS = ["rank_s", "rank_a", "rank_b", "medal_heat10", "medal_endless", "ach_basic", "ach_build", "ach_skill", "ach_endgame", "ach_endless"] as const;
 export const V7_ZONES = ["zone_combat", "zone_elite", "zone_supply", "zone_mystery"] as const;
 export const V7_BANNERS = ["victory_banner", "defeat_banner"] as const;
+export const V8_PROPS = ["mech_capacitor", "mech_thermal_vent", "mech_cryo_pylon", "mech_gravity_anchor"] as const;
+export const V8_MEDALS = ["medal_daily"] as const;
 
 export const REQUIRED_HANDDRAWN = [
   ...V2_ENEMIES.map((id) => `enemies/${id}`),
@@ -49,6 +51,8 @@ export const REQUIRED_HANDDRAWN = [
   ...V6_MEDALS.map((id) => `medals/${id}`),
   ...V7_ZONES.map((id) => `zones/${id}`),
   ...V7_BANNERS.map((id) => `bg/${id}`),
+  ...V8_PROPS.map((id) => `props/${id}`),
+  ...V8_MEDALS.map((id) => `medals/${id}`),
 ] as const;
 
 const ALIAS: Record<string, string> = {
@@ -157,6 +161,12 @@ export class LayeredSpriteRegistry {
     for (const kind of V7_BANNERS) {
       jobs.push(this.loadOptional(`bg/${kind}`, `${baseUrl}bg/${kind}.png`, () => drawFloorTile(0)));
     }
+    for (const kind of V8_PROPS) {
+      jobs.push(this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
+    }
+    for (const kind of V8_MEDALS) {
+      jobs.push(this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
+    }
     await Promise.all(jobs);
     this.applyAliases();
   }
@@ -191,10 +201,20 @@ export class LayeredSpriteRegistry {
     }
   }
 
+  private presentHas(rel: string): boolean {
+    return this.present.has(rel) || this.present.has(`webp/${rel}`);
+  }
+
+  private fileUrl(baseUrl: string, rel: string): string {
+    if (this.present.has(rel)) return `${baseUrl}${rel}`;
+    if (this.present.has(`webp/${rel}`)) return `${baseUrl}webp/${rel}`;
+    return `${baseUrl}${rel}`;
+  }
+
   private async loadOptional(key: string, url: string, draw: () => HTMLCanvasElement): Promise<void> {
     const relPng = key + ".png";
     const relWebp = key + ".webp";
-    if (!this.present.has(relWebp) && !this.present.has(relPng)) return;
+    if (!this.presentHas(relWebp) && !this.presentHas(relPng)) return;
     await this.loadOrDraw(key, url, draw);
   }
 
@@ -202,12 +222,13 @@ export class LayeredSpriteRegistry {
     const relPng = key + ".png";
     const relWebp = key + ".webp";
     const alias = ALIAS[key];
+    const baseUrl = url.slice(0, url.lastIndexOf(key));
     let file: { tex: Texture; image: CanvasImageSource } | null = null;
-    if (this.present.has(relWebp)) file = await tryLoad(url.replace(/\.png$/, ".webp"));
-    else if (this.present.has(relPng)) file = await tryLoad(url);
+    if (this.presentHas(relWebp)) file = await tryLoad(this.fileUrl(baseUrl, relWebp));
+    else if (this.presentHas(relPng)) file = await tryLoad(this.fileUrl(baseUrl, relPng));
     else if (alias) {
-      if (this.present.has(alias + ".webp")) file = await tryLoad(url.replace(key, alias).replace(/\.png$/, ".webp"));
-      else if (this.present.has(alias + ".png")) file = await tryLoad(url.replace(key, alias));
+      if (this.presentHas(alias + ".webp")) file = await tryLoad(this.fileUrl(baseUrl, alias + ".webp"));
+      else if (this.presentHas(alias + ".png")) file = await tryLoad(this.fileUrl(baseUrl, alias + ".png"));
     }
     if (file) {
       this.textures.set(key, file.tex);
