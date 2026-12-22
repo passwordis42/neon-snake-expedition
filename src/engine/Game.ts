@@ -88,6 +88,19 @@ import {
 import { r34Icon } from "../ui/r34";
 import { ACHIEVEMENTS } from "../config/achievements";
 import { ACH_CATEGORY_MEDAL, ACH_CATEGORY_NAME, ACH_CATEGORY_OF, JUICE, RANK_MEDAL, SNAKE_R6, type AchCategory } from "../config/r6";
+import { ZONE_BANNER } from "../config/r7";
+import {
+  createGuideState,
+  guideCopy,
+  previewShopPurchase,
+  resolveHotkey,
+  shopPreviewHtml,
+  startGuide,
+  tickGuide,
+  volumeTier,
+  type GuideState,
+  type HotkeyContext,
+} from "../gameplay/r7";
 import { ENDLESS_SHOP, HEAT_FAIR, HYPER_CORE, PORTRAIT_BY_SNAKE, type GameSettings, type ShakeLevel } from "../config/r5";
 import { dashVisual, gradeRun, isSharpTurn, recoilOffset, sparkCount } from "../gameplay/r6";
 import { bumpAchievement, claimAllAchievements } from "../gameplay/achievements";
@@ -450,6 +463,7 @@ export class Game {
   recoilClock = 0;
   lastRank: "S" | "A" | "B" = "B";
   lastWin = false;
+  guide: GuideState = createGuideState();
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -568,22 +582,34 @@ export class Game {
     stick.addEventListener("pointerup", endStick);
     stick.addEventListener("pointercancel", endStick);
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Escape" && this.evoOpen) {
-        this.evoOpen = false;
-        this.showMenu();
+      const ctx = this.hotkeyContext();
+      const action = resolveHotkey(ctx, e.code);
+      if (e.code === "Escape" || e.code === "KeyP") {
+        e.preventDefault();
+        this.handleEscapeOrPause(e.code);
         return;
       }
-      if (e.code === "Escape" && this.state === "menu" && document.querySelector(".ach-panel, .settings-panel, .codex-panel, .heat-modal, .settle-panel")) {
-        this.showMenu();
+      if (action.type === "choice") {
+        const el = document.querySelector(`[data-hot="${action.index}"]`) as HTMLElement | null;
+        el?.click();
         return;
       }
-      if (e.code === "KeyP" || e.code === "Escape") this.togglePause();
+      if (action.type === "shopReroll") {
+        e.preventDefault();
+        this.rerollShop();
+        return;
+      }
+      if (action.type === "shopNext") {
+        e.preventDefault();
+        this.beginWaveIntro();
+        return;
+      }
       if (e.code === "KeyM") $("soundBtn").click();
       if (e.code === "KeyQ" && this.state === "play") this.tryOverclock();
       if (e.code === "KeyE" && this.state === "play") this.tryPulse();
       if (e.code === "KeyR" && this.state === "play") this.tryUlt();
-      if (e.code === "KeyN" && this.phase === "rest") this.beginWaveIntro();
-      if (!overlayHidden() && /^Digit[1-9]$/.test(e.code)) {
+      if (e.code === "KeyN" && this.phase === "rest" && overlayHidden()) this.beginWaveIntro();
+      if (!overlayHidden() && /^Digit[1-9]$/.test(e.code) && ctx !== "choice") {
         const el = document.querySelector(`[data-hot="${e.code.slice(5)}"]`) as HTMLElement | null;
         el?.click();
       }
@@ -639,6 +665,7 @@ export class Game {
       }
     }
     this.renderWorld();
+    this.tickGuideBar(dt);
     this.tickToast(dt);
     this.hudTick += dt;
     if (this.hudTick > 0.08) {
@@ -1993,6 +2020,7 @@ export class Game {
       }
     }
     this.audio.coil();
+    this.markCoilEver();
     this.showBanner(`COIL ×${Math.max(1, coilKills)}`);
     this.impact("coil", JUICE.coilHitstop, 6);
     this.overexpose = 0.05;
@@ -2405,6 +2433,7 @@ export class Game {
     this.eventT = rnd(10, 16);
     this.crateT = 6;
     this.state = "play";
+    this.clearSettleScene();
     this.liveEvent = null;
     this.eventTried = false;
     this.eventDelay = eventTriggerDelay();
@@ -2412,7 +2441,7 @@ export class Game {
     this.bountyId = null;
     this.applyRouteWaveSetup();
     $("overlay").classList.add("hidden");
-    $("overlay").classList.remove("menu-hangar");
+    $("overlay").classList.remove("menu-hangar", "settle-scene", "settle-win", "settle-lose");
     $("overlay").style.backgroundImage = "";
     $("overlay").innerHTML = "";
     if (w >= CAMPAIGN) this.run.endless = true;
@@ -2426,6 +2455,7 @@ export class Game {
     this.syncBgm();
     grantHeavyShields(this.run.segs, this.run.chips);
     resetLastStandWave(this.run.segs);
+    this.beginMicroGuide();
     if (hasChip(this.run.chips, "heavy_shield")) this.pulseChip("heavy_shield");
     if (w === 0) this.dropCrate(this.run.segs[0].x + 180, this.run.segs[0].y);
   }
@@ -2567,8 +2597,8 @@ export class Game {
     this.afterChip = after;
     this.state = "ui";
     $("overlay").classList.remove("hidden");
-    $("overlay").innerHTML = `<div class="panel chip-panel"><h2>机甲核心芯片</h2><div class="sub">选择 1 枚芯片装入核心。已拥有的芯片不会重复出现。</div><div class="cards">${ids
-      .map((id, i) => `<div class="card chip-card" data-act="chip" data-arg="${id}" data-hot="${i + 1}" style="color:${CHIPS[id].color}">${chipIcon(id, 28)}<div class="nm">${CHIPS[id].name}</div><div class="ds">${CHIPS[id].desc}</div></div>`)
+    $("overlay").innerHTML = `<div class="panel chip-panel"><h2>机甲核心芯片</h2><div class="sub">选择 1 枚芯片装入核心。已拥有的芯片不会重复出现。<span class="desk-key"> 按 1 / 2 / 3 快速选择</span></div><div class="cards">${ids
+      .map((id, i) => `<div class="card chip-card" data-act="chip" data-arg="${id}" data-hot="${i + 1}" style="color:${CHIPS[id].color}"><span class="hotkey-cap">${i + 1}</span>${chipIcon(id, 28)}<div class="nm">${CHIPS[id].name}</div><div class="ds">${CHIPS[id].desc}</div></div>`)
       .join("")}</div></div>`;
   }
 
@@ -2604,8 +2634,8 @@ export class Game {
     const opts = branchesFor(seg.weaponId, job.slot);
     this.state = "ui";
     $("overlay").classList.remove("hidden");
-    $("overlay").innerHTML = `<div class="panel branch-panel"><h2>特化分支</h2><div class="sub">${WEAPONS[seg.weaponId].name} Lv${job.slot} · 二选一</div><div class="cards">${opts
-      .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" style="color:${WEAPONS[seg.weaponId!].color}"><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="64" height="64"></canvas>${branchIcon(b.icon, 22)}<div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
+    $("overlay").innerHTML = `<div class="panel branch-panel"><h2>特化分支</h2><div class="sub">${WEAPONS[seg.weaponId].name} Lv${job.slot} · 二选一<span class="desk-key"> · 按 1 / 2 快速选择</span></div><div class="cards">${opts
+      .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" style="color:${WEAPONS[seg.weaponId!].color}"><span class="hotkey-cap">${i + 1}</span><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="64" height="64"></canvas>${branchIcon(b.icon, 22)}<div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
       .join("")}</div></div>`;
     this.paintShopIcons();
   }
@@ -2649,6 +2679,8 @@ export class Game {
     this.run = null;
     this.evoOpen = false;
     this.showPlayChrome(false);
+    this.hideMicroGuide();
+    this.clearSettleScene();
     this.syncBgm();
     document.getElementById("crisisPulse")?.classList.add("hidden");
     document.getElementById("appleGuide")?.classList.add("hidden");
@@ -2835,6 +2867,7 @@ export class Game {
   showShop(): void {
     if (!this.run || this.state === "ui") return;
     this.state = "ui";
+    this.hideMicroGuide();
     this.renderShop();
   }
 
@@ -2872,13 +2905,25 @@ export class Game {
     const repairCost = repairCostOf(miss, R.heat);
     this.ensureShopOffers();
     const price = shopPriceOf(R.wave, R.heat, R.blackMarket);
+    const shopSegs = R.segs.map((s) => ({ kind: s.kind, weaponId: s.weaponId, weaponLv: s.weaponLv }));
     const offers = R.shopOffers
-      .map((id, i) => `<div class="card shop-offer ${R.shopLocked[i] ? "locked" : ""}" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}">${weaponIcon(id, 20)}<canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="goldt">${svgIcon("gold", 14)} ${price}</div><button type="button" class="alt lock-btn" data-act="lockOffer" data-arg="${i}">${svgIcon("lock", 12)} ${R.shopLocked[i] ? "已锁定" : "锁定"}</button></div>`)
+      .map((id, i) => {
+        const preview = shopPreviewHtml(previewShopPurchase(shopSegs, id));
+        return `<div class="card shop-offer ${R.shopLocked[i] ? "locked" : ""}" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}">${weaponIcon(id, 20)}<canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div>${preview}<div class="goldt">${svgIcon("gold", 14)} ${price}</div><button type="button" class="alt lock-btn" data-act="lockOffer" data-arg="${i}">${svgIcon("lock", 12)} ${R.shopLocked[i] ? "已锁定" : "锁定"}</button></div>`;
+      })
       .join("");
+    const lockedN = R.shopLocked.filter(Boolean).length;
+    const nextZone = R.route ? ROUTES[R.route].name : "未选定战区";
     $("overlay").classList.remove("hidden");
+    $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel shop-panel">
       <h2>中央补给站</h2>
-      <div class="sub">${svgIcon("gold", 14)} 金币 ${R.gold} · 拖拽或点选两节交换顺序 · 前中尾站位会高亮</div>
+      <div class="shop-head">
+        <span>${svgIcon("gold", 14)} 金币 ${R.gold}</span>
+        <span>下一波 ${nextZone}</span>
+        <span>锁定 ${lockedN}</span>
+      </div>
+      <div class="sub">拖拽或点选两节交换顺序 · 前中尾站位会高亮<span class="desk-key"> · R 刷新 · Enter/空格 下一波</span></div>
       <div class="preset-row">${PRESET_IDS.map((id) => `<button class="alt preset-btn" data-act="preset" data-arg="${id}">${r34Icon(PRESETS[id].icon, 16)} ${PRESETS[id].name}</button>`).join("")}</div>
       <div class="shop-bands">
         <span class="band-tag front">前段 1-3 · 近战/散射 +15% · 护甲 +1</span>
@@ -2893,9 +2938,9 @@ export class Game {
       <button class="alt" data-act="fuse">${svgIcon("fuse", 16)} 手动三合一融合</button>
       <button class="alt" data-act="sell" ${this.shopSel < 1 ? "disabled" : ""}>卖出武器并退回普通节</button>
       <div class="cards">${offers}</div>
-      <button class="alt" data-act="rerollShop">刷新商店 ${R.shopFreeRefresh > 0 || R.blackMarket ? "免费" : svgIcon("gold", 14) + " " + Math.round(15 * heatMods(R.heat).shopCost)}</button>
+      <button class="alt" data-act="rerollShop">刷新商店 ${R.shopFreeRefresh > 0 || R.blackMarket ? "免费" : svgIcon("gold", 14) + " " + Math.round(15 * heatMods(R.heat).shopCost)}<span class="hotkey-cap inline">R</span></button>
       ${isEndlessWave(R.wave) || R.endless ? this.endlessShopHtml() : ""}
-      <button class="gold" data-act="nextWave">开始下一波</button>
+      <button class="gold" data-act="nextWave">开始下一波<span class="hotkey-cap inline">Enter</span></button>
       <button class="alt" data-act="leaveShop">返回地图</button>
     </div>`;
     this.bindShopDrag();
@@ -3015,25 +3060,60 @@ export class Game {
     this.save.persist();
     this.state = "ui";
     this.showPlayChrome(false);
+    this.hideMicroGuide();
+    this.applySettleScene(win);
     $("overlay").classList.remove("hidden");
     $("overlay").innerHTML = `<div class="panel evo-panel settle-panel"><div class="evo-sticky"><h2>${win ? "远征胜利" : "远征结束"}</h2><button class="alt evo-back" data-act="menu">返回（Esc）</button></div>
+      <div class="settle-hero"><img class="settle-banner" alt="${win ? "凯旋" : "失联"}" src="${assetUrl(win ? "bg/victory_banner.webp" : "bg/defeat_banner.webp")}" /></div>
       ${this.rankBannerHtml()}
       <div class="souls" style="font-size:36px">+${souls} 蛇魂</div>
       <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高DPS ${Math.round(this.save.data.stats.bestDps)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
       ${this.dpsReportHtml()}
-      <button data-act="meta">进化树</button><button class="alt" data-act="start">再来一局</button><button class="alt" data-act="menu">主菜单</button></div>`;
+      <div class="settle-actions"><button data-act="meta">进化树</button><button class="alt" data-act="start">再来一局</button><button class="alt" data-act="menu">返回机库</button></div></div>`;
   }
 
   togglePause(): void {
     if (this.state === "play") {
       this.state = "pause";
-      $("overlay").classList.remove("hidden");
-      $("overlay").innerHTML = `<div class="panel"><h2>暂停</h2><button data-act="resume">继续</button><button class="alt" data-act="settings">设置</button><button class="alt" data-act="codex">图鉴</button><button class="alt" data-act="abandon">放弃远征</button></div>`;
+      this.renderPause();
       this.syncBgm();
     } else if (this.state === "pause") {
       this.state = "play";
       $("overlay").classList.add("hidden");
     }
+  }
+
+  renderPause(): void {
+    $("overlay").classList.remove("hidden", "settle-scene", "settle-win", "settle-lose");
+    $("overlay").innerHTML = `<div class="panel pause-panel"><h2>暂停</h2>
+      ${this.pauseBuildHtml()}
+      <button data-act="resume">继续</button>
+      <button class="alt" data-act="settings">设置</button>
+      <button class="alt" data-act="codex">图鉴</button>
+      <button class="alt" data-act="abandon">放弃本局返回机库</button>
+    </div>`;
+  }
+
+  pauseBuildHtml(): string {
+    if (!this.run) return "";
+    const ids = this.run.segs.map((s) => s.weaponId);
+    const bonds = WEAPON_SCHOOLS.map((school) => {
+      const n = countSchool(ids, school);
+      const bond = schoolBond(n);
+      if (!bond.tier) return "";
+      return `<span class="syn-chip on">${SCHOOL_NAME[school]} ${n} 件 · ${bond.tier} 件羁绊</span>`;
+    }).filter(Boolean).join("") || `<span class="sub">尚未激活流派羁绊</span>`;
+    const chips = this.run.chips.length
+      ? this.run.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].desc}">${chipIcon(id, 16)} ${CHIPS[id].name}</span>`).join("")
+      : `<span class="sub">尚未装入核心芯片</span>`;
+    const heats = HEAT_LEVELS.filter((h) => h.lv > 0 && h.lv <= this.run!.heat)
+      .map((h) => `<div class="pause-heat">Heat ${h.lv} ${h.name} · ${h.desc}</div>`)
+      .join("") || `<div class="sub">当前 Heat 0 · 无额外词条</div>`;
+    return `<div class="pause-build">
+      <h3>流派羁绊</h3><div class="synergy-bar">${bonds}</div>
+      <h3>机甲芯片</h3><div class="chip-strip">${chips}</div>
+      <h3>Heat 词条</h3><div class="pause-heats">${heats}</div>
+    </div>`;
   }
 
   onAct(act: string, arg: string): void {
@@ -3080,8 +3160,8 @@ export class Game {
       this.showSettings(this.settingsFrom);
     } else if (act === "settingsBack") {
       if (this.settingsFrom === "pause") {
-        this.state = "play";
-        this.togglePause();
+        this.state = "pause";
+        this.renderPause();
       } else this.showMenu();
     } else if (act === "buyOverclock") this.buyEndlessMod("overclock");
     else if (act === "buyNano") this.buyEndlessMod("nano");
@@ -3201,8 +3281,12 @@ export class Game {
         this.state = "play";
         $("overlay").classList.add("hidden");
       }
-    } else if (act === "pauseBack") this.togglePause();
-    else if (act === "abandon") this.runEnd(false);
+    } else if (act === "pauseBack") {
+      if (this.run && (this.state === "pause" || this.state === "ui" || this.state === "play")) {
+        this.state = "pause";
+        this.renderPause();
+      } else this.togglePause();
+    } else if (act === "abandon") this.runEnd(false);
     else if (act === "relic") {
       this.addPerk(arg);
       this.buildArena(chapterOf(this.run!.wave));
@@ -4296,8 +4380,9 @@ export class Game {
     this.routeChoices = pickTwoRoutes();
     this.state = "ui";
     $("overlay").classList.remove("hidden");
-    $("overlay").innerHTML = `<div class="panel route-panel"><h2>战区二选一</h2><div class="sub">选择下一段远征路线，风险与奖励同时生效。</div><div class="cards">${this.routeChoices
-      .map((id, i) => `<div class="card route-card" data-act="route" data-arg="${id}" data-hot="${i + 1}">${r34Icon(ROUTES[id].icon, 28)}<div class="nm">${ROUTES[id].name}</div><div class="ds">风险：${ROUTES[id].risk}</div><div class="ds">奖励：${ROUTES[id].reward}</div></div>`)
+    $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
+    $("overlay").innerHTML = `<div class="panel route-panel"><h2>战区二选一</h2><div class="sub">选择下一段远征路线，风险与奖励同时生效。<span class="desk-key"> 按 1 / 2 快速选择</span></div><div class="cards">${this.routeChoices
+      .map((id, i) => `<div class="card route-card" data-act="route" data-arg="${id}" data-hot="${i + 1}"><span class="hotkey-cap">${i + 1}</span><div class="route-banner"><img alt="${ROUTES[id].name}" src="${assetUrl(ZONE_BANNER[id] + ".webp")}" /><div class="route-banner-mask"></div><div class="route-banner-title">${ROUTES[id].name}</div></div>${r34Icon(ROUTES[id].icon, 22)}<div class="nm">${ROUTES[id].name}</div><div class="ds">风险：${ROUTES[id].risk}</div><div class="ds">奖励：${ROUTES[id].reward}</div></div>`)
       .join("")}</div></div>`;
     this.syncBgm();
   }
@@ -4586,12 +4671,14 @@ export class Game {
     this.settingsFrom = from;
     this.evoOpen = from === "menu";
     $("overlay").classList.remove("hidden");
+    const vol = volumeTier(this.settings.volume);
+    $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel evo-panel settings-panel"><div class="evo-sticky"><h2>设置</h2><button class="alt evo-back" data-act="settingsBack">返回（Esc）</button></div>
-      <div class="set-row"><span>音量 ${Math.round(this.settings.volume * 100)}</span><button class="alt" data-act="setVol" data-arg="40">低</button><button class="alt" data-act="setVol" data-arg="85">标准</button><button class="alt" data-act="setVol" data-arg="100">高</button></div>
-      <div class="set-row"><span>背景音乐</span><button class="alt" data-act="setBgm">${this.settings.bgm ? "开启" : "关闭"}</button></div>
-      <div class="set-row"><span>屏幕震动</span><button class="${this.settings.shake === "standard" ? "" : "alt"}" data-act="setShake" data-arg="standard">标准</button><button class="${this.settings.shake === "gentle" ? "" : "alt"}" data-act="setShake" data-arg="gentle">轻柔</button><button class="${this.settings.shake === "off" ? "" : "alt"}" data-act="setShake" data-arg="off">关闭</button></div>
-      <div class="set-row"><span>顿帧 Hitstop</span><button class="alt" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
-      <div class="set-row"><span>伤害数字</span><button class="alt" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
+      <div class="set-row"><span>音量 ${Math.round(this.settings.volume * 100)}</span><button class="${vol === 40 ? "set-on" : "set-off"}" data-act="setVol" data-arg="40">低</button><button class="${vol === 85 ? "set-on" : "set-off"}" data-act="setVol" data-arg="85">标准</button><button class="${vol === 100 ? "set-on" : "set-off"}" data-act="setVol" data-arg="100">高</button></div>
+      <div class="set-row"><span>背景音乐</span><button class="${this.settings.bgm ? "set-on" : "set-off"}" data-act="setBgm">${this.settings.bgm ? "开启" : "关闭"}</button></div>
+      <div class="set-row"><span>屏幕震动</span><button class="${this.settings.shake === "off" ? "set-on" : "set-off"}" data-act="setShake" data-arg="off">关闭</button><button class="${this.settings.shake === "gentle" ? "set-on" : "set-off"}" data-act="setShake" data-arg="gentle">轻柔</button><button class="${this.settings.shake === "standard" ? "set-on" : "set-off"}" data-act="setShake" data-arg="standard">标准</button></div>
+      <div class="set-row"><span>顿帧 Hitstop</span><button class="${this.settings.hitstop ? "set-on" : "set-off"}" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
+      <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
     </div>`;
   }
 
@@ -4652,6 +4739,119 @@ export class Game {
     this.buildArena(chapterOf(this.run.wave));
     this.ensureFloor(chapterOf(this.run.wave));
     this.beginWaveIntro();
+  }
+
+  hotkeyContext(): HotkeyContext {
+    if (document.querySelector(".settings-panel")) return "settings";
+    if (document.querySelector(".settle-panel")) return "settle";
+    if (document.querySelector(".shop-panel")) return "shop";
+    if (document.querySelector(".chip-panel, .branch-panel, .route-panel")) return "choice";
+    if (document.querySelector(".wave-intro")) return "wave";
+    if (document.querySelector(".ach-panel, .codex-panel, .heat-modal, .evo-panel")) return "modal";
+    if (this.state === "pause" || document.querySelector(".pause-panel")) return "pause";
+    if (this.state === "play") return "play";
+    return "menu";
+  }
+
+  handleEscapeOrPause(code: string): void {
+    const ctx = this.hotkeyContext();
+    if (ctx === "settings") {
+      if (this.settingsFrom === "pause") {
+        this.state = "pause";
+        this.renderPause();
+      } else this.showMenu();
+      return;
+    }
+    if (ctx === "pause") {
+      this.togglePause();
+      return;
+    }
+    if (ctx === "modal") {
+      if (this.run && this.state === "pause") this.renderPause();
+      else this.showMenu();
+      return;
+    }
+    if (ctx === "settle") {
+      this.showMenu();
+      return;
+    }
+    if (ctx === "shop" || ctx === "choice" || ctx === "wave") {
+      if (code === "KeyP" && this.run) {
+        this.state = "play";
+        this.togglePause();
+      }
+      return;
+    }
+    if (this.state === "play" || this.state === "pause") this.togglePause();
+    else if (this.evoOpen) {
+      this.evoOpen = false;
+      this.showMenu();
+    }
+  }
+
+  beginMicroGuide(): void {
+    this.guide = startGuide(createGuideState(), this.save.data);
+    this.syncMicroGuide();
+  }
+
+  tickGuideBar(dt: number): void {
+    if (this.guide.phase === "idle" || this.guide.phase === "done") {
+      if (this.guide.phase === "done") this.hideMicroGuide();
+      return;
+    }
+    const coiled = !!this.save.data.coilEver;
+    this.guide = tickGuide(this.guide, dt, coiled);
+    if (this.guide.phase === "done") {
+      this.save.data.guideDone = true;
+      this.save.persist();
+      this.hideMicroGuide();
+      return;
+    }
+    this.syncMicroGuide();
+  }
+
+  syncMicroGuide(): void {
+    const el = document.getElementById("microGuide");
+    if (!el) return;
+    const playing = this.state === "play" && overlayHidden();
+    if (!playing || this.guide.phase === "idle" || this.guide.phase === "done") {
+      el.classList.add("hidden");
+      return;
+    }
+    const coarse = window.matchMedia("(pointer:coarse)").matches || window.innerWidth < 900;
+    el.textContent = guideCopy(coarse);
+    el.style.opacity = String(this.guide.fade);
+    el.classList.remove("hidden");
+  }
+
+  hideMicroGuide(): void {
+    const el = document.getElementById("microGuide");
+    if (!el) return;
+    el.classList.add("hidden");
+    el.style.opacity = "0";
+  }
+
+  markCoilEver(): void {
+    if (this.save.data.coilEver) return;
+    this.save.data.coilEver = true;
+    this.save.data.guideDone = true;
+    this.save.persist();
+  }
+
+  applySettleScene(win: boolean): void {
+    const overlay = $("overlay");
+    overlay.classList.add("settle-scene", win ? "settle-win" : "settle-lose");
+    overlay.classList.remove(win ? "settle-lose" : "settle-win", "menu-hangar");
+    const banner = assetUrl(win ? "bg/victory_banner.webp" : "bg/defeat_banner.webp");
+    overlay.style.backgroundImage = `linear-gradient(180deg, rgba(6,8,16,0.50), rgba(6,8,16,0.55)), url("${banner}")`;
+    overlay.style.backgroundSize = "cover";
+    overlay.style.backgroundPosition = "center";
+  }
+
+  clearSettleScene(): void {
+    const overlay = $("overlay");
+    overlay.classList.remove("settle-scene", "settle-win", "settle-lose");
+    if (!overlay.classList.contains("menu-hangar")) overlay.style.backgroundImage = "";
   }
 
   exposeDebug(): void {
@@ -4760,6 +4960,30 @@ export class Game {
         this.tryPulse();
       },
       showHeatModal: () => this.showHeatModal(),
+      stageShopSynergy: () => {
+        if (!this.run) this.startRun();
+        this.giveWeapon("frost", 1);
+        this.giveWeapon("tesla", 1);
+        this.phase = "rest";
+        this.state = "play";
+        $("overlay").classList.add("hidden");
+        this.showShop();
+        if (this.run) {
+          this.run.shopOffers = ["shotgun", "frost", "poison", "laser", "missile"];
+          this.run.gold = Math.max(this.run.gold, 200);
+          this.renderShop();
+        }
+      },
+      stagePauseBuild: () => {
+        if (!this.run) this.startRun();
+        this.startWave();
+        this.giveWeapon("shotgun", 1);
+        this.giveWeapon("plasma", 1);
+        if (this.run && !this.run.chips.includes("coil_cd")) this.run.chips.push("coil_cd");
+        if (this.run) this.run.heat = Math.max(this.run.heat, 3);
+        this.state = "play";
+        this.togglePause();
+      },
       stageVictoryMedals: () => {
         if (!this.run) this.startRun();
         if (!this.run) return;

@@ -73,5 +73,7 @@ describe("存档迁移", () => {
     expect(data.evoPoints).toBe(0);
     expect(data.gloryHeat10).toBe(false);
     expect(data.bestRank).toBe("");
+    expect(data.coilEver).toBe(false);
+    expect(data.guideDone).toBe(false);
   });
 });

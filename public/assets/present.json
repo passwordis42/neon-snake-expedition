@@ -3,8 +3,10 @@
   "auras/aura_frenzy.webp",
   "auras/aura_split.webp",
   "auras/aura_vamp.webp",
+  "bg/defeat_banner.webp",
   "bg/hangar_hero.webp",
   "bg/title_emblem.webp",
+  "bg/victory_banner.webp",
   "boss_cutins/cutin_boss_abyss_eye.webp",
   "boss_cutins/cutin_boss_beetle.webp",
   "boss_cutins/cutin_boss_furnace.webp",
@@ -137,5 +139,9 @@
   "vfx_hi/boss_warning_emblem.webp",
   "vfx_hi/emp_shock.webp",
   "vfx_hi/fusion_burst.webp",
-  "vfx_hi/overclock_wave.webp"
+  "vfx_hi/overclock_wave.webp",
+  "zones/zone_combat.webp",
+  "zones/zone_elite.webp",
+  "zones/zone_mystery.webp",
+  "zones/zone_supply.webp"
 ]

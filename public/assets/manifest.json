@@ -1,5 +1,5 @@
 {
-  "version": "6.0.0",
+  "version": "7.0.0",
   "style": "hand-drawn-japanese-anime-mecha",
   "orientation": "top-down-90deg-facing-right-0deg",
   "format": {
@@ -1727,6 +1727,72 @@
       "height": 256,
       "facing_deg": null,
       "alpha": true
+    },
+    "zones/zone_combat": {
+      "category": "zones",
+      "key": "zone_combat",
+      "pack": "v7",
+      "webp": "webp/zones/zone_combat.webp",
+      "png": "png/zones/zone_combat.png",
+      "width": 512,
+      "height": 288,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "zones/zone_elite": {
+      "category": "zones",
+      "key": "zone_elite",
+      "pack": "v7",
+      "webp": "webp/zones/zone_elite.webp",
+      "png": "png/zones/zone_elite.png",
+      "width": 512,
+      "height": 288,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "zones/zone_supply": {
+      "category": "zones",
+      "key": "zone_supply",
+      "pack": "v7",
+      "webp": "webp/zones/zone_supply.webp",
+      "png": "png/zones/zone_supply.png",
+      "width": 512,
+      "height": 288,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "zones/zone_mystery": {
+      "category": "zones",
+      "key": "zone_mystery",
+      "pack": "v7",
+      "webp": "webp/zones/zone_mystery.webp",
+      "png": "png/zones/zone_mystery.png",
+      "width": 512,
+      "height": 288,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "bg/victory_banner": {
+      "category": "bg",
+      "key": "victory_banner",
+      "pack": "v7",
+      "webp": "webp/bg/victory_banner.webp",
+      "png": "png/bg/victory_banner.png",
+      "width": 1280,
+      "height": 720,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "bg/defeat_banner": {
+      "category": "bg",
+      "key": "defeat_banner",
+      "pack": "v7",
+      "webp": "webp/bg/defeat_banner.webp",
+      "png": "png/bg/defeat_banner.png",
+      "width": 1280,
+      "height": 720,
+      "facing_deg": null,
+      "alpha": false
     }
   },
   "summary": {
@@ -1739,5 +1805,5 @@
   "v2_webp_bytes": 786476,
   "v3_count": 13,
   "v3_webp_bytes": 398796,
-  "total_assets": 135
+  "total_assets": 141
 }
