@@ -40,7 +40,9 @@ import {
   weaponDamage,
   type WeaponId,
 } from "../config/weapons";
-import { detectCoil, coilDamage, insideCoil, shouldExecute } from "../gameplay/coil";
+import { detectCoil, coilDamage, coilPreview, insideCoil, shouldExecute } from "../gameplay/coil";
+import { BOSS_P2, ELITE, ELITE_MODS, ELITE_SHIELD, GRAVITY, MEDIC, SKILLS, eliteChance, pickEliteAffix, type EliteAffix } from "../config/r3";
+import { applyEliteShield, medicAnchor, shielderDamageMul } from "../gameplay/r3";
 import { fuseNormals, heavySubgunMul } from "../gameplay/fusion";
 import { applyAppleHeal, appleHealAmount, missingHp, repairAll } from "../gameplay/heal";
 import {
@@ -98,6 +100,8 @@ interface Seg {
   ang: number;
   aim: number;
   recoil: number;
+  flash?: number;
+  hpLag?: number;
   branch3?: string;
   branch5?: string;
   shield?: number;
@@ -138,6 +142,22 @@ interface Enemy {
   charge?: number;
   cx?: number;
   cy?: number;
+  affix?: EliteAffix;
+  shieldHp?: number;
+  shieldMax?: number;
+  shieldIdle?: number;
+  gravT?: number;
+  gravOn?: number;
+  healT?: number;
+  fireMul?: number;
+  p2?: boolean;
+  stunT?: number;
+  clone?: boolean;
+  trueEye?: boolean;
+  part?: "core" | "valve" | "node" | "turret" | "wreck";
+  partHp?: number;
+  parentId?: number;
+  broken?: boolean;
 }
 
 interface Bullet {
@@ -174,7 +194,7 @@ interface Bullet {
 interface Pickup {
   x: number;
   y: number;
-  kind: "gem" | "coin" | "apple" | "crate";
+  kind: "gem" | "coin" | "apple" | "crate" | "relic";
   v: number;
   weaponId?: WeaponId;
   pull?: boolean;
@@ -242,6 +262,10 @@ interface Run {
   shopChip: ChipId | null;
   runT: number;
   dashLocked: boolean;
+  qCd: number;
+  eCd: number;
+  overclockT: number;
+  pulseT: number;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -305,6 +329,13 @@ export class Game {
   chipTip: ChipId | null = null;
   edgeFlash = 0;
   bossHitGate = 0;
+  vfx: { key: string; x: number; y: number; size: number; t: number; max: number; rot: number }[] = [];
+  coilPreviewPt: { x: number; y: number } | null = null;
+  overexpose = 0;
+  healLinks: { x1: number; y1: number; x2: number; y2: number; t: number }[] = [];
+  bossParts: Enemy[] = [];
+  p2Banner = 0;
+  skillFlash: Record<string, number> = { q: 0, e: 0, ult: 0, dash: 0 };
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -351,22 +382,45 @@ export class Game {
     $("boostBtn").addEventListener("pointerdown", (e) => {
       e.preventDefault();
       this.input.dashing = true;
+      this.input.mark("dash");
     });
     $("boostBtn").addEventListener("pointerup", () => {
       this.input.dashing = false;
     });
     $("ultBtn").addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      this.input.mark("ult");
       this.tryUlt();
+    });
+    $("skillQBtn")?.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.input.mark("q");
+      this.tryOverclock();
+    });
+    $("skillEBtn")?.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.input.mark("e");
+      this.tryPulse();
     });
     const stick = $("stick");
     const knob = $("stickKnob");
+    let originX = 0;
+    let originY = 0;
     const setStick = (cx: number, cy: number) => {
-      const r = stick.getBoundingClientRect();
-      let x = cx - (r.left + r.width / 2);
-      let y = cy - (r.top + r.height / 2);
+      let x = cx - originX;
+      let y = cy - originY;
       const l = Math.hypot(x, y) || 1;
-      const m = Math.min(1, l / 42);
+      const maxR = 46;
+      const dead = maxR * 0.12;
+      if (l < dead) {
+        this.input.stickX = 0;
+        this.input.stickY = 0;
+        this.input.stickActive = true;
+        knob.style.left = "39px";
+        knob.style.top = "39px";
+        return;
+      }
+      const m = Math.min(1, l / maxR);
       x = (x / l) * m;
       y = (y / l) * m;
       this.input.stickX = x;
@@ -377,6 +431,9 @@ export class Game {
     };
     stick.addEventListener("pointerdown", (e) => {
       stick.setPointerCapture(e.pointerId);
+      originX = e.clientX;
+      originY = e.clientY;
+      stick.classList.add("live");
       setStick(e.clientX, e.clientY);
     });
     stick.addEventListener("pointermove", (e) => {
@@ -386,6 +443,7 @@ export class Game {
       this.input.stickActive = false;
       this.input.stickX = 0;
       this.input.stickY = 0;
+      stick.classList.remove("live");
       knob.style.left = "39px";
       knob.style.top = "39px";
     };
@@ -394,7 +452,9 @@ export class Game {
     window.addEventListener("keydown", (e) => {
       if (e.code === "KeyP" || e.code === "Escape") this.togglePause();
       if (e.code === "KeyM") $("soundBtn").click();
-      if ((e.code === "KeyE" || e.code === "KeyQ") && this.state === "play") this.tryUlt();
+      if (e.code === "KeyQ" && this.state === "play") this.tryOverclock();
+      if (e.code === "KeyE" && this.state === "play") this.tryPulse();
+      if (e.code === "KeyR" && this.state === "play") this.tryUlt();
       if (e.code === "KeyN" && this.phase === "rest") this.beginWaveIntro();
       if (!overlayHidden() && /^Digit[1-9]$/.test(e.code)) {
         const el = document.querySelector(`[data-hot="${e.code.slice(5)}"]`) as HTMLElement | null;
@@ -459,12 +519,18 @@ export class Game {
     const head = R.segs[0];
     const want = this.input.desiredHeading(head.x, head.y, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
-    const dashing = canDash(R.energy, R.dashLocked, this.input.dashing);
+    const dashWant = this.input.dashing || this.input.buffered("dash", this.time, SKILLS.buffer);
+    const dashing = canDash(R.energy, R.dashLocked, dashWant);
+    if (dashing) this.input.consume("dash");
+    this.tickSkillBuffers();
     if (want !== null) {
       const omega = turnOmega(dashing, R.heading, want);
       R.heading = steerHeading(R.heading, want, dt, omega);
     }
-    if (dashing && !this.dashHeld) this.onDashStart();
+    if (dashing && !this.dashHeld) {
+      this.onDashStart();
+      this.spawnVfx("dash_trail", head.x, head.y, 54, 0.22);
+    }
     this.dashHeld = dashing;
     R.energy = applyDashEnergy(R.energy, dashing, dt);
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
@@ -491,6 +557,7 @@ export class Game {
     this.updateCoil(dt);
     this.updatePassives(dt);
     this.updateUltFx(dt);
+    this.updateR3(dt);
     if (this.pocket) this.updatePocket(dt);
     else this.updateWave(dt);
     const k = 1 - Math.exp(-dt * MOVE.cameraLerp);
@@ -500,7 +567,19 @@ export class Game {
     const halfH = this.viewH / (2 * this.zoom);
     this.cam.x = clamp(this.cam.x, halfW, ARENA.width - halfW);
     this.cam.y = clamp(this.cam.y, halfH, ARENA.height - halfH);
-    for (const s of R.segs) s.invuln = Math.max(0, s.invuln - dt);
+    for (const s of R.segs) {
+      s.invuln = Math.max(0, s.invuln - dt);
+      s.flash = Math.max(0, (s.flash || 0) - dt);
+      if ((s.hpLag || s.hp) > s.hp) s.hpLag = Math.max(s.hp, (s.hpLag || s.hp) - dt * s.maxHp * 0.55);
+      else s.hpLag = s.hp;
+    }
+    R.qCd = Math.max(0, R.qCd - dt);
+    R.eCd = Math.max(0, R.eCd - dt);
+    R.overclockT = Math.max(0, R.overclockT - dt);
+    R.pulseT = Math.max(0, R.pulseT - dt);
+    this.skillFlash.q = Math.max(0, this.skillFlash.q - dt);
+    this.skillFlash.e = Math.max(0, this.skillFlash.e - dt);
+    this.skillFlash.ult = Math.max(0, this.skillFlash.ult - dt);
     R.coilCd = Math.max(0, R.coilCd - dt);
     this.bannerT = Math.max(0, this.bannerT - dt);
     this.empT = Math.max(0, this.empT - dt);
@@ -577,7 +656,7 @@ export class Game {
         });
       }
       const layers = R.segs.reduce((n, x) => n + (x.kind === "heavy" ? x.overclock : 0), 0);
-      const rate = overclockRateMul(layers, R.chips) * appleSurgeRateOf(R.chips, R.appleSurgeT);
+      const rate = overclockRateMul(layers, R.chips) * appleSurgeRateOf(R.chips, R.appleSurgeT) * (R.overclockT > 0 ? SKILLS.overclockRate : 1);
       s.cd = (SUBGUN.cooldown * beat) / Math.max(0.2, rate) + delay;
       this.audio.shoot("sub");
       delay += SUBGUN.staggerMs / 1000;
@@ -601,6 +680,7 @@ export class Game {
       let rate = 1 + 0.1 * (R.perks.rapid || 0) + 0.3 * (R.perks.ammo || 0);
       rate /= bond.cdMul;
       rate *= appleSurgeRateOf(R.chips, R.appleSurgeT) * lastStandRateOf(s.overloadT || 0);
+      if (R.overclockT > 0) rate *= SKILLS.overclockRate;
       if (R.char === "volt" && (left || right)) rate *= 1.1;
       if (s.weaponId === "blade" || s.weaponId === "thousand") this.tickBlades(s, i, syn.dmgMul * br.dmg);
       s.cd -= dt * rate;
@@ -876,12 +956,31 @@ export class Game {
             if (s.paralyzed && s.kind !== "head") continue;
             if (circlesHit(b.x, b.y, b.r, s.x, s.y, s.radius)) {
               this.hurtSeg(s, b.dmg);
+              if (b.split) {
+                for (let k = 0; k < 3; k++) this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - 1) * (35 * Math.PI) / 180, { spd: Math.hypot(b.vx, b.vy), dmg: b.dmg * 0.55, r: 5, color: "#ffd24a", alpha: 1, life: 1.4, enemy: true });
+                b.split = 0;
+              }
               dead = true;
               break;
             }
           }
         }
       } else {
+        for (const part of this.bossParts) {
+          if (part.dead || part.part === "wreck" || b.hit.has(part.id)) continue;
+          if (circlesHit(b.x, b.y, b.r, part.x, part.y, part.r)) {
+            this.hurtBossPart(part, b.dmg);
+            b.hit.add(part.id);
+            if (b.pierce-- <= 0 && !b.orb) {
+              dead = true;
+              break;
+            }
+          }
+        }
+        if (dead) {
+          this.bullets.splice(i, 1);
+          continue;
+        }
         for (const e of this.enemies) {
           if (e.dead || b.hit.has(e.id)) continue;
           if (circlesHit(b.x, b.y, b.r, e.x, e.y, e.r) || e.segs?.some((sg) => circlesHit(b.x, b.y, b.r, sg.x, sg.y, e.r * 0.8))) {
@@ -891,7 +990,8 @@ export class Game {
               dead = true;
               break;
             }
-            this.hurtEnemy(e, b.dmg, { slow: b.slow, src: b.src, critRate: b.critRate, critDmg: b.critDmg });
+            this.hurtEnemy(e, b.dmg, { slow: b.slow, src: b.src, critRate: b.critRate, critDmg: b.critDmg, fromX: b.x, fromY: b.y, flame: b.flame, explosive: !!b.aoe });
+            this.spawnVfx("hit_spark", b.x, b.y, 28, 0.16);
             if (b.burn) {
               e.poisonT = Math.max(e.poisonT, b.burn);
               e.poisonDps = Math.max(e.poisonDps, b.dmg * 0.25);
@@ -903,6 +1003,10 @@ export class Game {
               b.split = 0;
             }
             b.hit.add(e.id);
+            if (e.type === "shielder" && shielderDamageMul(e.ang, b.x, b.y, e.x, e.y) < 1) {
+              dead = true;
+              break;
+            }
             if (b.pierce-- <= 0 && !b.orb) {
               dead = true;
               break;
@@ -939,7 +1043,9 @@ export class Game {
   }
 
   explode(x: number, y: number, r: number, dmg: number): void {
-    for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, x, y) < r + e.r) this.hurtEnemy(e, dmg);
+    this.spawnVfx("explosion_ring", x, y, r * 2.1, 0.28);
+    for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, x, y) < r + e.r) this.hurtEnemy(e, dmg, { explosive: true, fromX: x, fromY: y });
+    for (const p of this.bossParts) if (!p.dead && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg);
   }
 
   nearest(x: number, y: number, range: number): Enemy | null {
@@ -956,10 +1062,26 @@ export class Game {
     return best;
   }
 
-  hurtEnemy(e: Enemy, dmg: number, opt?: { slow?: number; freeze?: number; syn?: ReturnType<typeof computeSynergy>; src?: string; critRate?: number; critDmg?: number }): void {
+  hurtEnemy(e: Enemy, dmg: number, opt?: { slow?: number; freeze?: number; syn?: ReturnType<typeof computeSynergy>; src?: string; critRate?: number; critDmg?: number; fromX?: number; fromY?: number; flame?: boolean; explosive?: boolean; coil?: boolean; ignoreShield?: boolean }): void {
     if (e.dead) return;
+    if (e.part) {
+      this.hurtBossPart(e, dmg);
+      return;
+    }
     const chips = this.run?.chips || [];
     if (Math.random() < 0.05 + 0.08 * (this.run?.perks.crit || 0) + (opt?.critRate || 0)) dmg *= 2 + (opt?.critDmg || 0);
+    if (e.type === "shielder") dmg *= shielderDamageMul(e.ang, opt?.fromX, opt?.fromY, e.x, e.y, opt);
+    if (e.affix === "elite_shield" && (e.shieldHp || 0) > 0) {
+      const next = applyEliteShield(e.shieldHp || 0, dmg, !!(opt?.flame || opt?.explosive || opt?.src === "flamer" || opt?.src === "dragon" || opt?.src === "missile"));
+      e.shieldHp = next.shield;
+      e.shieldIdle = 0;
+      dmg = next.leftover;
+      if (dmg <= 0) {
+        e.flash = 0.08;
+        return;
+      }
+    }
+    if (e.boss && e.p2 && e.kind === 0 && (e.stunT || 0) > 0) dmg *= BOSS_P2.beetleCoreVuln;
     if (e.vulnT > 0) dmg *= 1.5;
     dmg *= shockVulnMul(e.shockT);
     if (e.freezeT > 0 && this.run?.char === "frost") dmg *= 1.35;
@@ -970,10 +1092,11 @@ export class Game {
     if (e.boss) {
       this.bossHitGate -= 0.016;
       const ratio = e.hp / e.maxHp;
-      const phase = ratio < 0.35 ? 2 : ratio < 0.7 ? 1 : 0;
+      const phase = ratio <= BOSS_P2.hpRatio ? 2 : ratio < 0.7 ? 1 : 0;
       if ((e.phase || 0) !== phase) {
         e.phase = phase;
         this.impact("boss", 0.052, 7);
+        if (phase === 2) this.enterBossP2(e);
       } else if (this.bossHitGate <= 0 && dmg >= 40) {
         this.bossHitGate = 0.45;
         this.impact("boss", 0.04, 5);
@@ -986,6 +1109,7 @@ export class Game {
     if (opt?.slow) e.slowT = Math.max(e.slowT, opt.slow);
     if (opt?.freeze) e.freezeT = Math.max(e.freezeT, e.boss ? opt.freeze * 0.3 : opt.freeze);
     this.audio.hit();
+    if (e.boss) this.maybeEnterBossP2(e);
     if (e.hp <= 0) this.killEnemy(e);
   }
 
@@ -1000,14 +1124,27 @@ export class Game {
       this.run.comboT = 2.2;
       this.run.maxCombo = Math.max(this.run.maxCombo, this.run.combo);
     }
-    if (e.xp) this.pickups.push({ x: e.x, y: e.y, kind: "gem", v: e.xp * (this.blood > 0 ? 2 : 1) });
-    if (e.gold && Math.random() < e.gold + 0.2) this.pickups.push({ x: e.x + 8, y: e.y, kind: "coin", v: 1 + Math.floor((this.run?.wave || 0) / 3) });
+    const xpMul = e.elite && !e.boss ? ELITE.xpMul : 1;
+    const goldMul = e.elite && !e.boss ? ELITE.goldMul : 1;
+    if (e.xp) this.pickups.push({ x: e.x, y: e.y, kind: "gem", v: e.xp * xpMul * (this.blood > 0 ? 2 : 1) });
+    if (e.gold && Math.random() < Math.min(1, e.gold * goldMul + 0.2)) this.pickups.push({ x: e.x + 8, y: e.y, kind: "coin", v: Math.max(1, Math.round((1 + Math.floor((this.run?.wave || 0) / 3)) * goldMul)) });
     if (e.type === "goldbug") {
       for (let i = 0; i < 18; i++) this.pickups.push({ x: e.x + rnd(-30, 30), y: e.y + rnd(-30, 30), kind: "coin", v: 3 });
       this.dropCrate(e.x, e.y);
     }
     if (e.type === "splitter") for (let i = 0; i < 2; i++) this.spawnEnemy("mini");
-    if (e.elite && !e.boss) this.dropCrate(e.x, e.y);
+    if (e.elite && !e.boss && Math.random() < ELITE.crateChance) {
+      if (Math.random() < 0.5) this.dropCrate(e.x, e.y);
+      else this.pickups.push({ x: e.x, y: e.y, kind: "relic", v: 1 });
+    }
+    if (e.clone) {
+      const heal = this.run ? this.run.segs.reduce((a, s) => a + s.maxHp, 0) * BOSS_P2.abyssCloneHeal : 0;
+      if (this.run && heal > 0) applyAppleHeal(this.run.segs, heal);
+      this.spawnVfx("heal_pulse", e.x, e.y, 72, 0.4);
+    }
+    if (e.boss && e.kind === 4) {
+      for (const c of this.enemies) if (c.clone) c.dead = true;
+    }
     if (e.boss) {
       this.triggerHitstop(0.048);
       this.onBossDead(e);
@@ -1036,11 +1173,14 @@ export class Game {
     const armor = this.save.meta("armor") + (this.run.perks.armor || 0) + s.armor;
     let dealt = Math.max(1, dmg - armor);
     dealt = absorbShield(s, dealt);
+    if (this.run && this.run.pulseT > 0) dealt *= 1 - SKILLS.pulseDr;
     if (dealt <= 0) {
       s.invuln = 0.08;
       return;
     }
+    s.hpLag = s.hpLag ?? s.hp;
     s.hp -= dealt;
+    s.flash = 0.08;
     s.invuln = s.kind === "head" ? SEG.head.invuln : s.kind === "weapon" ? SEG.weapon.invuln : s.kind === "ultimate" ? SEG.ultimate.invuln : SEG.normal.invuln;
     this.audio.hurt();
     if (this.run.char === "ember") {
@@ -1120,11 +1260,16 @@ export class Game {
         }
       }
       if (e.freezeT > 0 && !e.boss) continue;
+      if ((e.stunT || 0) > 0) {
+        e.stunT = (e.stunT || 0) - dt;
+        continue;
+      }
       const dx = h.x - e.x;
       const dy = h.y - e.y;
       const d = Math.hypot(dx, dy) || 1;
       const ux = dx / d;
       const uy = dy / d;
+      e.ang = Math.atan2(dy, dx);
       const sp = e.spd * (e.slowT > 0 ? 0.55 : 1);
       if (e.boss) this.bossAI(e, dt, ux, uy, d);
       else if (e.type === "shooter" || e.type === "sniperE") {
@@ -1133,9 +1278,11 @@ export class Game {
         e.y += uy * dir * sp * dt;
         e.atk -= dt;
         if (e.atk <= 0 && d < 420) {
-          e.atk = e.type === "sniperE" ? 2.4 : 1.8;
-          this.spawnBullet(e.x, e.y, Math.atan2(dy, dx), { spd: e.type === "sniperE" ? 420 : 240, dmg: e.dmg, r: 6, color: "#ff4d9a", alpha: 1, life: 3, enemy: true });
+          e.atk = (e.type === "sniperE" ? 2.4 : 1.8) / (e.fireMul || 1);
+          this.spawnEnemyShot(e, Math.atan2(dy, dx), e.type === "sniperE" ? 420 : 240, e.dmg);
         }
+      } else if (e.type === "medicDrone") {
+        this.updateMedic(e, dt, h.x, h.y);
       } else if (e.type === "goldbug") {
         e.x += (-ux * 0.8 + Math.cos(this.time + e.id)) * sp * dt;
         e.y += (-uy * 0.8 + Math.sin(this.time + e.id)) * sp * dt;
@@ -1158,6 +1305,7 @@ export class Game {
       if (e.type === "bomber" && dist(e.x, e.y, h.x, h.y) < 28) this.killEnemy(e);
     }
     this.enemies = this.enemies.filter((e) => !e.dead);
+    this.bossParts = this.bossParts.filter((p) => !p.dead || p.part === "wreck");
   }
 
   moveWorm(e: Enemy, dt: number, sp: number, tx: number, ty: number): void {
@@ -1177,39 +1325,55 @@ export class Game {
   }
 
   bossAI(e: Enemy, dt: number, ux: number, uy: number, d: number): void {
+    if ((e.stunT || 0) > 0) return;
+    const chargeSpd = e.p2 && e.kind === 0 ? BOSS_P2.beetleChargeSpd : 280;
     if (e.kind === 3) this.moveWorm(e, dt, e.spd, this.run!.segs[0].x, this.run!.segs[0].y);
     else if ((e.charge || 0) > 0) {
       e.charge = (e.charge || 0) - dt;
-      e.x += (e.cx || 0) * 280 * dt;
-      e.y += (e.cy || 0) * 280 * dt;
+      e.x += (e.cx || 0) * chargeSpd * dt;
+      e.y += (e.cy || 0) * chargeSpd * dt;
+      if (e.p2 && e.kind === 0 && (e.charge || 0) <= 0 && (e.phase || 0) < 3) {
+        e.phase = 3;
+        e.windup = BOSS_P2.beetleChargeGap;
+        e.cx = ux;
+        e.cy = uy;
+      }
     } else if ((e.windup || 0) > 0) {
       e.windup = (e.windup || 0) - dt;
-      if ((e.windup || 0) <= 0) e.charge = 0.7;
+      if ((e.windup || 0) <= 0) e.charge = e.p2 && e.kind === 0 ? 0.85 : 0.7;
     } else {
       e.x += ux * e.spd * dt;
       e.y += uy * e.spd * dt;
     }
     e.atk -= dt;
     if (e.atk > 0) return;
-    e.atk = 2.1;
+    const rate = (e.p2 && e.kind === 1 ? BOSS_P2.furnaceRate : 1) * (e.fireMul || 1);
+    e.atk = 2.1 / rate;
     if (e.kind === 0) {
-      e.windup = 0.55;
+      e.windup = e.p2 ? BOSS_P2.beetleWarn : 0.55;
       e.cx = ux;
       e.cy = uy;
+      e.phase = e.p2 ? 2 : e.phase;
       for (let i = 0; i < 8; i++) this.spawnBullet(e.x, e.y, (i / 8) * Math.PI * 2, { spd: 180, dmg: e.dmg * 0.6, r: 6, color: "#ff4d9a", alpha: 1, life: 3, enemy: true });
     } else if (e.kind === 1) {
-      for (let i = 0; i < 10; i++) this.spawnBullet(e.x, e.y, this.time + i * 0.4, { spd: 160, dmg: e.dmg * 0.55, r: 6, color: "#ff7a22", alpha: 1, life: 3.2, enemy: true });
+      const n = e.p2 ? 14 : 10;
+      for (let i = 0; i < n; i++) this.spawnBullet(e.x, e.y, this.time + i * 0.4, { spd: 160, dmg: e.dmg * 0.55, r: 6, color: "#ff7a22", alpha: 1, life: 3.2, enemy: true });
       if (Math.random() < 0.5) this.spawnEnemy("bomber");
     } else if (e.kind === 2) {
-      for (let i = -1; i <= 1; i++) this.spawnBullet(e.x, e.y, Math.atan2(uy, ux) + i * 0.35, { spd: 260, dmg: e.dmg, r: 7, color: "#c9b6ff", alpha: 1, life: 2.4, enemy: true });
+      const rays = e.p2 ? 4 : 3;
+      for (let i = 0; i < rays; i++) this.spawnBullet(e.x, e.y, (e.p2 ? this.time * BOSS_P2.voidScan : Math.atan2(uy, ux)) + i * ((Math.PI * 2) / rays), { spd: 260, dmg: e.dmg, r: 7, color: "#c9b6ff", alpha: 1, life: 2.4, enemy: true });
       this.run!.segs[0].x -= ux * 18;
       this.run!.segs[0].y -= uy * 18;
     } else if (e.kind === 3) {
+      const live = this.bossParts.filter((p) => p.part === "turret").length;
       e.segs?.forEach((s, i) => {
+        if (e.p2 && live <= 0) return;
+        if (e.p2 && i >= live * 2) return;
         if (i % 2 === 0) this.spawnBullet(s.x, s.y, Math.atan2(this.run!.segs[0].y - s.y, this.run!.segs[0].x - s.x), { spd: 200, dmg: e.dmg * 0.5, r: 5, color: "#2dffd2", alpha: 1, life: 2.5, enemy: true });
       });
     } else {
-      for (let i = 0; i < 4; i++) this.spawnBullet(e.x, e.y, this.time * 1.4 + (i * Math.PI) / 2, { spd: 170, dmg: e.dmg * 0.7, r: 6, color: "#ff4d9a", alpha: 1, life: 3, enemy: true });
+      const n = e.p2 ? 6 : 4;
+      for (let i = 0; i < n; i++) this.spawnBullet(e.x, e.y, this.time * 1.4 + (i * Math.PI) / (n / 2), { spd: 170, dmg: e.dmg * 0.7, r: 6, color: e.clone ? "#c084fc" : "#ff4d9a", alpha: 1, life: 3, enemy: true });
       if (Math.random() < 0.5) this.spawnEnemy("ghost");
     }
     void d;
@@ -1222,7 +1386,9 @@ export class Game {
     const a = Math.random() * Math.PI * 2;
     const p = pos || { x: clamp(h.x + Math.cos(a) * rnd(420, 620), 40, ARENA.width - 40), y: clamp(h.y + Math.sin(a) * rnd(420, 620), 40, ARENA.height - 40) };
     const w = this.run.wave;
-    const hp = D.hp * scaleHp(w) * (elite ? 5 : 1);
+    const affix = elite ? pickEliteAffix() : undefined;
+    const mods = affix ? ELITE_MODS[affix] : null;
+    const hp = D.hp * scaleHp(w) * (mods ? mods.hp : 1);
     const e: Enemy = {
       id: this.run.uid++,
       type,
@@ -1230,12 +1396,12 @@ export class Game {
       y: p.y,
       hp,
       maxHp: hp,
-      spd: D.spd * (elite ? 0.9 : 1),
-      dmg: D.dmg * scaleDmg(w) * (elite ? 1.4 : 1),
-      r: D.r * (elite ? 1.4 : 1),
+      spd: D.spd * (mods ? mods.spd : 1),
+      dmg: D.dmg * scaleDmg(w) * (mods ? mods.dmg : 1),
+      r: D.r * (mods ? ELITE.radiusMul : 1),
       color: D.color,
-      xp: D.xp * (elite ? 6 : 1),
-      gold: D.gold * (elite ? 8 : 1),
+      xp: D.xp,
+      gold: D.gold,
       elite,
       boss: false,
       kind: 0,
@@ -1249,6 +1415,13 @@ export class Game {
       poisonDps: 0,
       flash: 0,
       dead: false,
+      affix,
+      fireMul: mods ? mods.fire : 1,
+      shieldHp: mods?.shield ? hp * mods.shield : 0,
+      shieldMax: mods?.shield ? hp * mods.shield : 0,
+      shieldIdle: 0,
+      gravT: affix === "elite_gravity" ? 2.2 : 0,
+      healT: type === "medicDrone" ? 1.2 : 0,
     };
     if (type === "worm") {
       e.trail = [];
@@ -1371,6 +1544,13 @@ export class Game {
       this.audio.pick();
     } else if (p.kind === "crate" && p.weaponId) {
       this.giveWeapon(p.weaponId, 1);
+    } else if (p.kind === "relic") {
+      const ids = rollChipChoices(R.chips, 1);
+      if (ids[0] && !R.chips.includes(ids[0])) {
+        R.chips.push(ids[0]);
+        this.pulseChip(ids[0]);
+        this.showBanner("芯片 " + CHIPS[ids[0]].name);
+      } else this.dropCrate(p.x, p.y);
     }
   }
 
@@ -1550,7 +1730,10 @@ export class Game {
     void dt;
     const R = this.run!;
     if (R.coilCd > 0) return;
-    const hit = detectCoil(R.segs.map((s) => ({ x: s.x, y: s.y })), COIL.minSegments, coilMinAreaOf(R.chips));
+    const body = R.segs.map((s) => ({ x: s.x, y: s.y }));
+    const preview = coilPreview(body);
+    this.coilPreviewPt = preview && preview.dist > COIL.closeDist ? preview : preview;
+    const hit = detectCoil(body, COIL.minSegments, coilMinAreaOf(R.chips), COIL.closeDist);
     if (!hit) return;
     R.coilCd = coilCooldownOf(R.chips);
     R.coilCount++;
@@ -1558,7 +1741,7 @@ export class Game {
     let coilKills = 0;
     for (const e of this.enemies) {
       if (e.dead || !insideCoil(e.x, e.y, hit)) continue;
-      this.hurtEnemy(e, dmg, { src: "coil" });
+      this.hurtEnemy(e, dmg, { src: "coil", coil: true, ignoreShield: true });
       if (shouldExecute(e.hp, e.maxHp, e.boss)) this.killEnemy(e);
       if (e.dead || e.hp <= 0) coilKills++;
       if (hasChip(R.chips, "coil_shock")) {
@@ -1597,9 +1780,11 @@ export class Game {
     }
     this.audio.coil();
     this.showBanner("盘绕绞杀");
-    this.impact("coil", 0.045, 6);
+    this.impact("coil", 0.05, 6);
+    this.overexpose = 0.05;
     const cx = hit.loop.reduce((a, p) => a + p.x, 0) / hit.loop.length;
     const cy = hit.loop.reduce((a, p) => a + p.y, 0) / hit.loop.length;
+    this.spawnVfx("coil_burst", cx, cy, Math.max(96, Math.sqrt(hit.area / Math.PI) * 1.4), 0.42);
     this.coilFx = { x: cx, y: cy, r: Math.sqrt(hit.area / Math.PI), t: 0.55 };
     this.playCutin("盘绕绞杀", "闭合能量环", SNAKES[R.char].color);
   }
@@ -1694,7 +1879,7 @@ export class Game {
     this.spawnAcc += rate * dt;
     while (this.spawnAcc >= 1) {
       this.spawnAcc--;
-      if (this.enemies.length < 90) this.spawnEnemy(this.rollEnemy(w), Math.random() < 0.02 + w * 0.002);
+      if (this.enemies.length < 90) this.spawnEnemy(this.rollEnemy(w), Math.random() < eliteChance(w));
     }
     this.crateT -= dt;
     if (this.crateT <= 0) {
@@ -1894,6 +2079,10 @@ export class Game {
       shopChip: null,
       runT: 0,
       dashLocked: false,
+      qCd: 0,
+      eCd: 0,
+      overclockT: 0,
+      pulseT: 0,
     };
     for (const id of def.startWeapons) this.giveWeapon(id, 1);
     for (let i = 0; i < def.startNormals + this.save.meta("slots"); i++) this.addNormal();
@@ -1961,6 +2150,8 @@ export class Game {
     this.crateT = 6;
     this.state = "play";
     $("overlay").classList.add("hidden");
+    $("overlay").classList.remove("menu-hangar");
+    $("overlay").style.backgroundImage = "";
     $("overlay").innerHTML = "";
     if (isBossWave(w)) {
       this.spawnBoss(bossKindFor(w));
@@ -1976,6 +2167,8 @@ export class Game {
   tryUlt(): void {
     const R = this.run;
     if (!R || this.state !== "play" || R.ult < 100) return;
+    this.input.consume("ult");
+    this.skillFlash.ult = 0.28;
     R.ult = ultRefundOf(R.chips);
     if (R.ult > 0) this.pulseChip("ult_refund");
     this.playCutin("大招", SNAKES[R.char].ultName, SNAKES[R.char].color);
@@ -2188,6 +2381,8 @@ export class Game {
     this.showPlayChrome(false);
     $("nextBtn").classList.add("hidden");
     $("overlay").classList.remove("hidden", "play");
+    $("overlay").classList.add("menu-hangar");
+    $("overlay").style.backgroundImage = `linear-gradient(180deg, rgba(6,8,16,0.62), rgba(6,8,16,0.78)), url("${assetUrl("bg/hangar_hero.webp")}")`;
     const st = this.save.data.stats;
     const cards = SNAKE_IDS.map((id) => {
       const c = SNAKES[id];
@@ -2214,7 +2409,7 @@ export class Game {
         <button class="alt" data-act="codex">进化图鉴</button>
       </div>
       <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
-      <div class="sub">WASD 或方向键八向移动，鼠标指向可瞄准转向，空格冲刺，E 释放大招。手机使用虚拟摇杆。</div>
+      <div class="sub">WASD 或方向键八向移动，鼠标指向可瞄准转向。Space / Shift 冲刺，Q 超频齐射，E 护盾脉冲，R 或鼠标右键释放大招。手机使用虚拟摇杆。</div>
     </div>`;
     this.paintMenuPreviews();
     this.bindSnakePager();
@@ -2655,7 +2850,8 @@ export class Game {
 
   ensureFloor(chapter: number): void {
     if (this.floorChapter === chapter && this.floor.texture) return;
-    this.floor.texture = this.registry.get(`floors/${chapter}`);
+    const tile = ["tiles/ch1_neon", "tiles/ch2_lava", "tiles/ch3_void", "tiles/ch4_waste"][chapter] || `floors/${chapter}`;
+    this.floor.texture = this.registry.hasFile(tile) ? this.registry.get(tile) : this.registry.get(`floors/${chapter}`);
     this.floor.width = ARENA.width;
     this.floor.height = ARENA.height;
     this.floor.tileScale.set(1);
@@ -2757,6 +2953,14 @@ export class Game {
         this.fx.moveTo(e.x, e.y).lineTo(e.x + Math.cos(Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x)) * 70, e.y + Math.sin(Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x)) * 70).stroke({ width: 2, color: 0xff3355, alpha: 0.5 });
       }
       if (e.type === "tank") this.fx.arc(e.x, e.y, e.r + 10, Math.PI * 0.55, Math.PI * 1.45).stroke({ width: 5, color: 0xd8b0ff, alpha: 0.8 });
+      if (e.type === "shielder") this.fx.arc(e.x, e.y, e.r + 12, e.ang - Math.PI / 3, e.ang + Math.PI / 3).stroke({ width: 5, color: 0x7dd3fc, alpha: 0.9 });
+      if (e.elite && !e.boss) {
+        const col = parseInt((e.affix ? ELITE_MODS[e.affix].color : "#ff7a22").slice(1), 16);
+        this.fx.circle(e.x, e.y, e.r + 8).stroke({ width: 2.4, color: col, alpha: 0.55 + 0.25 * Math.sin(this.time * 6) });
+      }
+      if (e.affix === "elite_shield" && (e.shieldHp || 0) > 0) this.fx.circle(e.x, e.y, e.r + 14).stroke({ width: 3, color: 0x4cc9f0, alpha: 0.7 });
+      if (e.affix === "elite_gravity" && (e.gravOn || 0) > 0) this.fx.circle(e.x, e.y, GRAVITY.radius).stroke({ width: 2, color: 0xc084fc, alpha: 0.45 });
+      if (e.clone) this.fx.circle(e.x, e.y, e.r + 6).stroke({ width: 2, color: 0xc084fc, alpha: 0.7 });
       if (e.segs) for (const s of e.segs) this.fx.circle(s.x, s.y, e.r * 0.62).fill({ color: 0x14554c, alpha: 0.9 });
       if (e.boss) {
         const ratio = Math.max(0, e.hp / e.maxHp);
@@ -2770,6 +2974,14 @@ export class Game {
     for (const m of this.muzzles) {
       this.fx.circle(m.x, m.y, 8).fill({ color: 0xffffff, alpha: 0.85 });
       this.fx.circle(m.x, m.y, 12).fill({ color: m.color, alpha: 0.45 });
+    }
+    if (this.coilPreviewPt && this.run && this.run.coilCd <= 0) {
+      this.fx.circle(this.coilPreviewPt.x, this.coilPreviewPt.y, 18).stroke({ width: 2, color: 0x7dffe8, alpha: 0.38 });
+    }
+    for (const l of this.healLinks) this.fx.moveTo(l.x1, l.y1).lineTo(l.x2, l.y2).stroke({ width: 2, color: 0x7dff9a, alpha: 0.7 });
+    if (this.overexpose > 0) this.fxTop.rect(0, 0, this.viewW, this.viewH).fill({ color: 0xffffff, alpha: 0.28 * (this.overexpose / 0.05) });
+    if (this.p2Banner > 0) {
+      this.fxTop.rect(0, this.viewH * 0.18, this.viewW, 46).fill({ color: 0x1a0810, alpha: 0.72 });
     }
     if (this.coilFx) {
       const k = 1 - this.coilFx.t / 0.55;
@@ -2960,17 +3172,48 @@ export class Game {
         const bob = Math.sin(this.time * 4 + p.x * 0.01) * 2;
         put("pk" + p.kind + p.x.toFixed(0) + p.y.toFixed(0), `pickups/${p.kind}`, p.x, p.y + bob, this.time * (p.kind === "crate" ? 0.8 : 0.2), p.kind === "crate" ? 0.62 : 0.5, 1);
         if (p.pull) this.fx.circle(p.x, p.y, 14).stroke({ width: 2, color: 0x7dffcf, alpha: 0.5 });
+        this.fx.circle(p.x, p.y, 16 + Math.sin(this.time * 5) * 2).stroke({ width: 1.6, color: 0x7dffe8, alpha: 0.28 });
+      }
+      for (let i = 1; i < this.run.segs.length; i++) {
+        const a = this.run.segs[i - 1];
+        const b = this.run.segs[i];
+        if (this.registry.hasFile("segments/seg_joint")) put("j" + b.id, "segments/seg_joint", (a.x + b.x) / 2, (a.y + b.y) / 2, b.ang, 16, 0.9, true);
+      }
+      const tail = this.run.segs[this.run.segs.length - 1];
+      const tailKey = ({ neon: "segments/tail_neon", ember: "segments/tail_lava", volt: "segments/tail_thunder", frost: "segments/tail_frost", midas: "segments/tail_gold" } as Record<string, string>)[this.run.char] || "segments/tail_thruster";
+      const flame = this.input.dashing ? 1.25 + 0.12 * Math.sin(this.time * 18) : 1 + 0.06 * Math.sin(this.time * 8);
+      if (this.registry.hasFile(tailKey) || this.registry.hasFile("segments/tail_thruster")) {
+        put("tailfx", this.registry.hasFile(tailKey) ? tailKey : "segments/tail_thruster", tail.x - Math.cos(tail.ang) * 18, tail.y - Math.sin(tail.ang) * 18, tail.ang, 30 * flame, 0.92, true);
+      }
+      if (this.run.overclockT > 0) {
+        for (const s of this.run.segs) this.fx.circle(s.x, s.y, s.radius + 6).stroke({ width: 2, color: 0xffe27a, alpha: 0.45 });
+      }
+      if (this.run.pulseT > 0) put("pulseDome", "vfx/shield_dome", this.run.segs[0].x, this.run.segs[0].y, 0, 130, 0.7, true);
+      for (const s of this.run.segs) {
+        if ((s.flash || 0) > 0) this.fx.circle(s.x, s.y, s.radius + 4).fill({ color: 0xffffff, alpha: 0.45 });
       }
       for (const e of this.enemies) {
-        if (e.boss) continue;
+        if (e.boss && !e.clone) continue;
         const sc = Math.max(0.55, e.r / 16);
-        put("e" + e.id, `enemies/${e.type}`, e.x, e.y, e.ang || Math.atan2((this.run.segs[0].y - e.y), (this.run.segs[0].x - e.x)), sc, e.flash > 0 ? 1 : 0.96);
-        if (e.flash > 0) put("ef" + e.id, `enemies/${e.type}`, e.x, e.y, 0, sc, 0.55);
+        const tex = e.elite && this.registry.hasFile("enemies/elite_commander") && e.type !== "elite_commander" ? `enemies/${e.type}` : `enemies/${e.type}`;
+        put("e" + e.id, tex, e.x, e.y, e.ang || Math.atan2((this.run.segs[0].y - e.y), (this.run.segs[0].x - e.x)), sc, e.flash > 0 ? 1 : e.clone ? 0.72 : 0.96);
+        if (e.flash > 0) put("ef" + e.id, tex, e.x, e.y, 0, sc, 0.55);
+        if (e.elite && this.registry.hasFile("enemies/elite_commander")) put("eb" + e.id, "enemies/elite_commander", e.x, e.y - e.r - 10, 0, 18, 0.85, true);
       }
       const boss = this.enemies.find((e) => e.boss);
       if (boss) {
         const names = ["beetle", "furnace", "void", "python", "abyss"];
-        put("boss", `bosses/${names[boss.kind]}`, boss.x, boss.y, boss.ang, 148, boss.flash > 0 ? 1 : 0.98, true);
+        const p2 = ["boss_beetle_p2", "boss_furnace_p2", "boss_void_p2", "boss_mech_python_p2", "boss_abyss_eye_p2"];
+        const key = boss.p2 && this.registry.hasFile(`bosses_p2/${p2[boss.kind]}`) ? `bosses_p2/${p2[boss.kind]}` : `bosses/${names[boss.kind]}`;
+        put("boss", key, boss.x, boss.y, boss.ang, 148, boss.flash > 0 ? 1 : 0.98, true);
+        if (boss.p2 && boss.kind === 4) this.fx.circle(boss.x, boss.y, 10).fill({ color: 0xfff4c2, alpha: 0.85 });
+      }
+      for (const p of this.bossParts) {
+        const tex = p.part === "wreck" ? "boss_parts/part_wreck" : p.part === "turret" ? "boss_parts/part_turret" : p.part === "valve" ? "boss_parts/part_shield_gen" : "boss_parts/part_core";
+        put("bp" + p.id, tex, p.x, p.y, 0, Math.max(28, p.r * 2), p.part === "wreck" ? 0.8 : 0.95, true);
+      }
+      for (const fx of this.vfx) {
+        put("fx" + fx.x.toFixed(0) + fx.y.toFixed(0) + fx.key, `vfx/${fx.key}`, fx.x, fx.y, fx.rot, fx.size, Math.max(0.15, fx.t / fx.max), true);
       }
     }
     for (const [k, sp] of this.sprites) {
@@ -2994,7 +3237,8 @@ export class Game {
         const lv = s.weaponId ? `<span class="lv">Lv.${s.weaponLv}</span>` : "";
         const br = s.branch3 || s.branch5 ? `<span class="br">${(s.branch5 || s.branch3 || "").slice(-2)}</span>` : "";
         const sh = s.kind === "heavy" && (s.shield || 0) > 0 ? `<div class="hp shield"><i style="width:${Math.min(100, ((s.shield || 0) / CHIP_RULES.heavyShield) * 100)}%"></i></div>` : "";
-        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""}"><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
+        const lag = Math.max(s.hp, s.hpLag || s.hp);
+        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${ (s.flash || 0) > 0 ? "hit" : ""}"><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${Math.max(0, (lag / s.maxHp) * 100)}%"></b><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
       })
       .join("") + (normals ? `<div class="segchip normal-count">${svgIcon("seg-normal", 16)}<span>普通节 ×${normals}</span></div>` : "");
     const boss = this.enemies.find((e) => e.boss);
@@ -3015,8 +3259,14 @@ export class Game {
           <div class="bar energy"><i style="width:${R.energy}%"></i></div>
         </div>
         <div class="hud-meter">
-          <div class="hud-label">${svgIcon("ult", 13)} 大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName} <kbd>E</kbd></div>
+          <div class="hud-label">${svgIcon("ult", 13)} 大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName} <kbd>R</kbd></div>
           <div class="bar ult"><i style="width:${R.ult}%"></i></div>
+        </div>
+        <div class="skill-keys">
+          <span class="skill-key ${R.qCd <= 0 ? "ready" : ""} ${this.skillFlash.q > 0 ? "pop" : ""}"><kbd>Q</kbd> 超频 ${R.qCd > 0 ? R.qCd.toFixed(1) : "就绪"}</span>
+          <span class="skill-key ${R.eCd <= 0 ? "ready" : ""} ${this.skillFlash.e > 0 ? "pop" : ""}"><kbd>E</kbd> 脉冲 ${R.eCd > 0 ? R.eCd.toFixed(1) : "就绪"}</span>
+          <span class="skill-key ${R.ult >= 100 ? "ready" : ""} ${this.skillFlash.ult > 0 ? "pop" : ""}"><kbd>R</kbd> 大招</span>
+          <span class="skill-key ready"><kbd>Space</kbd> 冲刺</span>
         </div>
         <div class="hud-coil ${coilReady ? "ready" : "cool"}">${svgIcon("coil-strangle", 13)} 盘绕绞杀 ${coilReady ? "就绪" : R.coilCd.toFixed(1) + "s"}</div>
         <div class="hud-res">
@@ -3052,6 +3302,301 @@ export class Game {
     for (const s of this.run.segs) ctx.fillRect(s.x * kx, s.y * ky, 2, 2);
     ctx.strokeStyle = "#ffffff";
     ctx.strokeRect((this.cam.x - this.viewW / (2 * this.zoom)) * kx, (this.cam.y - this.viewH / (2 * this.zoom)) * ky, (this.viewW / this.zoom) * kx, (this.viewH / this.zoom) * ky);
+  }
+
+  spawnVfx(key: string, x: number, y: number, size: number, life: number): void {
+    this.vfx.push({ key, x, y, size, t: life, max: life, rot: Math.random() * Math.PI });
+    if (this.vfx.length > 48) this.vfx.shift();
+  }
+
+  spawnEnemyShot(e: Enemy, ang: number, spd: number, dmg: number): void {
+    this.spawnBullet(e.x, e.y, ang, { spd, dmg, r: 6, color: "#ff4d9a", alpha: 1, life: 3, enemy: true, split: e.affix === "elite_split" ? 3 : 0 });
+  }
+
+  tickSkillBuffers(): void {
+    if (!this.run || this.state !== "play") return;
+    if (!this.input.buffered("q", this.time, SKILLS.buffer)) this.input.qQueued = false;
+    if (!this.input.buffered("e", this.time, SKILLS.buffer)) this.input.eQueued = false;
+    if (!this.input.buffered("ult", this.time, SKILLS.buffer)) this.input.ultQueued = false;
+    if (this.input.qQueued || this.input.buffered("q", this.time, SKILLS.buffer)) this.tryOverclock();
+    if (this.input.eQueued || this.input.buffered("e", this.time, SKILLS.buffer)) this.tryPulse();
+    if (this.input.ultQueued || this.input.buffered("ult", this.time, SKILLS.buffer)) this.tryUlt();
+  }
+
+  tryOverclock(): void {
+    const R = this.run;
+    if (!R || this.state !== "play") return;
+    if (R.qCd > SKILLS.buffer) return;
+    if (R.qCd > 0 && !this.input.buffered("q", this.time, SKILLS.buffer) && !this.input.qQueued) return;
+    if (R.qCd > 0) return;
+    R.qCd = SKILLS.overclockCd;
+    R.overclockT = SKILLS.overclockDur;
+    this.skillFlash.q = 0.28;
+    this.input.consume("q");
+    this.showBanner("超频齐射");
+    this.spawnVfx("dash_trail", R.segs[0].x, R.segs[0].y, 64, 0.3);
+  }
+
+  tryPulse(): void {
+    const R = this.run;
+    if (!R || this.state !== "play") return;
+    if (R.eCd > 0) return;
+    R.eCd = SKILLS.pulseCd;
+    R.pulseT = SKILLS.pulseShieldDur;
+    this.skillFlash.e = 0.28;
+    this.input.consume("e");
+    const h = R.segs[0];
+    this.bullets = this.bullets.filter((b) => !b.enemy || dist(b.x, b.y, h.x, h.y) > SKILLS.pulseRadius);
+    this.spawnVfx("shield_dome", h.x, h.y, 120, SKILLS.pulseShieldDur);
+    this.showBanner("护盾脉冲");
+  }
+
+  updateMedic(e: Enemy, dt: number, hx: number, hy: number): void {
+    const anchor = medicAnchor(hx, hy, e.x, e.y, MEDIC.keepMin, MEDIC.keepMax);
+    const dx = anchor.x - e.x;
+    const dy = anchor.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    e.x += (dx / d) * e.spd * dt;
+    e.y += (dy / d) * e.spd * dt;
+    e.healT = (e.healT || 0) - dt;
+    if ((e.healT || 0) > 0) return;
+    e.healT = MEDIC.healInterval;
+    let best: Enemy | null = null;
+    let ratio = 2;
+    for (const t of this.enemies) {
+      if (t.dead || t === e) continue;
+      if (!(t.elite || t.type === "tank" || t.boss)) continue;
+      if (dist(t.x, t.y, e.x, e.y) > MEDIC.healRange) continue;
+      const r = t.hp / t.maxHp;
+      if (r < ratio) {
+        ratio = r;
+        best = t;
+      }
+    }
+    if (!best) return;
+    best.hp = Math.min(best.maxHp, best.hp + best.maxHp * MEDIC.healRatio);
+    this.healLinks.push({ x1: e.x, y1: e.y, x2: best.x, y2: best.y, t: 0.45 });
+    this.spawnVfx("heal_pulse", best.x, best.y, 48, 0.35);
+  }
+
+  updateR3(dt: number): void {
+    if (!this.run) return;
+    this.p2Banner = Math.max(0, this.p2Banner - dt);
+    this.overexpose = Math.max(0, this.overexpose - dt);
+    for (let i = this.vfx.length - 1; i >= 0; i--) {
+      this.vfx[i].t -= dt;
+      if (this.vfx[i].t <= 0) this.vfx.splice(i, 1);
+    }
+    this.healLinks = this.healLinks.filter((l) => (l.t -= dt) > 0);
+    const head = this.run.segs[0];
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      if (e.affix === "elite_shield") {
+        e.shieldIdle = (e.shieldIdle || 0) + dt;
+        if ((e.shieldHp || 0) <= 0 && (e.shieldIdle || 0) >= ELITE_SHIELD.regenDelay) {
+          e.shieldHp = (e.shieldMax || 0) * ELITE_SHIELD.regenRatio;
+        }
+      }
+      if (e.affix === "elite_gravity") {
+        e.gravT = (e.gravT || 0) - dt;
+        if ((e.gravOn || 0) > 0) {
+          e.gravOn = (e.gravOn || 0) - dt;
+          const d = dist(head.x, head.y, e.x, e.y) || 1;
+          if (d < GRAVITY.radius && !this.input.dashing) {
+            head.x += ((e.x - head.x) / d) * GRAVITY.pull * dt;
+            head.y += ((e.y - head.y) / d) * GRAVITY.pull * dt;
+          }
+        } else if ((e.gravT || 0) <= 0) {
+          e.gravT = GRAVITY.interval;
+          e.gravOn = GRAVITY.duration;
+        }
+      }
+    }
+    this.updateBossParts(dt);
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      if (b.enemy && b.split && b.life <= 0.05) {
+        for (let k = 0; k < 3; k++) {
+          this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - 1) * (35 * Math.PI) / 180, { spd: Math.hypot(b.vx, b.vy), dmg: b.dmg * 0.55, r: 5, color: "#ffd24a", alpha: 1, life: 1.4, enemy: true });
+        }
+        b.split = 0;
+      }
+    }
+  }
+
+  maybeEnterBossP2(e: Enemy): void {
+    if (e.boss && !e.p2 && e.hp / e.maxHp <= BOSS_P2.hpRatio) this.enterBossP2(e);
+  }
+
+  enterBossP2(e: Enemy): void {
+    if (e.p2) return;
+    e.p2 = true;
+    this.triggerHitstop(BOSS_P2.hitstop);
+    this.shake = Math.max(this.shake, 12);
+    this.p2Banner = 2.2;
+    this.showBanner("二阶段形态展开");
+    this.bossParts = [];
+    if (e.kind === 1) {
+      for (const side of [-1, 1]) {
+        this.bossParts.push(this.makePart(e, "valve", e.x + side * 78, e.y, BOSS_P2.furnaceValveR, e.maxHp * BOSS_P2.furnaceValveHpRatio));
+      }
+      for (let i = 0; i < 3; i++) this.hazards.push({ kind: "vent", x: rnd(240, ARENA.width - 240), y: rnd(240, ARENA.height - 240), w: 150, h: 150, t: 0, warn: 1 });
+    } else if (e.kind === 2) {
+      this.bossParts.push(this.makePart(e, "node", e.x, e.y - 70, BOSS_P2.voidNodeR, BOSS_P2.voidNodeHp));
+      e.gravT = BOSS_P2.voidNodeEvery;
+    } else if (e.kind === 3) {
+      for (let i = 0; i < 4; i++) this.bossParts.push(this.makePart(e, "turret", e.x - (i + 1) * 36, e.y, BOSS_P2.pythonTurretR, e.maxHp * BOSS_P2.pythonTurretHpRatio));
+      e.spd = BOSS_P2.pythonSpd;
+    } else if (e.kind === 4) {
+      e.trueEye = true;
+      for (const side of [-1, 1]) {
+        const clone = this.spawnBossClone(e, side);
+        if (clone) this.enemies.push(clone);
+      }
+    } else if (e.kind === 0) {
+      e.windup = BOSS_P2.beetleWarn;
+    }
+  }
+
+  makePart(parent: Enemy, part: Enemy["part"], x: number, y: number, r: number, hp: number): Enemy {
+    return {
+      id: this.run!.uid++,
+      type: "part",
+      x, y, hp, maxHp: hp, spd: 0, dmg: 0, r,
+      color: "#ffd24a", xp: 0, gold: 0, elite: false, boss: false, kind: parent.kind,
+      ang: 0, atk: 0, slowT: 0, freezeT: 0, vulnT: 0, shockT: 0, poisonT: 0, poisonDps: 0, flash: 0, dead: false,
+      part, partHp: hp, parentId: parent.id,
+    };
+  }
+
+  spawnBossClone(src: Enemy, side: number): Enemy | null {
+    if (!this.run) return null;
+    const hp = src.maxHp * BOSS_P2.abyssCloneHpRatio;
+    return {
+      ...src,
+      id: this.run.uid++,
+      x: src.x + side * 90,
+      y: src.y + 40,
+      hp,
+      maxHp: hp,
+      clone: true,
+      trueEye: false,
+      boss: false,
+      elite: true,
+      p2: true,
+    };
+  }
+
+  hurtBossPart(p: Enemy, dmg: number): void {
+    if (p.dead || p.part === "wreck") return;
+    p.hp -= dmg;
+    p.flash = 0.08;
+    const boss = this.enemies.find((e) => e.id === p.parentId);
+    if (p.part === "core" && boss) {
+      p.partHp = (p.partHp || 0) + dmg;
+      if ((p.partHp || 0) >= BOSS_P2.beetleCoreHp) {
+        p.partHp = 0;
+        this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
+      }
+    }
+    if (p.hp > 0) return;
+    p.dead = p.part !== "turret" && p.part !== "valve";
+    if (p.part === "turret" || p.part === "valve") {
+      p.part = "wreck";
+      p.dead = false;
+      p.hp = 1;
+    }
+    this.triggerHitstop(0.055);
+    this.spawnVfx("explosion_ring", p.x, p.y, 64, 0.3);
+    if (p.kind === 1) {
+      if (boss) boss.fireMul = (boss.fireMul || 1) * (1 - BOSS_P2.furnaceValveSlow);
+      this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
+      this.pickups.push({ x: p.x + 10, y: p.y, kind: "coin", v: 25 });
+    } else if (p.kind === 2 && boss) {
+      boss.stunT = BOSS_P2.voidStun;
+      boss.gravOn = 0;
+      this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
+      this.pickups.push({ x: p.x + 12, y: p.y, kind: "apple", v: 1 });
+      p.dead = true;
+    } else if (p.kind === 3) {
+      this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
+      this.pickups.push({ x: p.x + 10, y: p.y, kind: "apple", v: 1 });
+      this.pickups.push({ x: p.x, y: p.y + 10, kind: "coin", v: 40 });
+    }
+  }
+
+  updateBossParts(dt: number): void {
+    const boss = this.enemies.find((e) => e.boss);
+    if (!boss) {
+      this.bossParts = [];
+      return;
+    }
+    for (const p of this.bossParts) {
+      if (p.part === "turret" || p.part === "wreck") {
+        const idx = this.bossParts.indexOf(p);
+        const seg = boss.segs?.[Math.min((boss.segs?.length || 1) - 1, 2 + idx * 2)];
+        if (seg) {
+          p.x = seg.x;
+          p.y = seg.y;
+        }
+      } else if (p.part === "valve") {
+        p.x = boss.x + (p.id % 2 === 0 ? -78 : 78);
+        p.y = boss.y;
+      } else if (p.part === "core" && (boss.stunT || 0) > 0) {
+        p.x = boss.x - Math.cos(boss.ang) * 28;
+        p.y = boss.y - Math.sin(boss.ang) * 28;
+      } else if (p.part === "node") {
+        p.x = boss.x;
+        p.y = boss.y - 72;
+      }
+    }
+    if (boss.p2 && boss.kind === 0) this.tickBeetleP2(boss, dt);
+    if (boss.p2 && boss.kind === 2) this.tickVoidP2(boss, dt);
+    if (boss.p2 && boss.kind === 3) {
+      const tail = boss.segs?.[boss.segs.length - 1];
+      if (tail) this.zones.push({ x: tail.x, y: tail.y, r: 22, t: BOSS_P2.pythonBurn, dps: 10, color: "#ff7a22", kind: "fire" });
+    }
+    void dt;
+  }
+
+  tickBeetleP2(e: Enemy, dt: number): void {
+    if ((e.stunT || 0) > 0) {
+      if (!this.bossParts.some((p) => p.part === "core")) this.bossParts.push(this.makePart(e, "core", e.x, e.y, BOSS_P2.beetleCoreR, 9999));
+      return;
+    }
+    this.bossParts = this.bossParts.filter((p) => p.part !== "core");
+    if ((e.charge || 0) > 0) {
+      e.atk -= dt;
+      if (e.atk <= 0) {
+        e.atk = BOSS_P2.beetleFanDt;
+        for (let i = -1; i <= 1; i++) this.spawnBullet(e.x, e.y, e.ang + i * 0.28, { spd: 220, dmg: e.dmg * 0.55, r: 6, color: "#ff4d9a", alpha: 1, life: 2.2, enemy: true });
+      }
+      if (e.x <= 40 || e.y <= 40 || e.x >= ARENA.width - 40 || e.y >= ARENA.height - 40) {
+        e.stunT = BOSS_P2.beetleStun;
+        e.charge = 0;
+      }
+    }
+  }
+
+  tickVoidP2(e: Enemy, dt: number): void {
+    e.gravT = (e.gravT || BOSS_P2.voidHoleEvery) - dt;
+    if ((e.gravOn || 0) > 0) {
+      e.gravOn = (e.gravOn || 0) - dt;
+      if (this.run) {
+        const h = this.run.segs[0];
+        const d = dist(h.x, h.y, e.x, e.y) || 1;
+        h.x += ((e.x - h.x) / d) * 90 * dt;
+        h.y += ((e.y - h.y) / d) * 90 * dt;
+      }
+    } else if ((e.gravT || 0) <= 0) {
+      e.gravT = BOSS_P2.voidHoleEvery;
+      e.gravOn = BOSS_P2.voidHoleDur;
+      const node = this.bossParts.find((p) => p.part === "node");
+      if (node) {
+        node.dead = false;
+        node.hp = BOSS_P2.voidNodeHp;
+      }
+    }
   }
 
   exposeDebug(): void {
@@ -3113,10 +3658,27 @@ export class Game {
       assetSources: () => Object.fromEntries(this.registry.source),
       fileAssets: () => this.registry.fileKeys(),
       hurtHead: (n: number) => this.run && this.hurtSeg(this.run.segs[0], n),
+      stageBossP2: () => {
+        if (!this.run) this.startRun();
+        this.startWave();
+        this.enemies = [];
+        this.spawnBoss(0);
+        const boss = this.enemies.find((e) => e.boss);
+        if (boss) {
+          boss.hp = boss.maxHp * 0.48;
+          this.enterBossP2(boss);
+          boss.stunT = 2.2;
+        }
+      },
+      trySkill: (id: "q" | "e" | "ult") => {
+        if (id === "q") this.tryOverclock();
+        else if (id === "e") this.tryPulse();
+        else this.tryUlt();
+      },
       stageCombatShot: () => {
         if (!this.run) return;
         const h = this.run.segs[0];
-        const types = ["grunt", "bomber", "tank", "sniperE", "charger", "splitter", "shooter"];
+        const types = ["grunt", "bomber", "tank", "sniperE", "charger", "splitter", "shooter", "shielder", "medicDrone"];
         types.forEach((t, i) => {
           const a = (i / types.length) * Math.PI * 2;
           this.spawnEnemy(t, false, { x: h.x + Math.cos(a) * 180, y: h.y + Math.sin(a) * 140 });

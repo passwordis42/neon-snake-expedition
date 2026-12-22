@@ -9,6 +9,24 @@ export interface CoilHit {
   segsInLoop: number;
 }
 
+export function coilPreview(
+  body: { x: number; y: number }[],
+  minSegments = COIL.minSegments,
+  previewDist = COIL.previewDist,
+): { x: number; y: number; dist: number } | null {
+  const n = body.length;
+  if (n < minSegments + 1) return null;
+  let best: { x: number; y: number; dist: number } | null = null;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + minSegments; j < n; j++) {
+      const d = dist(body[i].x, body[i].y, body[j].x, body[j].y);
+      if (d > previewDist) continue;
+      if (!best || d < best.dist) best = { x: (body[i].x + body[j].x) / 2, y: (body[i].y + body[j].y) / 2, dist: d };
+    }
+  }
+  return best;
+}
+
 export function detectCoil(
   body: { x: number; y: number }[],
   minSegments = COIL.minSegments,

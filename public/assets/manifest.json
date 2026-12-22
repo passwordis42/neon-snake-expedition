@@ -1,107 +1,1346 @@
 {
-  "version": 3,
-  "view": "top-down-90deg-facing-right-0deg",
-  "light": "cool-top-left",
-  "turretAnchor": "center",
-  "turretMuzzle": "right-0deg",
-  "hotSwap": "将透明底 PNG 或 WebP 按下列路径放入 public/assets/ 即可零代码替换程序化贴图。V2 槽位文件尚未放入时继续走当前程序化贴图，放入后自动热替换，不会产生 404。",
-  "slots": {
-    "heads": [
-      "heads/neon.webp",
-      "heads/ember.webp",
-      "heads/volt.webp",
-      "heads/frost.webp",
-      "heads/midas.webp"
-    ],
-    "hulls": [
-      "hulls/normal.webp",
-      "hulls/heavy.webp",
-      "hulls/weapon.webp",
-      "hulls/ultimate.webp"
-    ],
-    "overlays": [
-      "overlays/damage.webp",
-      "overlays/paralyzed.webp"
-    ],
-    "turrets": [
-      "turrets/blaster.webp",
-      "turrets/shotgun.webp",
-      "turrets/laser.webp",
-      "turrets/missile.webp",
-      "turrets/tesla.webp",
-      "turrets/flamer.webp",
-      "turrets/frost.webp",
-      "turrets/blade.webp",
-      "turrets/mine.webp",
-      "turrets/sniper.webp",
-      "turrets/boomerang.webp",
-      "turrets/poison.webp",
-      "turrets/plasma.webp",
-      "turrets/shockwave.webp",
-      "turrets/stormgun.webp",
-      "turrets/dragon.webp",
-      "turrets/zero.webp",
-      "turrets/cluster.webp",
-      "turrets/thousand.webp",
-      "turrets/starbreaker.webp",
-      "turrets/plague.webp"
-    ],
-    "bosses": [
-      "bosses/beetle.webp",
-      "bosses/furnace.webp",
-      "bosses/void.webp",
-      "bosses/python.webp",
-      "bosses/abyss.webp"
-    ],
-    "cutins": [
-      "cutins/neon.webp",
-      "cutins/ember.webp",
-      "cutins/volt.webp",
-      "cutins/frost.webp",
-      "cutins/midas.webp"
-    ],
-    "enemies": [
-      "enemies/grunt.webp",
-      "enemies/runner.webp",
-      "enemies/shooter.webp",
-      "enemies/splitter.webp",
-      "enemies/mini.webp",
-      "enemies/tank.webp",
-      "enemies/bomber.webp",
-      "enemies/ghost.webp",
-      "enemies/charger.webp",
-      "enemies/summoner.webp",
-      "enemies/sniperE.webp",
-      "enemies/worm.webp",
-      "enemies/goldbug.webp",
-      "enemies/shielder.webp",
-      "enemies/medicDrone.webp"
-    ],
-    "pickups": [
-      "pickups/apple.webp",
-      "pickups/xp.webp",
-      "pickups/coin.webp",
-      "pickups/crate.webp",
-      "pickups/relic.webp",
-      "pickups/portal.webp"
-    ],
-    "tiles": [
-      "tiles/ch1_neon.webp",
-      "tiles/ch2_lava.webp",
-      "tiles/ch3_void.webp",
-      "tiles/ch4_waste.webp"
-    ],
-    "hazards": [
-      "hazards/barricade.webp",
-      "hazards/boost_pad.webp",
-      "hazards/lava_vent.webp",
-      "hazards/warp_gate.webp",
-      "hazards/emp_tower.webp",
-      "hazards/supply_station.webp"
-    ],
-    "segments": [
-      "segments/tail_thruster.webp",
-      "segments/seg_joint.webp"
-    ]
-  }
+  "version": "3.0.0",
+  "style": "hand-drawn-japanese-anime-mecha",
+  "orientation": "top-down-90deg-facing-right-0deg",
+  "format": {
+    "primary": "webp",
+    "fallback": "png"
+  },
+  "assets": {
+    "head_neon": {
+      "category": "heads",
+      "webp": "webp/heads/head_neon.webp",
+      "png": "png/heads/head_neon.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 10734
+    },
+    "head_lava": {
+      "category": "heads",
+      "webp": "webp/heads/head_lava.webp",
+      "png": "png/heads/head_lava.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 12724
+    },
+    "head_thunder": {
+      "category": "heads",
+      "webp": "webp/heads/head_thunder.webp",
+      "png": "png/heads/head_thunder.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 15220
+    },
+    "head_frost": {
+      "category": "heads",
+      "webp": "webp/heads/head_frost.webp",
+      "png": "png/heads/head_frost.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 16842
+    },
+    "head_gold": {
+      "category": "heads",
+      "webp": "webp/heads/head_gold.webp",
+      "png": "png/heads/head_gold.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 16694
+    },
+    "seg_normal": {
+      "category": "segments",
+      "webp": "webp/segments/seg_normal.webp",
+      "png": "png/segments/seg_normal.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 8080
+    },
+    "seg_heavy": {
+      "category": "segments",
+      "webp": "webp/segments/seg_heavy.webp",
+      "png": "png/segments/seg_heavy.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 7220
+    },
+    "seg_weapon": {
+      "category": "segments",
+      "webp": "webp/segments/seg_weapon.webp",
+      "png": "png/segments/seg_weapon.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 8834
+    },
+    "seg_ultimate": {
+      "category": "segments",
+      "webp": "webp/segments/seg_ultimate.webp",
+      "png": "png/segments/seg_ultimate.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 9938
+    },
+    "turret_pulse": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_pulse.webp",
+      "png": "png/turrets/turret_pulse.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 7100
+    },
+    "turret_shotgun": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_shotgun.webp",
+      "png": "png/turrets/turret_shotgun.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 6630
+    },
+    "turret_laser": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_laser.webp",
+      "png": "png/turrets/turret_laser.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 5830
+    },
+    "turret_missile": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_missile.webp",
+      "png": "png/turrets/turret_missile.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 7028
+    },
+    "turret_tesla": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_tesla.webp",
+      "png": "png/turrets/turret_tesla.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 8012
+    },
+    "turret_flame": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_flame.webp",
+      "png": "png/turrets/turret_flame.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 7838
+    },
+    "turret_frost": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_frost.webp",
+      "png": "png/turrets/turret_frost.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 8104
+    },
+    "turret_blade": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_blade.webp",
+      "png": "png/turrets/turret_blade.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 11710
+    },
+    "turret_mine": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_mine.webp",
+      "png": "png/turrets/turret_mine.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 6898
+    },
+    "turret_sniper": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_sniper.webp",
+      "png": "png/turrets/turret_sniper.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 4818
+    },
+    "turret_boomerang": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_boomerang.webp",
+      "png": "png/turrets/turret_boomerang.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 8690
+    },
+    "turret_poison": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_poison.webp",
+      "png": "png/turrets/turret_poison.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 6248
+    },
+    "turret_plasma": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_plasma.webp",
+      "png": "png/turrets/turret_plasma.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 8324
+    },
+    "turret_shockwave": {
+      "category": "turrets",
+      "webp": "webp/turrets/turret_shockwave.webp",
+      "png": "png/turrets/turret_shockwave.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 8518
+    },
+    "turret_evo_gatling": {
+      "category": "turrets_evo",
+      "webp": "webp/turrets_evo/turret_evo_gatling.webp",
+      "png": "png/turrets_evo/turret_evo_gatling.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 14866
+    },
+    "turret_evo_dragon": {
+      "category": "turrets_evo",
+      "webp": "webp/turrets_evo/turret_evo_dragon.webp",
+      "png": "png/turrets_evo/turret_evo_dragon.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 14522
+    },
+    "turret_evo_zero": {
+      "category": "turrets_evo",
+      "webp": "webp/turrets_evo/turret_evo_zero.webp",
+      "png": "png/turrets_evo/turret_evo_zero.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 15792
+    },
+    "turret_evo_cluster": {
+      "category": "turrets_evo",
+      "webp": "webp/turrets_evo/turret_evo_cluster.webp",
+      "png": "png/turrets_evo/turret_evo_cluster.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 17226
+    },
+    "turret_evo_blades": {
+      "category": "turrets_evo",
+      "webp": "webp/turrets_evo/turret_evo_blades.webp",
+      "png": "png/turrets_evo/turret_evo_blades.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 16628
+    },
+    "turret_evo_star": {
+      "category": "turrets_evo",
+      "webp": "webp/turrets_evo/turret_evo_star.webp",
+      "png": "png/turrets_evo/turret_evo_star.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 14698
+    },
+    "turret_evo_plague": {
+      "category": "turrets_evo",
+      "webp": "webp/turrets_evo/turret_evo_plague.webp",
+      "png": "png/turrets_evo/turret_evo_plague.png",
+      "width": 256,
+      "height": 256,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 16016
+    },
+    "boss_beetle": {
+      "category": "bosses",
+      "webp": "webp/bosses/boss_beetle.webp",
+      "png": "png/bosses/boss_beetle.png",
+      "width": 512,
+      "height": 512,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 35564
+    },
+    "boss_furnace": {
+      "category": "bosses",
+      "webp": "webp/bosses/boss_furnace.webp",
+      "png": "png/bosses/boss_furnace.png",
+      "width": 512,
+      "height": 512,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 46144
+    },
+    "boss_void": {
+      "category": "bosses",
+      "webp": "webp/bosses/boss_void.webp",
+      "png": "png/bosses/boss_void.png",
+      "width": 512,
+      "height": 512,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 35624
+    },
+    "boss_mech_python": {
+      "category": "bosses",
+      "webp": "webp/bosses/boss_mech_python.webp",
+      "png": "png/bosses/boss_mech_python.png",
+      "width": 512,
+      "height": 512,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 33052
+    },
+    "boss_abyss_eye": {
+      "category": "bosses",
+      "webp": "webp/bosses/boss_abyss_eye.webp",
+      "png": "png/bosses/boss_abyss_eye.png",
+      "width": 512,
+      "height": 512,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "facingDeg": 0,
+      "webpBytes": 49666
+    },
+    "overlay_damaged": {
+      "category": "overlays",
+      "webp": "webp/overlays/overlay_damaged.webp",
+      "png": "png/overlays/overlay_damaged.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "webpBytes": 7860
+    },
+    "overlay_disabled": {
+      "category": "overlays",
+      "webp": "webp/overlays/overlay_disabled.webp",
+      "png": "png/overlays/overlay_disabled.png",
+      "width": 192,
+      "height": 192,
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "webpBytes": 10786
+    },
+    "cutin_neon": {
+      "category": "cutins",
+      "webp": "webp/cutins/cutin_neon.webp",
+      "png": "png/cutins/cutin_neon.png",
+      "width": 960,
+      "height": 540,
+      "webpBytes": 180598
+    },
+    "cutin_lava": {
+      "category": "cutins",
+      "webp": "webp/cutins/cutin_lava.webp",
+      "png": "png/cutins/cutin_lava.png",
+      "width": 960,
+      "height": 540,
+      "webpBytes": 183486
+    },
+    "cutin_thunder": {
+      "category": "cutins",
+      "webp": "webp/cutins/cutin_thunder.webp",
+      "png": "png/cutins/cutin_thunder.png",
+      "width": 960,
+      "height": 540,
+      "webpBytes": 141444
+    },
+    "cutin_frost": {
+      "category": "cutins",
+      "webp": "webp/cutins/cutin_frost.webp",
+      "png": "png/cutins/cutin_frost.png",
+      "width": 960,
+      "height": 540,
+      "webpBytes": 179620
+    },
+    "cutin_gold": {
+      "category": "cutins",
+      "webp": "webp/cutins/cutin_gold.webp",
+      "png": "png/cutins/cutin_gold.png",
+      "width": 960,
+      "height": 540,
+      "webpBytes": 196896
+    },
+    "enemies/grunt": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/grunt.webp",
+      "png": "png/enemies/grunt.png",
+      "webp_bytes": 8062
+    },
+    "enemies/runner": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/runner.webp",
+      "png": "png/enemies/runner.png",
+      "webp_bytes": 9138
+    },
+    "enemies/shooter": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/shooter.webp",
+      "png": "png/enemies/shooter.png",
+      "webp_bytes": 10384
+    },
+    "enemies/splitter": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/splitter.webp",
+      "png": "png/enemies/splitter.png",
+      "webp_bytes": 7150
+    },
+    "enemies/mini": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/mini.webp",
+      "png": "png/enemies/mini.png",
+      "webp_bytes": 8512
+    },
+    "enemies/tank": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/tank.webp",
+      "png": "png/enemies/tank.png",
+      "webp_bytes": 16358
+    },
+    "enemies/bomber": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/bomber.webp",
+      "png": "png/enemies/bomber.png",
+      "webp_bytes": 11712
+    },
+    "enemies/ghost": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/ghost.webp",
+      "png": "png/enemies/ghost.png",
+      "webp_bytes": 7932
+    },
+    "enemies/charger": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/charger.webp",
+      "png": "png/enemies/charger.png",
+      "webp_bytes": 7754
+    },
+    "enemies/summoner": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/summoner.webp",
+      "png": "png/enemies/summoner.png",
+      "webp_bytes": 12580
+    },
+    "enemies/sniperE": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/sniperE.webp",
+      "png": "png/enemies/sniperE.png",
+      "webp_bytes": 3788
+    },
+    "enemies/worm": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/worm.webp",
+      "png": "png/enemies/worm.png",
+      "webp_bytes": 7564
+    },
+    "enemies/goldbug": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/goldbug.webp",
+      "png": "png/enemies/goldbug.png",
+      "webp_bytes": 11954
+    },
+    "enemies/shielder": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/shielder.webp",
+      "png": "png/enemies/shielder.png",
+      "webp_bytes": 10798
+    },
+    "enemies/medicDrone": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/medicDrone.webp",
+      "png": "png/enemies/medicDrone.png",
+      "webp_bytes": 9536
+    },
+    "enemies/elite_commander": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/enemies/elite_commander.webp",
+      "png": "png/enemies/elite_commander.png",
+      "webp_bytes": 19306
+    },
+    "pickups/apple": {
+      "size": [
+        128,
+        128
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/pickups/apple.webp",
+      "png": "png/pickups/apple.png",
+      "webp_bytes": 4848
+    },
+    "pickups/xp": {
+      "size": [
+        128,
+        128
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/pickups/xp.webp",
+      "png": "png/pickups/xp.png",
+      "webp_bytes": 3962
+    },
+    "pickups/coin": {
+      "size": [
+        128,
+        128
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/pickups/coin.webp",
+      "png": "png/pickups/coin.png",
+      "webp_bytes": 6526
+    },
+    "pickups/crate": {
+      "size": [
+        128,
+        128
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/pickups/crate.webp",
+      "png": "png/pickups/crate.png",
+      "webp_bytes": 5748
+    },
+    "pickups/relic": {
+      "size": [
+        128,
+        128
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/pickups/relic.webp",
+      "png": "png/pickups/relic.png",
+      "webp_bytes": 7408
+    },
+    "pickups/portal": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/pickups/portal.webp",
+      "png": "png/pickups/portal.png",
+      "webp_bytes": 17248
+    },
+    "hazards/barricade": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/hazards/barricade.webp",
+      "png": "png/hazards/barricade.png",
+      "webp_bytes": 9288
+    },
+    "hazards/boost_pad": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/hazards/boost_pad.webp",
+      "png": "png/hazards/boost_pad.png",
+      "webp_bytes": 11196
+    },
+    "hazards/lava_vent": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/hazards/lava_vent.webp",
+      "png": "png/hazards/lava_vent.png",
+      "webp_bytes": 17848
+    },
+    "hazards/warp_gate": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/hazards/warp_gate.webp",
+      "png": "png/hazards/warp_gate.png",
+      "webp_bytes": 22082
+    },
+    "hazards/emp_tower": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/hazards/emp_tower.webp",
+      "png": "png/hazards/emp_tower.png",
+      "webp_bytes": 21500
+    },
+    "hazards/supply_station": {
+      "size": [
+        384,
+        384
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/hazards/supply_station.webp",
+      "png": "png/hazards/supply_station.png",
+      "webp_bytes": 33886
+    },
+    "segments/tail_thruster": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/segments/tail_thruster.webp",
+      "png": "png/segments/tail_thruster.png",
+      "webp_bytes": 8538
+    },
+    "segments/tail_neon": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/segments/tail_neon.webp",
+      "png": "png/segments/tail_neon.png",
+      "webp_bytes": 8538
+    },
+    "segments/tail_lava": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/segments/tail_lava.webp",
+      "png": "png/segments/tail_lava.png",
+      "webp_bytes": 8398
+    },
+    "segments/tail_thunder": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/segments/tail_thunder.webp",
+      "png": "png/segments/tail_thunder.png",
+      "webp_bytes": 7142
+    },
+    "segments/tail_frost": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/segments/tail_frost.webp",
+      "png": "png/segments/tail_frost.png",
+      "webp_bytes": 7654
+    },
+    "segments/tail_gold": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/segments/tail_gold.webp",
+      "png": "png/segments/tail_gold.png",
+      "webp_bytes": 9780
+    },
+    "segments/seg_joint": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/segments/seg_joint.webp",
+      "png": "png/segments/seg_joint.png",
+      "webp_bytes": 6058
+    },
+    "tiles/ch1_neon": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "webp": "webp/tiles/ch1_neon.webp",
+      "png": "png/tiles/ch1_neon.png",
+      "seamless": true,
+      "mean_luminance_pct": 5.98,
+      "webp_bytes": 28352
+    },
+    "tiles/ch2_lava": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "webp": "webp/tiles/ch2_lava.webp",
+      "png": "png/tiles/ch2_lava.png",
+      "seamless": true,
+      "mean_luminance_pct": 8.89,
+      "webp_bytes": 47544
+    },
+    "tiles/ch3_void": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "webp": "webp/tiles/ch3_void.webp",
+      "png": "png/tiles/ch3_void.png",
+      "seamless": true,
+      "mean_luminance_pct": 3.58,
+      "webp_bytes": 18188
+    },
+    "tiles/ch4_waste": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "webp": "webp/tiles/ch4_waste.webp",
+      "png": "png/tiles/ch4_waste.png",
+      "seamless": true,
+      "mean_luminance_pct": 11.07,
+      "webp_bytes": 23598
+    },
+    "bosses_p2/boss_beetle_p2": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/bosses_p2/boss_beetle_p2.webp",
+      "png": "png/bosses_p2/boss_beetle_p2.png",
+      "webp_bytes": 59934
+    },
+    "bosses_p2/boss_furnace_p2": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/bosses_p2/boss_furnace_p2.webp",
+      "png": "png/bosses_p2/boss_furnace_p2.png",
+      "webp_bytes": 78176
+    },
+    "bosses_p2/boss_void_p2": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/bosses_p2/boss_void_p2.webp",
+      "png": "png/bosses_p2/boss_void_p2.png",
+      "webp_bytes": 68904
+    },
+    "bosses_p2/boss_mech_python_p2": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/bosses_p2/boss_mech_python_p2.webp",
+      "png": "png/bosses_p2/boss_mech_python_p2.png",
+      "webp_bytes": 46360
+    },
+    "bosses_p2/boss_abyss_eye_p2": {
+      "size": [
+        512,
+        512
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/bosses_p2/boss_abyss_eye_p2.webp",
+      "png": "png/bosses_p2/boss_abyss_eye_p2.png",
+      "webp_bytes": 35244
+    },
+    "bg/hangar_hero": {
+      "size": [
+        1280,
+        720
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "webp": "webp/bg/hangar_hero.webp",
+      "png": "png/bg/hangar_hero.png",
+      "webp_bytes": 158156
+    },
+    "vfx/hit_spark": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/vfx/hit_spark.webp",
+      "png": "png/vfx/hit_spark.png",
+      "webp_bytes": 20464
+    },
+    "vfx/explosion_ring": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/vfx/explosion_ring.webp",
+      "png": "png/vfx/explosion_ring.png",
+      "webp_bytes": 24354
+    },
+    "vfx/coil_burst": {
+      "size": [
+        384,
+        384
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/vfx/coil_burst.webp",
+      "png": "png/vfx/coil_burst.png",
+      "webp_bytes": 64434
+    },
+    "vfx/dash_trail": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/vfx/dash_trail.webp",
+      "png": "png/vfx/dash_trail.png",
+      "webp_bytes": 12604
+    },
+    "vfx/shield_dome": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/vfx/shield_dome.webp",
+      "png": "png/vfx/shield_dome.png",
+      "webp_bytes": 21374
+    },
+    "vfx/heal_pulse": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/vfx/heal_pulse.webp",
+      "png": "png/vfx/heal_pulse.png",
+      "webp_bytes": 19994
+    },
+    "boss_parts/part_turret": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/boss_parts/part_turret.webp",
+      "png": "png/boss_parts/part_turret.png",
+      "webp_bytes": 8636
+    },
+    "boss_parts/part_core": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/boss_parts/part_core.webp",
+      "png": "png/boss_parts/part_core.png",
+      "webp_bytes": 12128
+    },
+    "boss_parts/part_shield_gen": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/boss_parts/part_shield_gen.webp",
+      "png": "png/boss_parts/part_shield_gen.png",
+      "webp_bytes": 11016
+    },
+    "boss_parts/part_wreck": {
+      "size": [
+        192,
+        192
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/boss_parts/part_wreck.webp",
+      "png": "png/boss_parts/part_wreck.png",
+      "webp_bytes": 12670
+    },
+    "props/orbital_drop": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/props/orbital_drop.webp",
+      "png": "png/props/orbital_drop.png",
+      "webp_bytes": 18094
+    },
+    "props/black_market": {
+      "size": [
+        256,
+        256
+      ],
+      "facing_deg": 0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "webp": "webp/props/black_market.webp",
+      "png": "png/props/black_market.png",
+      "webp_bytes": 14872
+    }
+  },
+  "summary": {
+    "totalAssets": 42,
+    "totalWebpBytes": 1422522,
+    "totalWebpMB": 1.36,
+    "totalPngMB": 7.95
+  },
+  "v2_count": 44,
+  "v2_webp_bytes": 786476,
+  "v3_count": 13,
+  "v3_webp_bytes": 398796
 }

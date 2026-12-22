@@ -23,6 +23,9 @@ export const ENEMY: Record<string, EnemyDef> = {
   sniperE: { name: "狙击手", hp: 32, spd: 70, dmg: 18, r: 15, color: "#f72585", xp: 3, gold: 0.5 },
   worm: { name: "钻地蠕虫", hp: 140, spd: 104, dmg: 13, r: 18, color: "#06d6a0", xp: 6, gold: 1 },
   goldbug: { name: "黄金甲虫", hp: 240, spd: 168, dmg: 0, r: 16, color: "#ffd24a", xp: 6, gold: 0 },
+  shielder: { name: "举盾卫", hp: 110, spd: 68, dmg: 14, r: 20, color: "#4cc9f0", xp: 4, gold: 0.7 },
+  medicDrone: { name: "维修无人机", hp: 38, spd: 96, dmg: 6, r: 14, color: "#7dff9a", xp: 4, gold: 0.65 },
+  elite_commander: { name: "精英指挥官", hp: 168, spd: 74, dmg: 16, r: 22, color: "#ff7a22", xp: 8, gold: 1.1 },
 };
 
 export function enemyPool(wave: number): [string, number][] {
@@ -30,9 +33,10 @@ export function enemyPool(wave: number): [string, number][] {
   if (wave >= 1) p.push(["runner", 6]);
   if (wave >= 2) p.push(["shooter", 4]);
   if (wave >= 3) p.push(["splitter", 4]);
+  if (wave >= 4) p.push(["shielder", 3], ["medicDrone", 2]);
   if (wave >= 5) p.push(["tank", 3]);
   if (wave >= 6) p.push(["bomber", 4]);
-  if (wave >= 7) p.push(["ghost", 4]);
+  if (wave >= 7) p.push(["ghost", 4], ["elite_commander", 1]);
   if (wave >= 8) p.push(["charger", 3]);
   if (wave >= 10) p.push(["summoner", 2]);
   if (wave >= 12) p.push(["sniperE", 3]);

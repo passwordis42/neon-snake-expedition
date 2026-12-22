@@ -16,6 +16,7 @@ export const ENEMY_TYPES = [
   "goldbug",
   "shielder",
   "medicDrone",
+  "elite_commander",
 ] as const;
 
 export function drawEnemy(type: string): HTMLCanvasElement {

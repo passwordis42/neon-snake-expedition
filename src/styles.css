@@ -21,6 +21,12 @@ html, body, #app { width: 100%; height: 100%; overflow: hidden; background: var(
   padding: 16px; overflow: auto;
   background: rgba(8, 11, 20, 0.78);
 }
+#overlay.menu-hangar {
+  background-color: #07060d;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
 #overlay.play { background: transparent; pointer-events: none; }
 #overlay.play .panel { pointer-events: auto; }
 .panel {
@@ -189,8 +195,20 @@ button:disabled { filter: grayscale(1) brightness(0.55); cursor: not-allowed; }
 .segchip.ultimate { box-shadow: inset 0 3px 0 var(--violet-evo); }
 .segchip.normal-count { width: auto; min-width: 78px; flex-direction: row; gap: 4px; color: var(--slate-normal); }
 .segchip .lv { font-size: 9px; color: #d7e8f8; }
-.segchip .hp { height: 4px; width: 100%; background: #243; margin-top: 3px; }
-.segchip .hp > i { display: block; height: 100%; background: var(--status-hp); }
+.segchip .hp { height: 4px; width: 100%; background: #243; margin-top: 3px; position: relative; overflow: hidden; }
+.segchip .hp > b { display: block; position: absolute; inset: 0 auto 0 0; height: 100%; background: #7f1d1d; }
+.segchip .hp > i { display: block; position: relative; height: 100%; background: var(--status-hp); }
+.segchip.hit { filter: brightness(1.8); }
+.skill-keys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.skill-key { font-size: 10px; color: #94a3b8; padding: 2px 5px; border: 1px solid rgba(255,255,255,0.12); }
+.skill-key.ready { color: #e2e8f0; border-color: rgba(34,211,238,0.55); position: relative; overflow: hidden; }
+.skill-key.ready::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.28), transparent 70%);
+  animation: sweep 1.6s linear infinite;
+}
+.skill-key.pop { animation: keypop 0.22s ease-out; }
+@keyframes sweep { from { transform: translateX(-80%); } to { transform: translateX(80%); } }
+@keyframes keypop { 50% { transform: scale(1.08); } }
 .segchip.para {
   animation: flash 0.6s infinite alternate;
   border: 1px solid var(--danger-neon);
@@ -235,16 +253,24 @@ button:disabled { filter: grayscale(1) brightness(0.55); cursor: not-allowed; }
   width: 118px; height: 118px; border-radius: 50%;
   border: 2px solid rgba(34,211,238,0.45); background: rgba(8,12,20,0.35);
 }
+#stick.live { border-color: rgba(125,255,232,0.9); box-shadow: 0 0 16px rgba(34,211,238,0.35); }
+#stickDead {
+  position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px;
+  border-radius: 50%; border: 1px dashed rgba(34,211,238,0.45);
+}
 #stickKnob {
   position: absolute; left: 39px; top: 39px; width: 40px; height: 40px; border-radius: 50%;
   background: rgba(34,211,238,0.7);
 }
-#boostBtn, #ultBtn {
-  pointer-events: auto; position: absolute; width: 68px; height: 68px; border-radius: 50%;
-  clip-path: none; padding: 0;
+#skillArc { position: absolute; right: 10px; bottom: 18px; width: 196px; height: 196px; pointer-events: none; }
+#boostBtn, #ultBtn, #skillQBtn, #skillEBtn {
+  pointer-events: auto; position: absolute; width: 58px; height: 58px; border-radius: 50%;
+  clip-path: none; padding: 0; font-size: 12px;
 }
-#boostBtn { right: 16px; bottom: 102px; }
-#ultBtn { right: 96px; bottom: 102px; background: linear-gradient(90deg, #ffd24a, #ff6a1a); }
+#boostBtn { right: 8px; bottom: 18px; }
+#skillQBtn { right: 78px; bottom: 28px; background: linear-gradient(90deg, #67e8f9, #22d3ee); }
+#skillEBtn { right: 118px; bottom: 92px; background: linear-gradient(90deg, #93c5fd, #38bdf8); }
+#ultBtn { right: 78px; bottom: 128px; background: linear-gradient(90deg, #ffd24a, #ff6a1a); }
 .icon-btn { position: absolute; z-index: 12; right: 10px; padding: 6px 10px; min-width: 36px; min-height: 32px; }
 #pauseBtn { top: 110px; right: 78px; }
 #soundBtn { top: 110px; right: 10px; }
@@ -310,8 +336,7 @@ button:disabled { filter: grayscale(1) brightness(0.55); cursor: not-allowed; }
   .bar.ult { outline: 1px solid rgba(255, 210, 74, 0.45); }
   .hud-bc { bottom: 8px; width: fit-content; max-width: min(860px, 92vw); }
   #stick { width: 104px; height: 104px; bottom: 78px; left: 12px; }
-  #boostBtn, #ultBtn { bottom: 86px; width: 60px; height: 60px; }
-  #ultBtn { right: 84px; }
+  #boostBtn, #ultBtn, #skillQBtn, #skillEBtn { width: 54px; height: 54px; }
   #pauseBtn { top: 72px; right: 8px; padding: 4px 8px; font-size: 12px; }
   #soundBtn { top: 72px; right: 64px; padding: 4px 8px; font-size: 12px; }
 }
@@ -340,7 +365,7 @@ button:disabled { filter: grayscale(1) brightness(0.55); cursor: not-allowed; }
   .hud-tc { top: 248px; max-width: 70vw; }
   .hud-bc { bottom: 148px; width: fit-content; max-width: min(860px, 92vw); }
   #stick { bottom: 18px; }
-  #boostBtn, #ultBtn { bottom: 28px; }
+  #skillArc { bottom: 10px; }
   #pauseBtn, #soundBtn { top: 70px; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
@@ -349,5 +374,5 @@ button:disabled { filter: grayscale(1) brightness(0.55); cursor: not-allowed; }
   .hud-tc { top: 8px; max-width: 34vw; }
   .hud-bc { bottom: 4px; width: fit-content; max-width: min(520px, 62vw); }
   #stick { bottom: 58px; left: 10px; width: 92px; height: 92px; }
-  #boostBtn, #ultBtn { bottom: 58px; }
+  #skillArc { bottom: 8px; transform: scale(0.86); transform-origin: bottom right; }
 }

@@ -86,5 +86,21 @@ export function sampleBody(
   kinds: SegKind[],
 ): { x: number; y: number; ang: number }[] {
   const offs = followOffsets(kinds);
-  return offs.map((d) => trail.sampleBehind(d));
+  const posed = offs.map((d) => trail.sampleBehind(d));
+  if (posed.length <= 15) return posed;
+  for (let i = 1; i < posed.length; i++) {
+    const prev = posed[i - 1];
+    const cur = posed[i];
+    const dx = cur.x - prev.x;
+    const dy = cur.y - prev.y;
+    const gap = Math.hypot(dx, dy) || 1;
+    const want = offs[i] - offs[i - 1];
+    if (gap > want * 1.35) {
+      cur.x = prev.x + (dx / gap) * want;
+      cur.y = prev.y + (dy / gap) * want;
+    }
+    const blend = 0.38;
+    cur.ang = prev.ang + (cur.ang - prev.ang) * blend;
+  }
+  return posed;
 }

@@ -1,5 +1,7 @@
 import { headingFromKeys, mouseAimHeading } from "../gameplay/movement";
 
+export type SkillId = "dash" | "q" | "e" | "ult";
+
 export class Input {
   keys = new Set<string>();
   mouseX = 0;
@@ -11,18 +13,26 @@ export class Input {
   stickY = 0;
   stickActive = false;
   pointerWorld = { x: 0, y: 0 };
+  pressedAt: Record<SkillId, number> = { dash: 0, q: 0, e: 0, ult: 0 };
+  ultQueued = false;
+  qQueued = false;
+  eQueued = false;
 
   attach(target: HTMLElement): void {
     window.addEventListener("keydown", (e) => {
       this.keys.add(e.code);
-      if (e.code === "Space") {
+      if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
         this.dashing = true;
+        this.mark("dash");
         e.preventDefault();
       }
+      if (e.code === "KeyQ") this.mark("q");
+      if (e.code === "KeyE") this.mark("e");
+      if (e.code === "KeyR") this.mark("ult");
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
-      if (e.code === "Space") this.dashing = false;
+      if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") this.dashing = false;
     });
     target.addEventListener("mousemove", (e) => {
       this.mouseX = e.clientX;
@@ -31,7 +41,10 @@ export class Input {
       this.mouseAim = true;
     });
     target.addEventListener("mousedown", (e) => {
-      if (e.button === 2) this.mouseAim = !this.mouseAim;
+      if (e.button === 2) {
+        this.mark("ult");
+        e.preventDefault();
+      }
     });
     target.addEventListener("contextmenu", (e) => e.preventDefault());
     window.addEventListener("blur", () => {
@@ -39,6 +52,24 @@ export class Input {
       this.dashing = false;
       this.stickActive = false;
     });
+  }
+
+  mark(id: SkillId, now = performance.now() / 1000): void {
+    this.pressedAt[id] = now;
+    if (id === "q") this.qQueued = true;
+    if (id === "e") this.eQueued = true;
+    if (id === "ult") this.ultQueued = true;
+  }
+
+  buffered(id: SkillId, now: number, window = 0.1): boolean {
+    return this.pressedAt[id] > 0 && now - this.pressedAt[id] <= window;
+  }
+
+  consume(id: SkillId): void {
+    this.pressedAt[id] = 0;
+    if (id === "q") this.qQueued = false;
+    if (id === "e") this.eQueued = false;
+    if (id === "ult") this.ultQueued = false;
   }
 
   desiredHeading(headX: number, headY: number, camX: number, camY: number, viewW: number, viewH: number, zoom = 1): number | null {

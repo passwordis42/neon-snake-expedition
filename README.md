@@ -27,8 +27,10 @@ npm run test:e2e
 | --- | --- |
 | 八向移动 | `W` `A` `S` `D` 或方向键 |
 | 鼠标指向 | 移动鼠标后自动转向，右键可开关 |
-| 冲刺 | 按住空格 |
-| 大招 | `E` 或 `Q` |
+| 冲刺 | 按住空格或 Shift |
+| 超频齐射 | `Q` |
+| 护盾脉冲 | `E` |
+| 大招 | `R` 或鼠标右键 |
 | 休整时开始下一波 | `N` |
 | 暂停 | `P` 或 `Esc` |
 | 静音 | `M` |
@@ -52,7 +54,7 @@ npm run test:e2e
 
 放入文件后运行 `node scripts/write-present.mjs`，或直接执行 `npm run build`，会自动更新 `present.json`。未放入文件时，游戏使用程序化赛博机甲分层纹理。
 
-V2 预埋槽包括 `enemies/`、`pickups/`、`tiles/`、`hazards/`、`segments/`。对应 WebP 尚未放入时继续走程序化贴图，放入后自动热替换，不会产生 404。
+R3 已接入 V2+V3 手绘资源：`enemies/`、`pickups/`、`tiles/`、`hazards/`、`segments/`、`bosses_p2/`、`boss_parts/`、`vfx/`、`bg/`、`props/`。全部 URL 走 `import.meta.env.BASE_URL`，兼容 GitHub Pages 子路径。
 
 ## GitHub Pages
 
