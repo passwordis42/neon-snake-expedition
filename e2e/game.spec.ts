@@ -342,23 +342,23 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.locator(".heat-capsule").click();
     await expect(page.locator(".heat-panel")).toBeVisible();
     await expect(page.locator(".heat-head")).toContainText("Heat 0");
-    await page.getByRole("button", { name: "返回（Esc）" }).click();
+    await page.getByRole("button", { name: /返回/ }).click();
     if (info.project.name === "desktop") await shot(page, "r4_heat_codex.png");
 
     await page.getByRole("button", { name: "进化树" }).first().click();
     await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "返回（Esc）" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /返回/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
 
     await page.getByRole("button", { name: "进化图鉴" }).click();
     await expect(page.getByRole("heading", { name: "进化图鉴" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "返回（Esc）" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /返回/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "武器与分支" })).toBeVisible();
     await expect(page.getByRole("button", { name: "机甲芯片" })).toBeVisible();
     await expect(page.getByRole("button", { name: "敌兵与精英" })).toBeVisible();
     await expect(page.getByRole("button", { name: "首领档案" })).toBeVisible();
-    await page.getByRole("button", { name: "返回（Esc）" }).click();
+    await page.getByRole("button", { name: /返回/ }).click();
 
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -659,7 +659,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator(".ach-cats")).toContainText("终局");
     await expect(page.locator(".ach-cats")).toContainText("无尽");
     if (info.project.name === "desktop") await shot(page, "r6_achievements_medals.png");
-    await page.getByRole("button", { name: "返回（Esc）" }).click();
+    await page.getByRole("button", { name: /返回/ }).click();
 
     await startBtn.click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -1179,7 +1179,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await page.keyboard.press("KeyP");
     await expect(page.getByRole("heading", { name: "暂停" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "继续 (Esc)" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /继续/ })).toBeVisible();
     await page.getByRole("button", { name: "放弃本局返回机库" }).click();
     await expect(page.getByRole("button", { name: "再次点击确认放弃本局" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -1297,7 +1297,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await page.getByRole("button", { name: "每日挑战" }).click();
     await expect(page.getByRole("heading", { name: "每日远征" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "返回（Esc）" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /返回/ })).toBeVisible();
     await expect(page.locator(".daily-panel")).toContainText("今日日期");
     await expect(page.locator(".daily-affix")).toHaveCount(2);
     await expect(page.locator(".daily-medal")).toBeVisible();
@@ -1445,6 +1445,127 @@ test.describe("霓虹蛇武装远征 v3", () => {
       expect(panel!.height).toBeLessThanOrEqual(720);
       await shot(page, "r11_depot_1280x720.png");
     }
+
+    await assertClean(page, errors, notFound);
+  });
+
+  test("R12 协议胶囊、天气预警、战报与每日暂停词条", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await expect(page.locator("#protocolBar .protocol-cap")).toHaveCount(4);
+    await expect(page.locator("#protocolBar")).toContainText("标准");
+    await expect(page.locator("#protocolBar")).toContainText("盘绕");
+    await expect(page.locator("#protocolBar")).toContainText("火力");
+    await expect(page.locator("#protocolBar")).toContainText("战术");
+    const startBtn = page.getByRole("button", { name: "开始远征" });
+    await expect(startBtn).toBeVisible();
+    if (info.project.name === "desktop" || info.project.name === "mobile-portrait") {
+      const vh = info.project.name === "mobile-portrait" ? 844 : 720;
+      const overflow = await page.evaluate(() => {
+        const overlay = document.getElementById("overlay")!;
+        return {
+          doc: document.documentElement.scrollHeight <= document.documentElement.clientHeight + 1,
+          overlay: overlay.scrollHeight <= overlay.clientHeight + 1,
+        };
+      });
+      expect(overflow.doc || overflow.overlay).toBeTruthy();
+      const startBox = await startBtn.boundingBox();
+      const protoBox = await page.locator("#protocolBar").boundingBox();
+      expect(startBox).toBeTruthy();
+      expect(protoBox).toBeTruthy();
+      expect(startBox!.y + startBox!.height).toBeLessThanOrEqual(vh + 1);
+      expect(protoBox!.height).toBeLessThanOrEqual(32);
+    }
+    if (info.project.name === "desktop") await shot(page, "r12_home_protocol.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r12_home_mobile.png");
+
+    await page.locator('#protocolBar [data-arg="coil"]').click();
+    await expect(page.locator('#protocolBar [data-arg="coil"]')).toHaveClass(/sel/);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neonSnakeArmed_v3") || "{}"));
+    expect(saved.selectedProtocol).toBe("coil");
+
+    await page.getByRole("button", { name: "设置" }).click();
+    await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
+    if (info.project.name === "mobile-portrait" || info.project.name === "mobile-landscape") {
+      await expect(page.locator(".kbd-hint").first()).toBeHidden();
+      await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
+    } else {
+      await expect(page.locator(".kbd-hint").first()).toBeVisible();
+    }
+    await expect(page.getByRole("button", { name: "敏捷响应" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await startBtn.click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(240);
+    await page.evaluate(() => (window as unknown as { __NS: { stageR12Weather: () => void } }).__NS.stageR12Weather());
+    const weather = await page.evaluate(() => (window as unknown as { __NS: { r12State: () => { weatherAlive: number; weatherKind: string; protocol: string } } }).__NS.r12State());
+    expect(weather.weatherAlive).toBeGreaterThan(0);
+    expect(weather.weatherKind).toBe("rain");
+    expect(weather.protocol).toBe("coil");
+    if (info.project.name === "desktop") await shot(page, "r12_biome_weather.png");
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageR12LowHp: () => void } }).__NS.stageR12LowHp());
+    await expect(page.locator("#lowHpWarn")).toBeVisible();
+    const low = await page.evaluate(() => (window as unknown as { __NS: { r12State: () => { lowHp: boolean } } }).__NS.r12State());
+    expect(low.lowHp).toBeTruthy();
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageBossCombo: () => void; breakBossPart: () => void } }).__NS.stageBossCombo());
+    const beforeBreak = await page.evaluate(() => (window as unknown as { __NS: { r12State: () => { reticle: number } } }).__NS.r12State());
+    expect(beforeBreak.reticle).toBeGreaterThanOrEqual(0);
+    await page.evaluate(() => (window as unknown as { __NS: { breakBossPart: () => void } }).__NS.breakBossPart());
+    const afterBreak = await page.evaluate(() => (window as unknown as { __NS: { game: { bossParts: { broken?: boolean; part?: string }[] }; r12State: () => { reticle: number } } }).__NS);
+    const broken = await page.evaluate(() => (window as unknown as { __NS: { game: { bossParts: { broken?: boolean; part?: string }[] } } }).__NS.game.bossParts.filter((p) => p.broken || p.part === "wreck").length);
+    expect(broken).toBeGreaterThanOrEqual(1);
+    void afterBreak;
+
+    await expect(page.locator(".formation-minibar .inspect-btn")).toHaveCount(0);
+    const weaponChip = page.locator(".formation-minibar .segchip.inspectable").first();
+    await expect(weaponChip).toBeVisible();
+    await page.evaluate(() => {
+      (document.querySelector(".formation-minibar .segchip.inspectable") as HTMLElement | null)?.click();
+    });
+    await expect(page.locator("#inspectLayer .inspect-card")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageVictoryMedals: () => void } }).__NS.stageVictoryMedals());
+    await expect(page.getByRole("heading", { name: "远征胜利" })).toBeVisible();
+    await expect(page.locator(".settle-build")).toContainText("伤害构成 Top 3");
+    await expect(page.locator(".settle-highlights")).toContainText("最高连击");
+    await expect(page.locator(".settle-highlights")).toContainText("擦弹");
+    await expect(page.locator(".settle-highlights")).toContainText("赏金");
+    await expect(page.locator(".settle-highlights")).toContainText("机关");
+    await expect(page.locator(".dmg-share-row").first()).toBeVisible();
+    await page.getByRole("button", { name: "同蛇再来一局" }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole("button", { name: "同蛇再来一局" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "返回机库" })).toBeVisible();
+    if (info.project.name === "desktop") await shot(page, "r12_settlement_analytics.png");
+
+    await page.getByRole("button", { name: "返回机库" }).click();
+    await page.getByRole("button", { name: "每日挑战" }).click();
+    await page.getByRole("button", { name: "开始今日挑战" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(180);
+    await page.keyboard.press("KeyP");
+    await expect(page.getByRole("heading", { name: "暂停" })).toBeVisible();
+    await expect(page.locator(".pause-daily .pause-daily-tag")).toHaveCount(2);
+    const dailyRun = await page.evaluate(() => (window as unknown as { __NS: { r12State: () => { protocol: string }; get: () => { run: { daily: boolean } } } }).__NS);
+    expect((await page.evaluate(() => (window as unknown as { __NS: { get: () => { run: { daily: boolean; protocol: string } } } }).__NS.get())).run.daily).toBeTruthy();
+    expect((await page.evaluate(() => (window as unknown as { __NS: { get: () => { run: { protocol: string } } } }).__NS.get())).run.protocol).toBe("standard");
+    void dailyRun;
 
     await assertClean(page, errors, notFound);
   });

@@ -77,5 +77,6 @@ describe("存档迁移", () => {
     expect(data.guideDone).toBe(false);
     expect(data.daily.lastDate).toBe("");
     expect(data.daily.history).toEqual([]);
+    expect(data.selectedProtocol).toBe("standard");
   });
 });

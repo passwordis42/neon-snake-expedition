@@ -77,12 +77,16 @@ export const SETTINGS_KEY = "neonSnakeArmed_settings";
 
 export type ShakeLevel = "standard" | "gentle" | "off";
 
+export type TurnFeelSetting = "standard" | "agile";
+
 export interface GameSettings {
   volume: number;
   bgm: boolean;
   shake: ShakeLevel;
   hitstop: boolean;
   dmgNumbers: boolean;
+  turnFeel: TurnFeelSetting;
+  reduceMotion: boolean;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -91,4 +95,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   shake: "standard",
   hitstop: true,
   dmgNumbers: true,
+  turnFeel: "standard",
+  reduceMotion: false,
 };

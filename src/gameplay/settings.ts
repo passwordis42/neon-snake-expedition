@@ -22,6 +22,8 @@ export function parseSettings(raw: unknown): GameSettings {
     shake: asShake(s.shake),
     hitstop: s.hitstop !== false,
     dmgNumbers: s.dmgNumbers !== false,
+    turnFeel: s.turnFeel === "agile" ? "agile" : "standard",
+    reduceMotion: s.reduceMotion === true,
   };
 }
 
