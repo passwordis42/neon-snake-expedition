@@ -38,6 +38,8 @@ export interface SaveData {
   gloryHeat10: boolean;
   gloryEndless: boolean;
   bestRank: RankGrade | "";
+  coilEver: boolean;
+  guideDone: boolean;
   migratedFrom?: "v2";
 }
 
@@ -74,6 +76,8 @@ export function defaultSave(): SaveData {
     gloryHeat10: false,
     gloryEndless: false,
     bestRank: "",
+    coilEver: false,
+    guideDone: false,
   };
 }
 
@@ -132,6 +136,8 @@ export function migrateV2(raw: unknown): SaveData {
     gloryHeat10: false,
     gloryEndless: false,
     bestRank: "",
+    coilEver: false,
+    guideDone: false,
     migratedFrom: "v2",
   };
 }
@@ -166,6 +172,8 @@ export function parseV3(raw: unknown): SaveData {
     gloryHeat10: s.gloryHeat10 === true,
     gloryEndless: s.gloryEndless === true,
     bestRank: s.bestRank === "S" || s.bestRank === "A" || s.bestRank === "B" ? s.bestRank : "",
+    coilEver: s.coilEver === true || parseAchievements(s.achievements).coil_master?.unlocked === true,
+    guideDone: s.guideDone === true,
     migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined,
   };
 }

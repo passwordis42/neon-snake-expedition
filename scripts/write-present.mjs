@@ -43,6 +43,8 @@ const v2Slots = [
   "vfx_hi/boss_warning_emblem", "vfx_hi/emp_shock", "vfx_hi/fusion_burst", "vfx_hi/overclock_wave",
   "medals/rank_s", "medals/rank_a", "medals/rank_b", "medals/medal_heat10", "medals/medal_endless",
   "medals/ach_basic", "medals/ach_build", "medals/ach_skill", "medals/ach_endgame", "medals/ach_endless",
+  "zones/zone_combat", "zones/zone_elite", "zones/zone_supply", "zones/zone_mystery",
+  "bg/victory_banner", "bg/defeat_banner",
 ];
 for (const slot of v2Slots) {
   const webp = slot + ".webp";
