@@ -1,5 +1,5 @@
 {
-  "version": "5.0.0",
+  "version": "6.0.0",
   "style": "hand-drawn-japanese-anime-mecha",
   "orientation": "top-down-90deg-facing-right-0deg",
   "format": {
@@ -1617,6 +1617,116 @@
       "height": 288,
       "facing_deg": null,
       "alpha": true
+    },
+    "medals/rank_s": {
+      "category": "medals",
+      "key": "rank_s",
+      "pack": "v6",
+      "webp": "webp/medals/rank_s.webp",
+      "png": "png/medals/rank_s.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/rank_a": {
+      "category": "medals",
+      "key": "rank_a",
+      "pack": "v6",
+      "webp": "webp/medals/rank_a.webp",
+      "png": "png/medals/rank_a.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/rank_b": {
+      "category": "medals",
+      "key": "rank_b",
+      "pack": "v6",
+      "webp": "webp/medals/rank_b.webp",
+      "png": "png/medals/rank_b.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/medal_endless": {
+      "category": "medals",
+      "key": "medal_endless",
+      "pack": "v6",
+      "webp": "webp/medals/medal_endless.webp",
+      "png": "png/medals/medal_endless.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/medal_heat10": {
+      "category": "medals",
+      "key": "medal_heat10",
+      "pack": "v6",
+      "webp": "webp/medals/medal_heat10.webp",
+      "png": "png/medals/medal_heat10.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/ach_basic": {
+      "category": "medals",
+      "key": "ach_basic",
+      "pack": "v6",
+      "webp": "webp/medals/ach_basic.webp",
+      "png": "png/medals/ach_basic.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/ach_build": {
+      "category": "medals",
+      "key": "ach_build",
+      "pack": "v6",
+      "webp": "webp/medals/ach_build.webp",
+      "png": "png/medals/ach_build.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/ach_skill": {
+      "category": "medals",
+      "key": "ach_skill",
+      "pack": "v6",
+      "webp": "webp/medals/ach_skill.webp",
+      "png": "png/medals/ach_skill.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/ach_endgame": {
+      "category": "medals",
+      "key": "ach_endgame",
+      "pack": "v6",
+      "webp": "webp/medals/ach_endgame.webp",
+      "png": "png/medals/ach_endgame.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "medals/ach_endless": {
+      "category": "medals",
+      "key": "ach_endless",
+      "pack": "v6",
+      "webp": "webp/medals/ach_endless.webp",
+      "png": "png/medals/ach_endless.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
     }
   },
   "summary": {
@@ -1629,5 +1739,5 @@
   "v2_webp_bytes": 786476,
   "v3_count": 13,
   "v3_webp_bytes": 398796,
-  "total_assets": 125
+  "total_assets": 135
 }
