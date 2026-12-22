@@ -61,12 +61,35 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.keyboard.down("Space");
     await page.waitForTimeout(250);
     await page.keyboard.up("Space");
+    await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void } }).__NS.stageCombatShot());
+    await page.waitForTimeout(350);
 
     const combat = await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string; run: { segs: unknown[] } } } }).__NS.get());
     expect(combat.state).toBe("play");
     expect(combat.run.segs.length).toBeGreaterThan(1);
-    if (info.project.name === "desktop") await shot(page, "combat_hud_segstrip.png");
-    if (info.project.name === "mobile-portrait") await shot(page, "mobile_portrait_hud.png");
+    if (info.project.name === "desktop") {
+      await shot(page, "combat_hud_segstrip.png");
+      await shot(page, "combat_action.png");
+    }
+    if (info.project.name === "mobile-portrait") {
+      await shot(page, "mobile_portrait_hud.png");
+      const boxes = await page.evaluate(() => {
+        const pick = (sel: string) => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height };
+        };
+        return { tl: pick(".hud-tl"), tc: pick(".hud-tc"), tr: pick(".hud-tr") };
+      });
+      const overlap = (a: { x: number; y: number; w: number; h: number } | null, b: { x: number; y: number; w: number; h: number } | null) => {
+        if (!a || !b) return false;
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      };
+      expect(overlap(boxes.tl, boxes.tc)).toBeFalsy();
+      expect(overlap(boxes.tr, boxes.tc)).toBeFalsy();
+      expect(overlap(boxes.tl, boxes.tr)).toBeFalsy();
+    }
     if (info.project.name === "mobile-landscape") await shot(page, "mobile_landscape_hud.png");
 
     await page.evaluate(() => (window as unknown as { __NS: { forceCoil: () => void } }).__NS.forceCoil());
