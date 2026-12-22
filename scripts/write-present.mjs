@@ -32,6 +32,11 @@ const v2Slots = [
   "bg/hangar_hero",
   "vfx/hit_spark", "vfx/explosion_ring", "vfx/coil_burst", "vfx/dash_trail", "vfx/shield_dome", "vfx/heal_pulse",
   "props/orbital_drop", "props/black_market",
+  "boss_cutins/cutin_boss_beetle", "boss_cutins/cutin_boss_furnace", "boss_cutins/cutin_boss_void",
+  "boss_cutins/cutin_boss_mech_python", "boss_cutins/cutin_boss_abyss_eye",
+  "auras/aura_frenzy", "auras/aura_split", "auras/aura_fortress", "auras/aura_vamp",
+  "decals/decal_ch1_neon", "decals/decal_ch2_lava", "decals/decal_ch3_void", "decals/decal_ch4_waste",
+  "projectiles/proj_missile", "projectiles/proj_blade", "projectiles/proj_plasma",
 ];
 for (const slot of v2Slots) {
   const webp = slot + ".webp";

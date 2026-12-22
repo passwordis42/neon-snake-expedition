@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "4.0.0",
   "style": "hand-drawn-japanese-anime-mecha",
   "orientation": "top-down-90deg-facing-right-0deg",
   "format": {
@@ -1331,6 +1331,182 @@
       "webp": "webp/props/black_market.webp",
       "png": "png/props/black_market.png",
       "webp_bytes": 14872
+    },
+    "boss_cutins/cutin_boss_beetle": {
+      "category": "boss_cutins",
+      "key": "cutin_boss_beetle",
+      "pack": "v4",
+      "webp": "webp/boss_cutins/cutin_boss_beetle.webp",
+      "png": "png/boss_cutins/cutin_boss_beetle.png",
+      "width": 512,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "boss_cutins/cutin_boss_furnace": {
+      "category": "boss_cutins",
+      "key": "cutin_boss_furnace",
+      "pack": "v4",
+      "webp": "webp/boss_cutins/cutin_boss_furnace.webp",
+      "png": "png/boss_cutins/cutin_boss_furnace.png",
+      "width": 512,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "boss_cutins/cutin_boss_void": {
+      "category": "boss_cutins",
+      "key": "cutin_boss_void",
+      "pack": "v4",
+      "webp": "webp/boss_cutins/cutin_boss_void.webp",
+      "png": "png/boss_cutins/cutin_boss_void.png",
+      "width": 512,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "boss_cutins/cutin_boss_mech_python": {
+      "category": "boss_cutins",
+      "key": "cutin_boss_mech_python",
+      "pack": "v4",
+      "webp": "webp/boss_cutins/cutin_boss_mech_python.webp",
+      "png": "png/boss_cutins/cutin_boss_mech_python.png",
+      "width": 512,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "boss_cutins/cutin_boss_abyss_eye": {
+      "category": "boss_cutins",
+      "key": "cutin_boss_abyss_eye",
+      "pack": "v4",
+      "webp": "webp/boss_cutins/cutin_boss_abyss_eye.webp",
+      "png": "png/boss_cutins/cutin_boss_abyss_eye.png",
+      "width": 512,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": false
+    },
+    "projectiles/proj_plasma": {
+      "category": "projectiles",
+      "key": "proj_plasma",
+      "pack": "v4",
+      "webp": "webp/projectiles/proj_plasma.webp",
+      "png": "png/projectiles/proj_plasma.png",
+      "width": 128,
+      "height": 128,
+      "facing_deg": 0,
+      "alpha": true
+    },
+    "projectiles/proj_missile": {
+      "category": "projectiles",
+      "key": "proj_missile",
+      "pack": "v4",
+      "webp": "webp/projectiles/proj_missile.webp",
+      "png": "png/projectiles/proj_missile.png",
+      "width": 128,
+      "height": 128,
+      "facing_deg": 0,
+      "alpha": true
+    },
+    "projectiles/proj_blade": {
+      "category": "projectiles",
+      "key": "proj_blade",
+      "pack": "v4",
+      "webp": "webp/projectiles/proj_blade.webp",
+      "png": "png/projectiles/proj_blade.png",
+      "width": 128,
+      "height": 128,
+      "facing_deg": 0,
+      "alpha": true
+    },
+    "auras/aura_frenzy": {
+      "category": "auras",
+      "key": "aura_frenzy",
+      "pack": "v4",
+      "webp": "webp/auras/aura_frenzy.webp",
+      "png": "png/auras/aura_frenzy.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "auras/aura_vamp": {
+      "category": "auras",
+      "key": "aura_vamp",
+      "pack": "v4",
+      "webp": "webp/auras/aura_vamp.webp",
+      "png": "png/auras/aura_vamp.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "auras/aura_split": {
+      "category": "auras",
+      "key": "aura_split",
+      "pack": "v4",
+      "webp": "webp/auras/aura_split.webp",
+      "png": "png/auras/aura_split.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "auras/aura_fortress": {
+      "category": "auras",
+      "key": "aura_fortress",
+      "pack": "v4",
+      "webp": "webp/auras/aura_fortress.webp",
+      "png": "png/auras/aura_fortress.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "decals/decal_ch1_neon": {
+      "category": "decals",
+      "key": "decal_ch1_neon",
+      "pack": "v4",
+      "webp": "webp/decals/decal_ch1_neon.webp",
+      "png": "png/decals/decal_ch1_neon.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "decals/decal_ch2_lava": {
+      "category": "decals",
+      "key": "decal_ch2_lava",
+      "pack": "v4",
+      "webp": "webp/decals/decal_ch2_lava.webp",
+      "png": "png/decals/decal_ch2_lava.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "decals/decal_ch3_void": {
+      "category": "decals",
+      "key": "decal_ch3_void",
+      "pack": "v4",
+      "webp": "webp/decals/decal_ch3_void.webp",
+      "png": "png/decals/decal_ch3_void.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
+    },
+    "decals/decal_ch4_waste": {
+      "category": "decals",
+      "key": "decal_ch4_waste",
+      "pack": "v4",
+      "webp": "webp/decals/decal_ch4_waste.webp",
+      "png": "png/decals/decal_ch4_waste.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
     }
   },
   "summary": {
@@ -1342,5 +1518,6 @@
   "v2_count": 44,
   "v2_webp_bytes": 786476,
   "v3_count": 13,
-  "v3_webp_bytes": 398796
+  "v3_webp_bytes": 398796,
+  "total_assets": 115
 }

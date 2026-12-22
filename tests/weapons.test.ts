@@ -6,7 +6,9 @@ import {
   WEAPON_SCHOOLS,
   computeSynergy,
   findEvolution,
+  countSchool,
   schoolBond,
+  schoolPieces,
   weaponCooldown,
   weaponDamage,
   weaponDps,
@@ -48,16 +50,23 @@ describe("武器与合体", () => {
     expect(rear.dmgMul).toBeCloseTo(1.18, 5);
     const boom = computeSynergy(8, "flamer", "poison", null);
     expect(boom.detonate).toBe(true);
-    const melee = computeSynergy(5, "flamer", "shotgun", "blade");
+    const melee = computeSynergy(5, "flamer", "blade", "blade");
     expect(melee.overload).toBeCloseTo(0.24, 5);
   });
 
   it("14 把基础武器归入 5 大流派组", () => {
     const tags = new Set(BASE_WEAPON_IDS.map((id) => WEAPONS[id].tag));
     expect([...tags].sort()).toEqual([...WEAPON_SCHOOLS].sort());
+    expect(WEAPONS.shotgun.tag).toBe("kinetic");
+    expect(WEAPONS.boomerang.tag).toBe("pierce");
+    expect(WEAPONS.shockwave.tag).toBe("blast");
     for (const school of WEAPON_SCHOOLS) {
       expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === school).length).toBeGreaterThanOrEqual(2);
     }
+    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "kinetic")).toHaveLength(3);
+    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "pierce")).toHaveLength(3);
+    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "element")).toHaveLength(3);
+    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "blast")).toHaveLength(3);
   });
 
   it("前期武器 DPS 与关键数值按平衡修正落地", () => {
@@ -87,10 +96,12 @@ describe("武器与合体", () => {
     expect(WEAPONS.plague.cd).toBe(1.15);
   });
 
-  it("同系羁绊在 3/5/7 档提升伤害或射速", () => {
-    expect(schoolBond(2).tier).toBe(0);
-    expect(schoolBond(3).dmgMul).toBeCloseTo(1.08, 5);
-    expect(schoolBond(5).cdMul).toBeCloseTo(0.92, 5);
-    expect(schoolBond(7).dmgMul).toBeCloseTo(1.24, 5);
+  it("同系羁绊在 2/4/6 档提升伤害或射速，究极按 2 件计", () => {
+    expect(schoolBond(1).tier).toBe(0);
+    expect(schoolBond(2).dmgMul).toBeCloseTo(1.08, 5);
+    expect(schoolBond(4).cdMul).toBeCloseTo(0.92, 5);
+    expect(schoolBond(6).dmgMul).toBeCloseTo(1.24, 5);
+    expect(schoolPieces("stormgun")).toBe(2);
+    expect(countSchool(["blaster", "shotgun", "stormgun"], "kinetic")).toBe(4);
   });
 });

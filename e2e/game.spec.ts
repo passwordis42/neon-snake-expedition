@@ -91,7 +91,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     for (const p of KEY_WEBP) expect(loaded[p], p).toBe(200);
 
     const sources = await page.evaluate(() => (window as unknown as { __NS: { fileAssets: () => string[] } }).__NS.fileAssets());
-    expect(sources.length).toBeGreaterThanOrEqual(99);
+    expect(sources.length).toBeGreaterThanOrEqual(115);
     expect(sources).toEqual(expect.arrayContaining(["heads/neon", "hulls/weapon", "turrets/blaster", "cutins/neon", "bosses/abyss", "enemies/grunt", "tiles/ch1_neon", "bg/hangar_hero"]));
 
     const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("neonSnakeArmed_v3") || "{}"));
@@ -250,7 +250,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await expect(page.getByText("Space / Shift 冲刺，Q 超频齐射，E 护盾脉冲，R 或鼠标右键释放大招")).toBeVisible();
+    await expect(page.getByText("Space/Shift 冲刺，Q 超频齐射，E 护盾脉冲，R/右键 大招")).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "r3_home_hangar.png");
 
     const manifest = await page.evaluate(async () => {
@@ -258,7 +258,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBeGreaterThanOrEqual(99);
+    expect(webps.length).toBeGreaterThanOrEqual(115);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -273,10 +273,14 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.keyboard.press("KeyQ");
     await page.keyboard.press("KeyE");
     await page.waitForTimeout(250);
-    await expect(page.locator(".skill-keys")).toContainText("Q");
-    await expect(page.locator(".skill-keys")).toContainText("E");
-    await expect(page.locator(".skill-keys")).toContainText("R");
-    await expect(page.locator(".skill-keys")).toContainText("Space");
+    if (info.project.name === "desktop") {
+      await expect(page.locator(".skill-keys")).toContainText("Q");
+      await expect(page.locator(".skill-keys")).toContainText("E");
+      await expect(page.locator(".skill-keys")).toContainText("R");
+      await expect(page.locator(".skill-keys")).toContainText("Space");
+      await expect(page.locator(".hud-tl")).toContainText("超频齐射");
+      await expect(page.locator(".hud-tl")).toContainText("护盾脉冲");
+    }
     if (info.project.name === "desktop") await shot(page, "r3_combat_v2_art.png");
     if (info.project.name === "mobile-portrait") {
       await expect(page.locator("#stick")).toBeVisible();
@@ -290,6 +294,136 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.evaluate(() => (window as unknown as { __NS: { stageBossP2: () => void } }).__NS.stageBossP2());
     await page.waitForTimeout(350);
     if (info.project.name === "desktop") await shot(page, "r3_boss_p2.png");
+
+    await assertClean(page, errors, notFound);
+  });
+
+  test("R4 路线、Cut-in、补给预设、热度图鉴与手机技能簇", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await expect(page.locator(".heat-panel")).toBeVisible();
+    await expect(page.locator(".heat-head")).toContainText("Heat 0");
+    if (info.project.name === "desktop") await shot(page, "r4_heat_codex.png");
+
+    await page.getByRole("button", { name: "进化树" }).first().click();
+    await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "返回（Esc）" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+
+    await page.getByRole("button", { name: "进化图鉴" }).click();
+    await expect(page.getByRole("button", { name: "武器与分支" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "机甲芯片" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "敌兵与精英" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "首领档案" })).toBeVisible();
+    await page.getByRole("button", { name: "返回" }).click();
+
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(250);
+    await page.evaluate(() => (window as unknown as { __NS: { openRouteSelect: () => void } }).__NS.openRouteSelect());
+    await expect(page.getByRole("heading", { name: "战区二选一" })).toBeVisible();
+    await expect(page.locator(".route-card")).toHaveCount(2);
+    if (info.project.name === "desktop") await shot(page, "r4_route_select.png");
+    await page.locator(".route-card").first().click();
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageBossCutin: () => void } }).__NS.stageBossCutin());
+    await expect(page.locator("#bossCutin")).toBeVisible();
+    await page.keyboard.down("KeyD");
+    await page.waitForTimeout(180);
+    await page.keyboard.up("KeyD");
+    if (info.project.name === "desktop") await shot(page, "r4_boss_cutin.png");
+    await page.locator("#bossCutin").click();
+    await expect(page.locator("#bossCutin")).toBeHidden();
+
+    await page.evaluate(() => {
+      const ns = (window as unknown as { __NS: { giveWeapon: (id: string) => void; skipToShop: () => void } }).__NS;
+      ns.giveWeapon("frost");
+      ns.giveWeapon("tesla");
+      ns.giveWeapon("flamer");
+      ns.skipToShop();
+    });
+    await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "前锋突击" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "远程炮阵" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "锁定" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "均衡推进" }).click();
+    await page.getByRole("button", { name: "锁定" }).first().click();
+    if (info.project.name === "desktop") await shot(page, "r4_shop_presets.png");
+
+    if (info.project.name === "mobile-portrait") {
+      await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
+      await page.getByRole("button", { name: "开始下一波" }).click();
+      await page.getByRole("button", { name: "开始" }).click();
+      await page.waitForTimeout(250);
+      const boxes = await page.evaluate(() => {
+        const pick = (sel: string) => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height };
+        };
+        return {
+          boost: pick("#boostBtn"),
+          q: pick("#skillQBtn"),
+          e: pick("#skillEBtn"),
+          ult: pick("#ultBtn"),
+          strip: pick(".segstrip"),
+          stick: pick("#stick"),
+        };
+      });
+      const overlap = (a: { x: number; y: number; w: number; h: number } | null, b: { x: number; y: number; w: number; h: number } | null) => {
+        if (!a || !b) return false;
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      };
+      const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
+      for (const b of btns) {
+        expect(b).toBeTruthy();
+        expect(b!.w).toBeGreaterThanOrEqual(48);
+        expect(b!.w).toBeLessThanOrEqual(52);
+        expect(b!.x).toBeGreaterThanOrEqual(0);
+        expect(b!.y).toBeGreaterThanOrEqual(0);
+        expect(b!.x + b!.w).toBeLessThanOrEqual(390 - 16);
+        expect(b!.y + b!.h).toBeLessThanOrEqual(844 - 16);
+      }
+      for (let i = 0; i < btns.length; i++) {
+        for (let j = i + 1; j < btns.length; j++) expect(overlap(btns[i], btns[j])).toBeFalsy();
+        expect(overlap(btns[i], boxes.strip)).toBeFalsy();
+      }
+      expect(overlap(boxes.stick, boxes.strip)).toBeFalsy();
+      await expect(page.locator("#boostBtn")).toHaveText("冲刺");
+      await expect(page.locator("#skillQBtn")).toHaveText("超频齐射");
+      await expect(page.locator("#skillEBtn")).toHaveText("护盾脉冲");
+      await expect(page.locator("#ultBtn")).toHaveText("大招");
+      await shot(page, "r4_mobile_skills.png");
+    }
+
+    const manifest = await page.evaluate(async () => {
+      const res = await fetch("assets/present.json");
+      return (await res.json()) as string[];
+    });
+    const webps = manifest.filter((p) => p.endsWith(".webp"));
+    expect(webps.length).toBeGreaterThanOrEqual(115);
+    const loaded = await page.evaluate(async (paths) => {
+      const out: Record<string, number> = {};
+      for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
+      return out;
+    }, webps);
+    for (const p of webps) expect(loaded[p], p).toBe(200);
 
     await assertClean(page, errors, notFound);
   });

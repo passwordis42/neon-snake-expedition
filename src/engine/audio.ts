@@ -1,15 +1,33 @@
 import type { WeaponFx } from "../config/weapons";
 
+export type BgmTrack = "menu" | "combat" | "boss" | "shop";
+
+interface BgmVoice {
+  osc: OscillatorNode;
+  gain: GainNode;
+  lfo?: OscillatorNode;
+}
+
 export class AudioBus {
   private ctx: AudioContext | null = null;
   enabled = true;
   private last: Record<string, number> = {};
   private beatT = 0;
   private beatOn = false;
+  private bgm: BgmTrack | null = null;
+  private voices: BgmVoice[] = [];
+  private master: GainNode | null = null;
 
   setEnabled(v: boolean): void {
     this.enabled = v;
-    if (!v) this.beatOn = false;
+    if (!v) {
+      this.beatOn = false;
+      this.stopBgm(0.12);
+    } else if (this.bgm) {
+      const keep = this.bgm;
+      this.bgm = null;
+      this.playBgm(keep);
+    }
   }
 
   private ac(): AudioContext | null {
@@ -133,5 +151,60 @@ export class AudioBus {
     if (this.beatT > 0) return;
     this.beatT = 0.5;
     this.tone(62, 0.08, "sine", 0.012, 48);
+  }
+
+  playBgm(track: BgmTrack): void {
+    if (this.bgm === track && this.voices.length) return;
+    this.stopBgm(0.45);
+    this.bgm = track;
+    if (!this.enabled) return;
+    const ctx = this.ac();
+    if (!ctx) return;
+    this.master = this.master || ctx.createGain();
+    this.master.gain.value = 1;
+    this.master.connect(ctx.destination);
+    const spec = {
+      menu: { freqs: [110, 164.8, 196], type: "sine" as OscillatorType, vol: 0.018, lfo: 0.08 },
+      combat: { freqs: [82.4, 123.5, 164.8], type: "triangle" as OscillatorType, vol: 0.016, lfo: 0.18 },
+      boss: { freqs: [73.4, 98, 146.8], type: "sawtooth" as OscillatorType, vol: 0.012, lfo: 0.28 },
+      shop: { freqs: [130.8, 164.8, 196], type: "sine" as OscillatorType, vol: 0.015, lfo: 0.06 },
+    }[track];
+    const t = ctx.currentTime;
+    for (const freq of spec.freqs) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = spec.type;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(spec.vol, t + 0.5);
+      osc.connect(gain).connect(this.master);
+      osc.start(t);
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.value = spec.lfo;
+      lfoGain.gain.value = freq * 0.012;
+      lfo.connect(lfoGain).connect(osc.frequency);
+      lfo.start(t);
+      this.voices.push({ osc, gain, lfo });
+    }
+  }
+
+  stopBgm(fade = 0.4): void {
+    const ctx = this.ctx;
+    const dying = this.voices;
+    this.voices = [];
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const v of dying) {
+      try {
+        v.gain.gain.cancelScheduledValues(t);
+        v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), t);
+        v.gain.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+        v.osc.stop(t + fade + 0.05);
+        v.lfo?.stop(t + fade + 0.05);
+      } catch {
+        /* already stopped */
+      }
+    }
   }
 }

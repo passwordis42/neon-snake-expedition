@@ -97,10 +97,12 @@ export const ELITE_SHIELD = {
   fireBlastMul: 1.35,
 } as const;
 
-export function eliteChance(waveIndex: number): number {
+export function eliteChance(waveIndex: number, heat = 0): number {
   const wave = waveIndex + 1;
-  if (wave < ELITE.startWave) return 0;
-  return Math.min(ELITE.cap, ELITE.baseRate + ELITE.perWave * wave);
+  const start = heat >= 4 ? 2 : ELITE.startWave;
+  if (wave < start) return 0;
+  const extra = heat >= 4 ? 0.1 : 0;
+  return Math.min(ELITE.cap + extra, ELITE.baseRate + extra + ELITE.perWave * wave);
 }
 
 export function pickEliteAffix(rng = Math.random): EliteAffix {
