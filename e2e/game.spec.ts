@@ -404,8 +404,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
       const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
-        expect(b!.w).toBeGreaterThanOrEqual(48);
-        expect(b!.w).toBeLessThanOrEqual(52);
+        expect(b!.w).toBeGreaterThanOrEqual(54);
+        expect(b!.w).toBeLessThanOrEqual(58);
         expect(b!.x).toBeGreaterThanOrEqual(0);
         expect(b!.y).toBeGreaterThanOrEqual(0);
         expect(b!.x + b!.w).toBeLessThanOrEqual(390 - 16);
@@ -550,8 +550,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
       const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
-        expect(b!.w).toBeGreaterThanOrEqual(48);
-        expect(b!.w).toBeLessThanOrEqual(52);
+        expect(b!.w).toBeGreaterThanOrEqual(54);
+        expect(b!.w).toBeLessThanOrEqual(58);
       }
       for (let i = 0; i < btns.length; i++) {
         for (let j = i + 1; j < btns.length; j++) expect(overlap(btns[i], btns[j])).toBeFalsy();
@@ -692,8 +692,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
       const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
-        expect(b!.w).toBeGreaterThanOrEqual(48);
-        expect(b!.w).toBeLessThanOrEqual(52);
+        expect(b!.w).toBeGreaterThanOrEqual(54);
+        expect(b!.w).toBeLessThanOrEqual(58);
       }
       for (let i = 0; i < btns.length; i++) {
         for (let j = i + 1; j < btns.length; j++) expect(overlap(btns[i], btns[j])).toBeFalsy();
@@ -796,8 +796,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
       const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
-        expect(b!.w).toBeGreaterThanOrEqual(48);
-        expect(b!.w).toBeLessThanOrEqual(52);
+        expect(b!.w).toBeGreaterThanOrEqual(54);
+        expect(b!.w).toBeLessThanOrEqual(58);
       }
       for (let i = 0; i < btns.length; i++) {
         for (let j = i + 1; j < btns.length; j++) expect(overlap(btns[i], btns[j])).toBeFalsy();
@@ -865,6 +865,187 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("button", { name: "再来一局" })).toBeVisible();
     await expect(page.getByRole("button", { name: "返回机库" })).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "r7_victory_banner.png");
+
+    await assertClean(page, errors, notFound);
+  });
+
+  test("R8 立绘锁比、休整 HUD、升级去重、Boss 部位与 Combo", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await expect(page.locator(".snake-portrait")).toHaveCount(5);
+    await page.waitForFunction(() => [...document.querySelectorAll("img")].every((img) => img.complete && img.naturalWidth > 0));
+    const homeImgs = await page.evaluate(() =>
+      [...document.querySelectorAll("img")].map((img) => ({
+        complete: img.complete,
+        naturalWidth: img.naturalWidth,
+        cls: img.className,
+        ratio: img.getBoundingClientRect().width / Math.max(1, img.getBoundingClientRect().height),
+      })),
+    );
+    for (const img of homeImgs) {
+      expect(img.complete && img.naturalWidth > 0, img.cls).toBeTruthy();
+    }
+    const emblem = await page.locator("img.title-emblem").evaluate((el) => {
+      const img = el as HTMLImageElement;
+      return { complete: img.complete, naturalWidth: img.naturalWidth, src: img.getAttribute("src") || "" };
+    });
+    expect(emblem.complete && emblem.naturalWidth > 0).toBeTruthy();
+    expect(emblem.src).toContain("title_emblem.webp");
+    const portraits = page.locator(".snake-portrait");
+    for (let i = 0; i < 5; i++) {
+      const box = await portraits.nth(i).boundingBox();
+      expect(box).toBeTruthy();
+      const ratio = box!.width / Math.max(1, box!.height);
+      expect(Math.abs(ratio - 0.75) / 0.75).toBeLessThanOrEqual(0.15);
+    }
+    if (info.project.name !== "mobile-landscape") {
+      const actionBox = await page.locator(".menu-actions").boundingBox();
+      expect(actionBox).toBeTruthy();
+      const cards = page.locator(".snake-card");
+      for (let i = 0; i < 5; i++) {
+        const cardBox = await cards.nth(i).boundingBox();
+        expect(cardBox).toBeTruthy();
+        const overlap = cardBox!.x < actionBox!.x + actionBox!.width && cardBox!.x + cardBox!.width > actionBox!.x && cardBox!.y < actionBox!.y + actionBox!.height && cardBox!.y + cardBox!.height > actionBox!.y;
+        expect(overlap).toBeFalsy();
+      }
+    }
+    if (info.project.name === "desktop") await shot(page, "r8_home_portraits.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r8_home_portraits_mobile.png");
+
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(250);
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageRestHud: () => void } }).__NS.stageRestHud());
+    await expect(page.locator(".rest-hint")).toContainText("前往中央补给站");
+    await expect(page.getByRole("button", { name: "开始下一波" })).toBeVisible();
+    const restBoxes = await page.evaluate(() => {
+      const hint = document.querySelector(".rest-hint")!.getBoundingClientRect();
+      const btn = document.querySelector("#nextBtn")!.getBoundingClientRect();
+      return {
+        hint: { x: hint.x, y: hint.y, w: hint.width, h: hint.height, bottom: hint.bottom },
+        btn: { x: btn.x, y: btn.y, w: btn.width, h: btn.height, top: btn.top },
+      };
+    });
+    const restOverlap =
+      restBoxes.hint.x < restBoxes.btn.x + restBoxes.btn.w &&
+      restBoxes.hint.x + restBoxes.hint.w > restBoxes.btn.x &&
+      restBoxes.hint.y < restBoxes.btn.y + restBoxes.btn.h &&
+      restBoxes.hint.y + restBoxes.hint.h > restBoxes.btn.y;
+    expect(restOverlap).toBeFalsy();
+    expect(restBoxes.hint.bottom).toBeLessThanOrEqual(restBoxes.btn.top + 0.5);
+    if (info.project.name === "desktop") await shot(page, "r8_rest_hud.png");
+
+    await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
+    await expect(page.getByRole("heading", { name: "升级" })).toBeVisible();
+    await expect(page.locator(".lv-card")).toHaveCount(3);
+    const keys = await page.locator(".lv-card").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.key || ""));
+    expect(new Set(keys).size).toBe(keys.length);
+    await expect(page.locator(".lv-card .lv-cat").first()).toBeVisible();
+    await expect(page.locator(".lv-card canvas, .lv-card .lv-ico-frame, .lv-card svg").first()).toBeVisible();
+    if (info.project.name === "desktop") {
+      await expect(page.locator(".lv-card .hotkey-cap")).toHaveCount(3);
+      await shot(page, "r8_level_cards.png");
+    }
+    await page.keyboard.press("Digit1");
+    await page.waitForTimeout(120);
+
+    await page.evaluate(() => (window as unknown as { __NS: { openRouteSelect: () => void } }).__NS.openRouteSelect());
+    await expect(page.getByRole("heading", { name: "战区二选一" })).toBeVisible();
+    await expect(page.locator(".route-risk").first()).toBeVisible();
+    await expect(page.locator(".route-reward").first()).toBeVisible();
+    if (info.project.name === "desktop") {
+      await expect(page.locator(".route-card .hotkey-cap")).toHaveCount(2);
+    }
+    const safeRoute = page.locator(".route-card").filter({ hasNotText: "异世界裂隙区" }).first();
+    if (await safeRoute.count()) await safeRoute.click();
+    else await page.locator(".route-card").first().click();
+    await page.waitForTimeout(80);
+
+    await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
+    await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await expect(page.locator(".shop-offer canvas.shop-ico").first()).toBeVisible();
+    await expect(page.locator(".stat-bars").first()).toBeVisible();
+    await page.evaluate(() => {
+      const ns = (window as unknown as { __NS: { get: () => { run: { wave: number } }; skipToShop: () => void } }).__NS;
+      ns.get().run.wave = 5;
+      ns.skipToShop();
+    });
+    await expect(page.getByRole("button", { name: /免费刷新 \(1\)/ })).toBeVisible();
+    await page.getByRole("button", { name: "锁定" }).first().click();
+    await expect(page.locator(".shop-offer.locked")).toBeVisible();
+    await expect(page.locator(".lock-keep")).toContainText("锁定商品保留至下波");
+
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "开始", exact: true }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window as unknown as { __NS: { stageBossCombo: () => void } }).__NS.stageBossCombo());
+    await expect(page.locator(".boss-hud")).toBeVisible();
+    await expect(page.locator(".boss-part").first()).toBeVisible();
+    await expect(page.locator(".combo-hud")).toContainText("COMBO");
+    await page.evaluate(() => (window as unknown as { __NS: { breakBossPart: () => void } }).__NS.breakBossPart());
+    await expect(page.locator(".boss-part.broken").first()).toBeVisible();
+    await expect(page.locator(".boss-part").first()).toContainText("已破甲");
+    if (info.project.name === "desktop") await shot(page, "r8_boss_combo.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r8_mobile_boss_combo.png");
+
+    if (info.project.name === "mobile-portrait") {
+      const boxes = await page.evaluate(() => {
+        const pick = (sel: string) => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height };
+        };
+        return {
+          boost: pick("#boostBtn"),
+          q: pick("#skillQBtn"),
+          e: pick("#skillEBtn"),
+          ult: pick("#ultBtn"),
+          strip: pick(".segstrip"),
+        };
+      });
+      const overlap = (a: { x: number; y: number; w: number; h: number } | null, b: { x: number; y: number; w: number; h: number } | null) => {
+        if (!a || !b) return false;
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      };
+      const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
+      for (const b of btns) {
+        expect(b).toBeTruthy();
+        expect(b!.w).toBeGreaterThanOrEqual(54);
+        expect(b!.w).toBeLessThanOrEqual(58);
+      }
+      for (let i = 0; i < btns.length; i++) {
+        for (let j = i + 1; j < btns.length; j++) expect(overlap(btns[i], btns[j])).toBeFalsy();
+        expect(overlap(btns[i], boxes.strip)).toBeFalsy();
+      }
+    }
+
+    const manifest = await page.evaluate(async () => {
+      const res = await fetch("assets/present.json");
+      return (await res.json()) as string[];
+    });
+    const webps = manifest.filter((p) => p.endsWith(".webp"));
+    expect(webps.length).toBe(145);
+    const loaded = await page.evaluate(async (paths) => {
+      const out: Record<string, number> = {};
+      for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
+      return out;
+    }, webps);
+    for (const p of webps) expect(loaded[p], p).toBe(200);
 
     await assertClean(page, errors, notFound);
   });

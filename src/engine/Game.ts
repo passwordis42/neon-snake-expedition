@@ -89,6 +89,7 @@ import { r34Icon } from "../ui/r34";
 import { ACHIEVEMENTS } from "../config/achievements";
 import { ACH_CATEGORY_MEDAL, ACH_CATEGORY_NAME, ACH_CATEGORY_OF, JUICE, RANK_MEDAL, SNAKE_R6, type AchCategory } from "../config/r6";
 import { ZONE_BANNER } from "../config/r7";
+import { BOSS_PART_NAME, BOSS_WARN, COMBO, LEVEL_CAT, PART_BREAK } from "../config/r8";
 import {
   createGuideState,
   guideCopy,
@@ -101,6 +102,23 @@ import {
   type GuideState,
   type HotkeyContext,
 } from "../gameplay/r7";
+import {
+  bossPartVulnMul,
+  bumpCombo,
+  comboGoldMul,
+  comboMagnetMul,
+  comboTier,
+  grantChapterFreeRefresh,
+  HIGHLIGHT_COPY,
+  partBrokenLabel,
+  rollLevelDraft,
+  shopRerollCost,
+  shopRerollLabel,
+  tickCombo,
+  type HighlightKind,
+  type LevelDraftCard,
+} from "../gameplay/r8";
+import { perkIcon } from "../ui/perkIcons";
 import { ENDLESS_SHOP, HEAT_FAIR, HYPER_CORE, PORTRAIT_BY_SNAKE, type GameSettings, type ShakeLevel } from "../config/r5";
 import { dashVisual, gradeRun, isSharpTurn, recoilOffset, sparkCount } from "../gameplay/r6";
 import { bumpAchievement, claimAllAchievements } from "../gameplay/achievements";
@@ -232,11 +250,14 @@ interface Enemy {
   stunT?: number;
   clone?: boolean;
   trueEye?: boolean;
-  part?: "core" | "valve" | "node" | "turret" | "wreck";
+  part?: "core" | "valve" | "node" | "turret" | "wreck" | "carapace" | "eye";
   partHp?: number;
   parentId?: number;
   broken?: boolean;
   p2Hold?: number;
+  partVuln?: boolean;
+  skillWarn?: number;
+  skillKind?: "charge" | "laser" | "star" | "furnace";
 }
 
 interface Bullet {
@@ -349,6 +370,8 @@ interface Run {
   shopOffers: WeaponId[];
   shopLocked: boolean[];
   shopFreeRefresh: number;
+  shopRerollN: number;
+  chapterRefreshWave: number;
   blackMarket: boolean;
   eliteZone: boolean;
   repairZone: boolean;
@@ -421,6 +444,10 @@ export class Game {
   coilFx: { x: number; y: number; r: number; t: number } | null = null;
   floorChapter = -1;
   hitstop = 0;
+  highlight = "";
+  highlightT = 0;
+  clearKills = 0;
+  clearT = 0;
   dashHeld = false;
   afterChip: "rest" | "fight" | "shop" | null = null;
   chipTip: ChipId | null = null;
@@ -705,8 +732,13 @@ export class Game {
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
     R.runT += dt;
     R.appleSurgeT = Math.max(0, R.appleSurgeT - dt);
-    R.comboT = Math.max(0, R.comboT - dt);
-    if (R.comboT <= 0) R.combo = 0;
+    const comboNext = tickCombo({ n: R.combo, t: R.comboT, max: R.maxCombo }, dt);
+    R.combo = comboNext.n;
+    R.comboT = comboNext.t;
+    R.maxCombo = comboNext.max;
+    this.highlightT = Math.max(0, this.highlightT - dt);
+    this.clearT = Math.max(0, this.clearT - dt);
+    if (this.clearT <= 0) this.clearKills = 0;
     for (const id of Object.keys(R.chipPulse) as ChipId[]) {
       R.chipPulse[id] = Math.max(0, (R.chipPulse[id] || 0) - dt);
     }
@@ -1138,6 +1170,12 @@ export class Game {
           for (const s of this.run.segs) {
             if (s.paralyzed && s.kind !== "head") continue;
             if (circlesHit(b.x, b.y, b.r, s.x, s.y, s.radius)) {
+              if (this.input.dashing && s.kind === "head") {
+                this.triggerHighlight("dodge");
+                this.bumpRunCombo(1);
+                dead = true;
+                break;
+              }
               this.hurtSeg(s, b.dmg);
               if (b.split) {
                 for (let k = 0; k < 3; k++) this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - 1) * (35 * Math.PI) / 180, { spd: Math.hypot(b.vx, b.vy), dmg: b.dmg * 0.55, r: 5, color: "#ffd24a", alpha: 1, life: 1.4, enemy: true });
@@ -1150,7 +1188,7 @@ export class Game {
         }
       } else {
         for (const part of this.bossParts) {
-          if (part.dead || part.part === "wreck" || b.hit.has(part.id)) continue;
+          if (part.dead || part.part === "wreck" || part.broken || b.hit.has(part.id)) continue;
           if (circlesHit(b.x, b.y, b.r, part.x, part.y, part.r)) {
             this.hurtBossPart(part, b.dmg);
             b.hit.add(part.id);
@@ -1228,7 +1266,7 @@ export class Game {
   explode(x: number, y: number, r: number, dmg: number): void {
     this.spawnVfx("explosion_ring", x, y, r * 2.1, 0.28);
     for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, x, y) < r + e.r) this.hurtEnemy(e, dmg, { explosive: true, fromX: x, fromY: y });
-    for (const p of this.bossParts) if (!p.dead && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg);
+    for (const p of this.bossParts) if (!p.dead && !p.broken && p.part !== "wreck" && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg);
   }
 
   nearest(x: number, y: number, range: number): Enemy | null {
@@ -1265,6 +1303,7 @@ export class Game {
       }
     }
     if (e.boss && e.p2 && e.kind === 0 && (e.stunT || 0) > 0) dmg *= BOSS_P2.beetleCoreVuln;
+    if (e.boss) dmg *= bossPartVulnMul(!!e.partVuln);
     if (e.vulnT > 0) dmg *= this.run?.char === "frost" ? SNAKE_R6.frostUltVuln : 1.5;
     dmg *= shockVulnMul(e.shockT);
     if (e.freezeT > 0 && this.run?.char === "frost") dmg *= SNAKE_R6.frostCoilVuln;
@@ -1305,9 +1344,10 @@ export class Game {
     this.shake = Math.max(this.shake, e.boss ? 10 : 3.2);
     if (this.run) {
       this.run.kills++;
-      this.run.combo++;
-      this.run.comboT = 2.2;
-      this.run.maxCombo = Math.max(this.run.maxCombo, this.run.combo);
+      this.bumpRunCombo(1);
+      this.clearKills++;
+      this.clearT = COMBO.clearWindow;
+      if (this.clearKills >= COMBO.clearKills) this.triggerHighlight("clear");
     }
     const xpMul = e.elite && !e.boss ? ELITE.xpMul : 1;
     const goldMul = e.elite && !e.boss ? ELITE.goldMul : 1;
@@ -1505,7 +1545,7 @@ export class Game {
       if (e.type === "bomber" && dist(e.x, e.y, h.x, h.y) < 28) this.killEnemy(e);
     }
     this.enemies = this.enemies.filter((e) => !e.dead);
-    this.bossParts = this.bossParts.filter((p) => !p.dead || p.part === "wreck");
+    this.bossParts = this.bossParts.filter((p) => !p.dead || p.part === "wreck" || p.broken);
   }
 
   moveWorm(e: Enemy, dt: number, sp: number, tx: number, ty: number): void {
@@ -1545,42 +1585,65 @@ export class Game {
     } else if ((e.windup || 0) > 0) {
       e.windup = (e.windup || 0) - dt;
       if ((e.windup || 0) <= 0) e.charge = e.p2 && e.kind === 0 ? 0.85 : 0.7;
+    } else if ((e.skillWarn || 0) > 0) {
+      e.skillWarn = (e.skillWarn || 0) - dt;
+      if ((e.skillWarn || 0) <= 0) this.fireBossSkill(e, ux, uy);
     } else {
       e.x += ux * e.spd * dt;
       e.y += uy * e.spd * dt;
     }
     e.atk -= dt;
     if (e.atk > 0) return;
+    if ((e.windup || 0) > 0 || (e.charge || 0) > 0 || (e.skillWarn || 0) > 0) return;
     const rate = (e.p2 && e.kind === 1 ? BOSS_P2.furnaceRate : 1) * (e.fireMul || 1);
     e.atk = 2.1 / rate;
     if (e.kind === 0) {
-      e.windup = e.p2 ? BOSS_P2.beetleWarn : 0.55;
+      e.windup = e.p2 ? BOSS_P2.beetleWarn : BOSS_WARN.charge;
+      e.skillKind = "charge";
       e.cx = ux;
       e.cy = uy;
       e.phase = e.p2 ? 2 : e.phase;
       for (let i = 0; i < 8; i++) this.spawnBullet(e.x, e.y, (i / 8) * Math.PI * 2, { spd: 180, dmg: e.dmg * 0.6, r: 6, color: "#ff4d9a", alpha: 1, life: 3, enemy: true });
     } else if (e.kind === 1) {
+      e.skillKind = "furnace";
+      e.skillWarn = BOSS_WARN.furnace;
+    } else if (e.kind === 2) {
+      e.skillKind = "laser";
+      e.skillWarn = e.p2 ? BOSS_P2.voidWarn : BOSS_WARN.laser;
+    } else if (e.kind === 3) {
+      this.fireBossSkill(e, ux, uy);
+    } else {
+      e.skillKind = "star";
+      e.skillWarn = e.p2 ? BOSS_P2.abyssWarn : BOSS_WARN.star;
+    }
+    void d;
+  }
+
+  fireBossSkill(e: Enemy, ux: number, uy: number): void {
+    if (e.kind === 1) {
       const n = e.p2 ? 14 : 10;
       for (let i = 0; i < n; i++) this.spawnBullet(e.x, e.y, this.time + i * 0.4, { spd: 160, dmg: e.dmg * 0.55, r: 6, color: "#ff7a22", alpha: 1, life: 3.2, enemy: true });
       if (Math.random() < 0.5) this.spawnEnemy("bomber");
     } else if (e.kind === 2) {
       const rays = e.p2 ? 4 : 3;
       for (let i = 0; i < rays; i++) this.spawnBullet(e.x, e.y, (e.p2 ? this.time * BOSS_P2.voidScan : Math.atan2(uy, ux)) + i * ((Math.PI * 2) / rays), { spd: 260, dmg: e.dmg, r: 7, color: "#c9b6ff", alpha: 1, life: 2.4, enemy: true });
-      this.run!.segs[0].x -= ux * 18;
-      this.run!.segs[0].y -= uy * 18;
+      if (this.run) {
+        this.run.segs[0].x -= ux * 18;
+        this.run.segs[0].y -= uy * 18;
+      }
     } else if (e.kind === 3) {
       const live = this.bossParts.filter((p) => p.part === "turret").length;
       e.segs?.forEach((s, i) => {
-        if (e.p2 && live <= 0) return;
-        if (e.p2 && i >= live * 2) return;
+        if (live <= 0) return;
+        if (i >= live * 2) return;
         if (i % 2 === 0) this.spawnBullet(s.x, s.y, Math.atan2(this.run!.segs[0].y - s.y, this.run!.segs[0].x - s.x), { spd: 200, dmg: e.dmg * 0.5, r: 5, color: "#2dffd2", alpha: 1, life: 2.5, enemy: true });
       });
-    } else {
+    } else if (e.kind === 4) {
       const n = e.p2 ? 6 : 4;
       for (let i = 0; i < n; i++) this.spawnBullet(e.x, e.y, this.time * 1.4 + (i * Math.PI) / (n / 2), { spd: 170, dmg: e.dmg * 0.7, r: 6, color: e.clone ? "#c084fc" : "#ff4d9a", alpha: 1, life: 3, enemy: true });
       if (Math.random() < 0.5) this.spawnEnemy("ghost");
     }
-    void d;
+    e.skillWarn = 0;
   }
 
   spawnEnemy(type: string, elite = false, pos?: { x: number; y: number }): Enemy | null {
@@ -1691,6 +1754,7 @@ export class Game {
       e.maxHp = e.hp;
     }
     this.enemies.push(e);
+    this.spawnBossParts(e);
     if (mode === "twin") {
       const twin: Enemy = { ...e, id: this.run.uid++, x: e.x - 80, y: e.y + 120, hp: e.hp * 0.72, maxHp: e.maxHp * 0.72, clone: false };
       this.enemies.push(twin);
@@ -1701,7 +1765,7 @@ export class Game {
   updatePickups(dt: number): void {
     if (!this.run) return;
     const h = this.run.segs[0];
-    const mag = magnetRadiusOf(90 + 24 * this.save.meta("magnet") + 36 * (this.run.perks.magnet || 0), this.run.chips);
+    const mag = magnetRadiusOf(90 + 24 * this.save.meta("magnet") + 36 * (this.run.perks.magnet || 0), this.run.chips) * comboMagnetMul(this.run.combo);
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       const d = dist(p.x, p.y, h.x, h.y);
@@ -1756,7 +1820,7 @@ export class Game {
       this.tryGrow();
       if (R.pendingLv > 0 && this.state === "play") this.openLevelUp();
     } else if (p.kind === "coin") {
-      let g = p.v * (1 + 0.1 * this.save.meta("greed") + 0.15 * (R.perks.greedy || 0)) * goldMulOf(R.chips);
+      let g = p.v * (1 + 0.1 * this.save.meta("greed") + 0.15 * (R.perks.greedy || 0)) * goldMulOf(R.chips) * comboGoldMul(R.combo);
       if (R.char === "midas") g *= 1.3;
       if (R.perks.midas) g *= 2;
       const add = Math.max(1, Math.round(g));
@@ -2021,6 +2085,8 @@ export class Game {
     }
     this.audio.coil();
     this.markCoilEver();
+    this.bumpRunCombo(Math.max(1, coilKills));
+    this.triggerHighlight("coil");
     this.showBanner(`COIL ×${Math.max(1, coilKills)}`);
     this.impact("coil", JUICE.coilHitstop, 6);
     this.overexpose = 0.05;
@@ -2112,10 +2178,10 @@ export class Game {
   updateWave(dt: number): void {
     if (!this.run) return;
     if (this.phase === "rest") {
-      $("nextBtn").classList.remove("hidden");
+      this.syncRestNextBtn();
       return;
     }
-    $("nextBtn").classList.add("hidden");
+    this.syncRestNextBtn();
     this.waveT += dt;
     const w = this.run.wave;
     const rate = (0.8 + w * 0.28) * (isBossWave(w) ? 0.45 : 1) * (this.blood > 0 ? 2 : 1);
@@ -2351,6 +2417,8 @@ export class Game {
       shopOffers: [],
       shopLocked: [false, false, false, false, false],
       shopFreeRefresh: 0,
+      shopRerollN: 0,
+      chapterRefreshWave: -1,
       blackMarket: false,
       eliteZone: false,
       repairZone: false,
@@ -2550,6 +2618,40 @@ export class Game {
     this.hitstop = Math.max(this.hitstop, Math.min(0.06, Math.max(0.035, sec)));
   }
 
+  drawBossWarn(e: Enemy): void {
+    const warnT = Math.max(e.windup || 0, e.skillWarn || 0);
+    if (warnT <= 0 && (e.charge || 0) <= 0) return;
+    const pulse = 0.35 + 0.35 * Math.sin(this.time * 10);
+    if ((e.windup || 0) > 0 || (e.charge || 0) > 0 || e.skillKind === "charge") {
+      const len = 280;
+      const x2 = e.x + (e.cx || 0) * len;
+      const y2 = e.y + (e.cy || 0) * len;
+      this.fx.moveTo(e.x, e.y).lineTo(x2, y2).stroke({ width: 18, color: 0xff3355, alpha: 0.22 + pulse * 0.25 });
+      this.fx.moveTo(e.x, e.y).lineTo(x2, y2).stroke({ width: 3, color: 0xff5d78, alpha: 0.85 });
+    }
+    if (e.skillKind === "laser" && (e.skillWarn || 0) > 0 && this.run) {
+      const h = this.run.segs[0];
+      const base = e.p2 ? this.time * BOSS_P2.voidScan : Math.atan2(h.y - e.y, h.x - e.x);
+      const rays = e.p2 ? 4 : 3;
+      for (let i = 0; i < rays; i++) {
+        const a = base + i * ((Math.PI * 2) / rays);
+        this.fx.moveTo(e.x, e.y).lineTo(e.x + Math.cos(a) * 420, e.y + Math.sin(a) * 420).stroke({ width: 10, color: 0xff3355, alpha: 0.28 + pulse * 0.2 });
+      }
+    }
+    if ((e.skillKind === "star" || e.skillKind === "furnace") && (e.skillWarn || 0) > 0) {
+      const n = e.skillKind === "furnace" ? 10 : 8;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + this.time;
+        this.fx.moveTo(e.x, e.y).lineTo(e.x + Math.cos(a) * 160, e.y + Math.sin(a) * 160).stroke({ width: 4, color: 0xff3355, alpha: 0.4 + pulse * 0.3 });
+      }
+    }
+    const maxW = e.skillKind === "laser" ? BOSS_WARN.laser : e.skillKind === "star" ? BOSS_WARN.star : e.skillKind === "furnace" ? BOSS_WARN.furnace : BOSS_WARN.charge;
+    const remain = Math.max(0, warnT);
+    const k = Math.max(0.08, remain / Math.max(0.2, maxW));
+    this.fx.circle(e.x, e.y, e.r + 16).stroke({ width: 3, color: 0xff3355, alpha: 0.35 });
+    this.fx.arc(e.x, e.y, e.r + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k).stroke({ width: 5, color: 0xff5d78, alpha: 0.95 });
+  }
+
   impact(_kind: string, hitstop: number, shake: number): void {
     this.triggerHitstop(hitstop);
     this.shake = Math.max(this.shake, shakeAmp(this.settings.shake, shake));
@@ -2598,7 +2700,7 @@ export class Game {
     this.state = "ui";
     $("overlay").classList.remove("hidden");
     $("overlay").innerHTML = `<div class="panel chip-panel"><h2>机甲核心芯片</h2><div class="sub">选择 1 枚芯片装入核心。已拥有的芯片不会重复出现。<span class="desk-key"> 按 1 / 2 / 3 快速选择</span></div><div class="cards">${ids
-      .map((id, i) => `<div class="card chip-card" data-act="chip" data-arg="${id}" data-hot="${i + 1}" style="color:${CHIPS[id].color}"><span class="hotkey-cap">${i + 1}</span>${chipIcon(id, 28)}<div class="nm">${CHIPS[id].name}</div><div class="ds">${CHIPS[id].desc}</div></div>`)
+      .map((id, i) => `<div class="card chip-card" data-act="chip" data-arg="${id}" data-hot="${i + 1}" data-key="chip:${id}" style="color:${CHIPS[id].color}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">机甲芯片</span><div class="lv-ico-frame">${chipIcon(id, 28)}</div><div class="nm">${CHIPS[id].name}</div><div class="ds">${CHIPS[id].desc}</div></div>`)
       .join("")}</div></div>`;
   }
 
@@ -2635,7 +2737,7 @@ export class Game {
     this.state = "ui";
     $("overlay").classList.remove("hidden");
     $("overlay").innerHTML = `<div class="panel branch-panel"><h2>特化分支</h2><div class="sub">${WEAPONS[seg.weaponId].name} Lv${job.slot} · 二选一<span class="desk-key"> · 按 1 / 2 快速选择</span></div><div class="cards">${opts
-      .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" style="color:${WEAPONS[seg.weaponId!].color}"><span class="hotkey-cap">${i + 1}</span><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="64" height="64"></canvas>${branchIcon(b.icon, 22)}<div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
+      .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" data-key="branch:${b.id}" style="color:${WEAPONS[seg.weaponId!].color}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">Lv3 分支</span><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="64" height="64"></canvas>${branchIcon(b.icon, 22)}<div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
       .join("")}</div></div>`;
     this.paintShopIcons();
   }
@@ -2696,7 +2798,7 @@ export class Game {
       const portrait = assetUrl(`${PORTRAIT_BY_SNAKE[id]}.webp`);
       return `<div class="card snake-card ${own ? "" : "lock"} ${sel ? "sel" : ""}" data-act="char" data-arg="${id}" style="color:${c.color}">
         <div class="snake-badge">${snakeIcon(id, 22)}</div>
-        <img class="snake-portrait" alt="${c.name}" src="${portrait}" width="132" height="176" />
+        <img class="snake-portrait" alt="${c.name}" src="${portrait}" width="132" height="176" decoding="async" />
         <canvas class="snake-preview hidden" data-snake="${id}" width="176" height="84"></canvas>
         <div class="nm">${c.name}</div><div class="ds">${c.passive}</div>
         <div class="ev">大招 ${c.ultName}<br>${c.ultDesc}</div>
@@ -2707,7 +2809,7 @@ export class Game {
     const endlessOpen = this.save.data.stats.wins > 0 || this.save.data.stats.bestWave >= 20;
     $("overlay").innerHTML = `<div class="panel menu-panel">
       <div class="title-row">
-        <div class="title-emblem-wrap"><img class="title-emblem" alt="霓虹徽章" src="${assetUrl("bg/title_emblem.webp")}" /></div>
+        <div class="title-emblem-wrap"><img class="title-emblem" alt="" role="img" aria-label="霓虹徽章" src="${assetUrl("bg/title_emblem.webp")}" width="68" height="68" decoding="async" /></div>
         <h1>霓虹蛇 · 武装远征</h1>
       </div>
       <div class="sub menu-lead">开放竞技场自由移动。每节独立装甲血量，普通节副炮齐射，盘绕即可绞杀。</div>
@@ -2829,25 +2931,27 @@ export class Game {
     const opts = this.rollLevelOpts(3 + this.save.meta("choice"));
     (this as Game & { lvOpts?: typeof opts }).lvOpts = opts;
     $("overlay").classList.remove("hidden");
-    $("overlay").innerHTML = `<div class="panel"><h2>升级</h2><div class="cards">${opts
-      .map((o, i) => `<div class="card" data-act="lv" data-arg="${i}" data-hot="${i + 1}"><div class="nm">${o.name}</div><div class="ds">${o.desc}</div></div>`)
+    $("overlay").innerHTML = `<div class="panel lv-panel"><h2>升级</h2><div class="sub">三选一强化，本轮选项互不重复。<span class="desk-key"> 按 1 / 2 / 3 快速选择</span></div><div class="cards">${opts
+      .map((o, i) => this.levelCardHtml(o, i))
       .join("")}</div></div>`;
+    this.paintShopIcons();
   }
 
-  rollLevelOpts(n: number): { k: string; id?: string; name: string; desc: string }[] {
-    const out: { k: string; id?: string; name: string; desc: string }[] = [];
-    const weapons = this.run!.segs.filter((s) => s.weaponId && !WEAPONS[s.weaponId].evo && s.weaponLv < 5);
-    if (weapons[0]) out.push({ k: "wup", id: String(weapons[0].id), name: WEAPONS[weapons[0].weaponId!].name, desc: "武器升级，伤害 +28%，冷却 -6%" });
-    while (out.length < n) {
-      if (Math.random() < 0.45) {
-        const id = pick(BASE_WEAPON_IDS);
-        out.push({ k: "wnew", id, name: WEAPONS[id].name, desc: WEAPONS[id].desc });
-      } else {
-        const id = pick(Object.keys(PERKS));
-        out.push({ k: "perk", id, name: PERKS[id].name, desc: PERKS[id].desc });
-      }
-    }
-    return out.slice(0, n);
+  levelCardHtml(o: LevelDraftCard, i: number): string {
+    const cat = LEVEL_CAT[o.k] || "被动强化";
+    const icon = o.k === "perk" ? perkIcon(o.id || "power", 28) : o.weaponId ? weaponIcon(o.weaponId, 28) : svgIcon("weapon", 28);
+    const thumb = o.weaponId
+      ? `<canvas class="shop-ico lv-thumb" data-weapon="${o.weaponId}" width="64" height="64"></canvas>`
+      : `<div class="lv-ico-frame">${icon}</div>`;
+    return `<div class="card lv-card" data-act="lv" data-arg="${i}" data-hot="${i + 1}" data-key="${o.key}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">${cat}</span>${thumb}<div class="nm">${o.name}</div><div class="ds">${o.desc}</div></div>`;
+  }
+
+  rollLevelOpts(n: number): LevelDraftCard[] {
+    return rollLevelDraft({
+      n,
+      segs: this.run!.segs.map((s) => ({ id: s.id, weaponId: s.weaponId, weaponLv: s.weaponLv, evo: !!(s.weaponId && WEAPONS[s.weaponId].evo) })),
+      perks: this.run!.perks,
+    });
   }
 
   addPerk(id: string): void {
@@ -2873,6 +2977,9 @@ export class Game {
 
   renderShop(): void {
     const R = this.run!;
+    const grant = grantChapterFreeRefresh(R.wave, R.shopFreeRefresh, R.chapterRefreshWave);
+    R.shopFreeRefresh = grant.free;
+    R.chapterRefreshWave = grant.grantedWave;
     const segs = R.segs
       .map((s, i) => {
         if (i === 0) return `<div class="shop-seg head"><div class="band-bar head"></div>${svgIcon("core-head", 16)}<canvas class="shop-ico" data-kind="head" width="48" height="48"></canvas>蛇头<div class="shop-hp"><i style="width:${(s.hp / s.maxHp) * 100}%"></i></div>${Math.ceil(s.hp)}/${s.maxHp}</div>`;
@@ -2906,14 +3013,22 @@ export class Game {
     this.ensureShopOffers();
     const price = shopPriceOf(R.wave, R.heat, R.blackMarket);
     const shopSegs = R.segs.map((s) => ({ kind: s.kind, weaponId: s.weaponId, weaponLv: s.weaponLv }));
+    const ownedAvg = (() => {
+      const owned = R.segs.filter((s) => s.weaponId).map((s) => WEAPONS[s.weaponId!].dmg);
+      return owned.length ? owned.reduce((a, b) => a + b, 0) / owned.length : 14;
+    })();
     const offers = R.shopOffers
       .map((id, i) => {
         const preview = shopPreviewHtml(previewShopPurchase(shopSegs, id));
-        return `<div class="card shop-offer ${R.shopLocked[i] ? "locked" : ""}" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}">${weaponIcon(id, 20)}<canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div>${preview}<div class="goldt">${svgIcon("gold", 14)} ${price}</div><button type="button" class="alt lock-btn" data-act="lockOffer" data-arg="${i}">${svgIcon("lock", 12)} ${R.shopLocked[i] ? "已锁定" : "锁定"}</button></div>`;
+        const dmgPct = Math.max(8, Math.min(100, Math.round((WEAPONS[id].dmg / Math.max(ownedAvg, WEAPONS[id].dmg)) * 100)));
+        const cdPct = Math.max(8, Math.min(100, Math.round((0.9 / Math.max(0.12, WEAPONS[id].cd || 0.9)) * 70)));
+        return `<div class="card shop-offer ${R.shopLocked[i] ? "locked" : ""}" data-act="buyW" data-arg="${id}" data-hot="${i + 1}" style="color:${WEAPONS[id].color}">${R.shopLocked[i] ? `<span class="lock-keep">锁定商品保留至下波</span>` : ""}<canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><div class="lv-ico-frame shop-svg">${weaponIcon(id, 22)}</div><div class="nm">${WEAPONS[id].name}</div><div class="ds">${WEAPONS[id].desc}</div><div class="stat-bars"><span>伤害</span><i style="width:${dmgPct}%"></i><span>射速</span><i class="rate" style="width:${cdPct}%"></i></div>${preview}<div class="goldt">${svgIcon("gold", 14)} ${price}</div><button type="button" class="alt lock-btn" data-act="lockOffer" data-arg="${i}">${svgIcon("lock", 12)} ${R.shopLocked[i] ? "已锁定" : "锁定"}</button></div>`;
       })
       .join("");
     const lockedN = R.shopLocked.filter(Boolean).length;
     const nextZone = R.route ? ROUTES[R.route].name : "未选定战区";
+    const rerollCost = shopRerollCost(R.heat, R.shopRerollN);
+    const rerollText = shopRerollLabel(R.shopFreeRefresh, R.blackMarket, rerollCost);
     $("overlay").classList.remove("hidden");
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel shop-panel">
@@ -2922,6 +3037,7 @@ export class Game {
         <span>${svgIcon("gold", 14)} 金币 ${R.gold}</span>
         <span>下一波 ${nextZone}</span>
         <span>锁定 ${lockedN}</span>
+        <span>刷新 ${R.shopFreeRefresh > 0 || R.blackMarket ? "免费" : rerollCost + " 金币"}</span>
       </div>
       <div class="sub">拖拽或点选两节交换顺序 · 前中尾站位会高亮<span class="desk-key"> · R 刷新 · Enter/空格 下一波</span></div>
       <div class="preset-row">${PRESET_IDS.map((id) => `<button class="alt preset-btn" data-act="preset" data-arg="${id}">${r34Icon(PRESETS[id].icon, 16)} ${PRESETS[id].name}</button>`).join("")}</div>
@@ -2938,7 +3054,7 @@ export class Game {
       <button class="alt" data-act="fuse">${svgIcon("fuse", 16)} 手动三合一融合</button>
       <button class="alt" data-act="sell" ${this.shopSel < 1 ? "disabled" : ""}>卖出武器并退回普通节</button>
       <div class="cards">${offers}</div>
-      <button class="alt" data-act="rerollShop">刷新商店 ${R.shopFreeRefresh > 0 || R.blackMarket ? "免费" : svgIcon("gold", 14) + " " + Math.round(15 * heatMods(R.heat).shopCost)}<span class="hotkey-cap inline">R</span></button>
+      <button class="alt" data-act="rerollShop">${rerollText}${R.shopFreeRefresh > 0 || R.blackMarket ? "" : " " + svgIcon("gold", 14) + " " + rerollCost}<span class="hotkey-cap inline">R</span></button>
       ${isEndlessWave(R.wave) || R.endless ? this.endlessShopHtml() : ""}
       <button class="gold" data-act="nextWave">开始下一波<span class="hotkey-cap inline">Enter</span></button>
       <button class="alt" data-act="leaveShop">返回地图</button>
@@ -3464,6 +3580,7 @@ export class Game {
         this.fx.rect(e.x - 46, e.y - e.r - 18, 92 * ratio, 8).fill({ color: parseInt(e.color.slice(1), 16) });
         const phase = ratio < 0.35 ? 0.9 : ratio < 0.7 ? 0.55 : 0.28;
         this.fx.circle(e.x, e.y, e.r + 8).stroke({ width: 3, color: parseInt(e.color.slice(1), 16), alpha: phase });
+        this.drawBossWarn(e);
       }
     }
     for (const b of this.bullets) this.drawBullet(b);
@@ -3799,6 +3916,8 @@ export class Game {
       .join("");
     this.syncCrisisHud();
     const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${CHIPS[this.chipTip].name}：${CHIPS[this.chipTip].desc}</div>` : "";
+    const nextBtn = document.getElementById("nextBtn");
+    if (nextBtn && nextBtn.parentElement !== $("app")) $("app").appendChild(nextBtn);
     $("hud").innerHTML = `
       <div class="hud-tl hud-plate">
         <div class="hud-kicker">${snakeIcon(R.char, 14)} ${SNAKES[R.char].name}</div>
@@ -3830,15 +3949,46 @@ export class Game {
         <div class="chip-tray">${tray || `<span class="chip-empty">芯片槽</span>`}</div>
         ${tip}
       </div>
-      <div class="hud-tc">
+      <div class="hud-tc ${this.phase === "rest" ? "resting" : ""}">
         <div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
         <div class="wave-time">${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT)) + "s"}</div>
-        ${this.bannerT > 0 ? `<div class="banner-line">${this.banner}</div>` : ""}
+        ${boss ? this.bossHudHtml(boss) : ""}
+        ${this.bannerT > 0 ? `<div class="banner-line rest-hint">${this.banner}</div>` : ""}
+        ${this.highlightT > 0 ? `<div class="combo-toast">${this.highlight}</div>` : ""}
         ${this.cutin ? `<div class="banner-line">${this.cutin.title} ${this.cutin.sub}</div>` : ""}
       </div>
-      <div class="hud-tr">${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="132" height="88"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}</div>
+      <div class="hud-tr">${R.combo >= 2 ? `<div class="combo-hud combo-${comboTier(R.combo)}">×${R.combo} COMBO</div>` : ""}${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="132" height="88"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}</div>
       <div class="hud-bc"><div class="segstrip">${chips}</div></div>`;
     this.drawMinimap();
+    this.syncRestNextBtn();
+  }
+
+  bossHudHtml(boss: Enemy): string {
+    const ratio = Math.max(0, boss.hp / boss.maxHp);
+    const parts = this.bossParts.filter((p) => p.parentId === boss.id || !p.parentId);
+    const rows = parts
+      .map((p) => {
+        const broken = p.part === "wreck" || p.hp <= 0 || !!p.broken;
+        const pr = broken ? 0 : Math.max(0, p.hp / Math.max(1, p.maxHp));
+        const wreckName = p.kind === 3 ? "炮塔" : p.kind === 1 ? "散热阀" : p.kind === 0 ? "甲壳" : p.kind === 4 ? "复眼" : "部位";
+        const name = p.part === "wreck" ? wreckName : BOSS_PART_NAME[p.part || ""] || "部位";
+        return `<div class="boss-part ${broken ? "broken" : ""}"><span>${name}</span><div class="bar part"><i style="width:${pr * 100}%"></i></div><em>${partBrokenLabel(broken)}</em></div>`;
+      })
+      .join("");
+    return `<div class="boss-hud"><div class="bar boss-main"><i style="width:${ratio * 100}%"></i></div>${rows}</div>`;
+  }
+
+  syncRestNextBtn(): void {
+    const btn = document.getElementById("nextBtn");
+    const tc = document.querySelector(".hud-tc");
+    if (!btn || !tc) return;
+    if (this.phase === "rest" && this.state === "play") {
+      btn.classList.remove("hidden");
+      if (btn.parentElement !== tc) tc.appendChild(btn);
+    } else {
+      btn.classList.add("hidden");
+      if (btn.parentElement !== $("app")) $("app").appendChild(btn);
+    }
   }
 
   drawMinimap(): void {
@@ -3994,17 +4144,12 @@ export class Game {
       e.p2Hold = HEAT_FAIR.heat9Warn;
       this.showBanner("二阶段预警");
     }
-    this.bossParts = [];
+    this.spawnBossParts(e);
     if (e.kind === 1) {
-      for (const side of [-1, 1]) {
-        this.bossParts.push(this.makePart(e, "valve", e.x + side * 78, e.y, BOSS_P2.furnaceValveR, e.maxHp * BOSS_P2.furnaceValveHpRatio));
-      }
       for (let i = 0; i < 3; i++) this.hazards.push({ kind: "vent", x: rnd(240, ARENA.width - 240), y: rnd(240, ARENA.height - 240), w: 150, h: 150, t: 0, warn: 1 });
     } else if (e.kind === 2) {
-      this.bossParts.push(this.makePart(e, "node", e.x, e.y - 70, BOSS_P2.voidNodeR, BOSS_P2.voidNodeHp));
       e.gravT = BOSS_P2.voidNodeEvery;
     } else if (e.kind === 3) {
-      for (let i = 0; i < 4; i++) this.bossParts.push(this.makePart(e, "turret", e.x - (i + 1) * 36, e.y, BOSS_P2.pythonTurretR, e.maxHp * BOSS_P2.pythonTurretHpRatio));
       e.spd = BOSS_P2.pythonSpd;
     } else if (e.kind === 4) {
       e.trueEye = true;
@@ -4018,14 +4163,46 @@ export class Game {
   }
 
   makePart(parent: Enemy, part: Enemy["part"], x: number, y: number, r: number, hp: number): Enemy {
+    const scaled = hp * heatMods(this.run?.heat || 0).bossPartHp;
     return {
       id: this.run!.uid++,
       type: "part",
-      x, y, hp, maxHp: hp, spd: 0, dmg: 0, r,
+      x, y, hp: scaled, maxHp: scaled, spd: 0, dmg: 0, r,
       color: "#ffd24a", xp: 0, gold: 0, elite: false, boss: false, kind: parent.kind,
       ang: 0, atk: 0, slowT: 0, freezeT: 0, vulnT: 0, shockT: 0, poisonT: 0, poisonDps: 0, flash: 0, dead: false,
-      part, partHp: hp, parentId: parent.id,
+      part, partHp: scaled, parentId: parent.id,
     };
+  }
+
+  spawnBossParts(e: Enemy): void {
+    if (this.bossParts.some((p) => p.parentId === e.id && p.part !== "core")) return;
+    if (e.kind === 0) {
+      this.bossParts.push(this.makePart(e, "carapace", e.x - 70, e.y, 22, e.maxHp * 0.1));
+      this.bossParts.push(this.makePart(e, "carapace", e.x + 70, e.y, 22, e.maxHp * 0.1));
+    } else if (e.kind === 1) {
+      for (const side of [-1, 1]) this.bossParts.push(this.makePart(e, "valve", e.x + side * 78, e.y, BOSS_P2.furnaceValveR, e.maxHp * BOSS_P2.furnaceValveHpRatio));
+    } else if (e.kind === 2) {
+      this.bossParts.push(this.makePart(e, "node", e.x, e.y - 70, BOSS_P2.voidNodeR, BOSS_P2.voidNodeHp));
+    } else if (e.kind === 3) {
+      for (let i = 0; i < 4; i++) this.bossParts.push(this.makePart(e, "turret", e.x - (i + 1) * 36, e.y, BOSS_P2.pythonTurretR, e.maxHp * BOSS_P2.pythonTurretHpRatio));
+    } else if (e.kind === 4) {
+      this.bossParts.push(this.makePart(e, "eye", e.x - 58, e.y - 18, 20, e.maxHp * 0.08));
+      this.bossParts.push(this.makePart(e, "eye", e.x + 58, e.y - 18, 20, e.maxHp * 0.08));
+    }
+  }
+
+  bumpRunCombo(add = 1): void {
+    if (!this.run) return;
+    const next = bumpCombo({ n: this.run.combo, t: this.run.comboT, max: this.run.maxCombo }, add);
+    this.run.combo = next.n;
+    this.run.comboT = next.t;
+    this.run.maxCombo = next.max;
+  }
+
+  triggerHighlight(kind: HighlightKind): void {
+    this.highlight = HIGHLIGHT_COPY[kind];
+    this.highlightT = 1.35;
+    this.audio.comboPing(kind, this.run?.combo || 1);
   }
 
   spawnBossClone(src: Enemy, side: number): Enemy | null {
@@ -4047,7 +4224,7 @@ export class Game {
   }
 
   hurtBossPart(p: Enemy, dmg: number): void {
-    if (p.dead || p.part === "wreck") return;
+    if (p.dead || p.part === "wreck" || p.broken) return;
     p.hp -= dmg;
     p.flash = 0.08;
     const boss = this.enemies.find((e) => e.id === p.parentId);
@@ -4060,18 +4237,24 @@ export class Game {
     }
     if (p.hp > 0) return;
     this.save.data.partsBroken++;
-    p.dead = p.part !== "turret" && p.part !== "valve";
-    if (p.part === "turret" || p.part === "valve") {
+    p.dead = false;
+    p.hp = 0;
+    if (p.part === "turret" || p.part === "valve" || p.part === "carapace" || p.part === "eye") {
       p.part = "wreck";
-      p.dead = false;
-      p.hp = 1;
     }
-    this.triggerHitstop(JUICE.partHitstop);
+    p.broken = true;
+    if (boss) boss.partVuln = true;
+    this.triggerHitstop(PART_BREAK.hitstop);
     this.spawnVfx("vfx_hi/fusion_burst", p.x, p.y, 92, 0.36);
     this.spawnVfx("explosion_ring", p.x, p.y, 64, 0.3);
-    this.burst(p.x, p.y, 0xffd24a, 14, 180);
-    this.burst(p.x, p.y, 0xff6a3a, 10, 140);
+    this.burst(p.x, p.y, 0xffd24a, 18, 200);
+    this.burst(p.x, p.y, 0xff6a3a, 12, 150);
+    for (let i = 0; i < 6; i++) this.pickups.push({ x: p.x + rnd(-18, 18), y: p.y + rnd(-12, 12), kind: "coin", v: 4 });
     this.flashPartBreak();
+    this.triggerHighlight("part");
+    this.bumpRunCombo(2);
+    this.showBanner(PART_BREAK.banner);
+    this.audio.partBreak();
     if (p.kind === 1) {
       if (boss) boss.fireMul = (boss.fireMul || 1) * (1 - BOSS_P2.furnaceValveSlow);
       this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
@@ -4106,6 +4289,10 @@ export class Game {
       } else if (p.part === "valve") {
         p.x = boss.x + (p.id % 2 === 0 ? -78 : 78);
         p.y = boss.y;
+      } else if (p.part === "carapace" || p.part === "eye") {
+        const idx = this.bossParts.filter((x) => x.part === p.part).indexOf(p);
+        p.x = boss.x + (idx === 0 ? -1 : 1) * (p.part === "eye" ? 58 : 70);
+        p.y = boss.y + (p.part === "eye" ? -18 : 0);
       } else if (p.part === "core" && (boss.stunT || 0) > 0) {
         p.x = boss.x - Math.cos(boss.ang) * 28;
         p.y = boss.y - Math.sin(boss.ang) * 28;
@@ -4158,7 +4345,9 @@ export class Game {
       const node = this.bossParts.find((p) => p.part === "node");
       if (node) {
         node.dead = false;
+        node.broken = false;
         node.hp = BOSS_P2.voidNodeHp;
+        node.maxHp = Math.max(node.maxHp, BOSS_P2.voidNodeHp);
       }
     }
   }
@@ -4382,7 +4571,7 @@ export class Game {
     $("overlay").classList.remove("hidden");
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel route-panel"><h2>战区二选一</h2><div class="sub">选择下一段远征路线，风险与奖励同时生效。<span class="desk-key"> 按 1 / 2 快速选择</span></div><div class="cards">${this.routeChoices
-      .map((id, i) => `<div class="card route-card" data-act="route" data-arg="${id}" data-hot="${i + 1}"><span class="hotkey-cap">${i + 1}</span><div class="route-banner"><img alt="${ROUTES[id].name}" src="${assetUrl(ZONE_BANNER[id] + ".webp")}" /><div class="route-banner-mask"></div><div class="route-banner-title">${ROUTES[id].name}</div></div>${r34Icon(ROUTES[id].icon, 22)}<div class="nm">${ROUTES[id].name}</div><div class="ds">风险：${ROUTES[id].risk}</div><div class="ds">奖励：${ROUTES[id].reward}</div></div>`)
+      .map((id, i) => `<div class="card route-card" data-act="route" data-arg="${id}" data-hot="${i + 1}"><span class="hotkey-cap">${i + 1}</span><div class="route-banner"><img alt="${ROUTES[id].name}" src="${assetUrl(ZONE_BANNER[id] + ".webp")}" /><div class="route-banner-mask"></div><div class="route-banner-title">${ROUTES[id].name}</div></div>${r34Icon(ROUTES[id].icon, 22)}<div class="nm">${ROUTES[id].name}</div><div class="ds route-risk">风险：${ROUTES[id].risk}</div><div class="ds route-reward">奖励：${ROUTES[id].reward}</div></div>`)
       .join("")}</div></div>`;
     this.syncBgm();
   }
@@ -4447,12 +4636,14 @@ export class Game {
 
   rerollShop(): void {
     if (!this.run) return;
-    const cost = Math.round(15 * heatMods(this.run.heat).shopCost);
+    const cost = shopRerollCost(this.run.heat, this.run.shopRerollN);
     if (this.run.shopFreeRefresh > 0 || this.run.blackMarket) {
       if (this.run.shopFreeRefresh > 0) this.run.shopFreeRefresh--;
       this.run.blackMarket = false;
-    } else if (this.run.gold >= cost) this.run.gold -= cost;
-    else return;
+    } else if (this.run.gold >= cost) {
+      this.run.gold -= cost;
+      this.run.shopRerollN++;
+    } else return;
     this.run.shopOffers = this.run.shopOffers.map((id, i) => (this.run!.shopLocked[i] ? id : pick(BASE_WEAPON_IDS)));
     this.renderShop();
   }
@@ -5025,6 +5216,56 @@ export class Game {
         }
         R.coilCd = 0;
         this.syncCrisisHud();
+        this.renderHud();
+      },
+      stageRestHud: () => {
+        if (!this.run) this.startRun();
+        this.startWave();
+        this.enemies = [];
+        this.phase = "rest";
+        this.state = "play";
+        if (this.run) {
+          this.run.segs[0].x = this.station.x + 420;
+          this.run.segs[0].y = this.station.y + 40;
+        }
+        $("overlay").classList.add("hidden");
+        $("overlay").innerHTML = "";
+        this.showBanner("前往中央补给站");
+        this.renderHud();
+      },
+      openLevelUp: () => {
+        if (!this.run) this.startRun();
+        this.startWave();
+        this.giveWeapon("shotgun", 1);
+        this.openLevelUp();
+      },
+      stageBossCombo: () => {
+        if (!this.run) this.startRun();
+        this.pocket = null;
+        this.startWave();
+        this.enemies = [];
+        this.bossParts = [];
+        this.spawnBoss(0);
+        const boss = this.enemies.find((e) => e.boss);
+        if (boss) {
+          boss.windup = 0.8;
+          boss.skillKind = "charge";
+          boss.cx = -1;
+          boss.cy = 0;
+        }
+        if (this.run) {
+          this.run.combo = 12;
+          this.run.comboT = 3.5;
+          this.run.maxCombo = 12;
+        }
+        this.triggerHighlight("part");
+        this.renderHud();
+      },
+      breakBossPart: () => {
+        const boss = this.enemies.find((e) => e.boss);
+        if (boss && !this.bossParts.length) this.spawnBossParts(boss);
+        const part = this.bossParts.find((p) => !p.broken && p.part !== "wreck" && p.part !== "core");
+        if (part) this.hurtBossPart(part, 99999);
         this.renderHud();
       },
       stageCombatShot: () => {
