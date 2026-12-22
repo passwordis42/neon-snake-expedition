@@ -2,6 +2,8 @@ import { META_IDS } from "../config/meta";
 import type { SnakeId } from "../config/snakes";
 import { defaultAchievements, parseAchievements, type AchievementMap } from "../gameplay/achievements";
 import { defaultDailySave, parseDailySave, type DailySave } from "../gameplay/r10";
+import { parseProtocolId } from "../gameplay/r12";
+import type { ProtocolId } from "../config/r12";
 import type { RankGrade } from "../config/r6";
 
 export const SAVE_KEY_V2 = "neonSnakeArmed_v2";
@@ -42,6 +44,7 @@ export interface SaveData {
   coilEver: boolean;
   guideDone: boolean;
   daily: DailySave;
+  selectedProtocol: ProtocolId;
   migratedFrom?: "v2";
 }
 
@@ -81,6 +84,7 @@ export function defaultSave(): SaveData {
     coilEver: false,
     guideDone: false,
     daily: defaultDailySave(),
+    selectedProtocol: "standard",
   };
 }
 
@@ -142,6 +146,7 @@ export function migrateV2(raw: unknown): SaveData {
     coilEver: false,
     guideDone: false,
     daily: defaultDailySave(),
+    selectedProtocol: "standard",
     migratedFrom: "v2",
   };
 }
@@ -179,6 +184,7 @@ export function parseV3(raw: unknown): SaveData {
     coilEver: s.coilEver === true || parseAchievements(s.achievements).coil_master?.unlocked === true,
     guideDone: s.guideDone === true,
     daily: parseDailySave(s.daily),
+    selectedProtocol: parseProtocolId(s.selectedProtocol),
     migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined,
   };
 }

@@ -303,7 +303,7 @@ export function grazeDashEnergy(cut = GRAZE.dashCdCut): number {
   return MOVE.dashRegen * cut;
 }
 
-export function tryGraze(input: GrazeInput, threats: { gap: number; grazed?: boolean; mark: () => void }[]): GrazeResult {
+export function tryGraze(input: GrazeInput, threats: { gap: number; grazed?: boolean; mark: () => void }[], waveUltCap: number = GRAZE.waveUltCap): GrazeResult {
   const idle: GrazeResult = {
     triggered: false,
     cooldown: input.cooldown,
@@ -316,7 +316,7 @@ export function tryGraze(input: GrazeInput, threats: { gap: number; grazed?: boo
   const hit = threats.find((th) => !th.grazed && th.gap <= GRAZE.edgeDist && th.gap > 0);
   if (!hit) return idle;
   hit.mark();
-  const room = Math.max(0, GRAZE.waveUltCap - input.waveUlt);
+  const room = Math.max(0, waveUltCap - input.waveUlt);
   const ultGain = Math.min(GRAZE.ultGain, room);
   return {
     triggered: true,

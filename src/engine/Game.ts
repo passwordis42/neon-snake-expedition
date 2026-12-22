@@ -116,6 +116,29 @@ import {
   type Gizmo,
 } from "../gameplay/r10";
 import { COIL_POLY, DASH_GHOST, FUSION_SHOW, GRAZE, MAGNETIC_FIELD, R11_MUTATORS, type R11MutatorId } from "../config/r11";
+import { PROTOCOLS, PROTOCOL_IDS, WEATHER, type ProtocolId } from "../config/r12";
+import {
+  WeatherPool,
+  activeProtocol,
+  applyTurnFeel,
+  bossReticleTargets,
+  coilGuardDuration,
+  dashRegenWithProtocol,
+  grazeUltCapOf,
+  headHpWithProtocol,
+  lowHpWarnActive,
+  protocolDmgMul,
+  protocolRateMul,
+  shopRerollWithProtocol,
+  skillCooldown,
+  smoothDesiredHeading,
+  topWeaponShares,
+  turnDampOf,
+  turnFeelOf,
+  weaponShareName,
+  type ProtocolMods,
+} from "../gameplay/r12";
+import { dailyAffixById } from "../gameplay/r10";
 import {
   assignEliteTraits,
   bumpBounty,
@@ -464,6 +487,8 @@ interface Run {
   bountySouls: number;
   grazeCount: number;
   grazeUltWave: number;
+  protocol: ProtocolId;
+  gizmosTriggered: number;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -472,8 +497,11 @@ export class Game {
   app = new Application();
   world = new Container();
   floor = new TilingSprite({ texture: Texture.WHITE, width: ARENA.width, height: ARENA.height });
+  weatherFx = new Graphics();
   fx = new Graphics();
   fxTop = new Graphics();
+  weather = new WeatherPool(WEATHER.cap);
+  aimSmooth: number | null = null;
   registry = new LayeredSpriteRegistry();
   save = new SaveManager();
   audio = new AudioBus();
@@ -607,6 +635,7 @@ export class Game {
     });
     $("stage").appendChild(this.app.canvas);
     this.world.addChild(this.floor);
+    this.world.addChild(this.weatherFx);
     this.world.addChild(this.fx);
     this.app.stage.addChild(this.world);
     this.app.stage.addChild(this.fxTop);
@@ -825,10 +854,12 @@ export class Game {
     if (dashing) this.input.consume("dash");
     this.tickSkillBuffers();
     const prevHeading = R.heading;
+    const feel = turnFeelOf(this.settings.turnFeel);
     if (want !== null) {
-      const omega = turnOmega(dashing, R.heading, want);
-      R.heading = steerHeading(R.heading, want, dt, omega);
-    }
+      this.aimSmooth = smoothDesiredHeading(this.aimSmooth, want, turnDampOf(feel), dt);
+      const omega = applyTurnFeel(turnOmega(dashing, R.heading, this.aimSmooth), feel);
+      R.heading = steerHeading(R.heading, this.aimSmooth, dt, omega);
+    } else this.aimSmooth = R.heading;
     this.tickTurnJuice(prevHeading, R.heading, dt, want !== null && Math.abs(want - prevHeading) > MOVE.sharpTurnAngle);
     this.dashVis = dashVisual(this.dashVis, dashing, dt);
     this.tailWhip += ((this.sparkCd > 0 ? 1 : 0) - this.tailWhip) * Math.min(1, dt * 10);
@@ -888,6 +919,7 @@ export class Game {
     this.updateR3(dt);
     this.updateR4(dt);
     this.tickR11(dt);
+    this.tickR12(dt);
     if (this.pocket) this.updatePocket(dt);
     else this.updateWave(dt);
     const k = 1 - Math.exp(-dt * MOVE.cameraLerp);
@@ -974,7 +1006,7 @@ export class Game {
       }
       const a = Math.atan2(t.y - s.y, t.x - s.x);
       const shots = s.kind === "heavy" ? SUBGUN.heavyShots : 1;
-      const dmg = SUBGUN.damage * this.dmgMul() * (s.kind === "heavy" ? heavySubgunMul(s.overclock) : 1);
+      const dmg = SUBGUN.damage * protocolDmgMul(this.dmgMul(), this.protocolMods()) * (s.kind === "heavy" ? heavySubgunMul(s.overclock) : 1);
       const pierce = subgunPierceOf(R.chips);
       for (let k = 0; k < shots; k++) {
         this.spawnBullet(s.x, s.y, a + (k - (shots - 1) / 2) * 0.12, {
@@ -989,7 +1021,10 @@ export class Game {
         });
       }
       const layers = R.segs.reduce((n, x) => n + (x.kind === "heavy" ? x.overclock : 0), 0);
-      const rate = overclockRateMul(layers, R.chips) * appleSurgeRateOf(R.chips, R.appleSurgeT) * (R.overclockT > 0 ? SKILLS.overclockRate : 1) * (1 + R.overclockMods * ENDLESS_SHOP.overclock.rate) * (R.char === "neon" && R.neonDashT > 0 ? SNAKE_R6.neonDashRate : 1);
+      const snakeAdd = R.char === "neon" && R.neonDashT > 0 ? SNAKE_R6.neonDashRate - 1 : 0;
+      const chipAdd = overclockRateMul(layers, R.chips) - 1 + (appleSurgeRateOf(R.chips, R.appleSurgeT) - 1);
+      let rate = (R.overclockT > 0 ? SKILLS.overclockRate : 1) * (1 + R.overclockMods * ENDLESS_SHOP.overclock.rate);
+      rate = protocolRateMul(rate, this.protocolMods(), snakeAdd, chipAdd);
       s.cd = (SUBGUN.cooldown * beat) / Math.max(0.2, rate) + delay;
       this.audio.shoot("sub");
       delay += SUBGUN.staggerMs / 1000;
@@ -1012,12 +1047,12 @@ export class Game {
       const br = applyBranches(s.branch3, s.branch5);
       let rate = 1 + 0.1 * (R.perks.rapid || 0) + 0.3 * (R.perks.ammo || 0);
       rate /= bond.cdMul;
-      rate *= appleSurgeRateOf(R.chips, R.appleSurgeT) * lastStandRateOf(s.overloadT || 0);
       if (R.overclockT > 0) rate *= SKILLS.overclockRate;
       rate *= 1 + R.overclockMods * ENDLESS_SHOP.overclock.rate;
       if (this.surgeT > 0) rate *= EVENT_RULES.surgeFire;
-      if (R.char === "volt" && (left || right)) rate *= 1.1;
-      if (R.char === "neon" && R.neonDashT > 0) rate *= SNAKE_R6.neonDashRate;
+      const snakeAdd = (R.char === "volt" && (left || right) ? 0.1 : 0) + (R.char === "neon" && R.neonDashT > 0 ? SNAKE_R6.neonDashRate - 1 : 0);
+      const chipAdd = appleSurgeRateOf(R.chips, R.appleSurgeT) - 1 + (lastStandRateOf(s.overloadT || 0) - 1);
+      rate = protocolRateMul(rate, this.protocolMods(), snakeAdd, chipAdd);
       if (s.weaponId === "blade" || s.weaponId === "thousand") this.tickBlades(s, i, syn.dmgMul * br.dmg);
       s.cd -= dt * rate;
       if (s.cd > 0) continue;
@@ -1054,7 +1089,7 @@ export class Game {
     const br = applyBranches(s.branch3, s.branch5);
     const n = (s.weaponId === "thousand" ? 6 : 1 + Math.floor(s.weaponLv / 2)) + br.blades;
     const rad = WEAPONS[s.weaponId!].range * br.rangeMul;
-    const dmg = weaponDamage(s.weaponId!, s.weaponLv) * this.dmgMul() * dmgMul * br.dmg;
+    const dmg = weaponDamage(s.weaponId!, s.weaponLv) * protocolDmgMul(this.dmgMul(), this.protocolMods()) * dmgMul * br.dmg;
     for (let k = 0; k < n; k++) {
       const a = this.time * 5 + k * ((Math.PI * 2) / n);
       const bx = s.x + Math.cos(a) * rad;
@@ -1071,7 +1106,7 @@ export class Game {
     const br = applyBranches(s.branch3, s.branch5);
     const range = def.range * syn.rangeMul * br.rangeMul * (1 + 0.15 * (this.run!.perks.eagle || 0));
     const bond = schoolBond(countSchool(this.run!.segs.map((x) => x.weaponId), weaponSchool(id)));
-    const dmg = weaponDamage(id, s.weaponLv) * this.dmgMul() * syn.dmgMul * br.dmg * bond.dmgMul;
+    const dmg = weaponDamage(id, s.weaponLv) * protocolDmgMul(this.dmgMul(), this.protocolMods()) * syn.dmgMul * br.dmg * bond.dmgMul;
     const t = id === "mine" || id === "shockwave" || id === "plague" ? this.nearest(s.x, s.y, Math.max(range, 140)) : this.nearest(s.x, s.y, range);
     const aim = t ? Math.atan2(t.y - s.y, t.x - s.x) : s.ang;
     s.aim = aim;
@@ -1417,7 +1452,7 @@ export class Game {
     }
     const chips = this.run?.chips || [];
     const overCrit = e.mutators?.includes("overdrive_frenzy") ? overdriveCritAdd(e.hp, e.maxHp) : 0;
-    if (Math.random() < 0.05 + 0.08 * (this.run?.perks.crit || 0) + (opt?.critRate || 0) + overCrit) dmg *= 2 + (opt?.critDmg || 0);
+    if (Math.random() < 0.05 + 0.08 * (this.run?.perks.crit || 0) + (opt?.critRate || 0) + overCrit + this.protocolMods().critAdd) dmg *= 2 + (opt?.critDmg || 0);
     if (e.type === "shielder") dmg *= shielderDamageMul(e.ang, opt?.fromX, opt?.fromY, e.x, e.y, opt);
     if (e.mutators?.includes("mirror_shield")) {
       dmg *= mirrorShieldMul({ enemyAng: e.ang, fromX: opt?.fromX, fromY: opt?.fromY, ex: e.x, ey: e.y, coil: !!opt?.coil });
@@ -2176,7 +2211,7 @@ export class Game {
     if (!hit) return;
     R.coilCd = coilCooldownOf(R.chips);
     R.coilCount++;
-    const dmg = coilDamage(hit.segsInLoop) * this.dailyMods().coilMul;
+    const dmg = coilDamage(hit.segsInLoop) * this.dailyMods().coilMul * (1 + this.protocolMods().coilDmgAdd);
     let coilKills = 0;
     const pcx = hit.loop.reduce((a, p) => a + p.x, 0) / hit.loop.length;
     const pcy = hit.loop.reduce((a, p) => a + p.y, 0) / hit.loop.length;
@@ -2231,7 +2266,7 @@ export class Game {
     this.showBanner(`COIL ×${Math.max(1, coilKills)}`);
     this.impact("coil", JUICE.coilHitstop, 6);
     this.overexpose = 0.05;
-    R.coilGuardT = JUICE.coilGuard;
+    R.coilGuardT = coilGuardDuration(this.protocolMods());
     const cx = hit.loop.reduce((a, p) => a + p.x, 0) / hit.loop.length;
     const cy = hit.loop.reduce((a, p) => a + p.y, 0) / hit.loop.length;
     this.spawnVfx("coil_burst", cx, cy, Math.max(96, Math.sqrt(hit.area / Math.PI) * 1.4), 0.42);
@@ -2510,7 +2545,8 @@ export class Game {
     this.lastDaily = !!daily;
     this.dailyRefresh = false;
     this.dailyFirstClear = false;
-    const headHp = def.hp + 15 * this.save.meta("hp");
+    const protocol = activeProtocol(this.save.data.selectedProtocol, !!daily);
+    const headHp = headHpWithProtocol(def.hp + 15 * this.save.meta("hp"), protocol);
     const segs: Seg[] = [
       {
         id: 1,
@@ -2605,6 +2641,8 @@ export class Game {
       bountySouls: 0,
       grazeCount: 0,
       grazeUltWave: 0,
+      protocol: protocol.id,
+      gizmosTriggered: 0,
     };
     for (const id of def.startWeapons) this.giveWeapon(id, 1);
     if (daily) {
@@ -2667,6 +2705,7 @@ export class Game {
       for (let i = 0; i < 12; i++) this.pickups.push({ x: rnd(100, ARENA.width - 100), y: rnd(100, ARENA.height - 100), kind: "apple", v: 1 });
     }
     this.gizmos = placeChapterGizmos(chapter, this.run?.daily ? this.runRng : () => 0.62);
+    this.resetWeather(chapter);
   }
 
   beginWaveIntro(): void {
@@ -2985,6 +3024,7 @@ export class Game {
     this.clearSettleScene();
     this.syncBgm();
     document.getElementById("crisisPulse")?.classList.add("hidden");
+    document.getElementById("lowHpWarn")?.classList.add("hidden");
     document.getElementById("appleGuide")?.classList.add("hidden");
     $("nextBtn").classList.add("hidden");
     $("overlay").classList.remove("hidden", "play");
@@ -3016,6 +3056,7 @@ export class Game {
       <h3>选择机甲蛇</h3><div class="cards snake-cards" id="snakeCards">${cards}</div>
       <div class="snake-dots" id="snakeDots">${SNAKE_IDS.map((id) => `<i class="${id === this.save.data.char ? "on" : ""}" data-snake="${id}"></i>`).join("")}</div>
       <div class="snake-summary" id="snakeSummary"><b>当前选中机甲蛇：${cur.name}</b><div>被动：${cur.passive}</div><div>大招 ${cur.ultName}：${cur.ultDesc}</div></div>
+      ${this.protocolBarHtml()}
       <div class="menu-actions">
         <button data-act="start" data-hot="1">开始远征</button>
         ${this.heatCapsuleHtml()}
@@ -3095,7 +3136,7 @@ export class Game {
         .join("");
       return `<div class="evo-col"><h3>${g.name}</h3>${items}</div>`;
     }).join("");
-    $("overlay").innerHTML = `<div class="panel evo-panel"><div class="evo-sticky"><h2>进化树</h2><button class="alt evo-back" data-act="menu">返回（Esc）</button><div class="sub">蛇魂 ${this.save.data.souls}</div></div><div class="evo-tree">${cols}</div></div>`;
+    $("overlay").innerHTML = `<div class="panel evo-panel"><div class="evo-sticky"><h2>进化树</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button><div class="sub">蛇魂 ${this.save.data.souls}</div></div><div class="evo-tree">${cols}</div></div>`;
   }
 
   showCodex(): void {
@@ -3122,7 +3163,7 @@ export class Game {
     } else {
       body = BOSSES.map((b, i) => `<div class="mi codex-card"><b>${b.name}</b><div>生命 ${b.hp} · 伤害 ${b.dmg} · 半径 ${b.radius}</div><div>${CHAPTERS[Math.min(3, i)].name}</div></div>`).join("");
     }
-    $("overlay").innerHTML = `<div class="panel evo-panel codex-panel"><div class="evo-sticky"><h2>进化图鉴</h2><button class="alt evo-back" data-act="${this.run ? "pauseBack" : "menu"}">返回（Esc）</button></div><div class="codex-tabs">${tabs.map(([id, name]) => `<button class="${tab === id ? "" : "alt"}" data-act="codexTab" data-arg="${id}">${name}</button>`).join("")}</div><div class="grid">${body}</div></div>`;
+    $("overlay").innerHTML = `<div class="panel evo-panel codex-panel"><div class="evo-sticky"><h2>进化图鉴</h2><button class="alt evo-back" data-act="${this.run ? "pauseBack" : "menu"}">返回<span class="kbd-hint">（Esc）</span></button></div><div class="codex-tabs">${tabs.map(([id, name]) => `<button class="${tab === id ? "" : "alt"}" data-act="codexTab" data-arg="${id}">${name}</button>`).join("")}</div><div class="grid">${body}</div></div>`;
     this.paintShopIcons();
   }
 
@@ -3229,7 +3270,7 @@ export class Game {
       .join("");
     const lockedN = R.shopLocked.filter(Boolean).length;
     const nextZone = R.route ? ROUTES[R.route].name : "未选定战区";
-    const rerollCost = shopRerollCost(R.heat, R.shopRerollN);
+    const rerollCost = shopRerollWithProtocol(shopRerollCost(R.heat, R.shopRerollN), this.protocolMods());
     const rerollText = shopRerollLabel(R.shopFreeRefresh, R.blackMarket, rerollCost);
     this.hideInspect(false);
     $("overlay").classList.remove("hidden");
@@ -3397,7 +3438,7 @@ export class Game {
     this.hideMicroGuide();
     this.applySettleScene(win);
     $("overlay").classList.remove("hidden");
-    $("overlay").innerHTML = `<div class="panel evo-panel settle-panel"><div class="evo-sticky"><h2>${win ? "远征胜利" : "远征结束"}</h2><button class="alt evo-back" data-act="menu">返回（Esc）</button></div>
+    $("overlay").innerHTML = `<div class="panel evo-panel settle-panel"><div class="evo-sticky"><h2>${win ? "远征胜利" : "远征结束"}</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button></div>
       <div class="settle-hero"><img class="settle-banner" alt="${win ? "凯旋" : "失联"}" src="${assetUrl(win ? "bg/victory_banner.webp" : "bg/defeat_banner.webp")}" /></div>
       ${this.rankBannerHtml()}
       ${this.run.daily ? `<div class="daily-settle"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><span class="daily-badge">今日挑战</span>${this.dailyRefresh ? `<span class="daily-best">刷新今日最佳</span>` : ""}${this.dailyFirstClear ? `<span class="daily-best">首通 +${DAILY_RULES.firstClearSouls} 蛇魂</span>` : ""}</div>` : ""}
@@ -3429,6 +3470,7 @@ export class Game {
       <div class="settle-build-row"><span>芯片 ${summary.chipCount}</span>${chips}</div>
       <div class="settle-build-row"><span>最高 Combo ${summary.maxCombo}</span><span>破部位 ${summary.partsBroken}</span></div>
       <div class="settle-build-row"><span>赏金合约 ${this.run.bountyWins}</span><span>赏金币 ${this.run.bountyGold}</span><span>赏金蛇魂 ${this.run.bountySouls}</span><span>擦弹 ${this.run.grazeCount}</span></div>
+      ${this.settleAnalyticsHtml()}
     </div>`;
   }
 
@@ -3460,7 +3502,7 @@ export class Game {
     $("overlay").classList.remove("hidden", "settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel pause-panel"><h2>暂停</h2>
       ${this.pauseBuildHtml()}
-      <button data-act="resume">继续 (Esc)</button>
+      <button data-act="resume">继续<span class="kbd-hint"> (Esc)</span></button>
       <button class="alt" data-act="settings">设置</button>
       <button class="alt" data-act="codex">图鉴</button>
       <button class="abandon-btn ${this.abandonConfirm.armed ? "armed" : ""}" data-act="abandon">${abandonButtonLabel(this.abandonConfirm.armed)}</button>
@@ -3495,11 +3537,20 @@ export class Game {
     const heats = HEAT_LEVELS.filter((h) => h.lv > 0 && h.lv <= this.run!.heat)
       .map((h) => `<div class="pause-heat">Heat ${h.lv} ${h.name} · ${h.desc}</div>`)
       .join("") || `<div class="sub">当前 Heat 0 · 无额外词条</div>`;
+    const daily = this.run.daily
+      ? `<h3>每日挑战词条</h3><div class="pause-daily">${this.run.dailyAffixes
+          .map((id) => {
+            const a = dailyAffixById(id as Parameters<typeof dailyAffixById>[0]);
+            return `<span class="daily-affix ${a.tone} pause-daily-tag">${a.name}</span>`;
+          })
+          .join("")}</div>`
+      : "";
     return `<div class="pause-build">
       <h3>流派羁绊</h3><div class="synergy-bar">${bonds}</div>
       <h3>武装编队</h3><div class="chip-strip pause-weapons">${weapons || `<span class="sub">尚未装备武器</span>`}</div>
       <h3>机甲芯片</h3><div class="chip-strip">${chips}</div>
       <h3>Heat 词条</h3><div class="pause-heats">${heats}</div>
+      ${daily}
     </div>`;
   }
 
@@ -3516,6 +3567,7 @@ export class Game {
       this.save.persist();
       this.showMenu();
     } else if (act === "start") this.startRun();
+    else if (act === "protocol") this.pickProtocol(arg);
     else if (act === "daily") this.showDailyModal();
     else if (act === "dailyStart") this.startDailyRun();
     else if (act === "inspectW") this.showInspect("weapon", arg);
@@ -3550,6 +3602,15 @@ export class Game {
     } else if (act === "setDmg") {
       this.settings.dmgNumbers = !this.settings.dmgNumbers;
       this.applySettings();
+      this.showSettings(this.settingsFrom);
+    } else if (act === "setTurn") {
+      this.settings.turnFeel = arg === "agile" ? "agile" : "standard";
+      this.applySettings();
+      this.showSettings(this.settingsFrom);
+    } else if (act === "setMotion") {
+      this.settings.reduceMotion = !this.settings.reduceMotion;
+      this.applySettings();
+      this.resetWeather(chapterOf(this.run?.wave || 0));
       this.showSettings(this.settingsFrom);
     } else if (act === "settingsBack") {
       if (this.settingsFrom === "pause") {
@@ -3817,8 +3878,10 @@ export class Game {
     this.world.scale.set(this.zoom);
     this.world.x = this.viewW / 2 - this.cam.x * this.zoom + shakeX;
     this.world.y = this.viewH / 2 - this.cam.y * this.zoom + shakeY;
+    this.weatherFx.clear();
     this.fx.clear();
     this.fxTop.clear();
+    this.drawWeather();
     const ch = CHAPTERS[chapter];
     this.fx.rect(0, 0, ARENA.width, ARENA.height).fill({ color: ch.bg, alpha: 0.18 });
     this.drawArenaWalls(ch.accent);
@@ -3904,6 +3967,7 @@ export class Game {
       this.fx.circle(p.x, p.y, p.size * (p.life / p.max)).fill({ color: p.color, alpha: Math.max(0.15, p.life / p.max) });
     });
     this.syncSprites();
+    this.drawBossReticle();
     this.drawFloats();
     if (this.cutin) this.drawCutinBanner();
   }
@@ -4085,7 +4149,7 @@ export class Game {
             this.fx.circle(s.x, s.y, 30 + this.dashVis * 6).stroke({ width: 2.4, color: 0x7dffe8, alpha: 0.28 + this.dashVis * 0.45 });
           }
           if (this.run.coilGuardT > 0) {
-            const g = this.run.coilGuardT / JUICE.coilGuard;
+            const g = this.run.coilGuardT / coilGuardDuration(this.protocolMods());
             this.fx.circle(s.x, s.y, 34).stroke({ width: 3, color: 0x7dffe8, alpha: 0.35 + 0.4 * g });
             this.fx.circle(s.x, s.y, 38).stroke({ width: 2, color: 0xffd24a, alpha: 0.28 + 0.35 * g });
           }
@@ -4211,7 +4275,7 @@ export class Game {
         const br = s.branch3 || s.branch5 ? `<span class="br">${(s.branch5 || s.branch3 || "").slice(-2)}</span>` : "";
         const sh = s.kind === "heavy" && (s.shield || 0) > 0 ? `<div class="hp shield"><i style="width:${Math.min(100, ((s.shield || 0) / CHIP_RULES.heavyShield) * 100)}%"></i></div>` : "";
         const lag = Math.max(s.hp, s.hpLag || s.hp);
-        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${ (s.flash || 0) > 0 ? "hit" : ""}" data-inspect-seg="${i}">${s.weaponId ? `<button type="button" class="inspect-btn mini" data-act="inspectSeg" data-arg="${i}" aria-label="武器详情">i</button>` : ""}<span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${Math.max(0, (lag / s.maxHp) * 100)}%"></b><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
+        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${ (s.flash || 0) > 0 ? "hit" : ""} ${s.weaponId ? "inspectable" : ""}" data-inspect-seg="${i}" ${s.weaponId ? `data-act="inspectSeg" data-arg="${i}" role="button" tabindex="0" aria-label="武器详情"` : ""}><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${Math.max(0, (lag / s.maxHp) * 100)}%"></b><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
       })
       .join("") + (normals ? `<div class="segchip normal-count">${svgIcon("seg-normal", 16)}<span>普通节 ×${normals}</span></div>` : "");
     const boss = this.enemies.find((e) => e.boss);
@@ -4220,6 +4284,7 @@ export class Game {
       .map((id) => `<button type="button" class="chip-slot ${(R.chipPulse[id] || 0) > 0 ? "pulse" : ""}" data-act="chipTip" data-arg="${id}" title="${CHIPS[id].name}：${CHIPS[id].desc}">${chipIcon(id, 16)}</button>`)
       .join("");
     this.syncCrisisHud();
+    this.syncLowHpWarn();
     const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${CHIPS[this.chipTip].name}：${CHIPS[this.chipTip].desc}</div>` : "";
     const nextBtn = document.getElementById("nextBtn");
     if (nextBtn && nextBtn.parentElement !== $("app")) $("app").appendChild(nextBtn);
@@ -4271,7 +4336,7 @@ export class Game {
         </div>
         <div class="hud-tr-actions" id="hudTrActions"></div>
       </div>
-      <div class="hud-bc"><div class="segstrip">${chips}</div></div>`;
+      <div class="hud-bc"><div class="segstrip formation-minibar">${chips}</div></div>`;
     this.drawMinimap();
     this.syncRestNextBtn();
     this.syncTouchSkillReady();
@@ -4363,7 +4428,7 @@ export class Game {
     if (R.qCd > SKILLS.buffer) return;
     if (R.qCd > 0 && !this.input.buffered("q", this.time, SKILLS.buffer) && !this.input.qQueued) return;
     if (R.qCd > 0) return;
-    R.qCd = SKILLS.overclockCd;
+    R.qCd = skillCooldown(SKILLS.overclockCd, this.protocolMods());
     R.overclockT = SKILLS.overclockDur;
     this.skillFlash.q = 0.28;
     this.input.consume("q");
@@ -4375,7 +4440,7 @@ export class Game {
     const R = this.run;
     if (!R || this.state !== "play") return;
     if (R.eCd > 0) return;
-    R.eCd = SKILLS.pulseCd;
+    R.eCd = skillCooldown(SKILLS.pulseCd, this.protocolMods());
     R.pulseT = SKILLS.pulseShieldDur;
     this.skillFlash.e = 0.28;
     this.input.consume("e");
@@ -4708,7 +4773,7 @@ export class Game {
     this.state = "menu";
     this.evoOpen = true;
     $("overlay").classList.remove("hidden", "play");
-    $("overlay").innerHTML = `<div class="panel evo-panel heat-modal"><div class="evo-sticky"><h2>远征热度配置</h2><button class="alt evo-back" data-act="menu">返回（Esc）</button><div class="sub">选择本局 Heat，未解锁档位保持锁定。</div></div>${this.heatPickerHtml()}</div>`;
+    $("overlay").innerHTML = `<div class="panel evo-panel heat-modal"><div class="evo-sticky"><h2>远征热度配置</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button><div class="sub">选择本局 Heat，未解锁档位保持锁定。</div></div>${this.heatPickerHtml()}</div>`;
   }
 
   medalImg(key: string, cls: string, alt: string): string {
@@ -5189,7 +5254,7 @@ export class Game {
       })
       .join("");
     $("overlay").classList.remove("hidden", "play");
-    $("overlay").innerHTML = `<div class="panel evo-panel ach-panel"><div class="evo-sticky"><h2>成就勋章</h2><button class="alt evo-back" data-act="menu">返回（Esc）</button><div class="sub">蛇魂 ${this.save.data.souls} · 进化点 ${this.save.data.evoPoints}</div></div>
+    $("overlay").innerHTML = `<div class="panel evo-panel ach-panel"><div class="evo-sticky"><h2>成就勋章</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button><div class="sub">蛇魂 ${this.save.data.souls} · 进化点 ${this.save.data.evoPoints}</div></div>
       <div class="ach-cats">${(["basic", "build", "skill", "endgame", "endless"] as AchCategory[]).map((c) => `<span class="ach-cat">${this.medalImg(ACH_CATEGORY_MEDAL[c], "ach-medal", ACH_CATEGORY_NAME[c])}${ACH_CATEGORY_NAME[c]}</span>`).join("")}</div>
       <div class="ach-filters"><button class="${this.achFilter === "all" ? "" : "alt"}" data-act="achFilter" data-arg="all">全部</button><button class="${this.achFilter === "done" ? "" : "alt"}" data-act="achFilter" data-arg="done">已达成</button><button class="${this.achFilter === "todo" ? "" : "alt"}" data-act="achFilter" data-arg="todo">未达成</button><button class="gold" data-act="claimAchs">一键领取蛇魂</button></div>
       <div class="ach-list">${rows}</div></div>`;
@@ -5209,12 +5274,14 @@ export class Game {
     $("overlay").classList.remove("hidden");
     const vol = volumeTier(this.settings.volume);
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
-    $("overlay").innerHTML = `<div class="panel evo-panel settings-panel"><div class="evo-sticky"><h2>设置</h2><button class="alt evo-back" data-act="settingsBack">返回（Esc）</button></div>
+    $("overlay").innerHTML = `<div class="panel evo-panel settings-panel"><div class="evo-sticky"><h2>设置</h2><button class="alt evo-back" data-act="settingsBack">返回<span class="kbd-hint">（Esc）</span></button></div>
       <div class="set-row"><span>音量 ${Math.round(this.settings.volume * 100)}</span><button class="${vol === 40 ? "set-on" : "set-off"}" data-act="setVol" data-arg="40">低</button><button class="${vol === 85 ? "set-on" : "set-off"}" data-act="setVol" data-arg="85">标准</button><button class="${vol === 100 ? "set-on" : "set-off"}" data-act="setVol" data-arg="100">高</button></div>
       <div class="set-row"><span>背景音乐</span><button class="${this.settings.bgm ? "set-on" : "set-off"}" data-act="setBgm">${this.settings.bgm ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>屏幕震动</span><button class="${this.settings.shake === "off" ? "set-on" : "set-off"}" data-act="setShake" data-arg="off">关闭</button><button class="${this.settings.shake === "gentle" ? "set-on" : "set-off"}" data-act="setShake" data-arg="gentle">轻柔</button><button class="${this.settings.shake === "standard" ? "set-on" : "set-off"}" data-act="setShake" data-arg="standard">标准</button></div>
       <div class="set-row"><span>顿帧 Hitstop</span><button class="${this.settings.hitstop ? "set-on" : "set-off"}" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
+      <div class="set-row"><span>转向手感</span><button class="${this.settings.turnFeel !== "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="standard">标准平滑</button><button class="${this.settings.turnFeel === "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="agile">敏捷响应</button></div>
+      <div class="set-row"><span>减弱动态效果</span><button class="${this.settings.reduceMotion ? "set-on" : "set-off"}" data-act="setMotion">${this.settings.reduceMotion ? "开启" : "关闭"}</button></div>
     </div>`;
   }
 
@@ -5487,7 +5554,7 @@ export class Game {
   applyDashEnergyDaily(energy: number, dashing: boolean, dt: number): number {
     const mul = this.dailyMods().dashCdMul;
     if (dashing && energy > 0) return Math.max(0, energy - MOVE.dashCost * mul * dt);
-    if (!dashing) return Math.min(MOVE.energyMax, energy + (MOVE.dashRegen / Math.max(0.2, mul)) * dt);
+    if (!dashing) return Math.min(MOVE.energyMax, energy + (dashRegenWithProtocol(MOVE.dashRegen, this.protocolMods()) / Math.max(0.2, mul)) * dt);
     return energy;
   }
 
@@ -5499,7 +5566,7 @@ export class Game {
     const same = rec.lastDate === brief.date;
     $("overlay").classList.remove("hidden", "play");
     $("overlay").classList.add("menu-hangar");
-    $("overlay").innerHTML = `<div class="panel evo-panel daily-panel"><div class="evo-sticky"><h2>每日远征</h2><button class="alt evo-back" data-act="menu">返回（Esc）</button></div>
+    $("overlay").innerHTML = `<div class="panel evo-panel daily-panel"><div class="evo-sticky"><h2>每日远征</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button></div>
       <div class="daily-hero"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><div>
         <div class="daily-date">今日日期 ${brief.date}</div>
         <div>确定性种子 ${brief.seedLabel}</div>
@@ -5529,6 +5596,7 @@ export class Game {
         const fired = tickCapacitor(g, { dt, near, coiled: false, chargedByShot }).fired;
         if (fired) {
           this.fireCapacitor(g);
+          this.noteGizmoTrigger();
           this.noteBounty("gizmo_master", 1);
         }
       } else if (g.kind === "heatvent") {
@@ -5536,6 +5604,7 @@ export class Game {
         if (st.erupt) {
           if (!this.heatVentLatch.has(g.id)) {
             this.heatVentLatch.add(g.id);
+            this.noteGizmoTrigger();
             this.noteBounty("gizmo_master", 1);
           }
         } else this.heatVentLatch.delete(g.id);
@@ -5558,12 +5627,16 @@ export class Game {
         const trigger = dist(head.x, head.y, g.x, g.y) <= GIZMO.frost.triggerR;
         if (tickFrostPillar(g, dt, trigger).fired) {
           this.fireFrost(g);
+          this.noteGizmoTrigger();
           this.noteBounty("gizmo_master", 1);
         }
       } else {
         const wasIdle = g.phase !== "active";
         const pulling = tickGravityAnchor(g, dt).pulling;
-        if (pulling && wasIdle) this.noteBounty("gizmo_master", 1);
+        if (pulling && wasIdle) {
+          this.noteGizmoTrigger();
+          this.noteBounty("gizmo_master", 1);
+        }
         if (pulling) {
           for (const e of this.enemies) {
             if (e.dead || e.boss) continue;
@@ -5825,6 +5898,7 @@ export class Game {
         dashing: this.dashHeld,
       },
       threats,
+      grazeUltCapOf(this.protocolMods()),
     );
     if (!result.triggered) return;
     this.grazeCd = result.cooldown;
@@ -5991,6 +6065,143 @@ export class Game {
     this.renderHud();
   }
 
+  protocolMods(): ProtocolMods {
+    if (this.run) return activeProtocol(this.run.protocol, this.run.daily);
+    return activeProtocol(this.save.data.selectedProtocol, false);
+  }
+
+  pickProtocol(arg: string): void {
+    const id = (PROTOCOL_IDS as string[]).includes(arg) ? (arg as ProtocolId) : "standard";
+    this.save.data.selectedProtocol = id;
+    this.save.persist();
+    this.showMenu();
+  }
+
+  protocolBarHtml(): string {
+    const cur = this.save.data.selectedProtocol || "standard";
+    const def = PROTOCOLS[cur] || PROTOCOLS.standard;
+    const caps = PROTOCOL_IDS.map((id) => {
+      const p = PROTOCOLS[id];
+      return `<button type="button" class="protocol-cap ${cur === id ? "sel" : ""}" data-act="protocol" data-arg="${id}" title="${p.plus}；${p.minus}">${p.name}</button>`;
+    }).join("");
+    return `<div class="protocol-bar" id="protocolBar"><span class="protocol-kicker">核心协议</span>${caps}<span class="protocol-hint">${def.plus} · ${def.minus}</span></div>`;
+  }
+
+  settleAnalyticsHtml(): string {
+    if (!this.run) return "";
+    const top = topWeaponShares(this.run.dmgByWeapon, 3);
+    const rows = top.length
+      ? top
+          .map((row) => {
+            const name = weaponShareName(row.id, (id) => WEAPONS[id as keyof typeof WEAPONS]?.name);
+            const pct = Math.round(row.pct * 100);
+            return `<div class="dmg-share-row"><span>${name}</span><span>${pct}%</span><i style="width:${pct}%"></i></div>`;
+          })
+          .join("")
+      : `<div class="sub">本局尚未形成武器伤害构成</div>`;
+    return `<div class="settle-analytics">
+      <div class="dmg-share"><b>伤害构成 Top 3</b>${rows}</div>
+      <div class="settle-highlights">
+        <span>最高连击 ${this.run.maxCombo}</span>
+        <span>擦弹 ${this.run.grazeCount}</span>
+        <span>赏金 ${this.run.bountyWins}</span>
+        <span>机关 ${this.run.gizmosTriggered}</span>
+      </div>
+    </div>`;
+  }
+
+  resetWeather(chapter: number): void {
+    const silent = this.settings.reduceMotion && this.settings.shake === "off";
+    this.weather.reset(chapter, this.settings.reduceMotion, silent);
+  }
+
+  tickR12(dt: number): void {
+    if (this.state !== "play" && this.state !== "cutin") return;
+    this.weather.tick(dt, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
+  }
+
+  drawWeather(): void {
+    if (this.weather.budget <= 0) return;
+    const kind = this.weather.kind;
+    if (kind === "ember" && !this.settings.reduceMotion) {
+      const x0 = this.cam.x - this.viewW / (2 * this.zoom);
+      const y0 = this.cam.y - this.viewH / (2 * this.zoom);
+      const w = this.viewW / this.zoom;
+      const h = this.viewH / this.zoom;
+      this.weatherFx.rect(x0, y0, w, 28).fill({ color: 0xff7a22, alpha: 0.05 });
+      this.weatherFx.rect(x0, y0 + h - 28, w, 28).fill({ color: 0xff7a22, alpha: 0.05 });
+    }
+    this.weather.forEachAlive((p) => {
+      const a = Math.min(0.42, WEATHER.alpha + 0.1) * Math.max(0.35, p.life / Math.max(0.2, p.max));
+      if (kind === "rain") {
+        if (p.kind) this.weatherFx.circle(p.x, p.y, p.size).stroke({ width: 1.4, color: 0x67e8f9, alpha: a * 0.75 });
+        else this.weatherFx.moveTo(p.x, p.y).lineTo(p.x - 10, p.y - 22).stroke({ width: 1.35, color: 0x7dd3fc, alpha: a });
+      } else if (kind === "ember") {
+        this.weatherFx.circle(p.x, p.y, p.size).fill({ color: 0xff9a3c, alpha: a });
+      } else if (kind === "frost") {
+        if (p.kind) this.weatherFx.circle(p.x, p.y, p.size).fill({ color: 0xb8f4ff, alpha: a * 0.5 });
+        else {
+          for (let i = 0; i < 6; i++) {
+            const a0 = p.rot + (i * Math.PI) / 3;
+            const a1 = p.rot + ((i + 1) * Math.PI) / 3;
+            this.weatherFx.moveTo(p.x + Math.cos(a0) * p.size, p.y + Math.sin(a0) * p.size).lineTo(p.x + Math.cos(a1) * p.size, p.y + Math.sin(a1) * p.size);
+          }
+          this.weatherFx.stroke({ width: 1.2, color: 0xd8fbff, alpha: a });
+        }
+      } else if (p.kind) {
+        this.weatherFx.circle(p.x, p.y, p.size).stroke({ width: 1.3, color: 0xc084fc, alpha: a * 0.75 });
+      } else {
+        this.weatherFx.circle(p.x, p.y, p.size).fill({ color: iGold(p.rot), alpha: a });
+      }
+    });
+  }
+
+  drawBossReticle(): void {
+    const targets = bossReticleTargets(this.bossParts, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
+    for (const t of targets) {
+      const sx = (t.x - this.cam.x) * this.zoom + this.viewW / 2;
+      const sy = (t.y - this.cam.y) * this.zoom + this.viewH / 2;
+      const rot = this.settings.reduceMotion ? 0 : this.time * 2.2;
+      this.fxTop.circle(sx, sy, 16).stroke({ width: 2, color: 0x67e8f9, alpha: 0.9 });
+      this.fxTop.circle(sx, sy, 10).stroke({ width: 1.6, color: 0xf59e0b, alpha: 0.85 });
+      for (let i = 0; i < 4; i++) {
+        const a = rot + (i * Math.PI) / 2;
+        this.fxTop.moveTo(sx + Math.cos(a) * 12, sy + Math.sin(a) * 12).lineTo(sx + Math.cos(a) * 20, sy + Math.sin(a) * 20).stroke({ width: 2, color: i % 2 ? 0xf59e0b : 0x67e8f9, alpha: 0.95 });
+      }
+    }
+  }
+
+  noteGizmoTrigger(): void {
+    if (this.run) this.run.gizmosTriggered += 1;
+  }
+
+  syncLowHpWarn(): void {
+    const el = document.getElementById("lowHpWarn");
+    if (!el) return;
+    const head = this.run?.segs[0];
+    const on = !!(this.run && this.state === "play" && head && lowHpWarnActive(head.hp, head.maxHp, this.settings.reduceMotion));
+    el.classList.toggle("hidden", !on);
+    el.classList.toggle("on", on);
+  }
+
+  stageR12Weather(): void {
+    if (!this.run) this.startRun();
+    this.startWave();
+    this.resetWeather(chapterOf(this.run?.wave || 0));
+    this.weather.tick(0.2, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
+    this.renderWorld();
+    this.renderHud();
+  }
+
+  stageR12LowHp(): void {
+    if (!this.run) this.startRun();
+    this.startWave();
+    if (!this.run) return;
+    this.run.segs[0].hp = this.run.segs[0].maxHp * 0.2;
+    this.syncLowHpWarn();
+    this.renderHud();
+  }
+
   exposeDebug(): void {
     const api = {
       game: this,
@@ -6010,6 +6221,17 @@ export class Game {
       stageR11Mutator: () => this.stageR11Mutator(),
       stageR11Graze: () => this.stageR11Graze(),
       stageR11Fusion: () => this.stageR11Fusion(),
+      stageR12Weather: () => this.stageR12Weather(),
+      stageR12LowHp: () => this.stageR12LowHp(),
+      r12State: () => ({
+        protocol: this.run?.protocol || this.save.data.selectedProtocol,
+        weatherAlive: this.weather.alive,
+        weatherKind: this.weather.kind,
+        weatherBudget: this.weather.budget,
+        gizmosTriggered: this.run?.gizmosTriggered || 0,
+        lowHp: !!document.getElementById("lowHpWarn")?.classList.contains("on"),
+        reticle: bossReticleTargets(this.bossParts, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom).length,
+      }),
       r11State: () => ({
         bounty: this.bounty,
         grazeCd: this.grazeCd,
@@ -6151,7 +6373,10 @@ export class Game {
         this.giveWeapon("tesla", 1);
         this.giveWeapon("frost", 1);
         if (!this.run.chips.includes("coil_cd")) this.run.chips.push("coil_cd");
-        this.run.dmgByWeapon = { blaster: 6200, tesla: 4100, coil: 2800, subgun: 1900 };
+        this.run.dmgByWeapon = { blaster: 6200, tesla: 4100, coil: 2800, subgun: 1900, stormgun: 3600 };
+        this.run.grazeCount = Math.max(this.run.grazeCount, 9);
+        this.run.bountyWins = Math.max(this.run.bountyWins, 2);
+        this.run.gizmosTriggered = Math.max(this.run.gizmosTriggered, 4);
         this.save.data.gloryHeat10 = true;
         this.runEnd(true);
       },
@@ -6288,6 +6513,10 @@ export class Game {
 
 function overlayHidden(): boolean {
   return $("overlay").classList.contains("hidden");
+}
+
+function iGold(rot: number): number {
+  return Math.sin(rot) > 0 ? 0xf5d76e : 0xc084fc;
 }
 
 function bossName(e: Enemy): string {
