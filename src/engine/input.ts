@@ -1,4 +1,4 @@
-import { headingFromKeys } from "../gameplay/movement";
+import { headingFromKeys, mouseAimHeading } from "../gameplay/movement";
 
 export class Input {
   keys = new Set<string>();
@@ -51,7 +51,7 @@ export class Input {
       const wx = (this.mouseX - viewW / 2) / zoom + camX;
       const wy = (this.mouseY - viewH / 2) / zoom + camY;
       this.pointerWorld = { x: wx, y: wy };
-      return Math.atan2(wy - headY, wx - headX);
+      return mouseAimHeading(headX, headY, wx, wy);
     }
     return null;
   }

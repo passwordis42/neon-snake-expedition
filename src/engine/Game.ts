@@ -16,8 +16,10 @@ import {
   type PocketId,
 } from "../config/campaign";
 import { ENEMY, enemyPool, scaleDmg, scaleHp } from "../config/enemies";
-import { META } from "../config/meta";
+import { META, META_GROUPS } from "../config/meta";
 import { PERKS, RARITY } from "../config/perks";
+import { CHIP_PRICE, CHIP_RULES, CHIPS, hasChip, isChapterChipShopWave, rollChipChoices, type ChipId } from "../config/chips";
+import { branchName, branchesFor, type BranchSlot } from "../config/branches";
 import {
   SEG,
   normalMaxHp,
@@ -32,6 +34,7 @@ import {
   WEAPONS,
   computeSynergy,
   findEvolution,
+  schoolBond,
   slotBand,
   weaponCooldown,
   weaponDamage,
@@ -40,13 +43,38 @@ import {
 import { detectCoil, coilDamage, insideCoil, shouldExecute } from "../gameplay/coil";
 import { fuseNormals, heavySubgunMul } from "../gameplay/fusion";
 import { applyAppleHeal, appleHealAmount, missingHp, repairAll } from "../gameplay/heal";
-import { applyDashEnergy, currentSpeed, steerHeading } from "../gameplay/movement";
+import {
+  absorbShield,
+  appleSurgeRateOf,
+  applySynergyBoost,
+  coilCooldownOf,
+  coilMinAreaOf,
+  detonateBonus,
+  fusionThresholdOf,
+  goldMulOf,
+  grantHeavyShields,
+  lastStandRateOf,
+  magnetRadiusOf,
+  overclockRateMul,
+  pickNanobotTarget,
+  resetLastStandWave,
+  restartRatioOf,
+  shockVulnMul,
+  subgunPierceOf,
+  superconductMul,
+  tickLastStand,
+  tryLastStand,
+  ultRefundOf,
+} from "../gameplay/chips";
+import { applyBranches, needsBranch } from "../gameplay/branches";
+import { applyDashEnergy, canDash, currentSpeed, nextDashLock, steerHeading, turnOmega } from "../gameplay/movement";
 import { PathTrail, sampleBody } from "../gameplay/path";
 import { circlesHit, clamp, dist, pick, rand, rnd, segDist } from "../gameplay/math";
 import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
 import { Input } from "./input";
 import { segIcon, snakeIcon, svgIcon, synergyIcon, weaponIcon } from "../ui/icons";
+import { branchIcon, chipIcon } from "../ui/chipIcons";
 import { drawHead, drawHull, drawTurret } from "../assets/procedural";
 import { assetUrl } from "../assets/assetUrl";
 
@@ -70,6 +98,11 @@ interface Seg {
   ang: number;
   aim: number;
   recoil: number;
+  branch3?: string;
+  branch5?: string;
+  shield?: number;
+  lastStandUsed?: boolean;
+  overloadT?: number;
 }
 
 interface Enemy {
@@ -93,10 +126,12 @@ interface Enemy {
   slowT: number;
   freezeT: number;
   vulnT: number;
+  shockT: number;
   poisonT: number;
   poisonDps: number;
   flash: number;
   dead: boolean;
+  phase?: number;
   segs?: { x: number; y: number; hp: number; maxHp: number }[];
   trail?: { x: number; y: number }[];
   windup?: number;
@@ -121,6 +156,11 @@ interface Bullet {
   slow?: number;
   freeze?: number;
   aoe?: number;
+  split?: number;
+  burn?: number;
+  src?: string;
+  critRate?: number;
+  critDmg?: number;
   flame?: boolean;
   orb?: boolean;
   boomer?: boolean;
@@ -189,6 +229,19 @@ interface Run {
   heat: boolean[];
   coilCd: number;
   uid: number;
+  chips: ChipId[];
+  chipPulse: Partial<Record<ChipId, number>>;
+  dmgByWeapon: Record<string, number>;
+  combo: number;
+  maxCombo: number;
+  comboT: number;
+  coilCount: number;
+  appleSurgeT: number;
+  nanobotT: number;
+  pendingBranches: { segId: number; slot: BranchSlot }[];
+  shopChip: ChipId | null;
+  runT: number;
+  dashLocked: boolean;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -246,6 +299,12 @@ export class Game {
   muzzles: { x: number; y: number; ang: number; t: number; color: number }[] = [];
   coilFx: { x: number; y: number; r: number; t: number } | null = null;
   floorChapter = -1;
+  hitstop = 0;
+  dashHeld = false;
+  afterChip: "rest" | "fight" | "shop" | null = null;
+  chipTip: ChipId | null = null;
+  edgeFlash = 0;
+  bossHitGate = 0;
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -347,6 +406,11 @@ export class Game {
       if (!el) return;
       this.onAct(el.dataset.act || "", el.dataset.arg || "");
     });
+    $("hud").addEventListener("click", (e) => {
+      const el = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
+      if (!el) return;
+      this.onAct(el.dataset.act || "", el.dataset.arg || "");
+    });
   }
 
   frame(): void {
@@ -354,6 +418,11 @@ export class Game {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt);
+      this.renderWorld();
+      return;
+    }
     if (this.cutin) {
       this.cutin.t -= dt;
       this.syncCutinDom();
@@ -368,9 +437,14 @@ export class Game {
     }
     if (this.state === "play" && this.run) {
       this.updatePlay(dt);
-    } else if (this.state === "dying" && this.run) {
-      this.bannerT -= dt;
-      if (this.bannerT <= 0) this.runEnd(this.run.wave >= CAMPAIGN);
+      this.audio.setCombatBeat(true);
+      this.audio.tickBeat(dt);
+    } else {
+      this.audio.setCombatBeat(false);
+      if (this.state === "dying" && this.run) {
+        this.bannerT -= dt;
+        if (this.bannerT <= 0) this.runEnd(this.run.wave >= CAMPAIGN);
+      }
     }
     this.renderWorld();
     this.hudTick += dt;
@@ -384,9 +458,23 @@ export class Game {
     const R = this.run!;
     const head = R.segs[0];
     const want = this.input.desiredHeading(head.x, head.y, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
-    if (want !== null) R.heading = steerHeading(R.heading, want, dt);
-    const dashing = this.input.dashing && R.energy > 0;
-    R.energy = applyDashEnergy(R.energy, this.input.dashing, dt);
+    R.dashLocked = nextDashLock(R.energy, R.dashLocked);
+    const dashing = canDash(R.energy, R.dashLocked, this.input.dashing);
+    if (want !== null) {
+      const omega = turnOmega(dashing, R.heading, want);
+      R.heading = steerHeading(R.heading, want, dt, omega);
+    }
+    if (dashing && !this.dashHeld) this.onDashStart();
+    this.dashHeld = dashing;
+    R.energy = applyDashEnergy(R.energy, dashing, dt);
+    R.dashLocked = nextDashLock(R.energy, R.dashLocked);
+    R.runT += dt;
+    R.appleSurgeT = Math.max(0, R.appleSurgeT - dt);
+    R.comboT = Math.max(0, R.comboT - dt);
+    if (R.comboT <= 0) R.combo = 0;
+    for (const id of Object.keys(R.chipPulse) as ChipId[]) {
+      R.chipPulse[id] = Math.max(0, (R.chipPulse[id] || 0) - dt);
+    }
     let spd = currentSpeed(dashing, R.energy, 1 + 0.06 * (R.perks.agile || 0));
     spd *= this.boostMul(head.x, head.y);
     head.x = clamp(head.x + Math.cos(R.heading) * spd * dt, ARENA.margin, ARENA.width - ARENA.margin);
@@ -475,6 +563,7 @@ export class Game {
       const a = Math.atan2(t.y - s.y, t.x - s.x);
       const shots = s.kind === "heavy" ? SUBGUN.heavyShots : 1;
       const dmg = SUBGUN.damage * this.dmgMul() * (s.kind === "heavy" ? heavySubgunMul(s.overclock) : 1);
+      const pierce = subgunPierceOf(R.chips);
       for (let k = 0; k < shots; k++) {
         this.spawnBullet(s.x, s.y, a + (k - (shots - 1) / 2) * 0.12, {
           spd: SUBGUN.bulletSpeed,
@@ -483,9 +572,14 @@ export class Game {
           color: "#8aa8a0",
           alpha: SUBGUN.bulletAlpha,
           life: SUBGUN.range / SUBGUN.bulletSpeed,
+          pierce,
+          src: "subgun",
         });
       }
-      s.cd = SUBGUN.cooldown * beat + delay;
+      const layers = R.segs.reduce((n, x) => n + (x.kind === "heavy" ? x.overclock : 0), 0);
+      const rate = overclockRateMul(layers, R.chips) * appleSurgeRateOf(R.chips, R.appleSurgeT);
+      s.cd = (SUBGUN.cooldown * beat) / Math.max(0.2, rate) + delay;
+      this.audio.shoot("sub");
       delay += SUBGUN.staggerMs / 1000;
       s.aim = a;
     }
@@ -496,13 +590,19 @@ export class Game {
     this.fireSubguns(dt);
     for (let i = 1; i < R.segs.length; i++) {
       const s = R.segs[i];
-      if ((s.kind !== "weapon" && s.kind !== "ultimate") || !s.weaponId || s.paralyzed) continue;
+      if ((s.kind !== "weapon" && s.kind !== "ultimate") || !s.weaponId) continue;
+      if (s.paralyzed && (s.overloadT || 0) <= 0) continue;
+      if (tickLastStand(s, dt)) continue;
       const left = R.segs[i - 1]?.weaponId || null;
       const right = R.segs[i + 1]?.weaponId || null;
-      const syn = computeSynergy(i, s.weaponId, left, right);
+      const syn = applySynergyBoost(computeSynergy(i, s.weaponId, left, right), R.chips);
+      const bond = schoolBond(R.segs.filter((x) => x.weaponId && WEAPONS[x.weaponId].tag === WEAPONS[s.weaponId!].tag).length);
+      const br = applyBranches(s.branch3, s.branch5);
       let rate = 1 + 0.1 * (R.perks.rapid || 0) + 0.3 * (R.perks.ammo || 0);
+      rate /= bond.cdMul;
+      rate *= appleSurgeRateOf(R.chips, R.appleSurgeT) * lastStandRateOf(s.overloadT || 0);
       if (R.char === "volt" && (left || right)) rate *= 1.1;
-      if (s.weaponId === "blade" || s.weaponId === "thousand") this.tickBlades(s, i, syn.dmgMul);
+      if (s.weaponId === "blade" || s.weaponId === "thousand") this.tickBlades(s, i, syn.dmgMul * br.dmg);
       s.cd -= dt * rate;
       if (s.cd > 0) continue;
       const fired = this.fireWeapon(s, i, syn);
@@ -511,8 +611,9 @@ export class Game {
         const mx = s.x + Math.cos(s.aim) * 22;
         const my = s.y + Math.sin(s.aim) * 22;
         this.muzzles.push({ x: mx, y: my, ang: s.aim, t: 0.08, color: parseInt(WEAPONS[s.weaponId].color.slice(1), 16) });
+        this.audio.shoot(WEAPONS[s.weaponId].fx);
       }
-      s.cd = fired ? weaponCooldown(s.weaponId, s.weaponLv) * syn.cdMul : 0.12;
+      s.cd = fired ? weaponCooldown(s.weaponId, s.weaponLv) * syn.cdMul * br.cd : 0.12;
     }
     if (R.perks.drone) {
       (R as Run & { droneT?: number }).droneT = ((R as Run & { droneT?: number }).droneT || 0) - dt;
@@ -534,15 +635,16 @@ export class Game {
   }
 
   tickBlades(s: Seg, _i: number, dmgMul: number): void {
-    const n = s.weaponId === "thousand" ? 6 : 1 + Math.floor(s.weaponLv / 2);
-    const rad = WEAPONS[s.weaponId!].range;
-    const dmg = weaponDamage(s.weaponId!, s.weaponLv) * this.dmgMul() * dmgMul;
+    const br = applyBranches(s.branch3, s.branch5);
+    const n = (s.weaponId === "thousand" ? 6 : 1 + Math.floor(s.weaponLv / 2)) + br.blades;
+    const rad = WEAPONS[s.weaponId!].range * br.rangeMul;
+    const dmg = weaponDamage(s.weaponId!, s.weaponLv) * this.dmgMul() * dmgMul * br.dmg;
     for (let k = 0; k < n; k++) {
       const a = this.time * 5 + k * ((Math.PI * 2) / n);
       const bx = s.x + Math.cos(a) * rad;
       const by = s.y + Math.sin(a) * rad;
       for (const e of this.enemies) {
-        if (!e.dead && circlesHit(bx, by, 10, e.x, e.y, e.r)) this.hurtEnemy(e, dmg * 0.08);
+        if (!e.dead && circlesHit(bx, by, 10, e.x, e.y, e.r)) this.hurtEnemy(e, dmg * 0.08, { src: s.weaponId || "blade", critRate: br.critRate, critDmg: br.critDmg });
       }
     }
   }
@@ -550,110 +652,112 @@ export class Game {
   fireWeapon(s: Seg, index: number, syn: ReturnType<typeof computeSynergy>): boolean {
     const id = s.weaponId!;
     const def = WEAPONS[id];
-    const range = def.range * syn.rangeMul * (1 + 0.15 * (this.run!.perks.eagle || 0));
-    const dmg = weaponDamage(id, s.weaponLv) * this.dmgMul() * syn.dmgMul;
+    const br = applyBranches(s.branch3, s.branch5);
+    const range = def.range * syn.rangeMul * br.rangeMul * (1 + 0.15 * (this.run!.perks.eagle || 0));
+    const bond = schoolBond(this.run!.segs.filter((x) => x.weaponId && WEAPONS[x.weaponId].tag === WEAPONS[id].tag).length);
+    const dmg = weaponDamage(id, s.weaponLv) * this.dmgMul() * syn.dmgMul * br.dmg * bond.dmgMul;
     const t = id === "mine" || id === "shockwave" || id === "plague" ? this.nearest(s.x, s.y, Math.max(range, 140)) : this.nearest(s.x, s.y, range);
     const aim = t ? Math.atan2(t.y - s.y, t.x - s.x) : s.ang;
     s.aim = aim;
-    const extra = this.run!.perks.multi || 0;
-    const hitOpt = { syn, slowed: syn.superconduct };
+    const extra = (this.run!.perks.multi || 0) + br.extraShots;
+    const hitOpt = { syn, slowed: syn.superconduct, src: id, critRate: br.critRate, critDmg: br.critDmg, slow: br.slow || undefined };
+    const shot = { split: br.split, burn: br.burn, src: id, critRate: br.critRate, critDmg: br.critDmg };
     switch (id) {
       case "blaster": {
         if (!t) return false;
         const n = 1 + (s.weaponLv >= 3 ? 1 : 0) + (s.weaponLv >= 5 ? 1 : 0) + extra;
-        for (let i = 0; i < n; i++) this.spawnBullet(s.x, s.y, aim + (i - (n - 1) / 2) * 0.12, { spd: 620, dmg, r: 5, color: def.color, alpha: 0.85, life: range / 620 });
-        this.audio.shoot();
+        for (let i = 0; i < n; i++) this.spawnBullet(s.x, s.y, aim + (i - (n - 1) / 2) * 0.12, { spd: 620, dmg, r: 5, color: def.color, alpha: 0.85, life: range / 620, ...shot, pierce: br.pierce });
         return true;
       }
       case "shotgun": {
         if (!t) return false;
         const n = 5 + s.weaponLv + extra;
-        for (let i = 0; i < n; i++) this.spawnBullet(s.x, s.y, aim + rnd(-0.38, 0.38), { spd: rnd(420, 560), dmg, r: 4, color: def.color, alpha: 0.85, life: range / 480 });
+        for (let i = 0; i < n; i++) this.spawnBullet(s.x, s.y, aim + rnd(-0.38, 0.38), { spd: rnd(420, 560), dmg, r: 4, color: def.color, alpha: 0.85, life: range / 480, ...shot, pierce: br.pierce });
         return true;
       }
       case "laser":
       case "zero": {
         if (!t) return false;
         const beams = id === "zero" ? 3 : 1;
-        for (let k = 0; k < beams; k++) this.beam(s.x, s.y, aim + (k - (beams - 1) / 2) * 0.22, range, id === "zero" ? 18 : 10, dmg, def.color, id === "zero" ? 1.5 : 0);
+        for (let k = 0; k < beams; k++) this.beam(s.x, s.y, aim + (k - (beams - 1) / 2) * 0.22, range, (id === "zero" ? 18 : 10) * br.aoeMul, dmg, def.color, id === "zero" ? 1.5 : 0, hitOpt);
         return true;
       }
       case "missile":
       case "cluster": {
         if (!t) return false;
-        this.spawnBullet(s.x, s.y, aim, { spd: 280, dmg, r: 7, color: def.color, alpha: 0.9, life: 2.4, homing: true, aoe: id === "cluster" ? 90 : 64 });
+        this.spawnBullet(s.x, s.y, aim, { spd: 280, dmg, r: 7, color: def.color, alpha: 0.9, life: 2.4, homing: true, aoe: (id === "cluster" ? 90 : 64) * br.aoeMul, ...shot, pierce: br.pierce });
         return true;
       }
       case "tesla":
       case "stormgun": {
         if (!t) return false;
-        if (id === "stormgun") this.spawnBullet(s.x, s.y, aim + rnd(-0.08, 0.08), { spd: 700, dmg, r: 4, color: def.color, alpha: 0.9, life: range / 700, pierce: 1 });
+        if (id === "stormgun") this.spawnBullet(s.x, s.y, aim + rnd(-0.08, 0.08), { spd: 700, dmg, r: 4, color: def.color, alpha: 0.9, life: range / 700, ...shot, pierce: 1 + br.pierce });
         this.hurtEnemy(t, dmg, hitOpt);
-        this.chain(t, id === "tesla" ? 2 + s.weaponLv : 2, dmg * 0.7);
+        this.chain(t, (id === "tesla" ? 2 + s.weaponLv : 2) + br.chain, dmg * 0.7, id);
         return true;
       }
       case "flamer":
       case "dragon": {
         if (!t) return false;
         const n = id === "dragon" ? 6 : 2;
-        for (let i = 0; i < n; i++) this.spawnBullet(s.x, s.y, aim + rnd(-0.28, 0.28), { spd: rnd(260, 340), dmg, r: 8, color: def.color, alpha: 0.7, life: range / 300, flame: true, pierce: 8, aoe: id === "dragon" ? 36 : 0 });
+        for (let i = 0; i < n; i++) this.spawnBullet(s.x, s.y, aim + rnd(-0.28, 0.28), { spd: rnd(260, 340), dmg, r: 8 * br.aoeMul, color: def.color, alpha: 0.7, life: range / 300, flame: true, aoe: id === "dragon" ? 36 * br.aoeMul : 0, ...shot, pierce: 8 + br.pierce });
         return true;
       }
       case "frost": {
         if (!t) return false;
-        this.spawnBullet(s.x, s.y, aim, { spd: 480, dmg, r: 6, color: def.color, alpha: 0.85, life: range / 480, pierce: 1 + s.weaponLv, slow: 1.6 });
+        this.spawnBullet(s.x, s.y, aim, { spd: 480, dmg, r: 6, color: def.color, alpha: 0.85, life: range / 480, ...shot, pierce: 1 + s.weaponLv + br.pierce, slow: Math.max(1.6, br.slow) });
         return true;
       }
       case "mine": {
         const tail = this.run!.segs[this.run!.segs.length - 1];
-        this.zones.push({ x: tail.x, y: tail.y, r: 28, t: 18, dps: 0, color: def.color, kind: "mine:" + dmg });
+        this.zones.push({ x: tail.x, y: tail.y, r: 28 * br.aoeMul, t: 18, dps: 0, color: def.color, kind: "mine:" + dmg });
         return true;
       }
       case "sniper": {
         if (!t) return false;
-        this.spawnBullet(s.x, s.y, aim, { spd: 980, dmg, r: 5, color: def.color, alpha: 0.95, life: range / 980, pierce: 2 + s.weaponLv });
+        this.spawnBullet(s.x, s.y, aim, { spd: 980, dmg, r: 5, color: def.color, alpha: 0.95, life: range / 980, ...shot, pierce: 2 + s.weaponLv + br.pierce });
         return true;
       }
       case "boomerang": {
         if (!t) return false;
-        this.spawnBullet(s.x, s.y, aim, { spd: 380, dmg, r: 10, color: def.color, alpha: 0.9, life: 3, pierce: 99, boomer: true, out: range, trav: 0, seg: index });
+        this.spawnBullet(s.x, s.y, aim, { spd: 380, dmg, r: 10, color: def.color, alpha: 0.9, life: 3, boomer: true, out: range, trav: 0, seg: index, ...shot, pierce: 99 });
         return true;
       }
       case "poison": {
         if (!t) return false;
-        this.spawnBullet(s.x, s.y, aim, { spd: 360, dmg: 0, r: 6, color: def.color, alpha: 0.9, life: dist(s.x, s.y, t.x, t.y) / 360, aoe: 70 });
-        this.zones.push({ x: t.x, y: t.y, r: 70, t: 3.2, dps: dmg, color: def.color, kind: "poison" });
+        this.spawnBullet(s.x, s.y, aim, { spd: 360, dmg: 0, r: 6, color: def.color, alpha: 0.9, life: dist(s.x, s.y, t.x, t.y) / 360, aoe: 70 * br.aoeMul, ...shot });
+        this.zones.push({ x: t.x, y: t.y, r: 70 * br.aoeMul, t: 3.2, dps: dmg, color: def.color, kind: "poison" });
         return true;
       }
       case "plasma": {
         if (!t) return false;
-        this.spawnBullet(s.x, s.y, aim, { spd: 180, dmg, r: 16, color: def.color, alpha: 0.85, life: range / 180, pierce: 99, orb: true });
+        this.spawnBullet(s.x, s.y, aim, { spd: 180, dmg, r: 16 * br.aoeMul, color: def.color, alpha: 0.85, life: range / 180, orb: true, ...shot, pierce: 99 });
         return true;
       }
       case "shockwave":
       case "plague": {
         if (!t) return false;
         for (const e of this.enemies) {
-          if (e.dead || dist(e.x, e.y, s.x, s.y) > range + e.r) continue;
+          if (e.dead || dist(e.x, e.y, s.x, s.y) > range * br.aoeMul + e.r) continue;
           this.hurtEnemy(e, dmg, hitOpt);
           if (id === "plague") {
             e.poisonT = 3;
             e.poisonDps = dmg * 0.3;
           }
           const d = dist(e.x, e.y, s.x, s.y) || 1;
-          e.x += ((e.x - s.x) / d) * 36;
-          e.y += ((e.y - s.y) / d) * 36;
+          e.x += ((e.x - s.x) / d) * (36 + br.knock);
+          e.y += ((e.y - s.y) / d) * (36 + br.knock);
         }
         return true;
       }
       case "thousand": {
         if (!t) return false;
-        for (let i = 0; i < 6; i++) this.spawnBullet(s.x, s.y, (i / 6) * Math.PI * 2, { spd: 340, dmg: dmg * 0.8, r: 10, color: def.color, alpha: 0.9, life: 0.7, pierce: 99 });
+        for (let i = 0; i < 6; i++) this.spawnBullet(s.x, s.y, (i / 6) * Math.PI * 2, { spd: 340, dmg: dmg * 0.8, r: 10, color: def.color, alpha: 0.9, life: 0.7, pierce: 99, src: id });
         return true;
       }
       case "starbreaker": {
         if (!t) return false;
-        this.beam(s.x, s.y, aim, 1800, 22, dmg, "#ffffff", 0);
+        this.beam(s.x, s.y, aim, 1800, 22, dmg, "#ffffff", 0, { src: id });
         return true;
       }
       default:
@@ -661,16 +765,16 @@ export class Game {
     }
   }
 
-  beam(x: number, y: number, a: number, len: number, width: number, dmg: number, _color: string, freeze: number): void {
+  beam(x: number, y: number, a: number, len: number, width: number, dmg: number, _color: string, freeze: number, opt?: { src?: string; critRate?: number; critDmg?: number; syn?: ReturnType<typeof computeSynergy> }): void {
     const x2 = x + Math.cos(a) * len;
     const y2 = y + Math.sin(a) * len;
     for (const e of this.enemies) {
       if (e.dead) continue;
-      if (segDist(e.x, e.y, x, y, x2, y2) < e.r + width) this.hurtEnemy(e, dmg, { freeze });
+      if (segDist(e.x, e.y, x, y, x2, y2) < e.r + width) this.hurtEnemy(e, dmg, { freeze, src: opt?.src, critRate: opt?.critRate, critDmg: opt?.critDmg, syn: opt?.syn });
     }
   }
 
-  chain(src: Enemy, n: number, dmg: number): void {
+  chain(src: Enemy, n: number, dmg: number, weapon = "tesla"): void {
     let cur = src;
     const used = new Set<number>([src.id]);
     for (let i = 0; i < n; i++) {
@@ -686,7 +790,7 @@ export class Game {
       }
       if (!best) break;
       used.add(best.id);
-      this.hurtEnemy(best, dmg);
+      this.hurtEnemy(best, dmg, { src: weapon });
       cur = best;
     }
   }
@@ -695,7 +799,7 @@ export class Game {
     x: number,
     y: number,
     a: number,
-    o: { spd: number; dmg: number; r: number; color: string; alpha: number; life: number; pierce?: number; homing?: boolean; aoe?: number; flame?: boolean; orb?: boolean; boomer?: boolean; out?: number; trav?: number; seg?: number; slow?: number; enemy?: boolean },
+    o: { spd: number; dmg: number; r: number; color: string; alpha: number; life: number; pierce?: number; homing?: boolean; aoe?: number; flame?: boolean; orb?: boolean; boomer?: boolean; out?: number; trav?: number; seg?: number; slow?: number; enemy?: boolean; split?: number; burn?: number; src?: string; critRate?: number; critDmg?: number },
   ): void {
     this.bullets.push({
       x,
@@ -706,6 +810,11 @@ export class Game {
       dmg: o.dmg,
       r: o.r,
       pierce: (o.pierce || 0) + (o.enemy ? 0 : this.run?.perks.pierce || 0),
+      split: o.split,
+      burn: o.burn,
+      src: o.src,
+      critRate: o.critRate,
+      critDmg: o.critDmg,
       color: o.color,
       alpha: o.alpha,
       enemy: o.enemy,
@@ -782,7 +891,17 @@ export class Game {
               dead = true;
               break;
             }
-            this.hurtEnemy(e, b.dmg, { slow: b.slow });
+            this.hurtEnemy(e, b.dmg, { slow: b.slow, src: b.src, critRate: b.critRate, critDmg: b.critDmg });
+            if (b.burn) {
+              e.poisonT = Math.max(e.poisonT, b.burn);
+              e.poisonDps = Math.max(e.poisonDps, b.dmg * 0.25);
+            }
+            if (b.split) {
+              for (let k = 0; k < b.split; k++) {
+                this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - (b.split - 1) / 2) * 0.4, { spd: 420, dmg: b.dmg * 0.45, r: 3, color: b.color, alpha: 0.8, life: 0.35, src: b.src });
+              }
+              b.split = 0;
+            }
             b.hit.add(e.id);
             if (b.pierce-- <= 0 && !b.orb) {
               dead = true;
@@ -837,14 +956,29 @@ export class Game {
     return best;
   }
 
-  hurtEnemy(e: Enemy, dmg: number, opt?: { slow?: number; freeze?: number; syn?: ReturnType<typeof computeSynergy> }): void {
+  hurtEnemy(e: Enemy, dmg: number, opt?: { slow?: number; freeze?: number; syn?: ReturnType<typeof computeSynergy>; src?: string; critRate?: number; critDmg?: number }): void {
     if (e.dead) return;
-    if (Math.random() < 0.05 + 0.08 * (this.run?.perks.crit || 0)) dmg *= 2;
+    const chips = this.run?.chips || [];
+    if (Math.random() < 0.05 + 0.08 * (this.run?.perks.crit || 0) + (opt?.critRate || 0)) dmg *= 2 + (opt?.critDmg || 0);
     if (e.vulnT > 0) dmg *= 1.5;
+    dmg *= shockVulnMul(e.shockT);
     if (e.freezeT > 0 && this.run?.char === "frost") dmg *= 1.35;
-    if (opt?.syn?.superconduct && e.slowT > 0) dmg *= 1.25;
-    if (opt?.syn?.detonate && e.poisonT > 0) dmg += 35;
-    const crit = dmg > 0 && Math.random() < 0.12;
+    if (opt?.syn?.superconduct && e.slowT > 0) dmg *= superconductMul(chips);
+    if (opt?.syn?.detonate && e.poisonT > 0) dmg += detonateBonus(chips);
+    const crit = dmg > 0 && Math.random() < 0.12 + (opt?.critRate || 0);
+    if (this.run && opt?.src) this.run.dmgByWeapon[opt.src] = (this.run.dmgByWeapon[opt.src] || 0) + dmg;
+    if (e.boss) {
+      this.bossHitGate -= 0.016;
+      const ratio = e.hp / e.maxHp;
+      const phase = ratio < 0.35 ? 2 : ratio < 0.7 ? 1 : 0;
+      if ((e.phase || 0) !== phase) {
+        e.phase = phase;
+        this.impact("boss", 0.052, 7);
+      } else if (this.bossHitGate <= 0 && dmg >= 40) {
+        this.bossHitGate = 0.45;
+        this.impact("boss", 0.04, 5);
+      }
+    }
     e.hp -= dmg;
     e.flash = 0.08;
     this.spawnFloat(e.x, e.y - e.r, String(Math.round(dmg)), crit ? "#ffe27a" : "#ffffff", crit ? 1.35 : 1);
@@ -860,7 +994,12 @@ export class Game {
     e.dead = true;
     this.burst(e.x, e.y, parseInt(e.color.slice(1), 16), e.boss ? 28 : 12, e.boss ? 220 : 140);
     this.shake = Math.max(this.shake, e.boss ? 10 : 3.2);
-    if (this.run) this.run.kills++;
+    if (this.run) {
+      this.run.kills++;
+      this.run.combo++;
+      this.run.comboT = 2.2;
+      this.run.maxCombo = Math.max(this.run.maxCombo, this.run.combo);
+    }
     if (e.xp) this.pickups.push({ x: e.x, y: e.y, kind: "gem", v: e.xp * (this.blood > 0 ? 2 : 1) });
     if (e.gold && Math.random() < e.gold + 0.2) this.pickups.push({ x: e.x + 8, y: e.y, kind: "coin", v: 1 + Math.floor((this.run?.wave || 0) / 3) });
     if (e.type === "goldbug") {
@@ -869,7 +1008,10 @@ export class Game {
     }
     if (e.type === "splitter") for (let i = 0; i < 2; i++) this.spawnEnemy("mini");
     if (e.elite && !e.boss) this.dropCrate(e.x, e.y);
-    if (e.boss) this.onBossDead(e);
+    if (e.boss) {
+      this.triggerHitstop(0.048);
+      this.onBossDead(e);
+    }
     if (this.run?.perks.vamp && Math.random() < 0.04 * (this.run.perks.vamp || 0)) this.run.segs[0].hp = Math.min(this.run.segs[0].maxHp, this.run.segs[0].hp + 3);
   }
 
@@ -892,7 +1034,12 @@ export class Game {
     if (!this.run || s.invuln > 0) return;
     if (this.input.dashing && this.run.perks.dashInv) return;
     const armor = this.save.meta("armor") + (this.run.perks.armor || 0) + s.armor;
-    const dealt = Math.max(1, dmg - armor);
+    let dealt = Math.max(1, dmg - armor);
+    dealt = absorbShield(s, dealt);
+    if (dealt <= 0) {
+      s.invuln = 0.08;
+      return;
+    }
     s.hp -= dealt;
     s.invuln = s.kind === "head" ? SEG.head.invuln : s.kind === "weapon" ? SEG.weapon.invuln : s.kind === "ultimate" ? SEG.ultimate.invuln : SEG.normal.invuln;
     this.audio.hurt();
@@ -926,12 +1073,32 @@ export class Game {
       return;
     }
     if (s.kind === "normal" || s.kind === "heavy") {
+      if (s.kind === "normal" && hasChip(R.chips, "explode_normal")) {
+        this.explode(s.x, s.y, CHIP_RULES.explodeRadius, CHIP_RULES.explodeDamage * this.dmgMul());
+        this.burst(s.x, s.y, 0xff5d78, 18, 180);
+        this.pulseChip("explode_normal");
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          const d = dist(e.x, e.y, s.x, s.y) || 1;
+          if (d < CHIP_RULES.explodeRadius + e.r) {
+            e.x += ((e.x - s.x) / d) * 28;
+            e.y += ((e.y - s.y) / d) * 28;
+          }
+        }
+      }
       R.segs = R.segs.filter((x) => x.id !== s.id);
       this.syncBody();
       return;
     }
+    if (tryLastStand(s, R.chips)) {
+      this.pulseChip("last_stand");
+      this.showBanner("濒死过载");
+      return;
+    }
     s.hp = 0;
     s.paralyzed = true;
+    this.impact("para", 0.038, 4);
+    this.showBanner("武器节瘫痪");
   }
 
   updateEnemies(dt: number): void {
@@ -943,6 +1110,7 @@ export class Game {
       e.slowT -= dt;
       e.freezeT -= dt;
       e.vulnT -= dt;
+      e.shockT -= dt;
       if (e.poisonT > 0) {
         e.poisonT -= dt;
         e.hp -= e.poisonDps * dt;
@@ -1076,6 +1244,7 @@ export class Game {
       slowT: 0,
       freezeT: 0,
       vulnT: 0,
+      shockT: 0,
       poisonT: 0,
       poisonDps: 0,
       flash: 0,
@@ -1115,6 +1284,7 @@ export class Game {
       slowT: 0,
       freezeT: 0,
       vulnT: 0,
+      shockT: 0,
       poisonT: 0,
       poisonDps: 0,
       flash: 0,
@@ -1131,7 +1301,7 @@ export class Game {
   updatePickups(dt: number): void {
     if (!this.run) return;
     const h = this.run.segs[0];
-    const mag = 90 + 24 * this.save.meta("magnet") + 36 * (this.run.perks.magnet || 0);
+    const mag = magnetRadiusOf(90 + 24 * this.save.meta("magnet") + 36 * (this.run.perks.magnet || 0), this.run.chips);
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       const d = dist(p.x, p.y, h.x, h.y);
@@ -1181,7 +1351,7 @@ export class Game {
       this.tryGrow();
       if (R.pendingLv > 0 && this.state === "play") this.openLevelUp();
     } else if (p.kind === "coin") {
-      let g = p.v * (1 + 0.1 * this.save.meta("greed") + 0.15 * (R.perks.greedy || 0));
+      let g = p.v * (1 + 0.1 * this.save.meta("greed") + 0.15 * (R.perks.greedy || 0)) * goldMulOf(R.chips);
       if (R.char === "midas") g *= 1.3;
       if (R.perks.midas) g *= 2;
       const add = Math.max(1, Math.round(g));
@@ -1189,8 +1359,15 @@ export class Game {
       R.goldEarned += add;
     } else if (p.kind === "apple") {
       const heat = R.heat[2];
-      applyAppleHeal(R.segs, appleHealAmount(chapterOf(R.wave), heat));
+      applyAppleHeal(R.segs, appleHealAmount(chapterOf(R.wave), heat), {
+        weapon: restartRatioOf("weapon", R.chips),
+        ultimate: restartRatioOf("ultimate", R.chips),
+      });
       R.ult = Math.min(100, R.ult + (APPLE.ultCharge + 0.01 * (R.perks.harvest || 0) + 0.01 * (R.perks.ultpower || 0)) * 100);
+      if (hasChip(R.chips, "apple_surge")) {
+        R.appleSurgeT = CHIP_RULES.appleSurgeDur;
+        this.pulseChip("apple_surge");
+      }
       this.audio.pick();
     } else if (p.kind === "crate" && p.weaponId) {
       this.giveWeapon(p.weaponId, 1);
@@ -1233,10 +1410,12 @@ export class Game {
 
   applyFusion(force: boolean): void {
     const R = this.run!;
+    const beforeHeavy = R.segs.filter((s) => s.kind === "heavy").length;
     const fused = fuseNormals(
       R.segs.map((s) => ({ kind: s.kind, hp: s.hp, maxHp: s.maxHp, overclock: s.overclock })),
       R.wave,
       force,
+      fusionThresholdOf(R.chips),
     );
     if (fused.length === R.segs.length && !force) {
       for (let i = 0; i < fused.length; i++) {
@@ -1284,6 +1463,12 @@ export class Game {
     }
     if (rebuilt.length) R.segs = rebuilt;
     this.syncBody();
+    if (R.segs.filter((s) => s.kind === "heavy").length > beforeHeavy || force) {
+      this.audio.fuse();
+      this.impact("fuse", 0.04, 5);
+      const tail = R.segs[R.segs.length - 1];
+      this.coilFx = { x: tail.x, y: tail.y, r: 70, t: 0.45 };
+    }
   }
 
   giveWeapon(id: WeaponId, lv: number): void {
@@ -1291,11 +1476,14 @@ export class Game {
     const owned = R.segs.filter((s) => s.weaponId).map((s) => ({ id: s.weaponId!, lv: s.weaponLv }));
     const same = R.segs.find((s) => s.weaponId === id && s.weaponLv < 5);
     if (same) {
+      const prev = same.weaponLv;
       same.weaponLv = Math.min(5, same.weaponLv + lv);
       same.maxHp = weaponMaxHp(same.weaponLv);
       same.hp = same.maxHp;
+      this.queueBranches(same, prev, same.weaponLv);
       this.checkEvolve();
       this.showBanner(WEAPONS[id].name + " 升级");
+      this.flushBranches();
       return;
     }
     const normal = R.segs.find((s, i) => i > 0 && s.kind === "normal");
@@ -1362,19 +1550,44 @@ export class Game {
     void dt;
     const R = this.run!;
     if (R.coilCd > 0) return;
-    const hit = detectCoil(R.segs.map((s) => ({ x: s.x, y: s.y })));
+    const hit = detectCoil(R.segs.map((s) => ({ x: s.x, y: s.y })), COIL.minSegments, coilMinAreaOf(R.chips));
     if (!hit) return;
-    R.coilCd = COIL.cooldown;
+    R.coilCd = coilCooldownOf(R.chips);
+    R.coilCount++;
     const dmg = coilDamage(hit.segsInLoop);
+    let coilKills = 0;
     for (const e of this.enemies) {
       if (e.dead || !insideCoil(e.x, e.y, hit)) continue;
-      this.hurtEnemy(e, dmg);
+      this.hurtEnemy(e, dmg, { src: "coil" });
       if (shouldExecute(e.hp, e.maxHp, e.boss)) this.killEnemy(e);
+      if (e.dead || e.hp <= 0) coilKills++;
+      if (hasChip(R.chips, "coil_shock")) {
+        e.shockT = Math.max(e.shockT, CHIP_RULES.coilShockDur);
+        this.pulseChip("coil_shock");
+      }
       if (R.char === "frost") {
         e.freezeT = Math.max(e.freezeT, 2.5);
         e.vulnT = Math.max(e.vulnT, 2.5);
       }
     }
+    if (hasChip(R.chips, "coil_volley")) {
+      this.pulseChip("coil_volley");
+      for (let i = 1; i < R.segs.length; i++) {
+        const s = R.segs[i];
+        if ((s.kind !== "weapon" && s.kind !== "ultimate") || !s.weaponId || s.paralyzed) continue;
+        const left = R.segs[i - 1]?.weaponId || null;
+        const right = R.segs[i + 1]?.weaponId || null;
+        this.fireWeapon(s, i, applySynergyBoost(computeSynergy(i, s.weaponId, left, right), R.chips));
+      }
+    }
+    if (hasChip(R.chips, "coil_heal") && coilKills >= CHIP_RULES.coilHealKills) {
+      applyAppleHeal(R.segs, CHIP_RULES.coilHealAmount, {
+        weapon: restartRatioOf("weapon", R.chips),
+        ultimate: restartRatioOf("ultimate", R.chips),
+      });
+      this.pulseChip("coil_heal");
+    }
+    if (hasChip(R.chips, "coil_cd")) this.pulseChip("coil_cd");
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       if ((p.kind === "gem" || p.kind === "apple") && insideCoil(p.x, p.y, hit)) {
@@ -1384,7 +1597,7 @@ export class Game {
     }
     this.audio.coil();
     this.showBanner("盘绕绞杀");
-    this.shake = Math.max(this.shake, 8);
+    this.impact("coil", 0.045, 6);
     const cx = hit.loop.reduce((a, p) => a + p.x, 0) / hit.loop.length;
     const cy = hit.loop.reduce((a, p) => a + p.y, 0) / hit.loop.length;
     this.coilFx = { x: cx, y: cy, r: Math.sqrt(hit.area / Math.PI), t: 0.55 };
@@ -1399,6 +1612,29 @@ export class Game {
     }
     if (R.char === "ember") {
       for (const z of this.lava) for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, z.x, z.y) < 20) this.hurtEnemy(e, 12 * dt);
+    }
+    if (hasChip(R.chips, "auto_nanobot")) {
+      R.nanobotT -= dt;
+      if (R.nanobotT <= 0) {
+        R.nanobotT = CHIP_RULES.nanobotInterval;
+        const target = pickNanobotTarget(R.segs);
+        if (target) {
+          target.hp = Math.min(target.maxHp, target.hp + CHIP_RULES.nanobotHeal);
+          const ratio = restartRatioOf(target.kind, R.chips);
+          if (target.paralyzed && target.hp >= target.maxHp * ratio - 1e-6) target.paralyzed = false;
+          this.pulseChip("auto_nanobot");
+        }
+      }
+    }
+    if (hasChip(R.chips, "tail_blade") && R.segs.length > 1) {
+      const tail = R.segs[R.segs.length - 1];
+      const prev = R.segs[R.segs.length - 2];
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        if (segDist(e.x, e.y, prev.x, prev.y, tail.x - Math.cos(tail.ang) * 28, tail.y - Math.sin(tail.ang) * 28) < e.r + CHIP_RULES.tailBladeRadius) {
+          this.hurtEnemy(e, CHIP_RULES.tailBladeDps * dt, { src: "tail_blade" });
+        }
+      }
     }
     if (R.char === "volt") {
       for (let i = 1; i < R.segs.length - 1; i++) {
@@ -1553,12 +1789,15 @@ export class Game {
     this.phase = "fight";
     this.enemies = [];
     this.bullets = [];
-    if (pk.type === "trial") this.openRelic();
+    if (pk.type === "trial") this.openChipSelect("fight");
     else if (pk.type === "cursed" && pk.won) {
       const w = this.run!.segs.find((s) => s.weaponId && s.weaponLv < 5);
       if (w) {
+        const prev = w.weaponLv;
         w.weaponLv = Math.min(5, w.weaponLv + 2);
+        this.queueBranches(w, prev, w.weaponLv);
         this.checkEvolve();
+        this.flushBranches();
       }
     }
     this.showBanner("返回主世界");
@@ -1585,11 +1824,12 @@ export class Game {
         this.showVictory();
         return;
       }
-      this.openRelic();
+      this.openChipSelect("rest");
       return;
     }
     this.phase = "rest";
     this.state = "play";
+    this.run.shopChip = isChapterChipShopWave(this.run.wave) ? rollChipChoices(this.run.chips, 1)[0] || null : null;
     this.showBanner("前往中央补给站");
   }
 
@@ -1641,6 +1881,19 @@ export class Game {
       heat: [false, false, false],
       coilCd: 0,
       uid: 2,
+      chips: [],
+      chipPulse: {},
+      dmgByWeapon: {},
+      combo: 0,
+      maxCombo: 0,
+      comboT: 0,
+      coilCount: 0,
+      appleSurgeT: 0,
+      nanobotT: CHIP_RULES.nanobotInterval,
+      pendingBranches: [],
+      shopChip: null,
+      runT: 0,
+      dashLocked: false,
     };
     for (const id of def.startWeapons) this.giveWeapon(id, 1);
     for (let i = 0; i < def.startNormals + this.save.meta("slots"); i++) this.addNormal();
@@ -1709,16 +1962,22 @@ export class Game {
     this.state = "play";
     $("overlay").classList.add("hidden");
     $("overlay").innerHTML = "";
-    if (isBossWave(w)) this.spawnBoss(bossKindFor(w));
-    else this.showBanner("波次 " + waveLabel(w));
+    if (isBossWave(w)) {
+      this.spawnBoss(bossKindFor(w));
+      this.audio.bossWarn();
+    } else this.showBanner("波次 " + waveLabel(w));
     this.audio.wave();
+    grantHeavyShields(this.run.segs, this.run.chips);
+    resetLastStandWave(this.run.segs);
+    if (hasChip(this.run.chips, "heavy_shield")) this.pulseChip("heavy_shield");
     if (w === 0) this.dropCrate(this.run.segs[0].x + 180, this.run.segs[0].y);
   }
 
   tryUlt(): void {
     const R = this.run;
     if (!R || this.state !== "play" || R.ult < 100) return;
-    R.ult = 0;
+    R.ult = ultRefundOf(R.chips);
+    if (R.ult > 0) this.pulseChip("ult_refund");
     this.playCutin("大招", SNAKES[R.char].ultName, SNAKES[R.char].color);
     this.shake = Math.max(this.shake, 9);
     this.audio.ult();
@@ -1797,6 +2056,114 @@ export class Game {
     document.getElementById("cutinBanner")?.classList.add("hidden");
   }
 
+  triggerHitstop(sec: number): void {
+    this.hitstop = Math.max(this.hitstop, Math.min(0.055, Math.max(0.035, sec)));
+  }
+
+  impact(_kind: string, hitstop: number, shake: number): void {
+    this.triggerHitstop(hitstop);
+    this.shake = Math.max(this.shake, shake);
+    this.edgeFlash = 0.16;
+    const el = document.getElementById("edgeFlash");
+    if (el) {
+      el.classList.remove("hidden");
+      el.classList.remove("on");
+      void el.offsetWidth;
+      el.classList.add("on");
+    }
+  }
+
+  pulseChip(id: ChipId): void {
+    if (!this.run) return;
+    this.run.chipPulse[id] = 0.7;
+    this.audio.chip();
+  }
+
+  onDashStart(): void {
+    if (!this.run || !hasChip(this.run.chips, "dash_emp")) return;
+    const h = this.run.segs[0];
+    this.bullets = this.bullets.filter((b) => !b.enemy || dist(b.x, b.y, h.x, h.y) > CHIP_RULES.dashEmpRadius);
+    this.burst(h.x, h.y, 0x38bdf8, 16, 160);
+    this.pulseChip("dash_emp");
+  }
+
+  queueBranches(seg: Seg, prev: number, next: number): void {
+    if (!this.run || !seg.weaponId || WEAPONS[seg.weaponId].evo) return;
+    if (needsBranch(prev, next, 3, seg.branch3)) this.run.pendingBranches.push({ segId: seg.id, slot: 3 });
+    if (needsBranch(prev, next, 5, seg.branch5)) this.run.pendingBranches.push({ segId: seg.id, slot: 5 });
+  }
+
+  flushBranches(): void {
+    if (this.run && this.run.pendingBranches.length && this.state !== "ui") this.openBranchSelect();
+  }
+
+  openChipSelect(after: "rest" | "fight" | "shop"): void {
+    if (!this.run) return;
+    const ids = rollChipChoices(this.run.chips, 3);
+    if (!ids.length) {
+      this.finishChipSelect(after);
+      return;
+    }
+    this.afterChip = after;
+    this.state = "ui";
+    $("overlay").classList.remove("hidden");
+    $("overlay").innerHTML = `<div class="panel chip-panel"><h2>机甲核心芯片</h2><div class="sub">选择 1 枚芯片装入核心。已拥有的芯片不会重复出现。</div><div class="cards">${ids
+      .map((id, i) => `<div class="card chip-card" data-act="chip" data-arg="${id}" data-hot="${i + 1}" style="color:${CHIPS[id].color}">${chipIcon(id, 28)}<div class="nm">${CHIPS[id].name}</div><div class="ds">${CHIPS[id].desc}</div></div>`)
+      .join("")}</div></div>`;
+  }
+
+  finishChipSelect(after: "rest" | "fight" | "shop"): void {
+    if (!this.run) return;
+    if (after === "rest") {
+      this.buildArena(chapterOf(this.run.wave));
+      this.ensureFloor(chapterOf(this.run.wave));
+      this.phase = "rest";
+      this.state = "play";
+      $("overlay").classList.add("hidden");
+      this.showBanner("新章节补给站已开放");
+    } else if (after === "shop") {
+      this.state = "ui";
+      this.renderShop();
+    } else {
+      this.state = "play";
+      $("overlay").classList.add("hidden");
+    }
+  }
+
+  openBranchSelect(): void {
+    if (!this.run || !this.run.pendingBranches.length) return;
+    const job = this.run.pendingBranches[0];
+    const seg = this.run.segs.find((s) => s.id === job.segId);
+    if (!seg || !seg.weaponId) {
+      this.run.pendingBranches.shift();
+      this.openBranchSelect();
+      return;
+    }
+    const opts = branchesFor(seg.weaponId, job.slot);
+    this.state = "ui";
+    $("overlay").classList.remove("hidden");
+    $("overlay").innerHTML = `<div class="panel branch-panel"><h2>特化分支</h2><div class="sub">${WEAPONS[seg.weaponId].name} Lv${job.slot} · 二选一</div><div class="cards">${opts
+      .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" style="color:${WEAPONS[seg.weaponId!].color}"><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="64" height="64"></canvas>${branchIcon(b.icon, 22)}<div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
+      .join("")}</div></div>`;
+    this.paintShopIcons();
+  }
+
+  dpsReportHtml(): string {
+    if (!this.run) return "";
+    const entries = Object.entries(this.run.dmgByWeapon).sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((a, [, v]) => a + v, 0) || 1;
+    const t = Math.max(1, this.run.runT);
+    const rows = entries
+      .map(([id, dmg]) => {
+        const name = id === "subgun" ? "轻型副炮" : id === "coil" ? "盘绕绞杀" : id === "tail_blade" ? "等离子尾刃" : WEAPONS[id as WeaponId]?.name || id;
+        const pct = Math.round((dmg / total) * 100);
+        return `<div class="dps-row"><span>${name}</span><span>${Math.round(dmg)} · ${Math.round(dmg / t)} DPS</span><i style="width:${pct}%"></i></div>`;
+      })
+      .join("");
+    const chips = this.run.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].name}">${chipIcon(id, 16)}</span>`).join("") || "无";
+    return `<div class="dps-report"><h3>本局武器战报</h3>${rows || "<div class='sub'>本局尚未造成武器伤害</div>"}<div class="stats"><span>最高连杀 ${this.run.maxCombo}</span><span>盘绕绞杀 ${this.run.coilCount}</span></div><div class="chip-row">${chips}</div></div>`;
+  }
+
   syncChromeIcons(): void {
     $("pauseBtn").innerHTML = svgIcon("pause", 18);
     $("soundBtn").innerHTML = svgIcon(this.save.data.sound ? "sound" : "mute", 18);
@@ -1834,10 +2201,13 @@ export class Game {
         <div>${own ? (sel ? "已选择" : "点击选择") : svgIcon("lock") + " " + c.cost + " 蛇魂"}</div>
       </div>`;
     }).join("");
+    const cur = SNAKES[this.save.data.char];
     $("overlay").innerHTML = `<div class="panel menu-panel">
       <h1>霓虹蛇 · 武装远征</h1>
       <div class="sub">开放竞技场自由移动。每节独立装甲血量，普通节副炮齐射，盘绕即可绞杀。</div>
-      <h3>选择机甲蛇</h3><div class="cards snake-cards">${cards}</div>
+      <h3>选择机甲蛇</h3><div class="cards snake-cards" id="snakeCards">${cards}</div>
+      <div class="snake-dots" id="snakeDots">${SNAKE_IDS.map((id) => `<i class="${id === this.save.data.char ? "on" : ""}" data-snake="${id}"></i>`).join("")}</div>
+      <div class="snake-summary" id="snakeSummary"><b>当前选中机甲蛇：${cur.name}</b><div>被动：${cur.passive}</div><div>大招 ${cur.ultName}：${cur.ultDesc}</div></div>
       <div class="menu-actions">
         <button data-act="start" data-hot="1">开始远征</button>
         <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
@@ -1847,6 +2217,28 @@ export class Game {
       <div class="sub">WASD 或方向键八向移动，鼠标指向可瞄准转向，空格冲刺，E 释放大招。手机使用虚拟摇杆。</div>
     </div>`;
     this.paintMenuPreviews();
+    this.bindSnakePager();
+  }
+
+  bindSnakePager(): void {
+    const root = document.getElementById("snakeCards");
+    if (!root) return;
+    const sync = () => {
+      const cards = [...root.querySelectorAll<HTMLElement>(".card")];
+      const mid = root.scrollLeft + root.clientWidth / 2;
+      let best = 0;
+      let bd = Infinity;
+      cards.forEach((c, i) => {
+        const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      document.querySelectorAll("#snakeDots i").forEach((el, i) => el.classList.toggle("on", i === best));
+    };
+    root.addEventListener("scroll", sync, { passive: true });
+    sync();
   }
 
   paintMenuPreviews(): void {
@@ -1864,14 +2256,20 @@ export class Game {
 
   showMeta(): void {
     this.state = "menu";
-    const items = META.map((m) => {
-      const lv = this.save.meta(m.id);
-      const mx = lv >= m.max;
-      const c = mx ? 0 : m.cost(lv);
-      return `<div class="mi"><b>${m.name}</b> ${lv}/${m.max}<div>${m.desc}</div>
+    const cols = META_GROUPS.map((g) => {
+      const items = META.filter((m) => m.group === g.id)
+        .map((m) => {
+          const lv = this.save.meta(m.id);
+          const mx = lv >= m.max;
+          const c = mx ? 0 : m.cost(lv);
+          const dots = Array.from({ length: m.max }, (_, i) => `<i class="${i < lv ? "on" : ""}"></i>`).join("");
+          return `<div class="mi evo-node"><b>${m.name}</b> ${lv}/${m.max}<div class="evo-dots">${dots}</div><div>${m.desc}</div>
         <button data-act="buyMeta" data-arg="${m.id}" ${mx || this.save.data.souls < c ? "disabled" : ""}>${mx ? "已满级" : "蛇魂 " + c}</button></div>`;
+        })
+        .join("");
+      return `<div class="evo-col"><h3>${g.name}</h3>${items}</div>`;
     }).join("");
-    $("overlay").innerHTML = `<div class="panel"><h2>进化树</h2><div class="sub">蛇魂 ${this.save.data.souls}</div><div class="grid">${items}</div><button data-act="menu">返回</button></div>`;
+    $("overlay").innerHTML = `<div class="panel evo-panel"><h2>进化树</h2><div class="sub">蛇魂 ${this.save.data.souls}</div><div class="evo-tree">${cols}</div><button data-act="menu">返回</button></div>`;
   }
 
   showCodex(): void {
@@ -1933,6 +2331,7 @@ export class Game {
         if (i === 0) return `<div class="shop-seg head"><div class="band-bar head"></div>${svgIcon("core-head", 16)}<canvas class="shop-ico" data-kind="head" width="48" height="48"></canvas>蛇头<div class="shop-hp"><i style="width:${(s.hp / s.maxHp) * 100}%"></i></div>${Math.ceil(s.hp)}/${s.maxHp}</div>`;
         const band = slotBand(i);
         const name = s.kind === "weapon" || s.kind === "ultimate" ? WEAPONS[s.weaponId!].name : s.kind === "heavy" ? "重甲护卫" : "普通节";
+        const brLabel = [branchName(s.branch3), branchName(s.branch5)].filter(Boolean).join(" / ");
         const synKind = this.synergyKind(i);
         const synBadge = synKind === "superconduct" ? "超导" : synKind === "detonate" ? "爆燃" : synKind === "overload" ? "同频" : "";
         const link = i < R.segs.length - 1 ? this.synergyKind(i + 1) : "";
@@ -1942,7 +2341,7 @@ export class Game {
           ${s.paralyzed ? `<div class="para-flag">${svgIcon("paralyzed", 12)}</div>` : ""}
           <div class="shop-ico-wrap">${segIcon(s.kind, s.weaponId, 16)}<canvas class="shop-ico" data-kind="${s.kind}" data-weapon="${s.weaponId || ""}" width="48" height="48"></canvas></div>
           <div class="shop-lv">${s.weaponId ? "Lv" + s.weaponLv : s.kind === "heavy" ? "重甲" : "普通"}</div>
-          ${name}<div class="shop-hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${s.paralyzed ? "瘫痪" : Math.ceil(s.hp) + "/" + s.maxHp}<br><span class="band-tag ${band}">${band === "front" ? "前段" : band === "mid" ? "中段" : "尾段"}</span>
+          ${name}${brLabel ? `<div class="branch-tag">${brLabel}</div>` : ""}<div class="shop-hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${s.paralyzed ? "瘫痪" : Math.ceil(s.hp) + "/" + s.maxHp}<br><span class="band-tag ${band}">${band === "front" ? "前段" : band === "mid" ? "中段" : "尾段"}</span>
         </div>${link ? `<div class="syn-link ${link}" title="${link}">${synergyIcon(link, 14)}</div>` : ""}`;
       })
       .join("");
@@ -1970,6 +2369,8 @@ export class Game {
         <span class="band-tag rear">尾段 8+ · 射程 +20% · 后排伤害 +18%</span>
       </div>
       <div class="shop-segs" id="shopSegs">${segs}</div>
+      <div class="chip-strip">${R.chips.length ? R.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].desc}">${chipIcon(id, 16)} ${CHIPS[id].name}</span>`).join("") : "尚未装入核心芯片"}</div>
+      ${R.shopChip ? `<div class="chip-shop"><b>限时芯片</b> ${chipIcon(R.shopChip, 18)} ${CHIPS[R.shopChip].name} · ${CHIPS[R.shopChip].desc} <button data-act="buyChip" ${R.gold < CHIP_PRICE ? "disabled" : ""}>${svgIcon("gold", 14)} ${CHIP_PRICE}</button></div>` : ""}
       <div class="syn-line">${syn.join(" ｜ ") || "当前没有邻接共鸣"}</div>
       <button data-act="repair" ${R.gold < repairCost || miss <= 0 ? "disabled" : ""}>${svgIcon("repair", 16)} 一键修复 ${repairCost} 金币</button>
       <button class="alt" data-act="fuse">${svgIcon("fuse", 16)} 手动三合一融合</button>
@@ -2080,6 +2481,7 @@ export class Game {
     $("overlay").innerHTML = `<div class="panel"><h2>${win ? "远征胜利" : "远征结束"}</h2>
       <div class="souls" style="font-size:36px">+${souls} 蛇魂</div>
       <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span></div>
+      ${this.dpsReportHtml()}
       <button data-act="meta">进化树</button><button class="alt" data-act="start">再来一局</button><button class="alt" data-act="menu">主菜单</button></div>`;
   }
 
@@ -2130,14 +2532,17 @@ export class Game {
         else if (o.k === "wup") {
           const s = this.run.segs.find((x) => String(x.id) === o.id);
           if (s && s.weaponLv < 5) {
+            const prev = s.weaponLv;
             s.weaponLv++;
             s.maxHp = weaponMaxHp(s.weaponLv);
+            this.queueBranches(s, prev, s.weaponLv);
           }
           this.checkEvolve();
         } else if (o.k === "wnew" && o.id) this.giveWeapon(o.id as WeaponId, 1);
         this.run.pendingLv = Math.max(0, this.run.pendingLv - 1);
       }
-      if (this.run && this.run.pendingLv > 0) this.openLevelUp();
+      if (this.run && this.run.pendingBranches.length) this.openBranchSelect();
+      else if (this.run && this.run.pendingLv > 0) this.openLevelUp();
       else {
         this.state = "play";
         $("overlay").classList.add("hidden");
@@ -2196,6 +2601,40 @@ export class Game {
       this.state = "play";
       $("overlay").classList.add("hidden");
       this.showBanner("新章节补给站已开放");
+    } else if (act === "chip" && this.run) {
+      const id = arg as ChipId;
+      if (!this.run.chips.includes(id) && CHIPS[id]) {
+        this.run.chips.push(id);
+        this.pulseChip(id);
+        if (id === "heavy_shield") grantHeavyShields(this.run.segs, this.run.chips);
+      }
+      this.finishChipSelect(this.afterChip || "fight");
+    } else if (act === "branch" && this.run) {
+      const job = this.run.pendingBranches.shift();
+      const seg = job ? this.run.segs.find((s) => s.id === job.segId) : null;
+      if (seg && job) {
+        if (job.slot === 3) seg.branch3 = arg;
+        else seg.branch5 = arg;
+      }
+      if (this.run.pendingBranches.length) this.openBranchSelect();
+      else if (this.run.pendingLv > 0) this.openLevelUp();
+      else if (this.phase === "rest") this.renderShop();
+      else {
+        this.state = "play";
+        $("overlay").classList.add("hidden");
+      }
+    } else if (act === "buyChip" && this.run && this.run.shopChip) {
+      if (this.run.gold >= CHIP_PRICE && !this.run.chips.includes(this.run.shopChip)) {
+        this.run.gold -= CHIP_PRICE;
+        this.run.chips.push(this.run.shopChip);
+        this.pulseChip(this.run.shopChip);
+        if (this.run.shopChip === "heavy_shield") grantHeavyShields(this.run.segs, this.run.chips);
+        this.run.shopChip = null;
+        this.renderShop();
+      }
+    } else if (act === "chipTip") {
+      this.chipTip = arg as ChipId;
+      this.renderHud();
     } else if (act === "settle") this.runEnd(true);
     else if (act === "endless" && this.run) {
       this.run.endless = true;
@@ -2225,6 +2664,8 @@ export class Game {
 
   updateFx(dt: number): void {
     this.shake = Math.max(0, this.shake - dt * 18);
+    this.edgeFlash = Math.max(0, this.edgeFlash - dt);
+    if (this.edgeFlash <= 0) document.getElementById("edgeFlash")?.classList.add("hidden");
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx * dt;
@@ -2290,6 +2731,9 @@ export class Game {
     if (this.phase === "rest") {
       this.fx.circle(this.station.x, this.station.y, 62).stroke({ width: 4, color: 0x7dff9a, alpha: 0.85 });
       this.fx.circle(this.station.x, this.station.y, 48).stroke({ width: 2, color: 0x3dffd0, alpha: 0.45 });
+      if (this.registry.source.get("hazards/supply") === "file" || this.registry.source.get("hazards/supply_station") === "file") {
+        /* sprite drawn in syncSprites when present */
+      }
     }
     for (const z of this.zones) {
       const col = z.kind === "vent" || z.kind === "fire" ? 0xff5a22 : z.kind.startsWith("mine") ? 0xff5d78 : 0x88ff66;
@@ -2359,13 +2803,13 @@ export class Game {
     if (h.kind === "cover" && (h.hp || 0) <= 0) return;
     if (h.kind === "tower" && (h.hp || 0) <= 0) return;
     if (h.kind === "boost") {
-      this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x0c3040, alpha: 0.72 });
-      this.fx.rect(h.x, h.y, h.w, h.h).stroke({ width: 2, color: 0x3dffd0, alpha: 0.7 });
+      this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x0c3040, alpha: 0.28 });
+      this.fx.rect(h.x, h.y, h.w, h.h).stroke({ width: 2, color: 0x3dffd0, alpha: 0.32 });
       const shift = (this.time * 80) % 28;
       for (let i = 0; i < 6; i++) {
         const x = h.x + 12 + i * 34 + shift;
         if (x > h.x + h.w - 10) continue;
-        this.fx.moveTo(x, h.y + h.h / 2).lineTo(x + 12, h.y + 12).lineTo(x + 12, h.y + h.h - 12).closePath().fill({ color: 0x7dffe8, alpha: 0.55 });
+        this.fx.moveTo(x, h.y + h.h / 2).lineTo(x + 12, h.y + 12).lineTo(x + 12, h.y + h.h - 12).closePath().fill({ color: 0x7dffe8, alpha: 0.28 });
       }
     } else if (h.kind === "cover") {
       this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x243044 });
@@ -2484,7 +2928,7 @@ export class Game {
       const hx = h.x + h.w / 2;
       const hy = h.y + h.h / 2;
       const sc = h.kind === "boost" ? Math.max(h.w, h.h) / 90 : h.kind === "cover" ? 0.72 : 0.7;
-      put("hz" + h.kind + h.x.toFixed(0) + h.y.toFixed(0), `hazards/${h.kind}`, hx, hy, h.kind === "gate" ? this.time * 0.8 : 0, sc, 0.95);
+      put("hz" + h.kind + h.x.toFixed(0) + h.y.toFixed(0), `hazards/${h.kind}`, hx, hy, h.kind === "gate" ? this.time * 0.8 : 0, sc, h.kind === "boost" ? 0.32 : 0.95);
     }
     if (this.run) {
       for (let i = this.run.segs.length - 1; i >= 0; i--) {
@@ -2501,6 +2945,15 @@ export class Game {
           }
           if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, hs, 0.55 + 0.35 * Math.abs(Math.sin(this.time * 14)), true);
           if (s.paralyzed) put("p" + s.id, "overlays/paralyzed", s.x, s.y, s.ang, hs + 4, 0.92, true);
+          if (s.kind === "heavy" && (s.shield || 0) > 0) this.fx.circle(s.x, s.y, s.radius + 8).stroke({ width: 3, color: 0x4cc9f0, alpha: 0.85 });
+        }
+      }
+      if (hasChip(this.run.chips, "tail_blade") && this.run.segs.length > 1) {
+        const tail = this.run.segs[this.run.segs.length - 1];
+        const prev = this.run.segs[this.run.segs.length - 2];
+        this.fx.moveTo(prev.x, prev.y).lineTo(tail.x - Math.cos(tail.ang) * 34, tail.y - Math.sin(tail.ang) * 34).stroke({ width: 5, color: 0xe070ff, alpha: 0.85 });
+        if (this.registry.source.get("segments/tail_thruster") === "file") {
+          put("tailfx", "segments/tail_thruster", tail.x, tail.y, tail.ang, 28, 0.9, true);
         }
       }
       for (const p of this.pickups) {
@@ -2539,20 +2992,40 @@ export class Game {
         const tone = i === 0 ? "head" : s.kind;
         const syn = i > 0 ? this.synergyKind(i) : "";
         const lv = s.weaponId ? `<span class="lv">Lv.${s.weaponLv}</span>` : "";
-        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""}"><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div></div>`;
+        const br = s.branch3 || s.branch5 ? `<span class="br">${(s.branch5 || s.branch3 || "").slice(-2)}</span>` : "";
+        const sh = s.kind === "heavy" && (s.shield || 0) > 0 ? `<div class="hp shield"><i style="width:${Math.min(100, ((s.shield || 0) / CHIP_RULES.heavyShield) * 100)}%"></i></div>` : "";
+        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""}"><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
       })
       .join("") + (normals ? `<div class="segchip normal-count">${svgIcon("seg-normal", 16)}<span>普通节 ×${normals}</span></div>` : "");
     const boss = this.enemies.find((e) => e.boss);
+    const coilReady = R.coilCd <= 0;
+    const tray = R.chips
+      .map((id) => `<button type="button" class="chip-slot ${(R.chipPulse[id] || 0) > 0 ? "pulse" : ""}" data-act="chipTip" data-arg="${id}" title="${CHIPS[id].name}：${CHIPS[id].desc}">${chipIcon(id, 16)}</button>`)
+      .join("");
+    const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${CHIPS[this.chipTip].name}：${CHIPS[this.chipTip].desc}</div>` : "";
     $("hud").innerHTML = `
       <div class="hud-tl hud-plate">
         <div class="hud-kicker">${snakeIcon(R.char, 14)} ${SNAKES[R.char].name}</div>
-        <div class="bar"><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
-        <div class="hud-label">${svgIcon("hp", 13)} 蛇头 ${Math.ceil(head.hp)} / ${head.maxHp}</div>
-        <div class="bar energy"><i style="width:${R.energy}%"></i></div>
-        <div class="hud-label">${svgIcon("dash", 13)} 冲刺能量 ${Math.floor(R.energy)}</div>
-        <div class="bar ult"><i style="width:${R.ult}%"></i></div>
-        <div class="hud-label">${svgIcon("ult", 13)} 大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName}</div>
-        <div class="hud-label">${svgIcon("gold", 13)} ${R.gold} · ${svgIcon("score-crystal", 13)} ${Math.floor(R.score)} · ${svgIcon("soul", 13)} ${this.save.data.souls}</div>
+        <div class="hud-meter">
+          <div class="hud-label">${svgIcon("hp", 13)} 蛇头 ${Math.ceil(head.hp)} / ${head.maxHp}</div>
+          <div class="bar"><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
+        </div>
+        <div class="hud-meter">
+          <div class="hud-label">${svgIcon("dash", 13)} 冲刺能量 ${Math.floor(R.energy)} <kbd>Space</kbd></div>
+          <div class="bar energy"><i style="width:${R.energy}%"></i></div>
+        </div>
+        <div class="hud-meter">
+          <div class="hud-label">${svgIcon("ult", 13)} 大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName} <kbd>E</kbd></div>
+          <div class="bar ult"><i style="width:${R.ult}%"></i></div>
+        </div>
+        <div class="hud-coil ${coilReady ? "ready" : "cool"}">${svgIcon("coil-strangle", 13)} 盘绕绞杀 ${coilReady ? "就绪" : R.coilCd.toFixed(1) + "s"}</div>
+        <div class="hud-res">
+          <span class="res-gold" title="金币">${svgIcon("gold", 13)} ${R.gold}</span>
+          <span class="res-score" title="得分">${svgIcon("score-crystal", 13)} ${Math.floor(R.score)}</span>
+          <span class="res-soul" title="蛇魂">${svgIcon("soul", 13)} ${this.save.data.souls}</span>
+        </div>
+        <div class="chip-tray">${tray || `<span class="chip-empty">芯片槽</span>`}</div>
+        ${tip}
       </div>
       <div class="hud-tc">
         <div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
@@ -2618,7 +3091,25 @@ export class Game {
         this.spawnEnemy("grunt", false, { x: cx, y: cy });
         this.updateCoil(0);
       },
-      giveWeapon: (id: WeaponId) => this.giveWeapon(id, 1),
+      giveWeapon: (id: WeaponId, lv = 1) => this.giveWeapon(id, lv),
+      grantChip: (id: ChipId) => {
+        if (!this.run) this.startRun();
+        if (this.run && !this.run.chips.includes(id)) this.run.chips.push(id);
+      },
+      openChipSelect: () => this.openChipSelect("fight"),
+      openBranchSelect: (id: WeaponId = "blaster") => {
+        if (!this.run) this.startRun();
+        this.giveWeapon(id, 3);
+        const s = this.run!.segs.find((x) => x.weaponId === id);
+        if (s) {
+          s.weaponLv = 3;
+          s.branch3 = undefined;
+          this.run!.pendingBranches = [{ segId: s.id, slot: 3 }];
+          this.openBranchSelect();
+        }
+      },
+      showMeta: () => this.showMeta(),
+      forceSettle: () => this.runEnd(false),
       assetSources: () => Object.fromEntries(this.registry.source),
       fileAssets: () => this.registry.fileKeys(),
       hurtHead: (n: number) => this.run && this.hurtSeg(this.run.segs[0], n),

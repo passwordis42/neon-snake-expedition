@@ -13,24 +13,30 @@ export function appleHealAmount(chapter: number, heatApple = false): number {
   return heatApple ? base * 0.75 : base;
 }
 
-function restartRatio(kind: SegKind): number {
+export interface RestartRatios {
+  weapon: number;
+  ultimate: number;
+}
+
+function restartRatio(kind: SegKind, ratios?: RestartRatios): number {
+  if (ratios) return kind === "ultimate" ? ratios.ultimate : ratios.weapon;
   return kind === "ultimate" ? RESTART.ultimate : RESTART.weapon;
 }
 
-function applyTo(seg: HealSeg, amount: number, cap: number): number {
+function applyTo(seg: HealSeg, amount: number, cap: number, ratios?: RestartRatios): number {
   const room = Math.max(0, cap - seg.hp);
   const used = Math.min(room, amount);
   seg.hp += used;
-  if ((seg.kind === "weapon" || seg.kind === "ultimate") && seg.paralyzed && seg.hp >= seg.maxHp * restartRatio(seg.kind) - 1e-6) {
+  if ((seg.kind === "weapon" || seg.kind === "ultimate") && seg.paralyzed && seg.hp >= seg.maxHp * restartRatio(seg.kind, ratios) - 1e-6) {
     seg.paralyzed = false;
   }
   return amount - used;
 }
 
-export function applyAppleHeal(segments: HealSeg[], amount: number): number {
+export function applyAppleHeal(segments: HealSeg[], amount: number, ratios?: RestartRatios): number {
   let left = amount;
   const head = segments[0];
-  if (head) left = applyTo(head, left, head.maxHp);
+  if (head) left = applyTo(head, left, head.maxHp, ratios);
 
   const paralyzed = segments
     .map((s, i) => ({ s, i }))
@@ -38,7 +44,7 @@ export function applyAppleHeal(segments: HealSeg[], amount: number): number {
     .sort((a, b) => a.i - b.i);
   for (const { s } of paralyzed) {
     if (left <= 0) break;
-    left = applyTo(s, left, s.maxHp * restartRatio(s.kind));
+    left = applyTo(s, left, s.maxHp * restartRatio(s.kind, ratios), ratios);
   }
 
   const woundedWeapons = segments
@@ -47,14 +53,14 @@ export function applyAppleHeal(segments: HealSeg[], amount: number): number {
     .sort((a, b) => a.i - b.i);
   for (const { s } of woundedWeapons) {
     if (left <= 0) break;
-    left = applyTo(s, left, s.maxHp);
+    left = applyTo(s, left, s.maxHp, ratios);
   }
 
   for (let i = 1; i < segments.length && left > 0; i++) {
-    if (segments[i].kind === "heavy") left = applyTo(segments[i], left, segments[i].maxHp);
+    if (segments[i].kind === "heavy") left = applyTo(segments[i], left, segments[i].maxHp, ratios);
   }
   for (let i = 1; i < segments.length && left > 0; i++) {
-    if (segments[i].kind === "normal") left = applyTo(segments[i], left, segments[i].maxHp);
+    if (segments[i].kind === "normal") left = applyTo(segments[i], left, segments[i].maxHp, ratios);
   }
   return left;
 }

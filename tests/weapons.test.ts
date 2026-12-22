@@ -3,10 +3,13 @@ import {
   BASE_WEAPON_IDS,
   EVOS,
   WEAPONS,
+  WEAPON_SCHOOLS,
   computeSynergy,
   findEvolution,
+  schoolBond,
   weaponCooldown,
   weaponDamage,
+  weaponDps,
 } from "../src/config/weapons";
 
 describe("武器与合体", () => {
@@ -45,5 +48,49 @@ describe("武器与合体", () => {
     expect(rear.dmgMul).toBeCloseTo(1.18, 5);
     const boom = computeSynergy(8, "flamer", "poison", null);
     expect(boom.detonate).toBe(true);
+    const melee = computeSynergy(5, "flamer", "shotgun", "blade");
+    expect(melee.overload).toBeCloseTo(0.24, 5);
+  });
+
+  it("14 把基础武器归入 5 大流派组", () => {
+    const tags = new Set(BASE_WEAPON_IDS.map((id) => WEAPONS[id].tag));
+    expect([...tags].sort()).toEqual([...WEAPON_SCHOOLS].sort());
+    for (const school of WEAPON_SCHOOLS) {
+      expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === school).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("前期武器 DPS 与关键数值按平衡修正落地", () => {
+    expect(WEAPONS.flamer.cd).toBe(0.15);
+    expect(WEAPONS.shotgun.dmg).toBe(6.5);
+    expect(WEAPONS.laser.dmg).toBe(36);
+    expect(WEAPONS.frost.dmg).toBe(16);
+    expect(WEAPONS.shockwave.dmg).toBe(32);
+    expect(WEAPONS.boomerang.dmg).toBe(22);
+    expect(weaponDps("flamer", 1)).toBeLessThan(4.5 / 0.11 * 2);
+    expect(weaponDps("shotgun", 1)).toBeLessThan((6 * 8) / 0.95);
+    expect(weaponDps("laser", 1)).toBeGreaterThan(28 / 1.35);
+    expect(weaponDps("frost", 1)).toBeGreaterThan(12 / 0.88);
+    expect(weaponDps("shockwave", 1)).toBeGreaterThan(24 / 1.9);
+    expect(weaponDps("boomerang", 1)).toBeGreaterThan(18 / 1.18);
+    const focus = ["blaster", "shotgun", "laser", "missile", "tesla", "flamer", "frost", "sniper", "boomerang", "poison", "plasma", "shockwave"].map((id) => weaponDps(id as typeof BASE_WEAPON_IDS[number], 1));
+    const mid = [...focus].sort((a, b) => a - b)[Math.floor(focus.length / 2)];
+    expect(Math.max(...focus) / mid).toBeLessThan(3.4);
+  });
+
+  it("究极武器毕业强度按修正值锁定", () => {
+    expect(WEAPONS.stormgun.dmg).toBe(14);
+    expect(WEAPONS.stormgun.cd).toBe(0.14);
+    expect(WEAPONS.zero.dmg).toBe(105);
+    expect(WEAPONS.zero.cd).toBe(1.3);
+    expect(WEAPONS.plague.dmg).toBe(62);
+    expect(WEAPONS.plague.cd).toBe(1.15);
+  });
+
+  it("同系羁绊在 3/5/7 档提升伤害或射速", () => {
+    expect(schoolBond(2).tier).toBe(0);
+    expect(schoolBond(3).dmgMul).toBeCloseTo(1.08, 5);
+    expect(schoolBond(5).cdMul).toBeCloseTo(0.92, 5);
+    expect(schoolBond(7).dmgMul).toBeCloseTo(1.24, 5);
   });
 });
