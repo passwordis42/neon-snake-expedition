@@ -37,6 +37,10 @@ const v2Slots = [
   "auras/aura_frenzy", "auras/aura_split", "auras/aura_fortress", "auras/aura_vamp",
   "decals/decal_ch1_neon", "decals/decal_ch2_lava", "decals/decal_ch3_void", "decals/decal_ch4_waste",
   "projectiles/proj_missile", "projectiles/proj_blade", "projectiles/proj_plasma",
+  "bg/title_emblem",
+  "portraits/portrait_neon", "portraits/portrait_lava", "portraits/portrait_thunder",
+  "portraits/portrait_frost", "portraits/portrait_gold",
+  "vfx_hi/boss_warning_emblem", "vfx_hi/emp_shock", "vfx_hi/fusion_burst", "vfx_hi/overclock_wave",
 ];
 for (const slot of v2Slots) {
   const webp = slot + ".webp";

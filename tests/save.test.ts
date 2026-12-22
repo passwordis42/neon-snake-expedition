@@ -59,4 +59,17 @@ describe("存档迁移", () => {
     expect(data.heatMax).toBe(0);
     expect(data.heatTest).toBe(false);
   });
+
+  it("旧 v3 无 achievements 字段时补默认值且不丢蛇魂", () => {
+    const storage = new Mem();
+    storage.setItem(SAVE_KEY_V3, JSON.stringify({ version: 3, souls: 77, meta: { hp: 1 }, chars: { neon: true, frost: true }, char: "frost", sound: true, stats: { runs: 2, wins: 1, bestWave: 20 }, evos: { stormgun: true }, heat: 2, heatMax: 3 }));
+    const data = loadAndMigrate(storage);
+    expect(data.souls).toBe(77);
+    expect(data.chars.frost).toBe(true);
+    expect(data.heat).toBe(2);
+    expect(data.achievements.first_win.unlocked).toBe(false);
+    expect(data.achievements.endless_30.claimed).toBe(false);
+    expect(data.stats.endlessBest).toBe(0);
+    expect(data.evoPoints).toBe(0);
+  });
 });

@@ -1,0 +1,44 @@
+import { DEFAULT_SETTINGS, SETTINGS_KEY, type GameSettings, type ShakeLevel } from "../config/r5";
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function clamp01(n: number): number {
+  if (!Number.isFinite(n)) return DEFAULT_SETTINGS.volume;
+  return Math.max(0, Math.min(1, n));
+}
+
+function asShake(v: unknown): ShakeLevel {
+  return v === "gentle" || v === "off" || v === "standard" ? v : "standard";
+}
+
+export function parseSettings(raw: unknown): GameSettings {
+  const s = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    volume: clamp01(typeof s.volume === "number" ? s.volume : DEFAULT_SETTINGS.volume),
+    bgm: s.bgm !== false,
+    shake: asShake(s.shake),
+    hitstop: s.hitstop !== false,
+    dmgNumbers: s.dmgNumbers !== false,
+  };
+}
+
+export function loadSettings(storage: StorageLike = localStorage): GameSettings {
+  try {
+    const raw = storage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    return parseSettings(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function persistSettings(settings: GameSettings, storage: StorageLike = localStorage): void {
+  try {
+    storage.setItem(SETTINGS_KEY, JSON.stringify(parseSettings(settings)));
+  } catch {
+    /* ignore quota */
+  }
+}

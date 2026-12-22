@@ -44,10 +44,4 @@ export function enemyPool(wave: number): [string, number][] {
   return p;
 }
 
-export function scaleHp(wave: number): number {
-  return (1 + 0.2 * wave + 0.01 * wave * wave) * (wave >= 20 ? Math.pow(1.07, wave - 19) : 1);
-}
-
-export function scaleDmg(wave: number): number {
-  return (1 + 0.06 * wave) * (wave >= 20 ? 1 + 0.04 * (wave - 19) : 1);
-}
+export { scaleHpR5 as scaleHp, scaleDmgR5 as scaleDmg } from "../gameplay/r5";

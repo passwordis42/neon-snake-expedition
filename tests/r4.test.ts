@@ -11,7 +11,8 @@ describe("R4 热度、羁绊与 UI 资源", () => {
     expect(HEAT_LEVELS).toHaveLength(11);
     expect(heatMods(1).shotSpd).toBe(1.2);
     expect(heatMods(2).bossHp).toBe(1.25);
-    expect(heatMods(3).appleHeal).toBe(0.75);
+    expect(heatMods(3).appleHeal).toBe(0.85);
+    expect(heatMods(3).appleInterval).toBe(1.15);
     expect(heatMods(4).eliteStartWave).toBe(2);
     expect(eliteChance(1, 4)).toBeGreaterThan(0);
     expect(eliteChance(1, 0)).toBe(0);
@@ -19,7 +20,7 @@ describe("R4 热度、羁绊与 UI 资源", () => {
     expect(heatMods(8).shopCost).toBe(1.35);
     expect(heatMods(9).bossP2Ratio).toBe(0.65);
     expect(heatMods(10).headInvuln).toBe(0.34);
-    expect(appleHealAmount(0, 3)).toBeCloseTo(appleHealAmount(0, 0) * 0.75, 5);
+    expect(appleHealAmount(0, 3)).toBeCloseTo(appleHealAmount(0, 0) * 0.85, 5);
     expect(clampHeat(99)).toBe(10);
     expect(unlockedHeat(0, 0, true)).toBe(10);
   });

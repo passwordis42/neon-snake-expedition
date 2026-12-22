@@ -1,5 +1,6 @@
 import { META_IDS } from "../config/meta";
 import type { SnakeId } from "../config/snakes";
+import { defaultAchievements, parseAchievements, type AchievementMap } from "../gameplay/achievements";
 
 export const SAVE_KEY_V2 = "neonSnakeArmed_v2";
 export const SAVE_KEY_V3 = "neonSnakeArmed_v3";
@@ -11,6 +12,9 @@ export interface SaveStats {
   bosses: number;
   kills: number;
   endless: number;
+  endlessBest: number;
+  bestDps: number;
+  bestHeatClear: number;
 }
 
 export interface SaveData {
@@ -25,10 +29,25 @@ export interface SaveData {
   heat: number;
   heatMax: number;
   heatTest: boolean;
+  achievements: AchievementMap;
+  evoPoints: number;
+  chipsOwned: Record<string, boolean>;
+  eventsDone: number;
+  partsBroken: number;
   migratedFrom?: "v2";
 }
 
-export const DEFAULT_STATS: SaveStats = { runs: 0, wins: 0, bestWave: 0, bosses: 0, kills: 0, endless: 0 };
+export const DEFAULT_STATS: SaveStats = {
+  runs: 0,
+  wins: 0,
+  bestWave: 0,
+  bosses: 0,
+  kills: 0,
+  endless: 0,
+  endlessBest: 0,
+  bestDps: 0,
+  bestHeatClear: 0,
+};
 
 export function defaultSave(): SaveData {
   return {
@@ -43,6 +62,11 @@ export function defaultSave(): SaveData {
     heat: 0,
     heatMax: 0,
     heatTest: false,
+    achievements: defaultAchievements(),
+    evoPoints: 0,
+    chipsOwned: {},
+    eventsDone: 0,
+    partsBroken: 0,
   };
 }
 
@@ -85,11 +109,19 @@ export function migrateV2(raw: unknown): SaveData {
       bosses: num(statsRaw.bosses),
       kills: num(statsRaw.kills),
       endless: num(statsRaw.endless),
+      endlessBest: num(statsRaw.endlessBest),
+      bestDps: num(statsRaw.bestDps),
+      bestHeatClear: num(statsRaw.bestHeatClear),
     },
     evos,
     heat: 0,
     heatMax: 0,
     heatTest: false,
+    achievements: defaultAchievements(),
+    evoPoints: 0,
+    chipsOwned: {},
+    eventsDone: 0,
+    partsBroken: 0,
     migratedFrom: "v2",
   };
 }
@@ -100,12 +132,27 @@ export function parseV3(raw: unknown): SaveData {
   const base = migrateV2(raw);
   const heat = Math.max(0, Math.min(10, Math.floor(num(s.heat, 0))));
   const heatMax = Math.max(heat, Math.min(10, Math.floor(num(s.heatMax, heat))));
+  const statsRaw = asRecord(s.stats);
+  const chipsRaw = asRecord(s.chipsOwned);
+  const chipsOwned: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(chipsRaw)) if (v) chipsOwned[k] = true;
   return {
     ...base,
     version: 3,
+    stats: {
+      ...base.stats,
+      endlessBest: num(statsRaw.endlessBest, base.stats.endlessBest),
+      bestDps: num(statsRaw.bestDps, base.stats.bestDps),
+      bestHeatClear: num(statsRaw.bestHeatClear, base.stats.bestHeatClear),
+    },
     heat,
     heatMax,
     heatTest: s.heatTest === true,
+    achievements: parseAchievements(s.achievements),
+    evoPoints: Math.max(0, Math.floor(num(s.evoPoints, 0))),
+    chipsOwned,
+    eventsDone: Math.max(0, Math.floor(num(s.eventsDone, 0))),
+    partsBroken: Math.max(0, Math.floor(num(s.partsBroken, 0))),
     migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined,
   };
 }

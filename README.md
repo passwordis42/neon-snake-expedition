@@ -54,7 +54,7 @@ npm run test:e2e
 
 放入文件后运行 `node scripts/write-present.mjs`，或直接执行 `npm run build`，会自动更新 `present.json`。未放入文件时，游戏使用程序化赛博机甲分层纹理。
 
-R3 已接入 V2+V3 手绘资源：`enemies/`、`pickups/`、`tiles/`、`hazards/`、`segments/`、`bosses_p2/`、`boss_parts/`、`vfx/`、`bg/`、`props/`。R4 继续接入 V4 精修包：`boss_cutins/`、`auras/`、`decals/`、`projectiles/`。全部 URL 走 `import.meta.env.BASE_URL`，兼容 GitHub Pages 子路径。
+R3 已接入 V2+V3 手绘资源：`enemies/`、`pickups/`、`tiles/`、`hazards/`、`segments/`、`bosses_p2/`、`boss_parts/`、`vfx/`、`bg/`、`props/`。R4 继续接入 V4 精修包：`boss_cutins/`、`auras/`、`decals/`、`projectiles/`。R5 接入 V5 角色与高潮演出包：`bg/title_emblem.webp`、`portraits/`、`vfx_hi/`，全库 125 枚手绘 WebP。全部 URL 走 `import.meta.env.BASE_URL`，兼容 GitHub Pages 子路径。无尽模式、成就勋章与无障碍设置写入 `neonSnakeArmed_v3`，旧档缺字段时自动补默认值。
 
 ## GitHub Pages
 

@@ -11,7 +11,7 @@ export interface HealSeg {
 export function appleHealAmount(chapter: number, heatApple: boolean | number = false): number {
   const base = APPLE.baseHeal + APPLE.chapterBonus * chapter;
   const wither = heatApple === true || (typeof heatApple === "number" && heatApple >= 3);
-  return wither ? base * 0.75 : base;
+  return wither ? base * 0.85 : base;
 }
 
 export interface RestartRatios {

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { baseWeaponSpread, evoWeaponSpread, goldAtBossGates, shopPrice, simulateCampaign, simulateHeatCurve } from "../src/gameplay/balance";
-import { adjacencyScore, applyFormationPreset, createEvent, heatMods, pickTwoRoutes, routeExpectedGold, tickEmpStorm, tickOrbitalDrop } from "../src/gameplay/r4";
+import { baseWeaponSpread, evoWeaponSpread, endlessCapsHold, goldAtBossGates, shopPrice, simulateCampaign, simulateEndlessWave, simulateHeatCurve } from "../src/gameplay/balance";
+import { adjacencyScore, applyFormationPreset, createEvent, heatMods, pickTwoRoutes, repairCostOf, routeExpectedGold, tickEmpStorm, tickOrbitalDrop } from "../src/gameplay/r4";
 import { schoolBond } from "../src/config/weapons";
+import { bountyHpMulFor, dualAffixAllowed, endlessHpMul, scaleDmgR5, scaleHpR5 } from "../src/gameplay/r5";
+import { ENDLESS_SCALE, HEAT_FAIR, PERF_CAPS } from "../src/config/r5";
+import { EVENT_RULES } from "../src/config/r4";
 
 describe("1-20 波平衡压测", () => {
   it("14 把基础武器 DPS 极差不超过 1.8 倍", () => {
@@ -50,6 +53,51 @@ describe("1-20 波平衡压测", () => {
     expect(h10[8].ttk).toBeGreaterThan(h5[8].ttk);
     expect(h10[4].ttk).toBeLessThan(90);
     expect(schoolBond(2).tier).toBe(2);
+    expect(heatMods(3).appleHeal).toBe(0.85);
+    expect(heatMods(3).appleInterval).toBe(1.15);
+    for (const row of h10) expect(row.appleCover).toBeGreaterThanOrEqual(0.45);
+  });
+
+  it("Wave 21-35 无尽缩放遵守策划公式与 60fps 硬上限", () => {
+    expect(endlessHpMul(19)).toBe(1);
+    const w21 = simulateEndlessWave(21);
+    expect(w21.k).toBe(1);
+    expect(w21.hpMul).toBeCloseTo((1 + 0.16 * 1) * Math.pow(1.045, 1), 8);
+    const w35 = simulateEndlessWave(35);
+    expect(w35.hpMul).toBeCloseTo((1 + 0.16 * 15) * Math.pow(1.045, 15), 8);
+    expect(scaleHpR5(20)).toBeCloseTo(scaleHpR5(19) * w21.hpMul, 6);
+    for (let w = 21; w <= 35; w++) {
+      const s = simulateEndlessWave(w);
+      expect(s.spdMul).toBeLessThanOrEqual(ENDLESS_SCALE.spdCap);
+      expect(s.shotMul).toBeLessThanOrEqual(ENDLESS_SCALE.shotCap);
+      expect(s.dmgMul).toBeLessThanOrEqual(ENDLESS_SCALE.dmgCap);
+    }
+    expect(scaleDmgR5(80)).toBeLessThanOrEqual(3.5);
+    expect(PERF_CAPS.enemies).toBe(65);
+    expect(PERF_CAPS.enemyBullets).toBe(220);
+    expect(PERF_CAPS.particles).toBe(180);
+    expect(endlessCapsHold(21, 35)).toBe(true);
+  });
+
+  it("Heat 6-10 收益递进且公平护栏生效", () => {
+    const h6 = simulateHeatCurve(6);
+    const h10 = simulateHeatCurve(10);
+    expect(h10[10].ttk).toBeGreaterThan(h6[10].ttk);
+    expect(heatMods(6).hazardFreq).toBe(1.35);
+    expect(heatMods(8).shopCost).toBe(1.35);
+    expect(repairCostOf(100, 8)).toBe(Math.max(8, Math.round(100 * 0.35 * 1.2)));
+    expect(repairCostOf(100, 8)).toBeLessThan(repairCostOf(100, 0) * 1.21);
+    expect(HEAT_FAIR.heat7DualEliteCap).toBe(3);
+    expect(dualAffixAllowed("charger", "elite_frenzy", "elite_gravity", 7, 0)).toBe(false);
+    expect(dualAffixAllowed("charger", "elite_frenzy", "elite_gravity", 7, 3)).toBe(false);
+    expect(dualAffixAllowed("grunt", "elite_frenzy", "elite_split", 7, 3)).toBe(false);
+    expect(dualAffixAllowed("grunt", "elite_frenzy", "elite_split", 7, 2)).toBe(true);
+    expect(HEAT_FAIR.heat9ClearRadius).toBe(220);
+    expect(HEAT_FAIR.heat9Warn).toBe(1);
+    expect(bountyHpMulFor(0)).toBe(3.2);
+    expect(bountyHpMulFor(3)).toBe(3.2);
+    expect(bountyHpMulFor(4)).toBe(4.5);
+    expect(EVENT_RULES.bountyHpMul).toBe(4.5);
   });
 
   it("均衡推进比随机阵型触发更高邻接共鸣", () => {
