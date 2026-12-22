@@ -47,6 +47,8 @@ const v2Slots = [
   "bg/victory_banner", "bg/defeat_banner",
   "props/mech_capacitor", "props/mech_thermal_vent", "props/mech_cryo_pylon", "props/mech_gravity_anchor",
   "medals/medal_daily",
+  "vfx/mut_emp_field", "vfx/mut_mirror_shield", "vfx/mut_split_core", "vfx/mut_berserk_overdrive",
+  "medals/medal_bounty", "cutins/evo_overdrive_banner",
 ];
 for (const slot of v2Slots) {
   const webp = slot + ".webp";

@@ -775,13 +775,59 @@ button.abandon-btn.armed {
 #inspectLayer { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
 .inspect-layer { pointer-events: none; }
 .inspect-card {
-  pointer-events: auto; position: absolute; left: 50%; top: 18%; transform: translateX(-50%);
+  pointer-events: none; position: absolute; left: 50%; top: 18%; transform: translateX(-50%);
   width: min(360px, 86vw); padding: 12px 14px 48px; background: rgba(8,12,20,0.94);
   border: 1px solid #22d3ee; color: #e8fbff; font-size: 13px; line-height: 1.45;
   box-shadow: 0 0 22px rgba(34,211,238,0.28);
 }
 .inspect-kicker { color: #94a3b8; font-size: 11px; letter-spacing: 1px; margin-bottom: 4px; }
 .inspect-close { pointer-events: auto; position: absolute; right: 10px; bottom: 8px; }
+.inspect-card .inspect-close { pointer-events: auto; }
+.bounty-hud {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  min-width: 168px; max-width: min(280px, 52vw); height: 22px; padding: 0 8px 0 4px;
+  background: rgba(8,12,20,0.88); border: 1px solid rgba(245,158,11,0.55);
+  color: #ffe7a3; font-size: 11px; font-weight: 800; pointer-events: none; overflow: hidden;
+}
+.bounty-hud i { position: absolute; left: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #22d3ee, #f59e0b); }
+.bounty-medal { width: 18px; height: 18px; object-fit: contain; }
+.bounty-flash { box-shadow: 0 0 16px rgba(103,232,249,0.85); }
+#fusionBanner {
+  position: absolute; left: 50%; top: 54px; transform: translateX(-50%);
+  z-index: 18; width: min(420px, 72vw); height: 72px; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.fusion-banner-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fusion-banner-copy {
+  position: relative; z-index: 1; font-weight: 900; letter-spacing: 1px; color: #fff;
+  text-shadow: 0 0 10px #000, 0 2px 0 #04202a;
+}
+.shop-panel {
+  display: flex; flex-direction: column; max-height: calc(100vh - 24px);
+  overflow: hidden; padding: 12px 14px 0;
+}
+.shop-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.shop-title-row h2 { margin: 0; font-size: 22px; }
+.shop-panel .shop-head { margin: 0; justify-content: flex-end; }
+.shop-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-bottom: 6px; }
+.shop-footer {
+  position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;
+  padding: 8px 0 10px; background: linear-gradient(180deg, rgba(13,19,34,0.2), rgba(13,19,34,0.98));
+}
+.shop-offer { min-height: 0; width: 148px; padding: 6px 6px 8px; gap: 3px; }
+.shop-offer .shop-ico { width: 42px; height: 42px; margin: 0 auto; }
+.shop-art { position: relative; width: 48px; height: 48px; }
+.shop-school {
+  position: absolute; top: -2px; right: -10px; width: 16px; height: 16px;
+  display: flex; align-items: center; justify-content: center;
+}
+.shop-offer .ds { font-size: 11px; line-height: 1.25; max-height: 2.5em; overflow: hidden; }
+.shop-offer-actions { display: flex; gap: 4px; width: 100%; justify-content: center; }
+.shop-offer-actions .buy-btn, .shop-offer-actions .lock-btn { margin: 0; padding: 4px 8px; font-size: 11px; }
+.shop-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.shop-seg { padding: 4px; }
+.shop-panel .shop-segs { margin: 4px 0; }
+
 #speedLines {
   position: absolute; inset: 0; z-index: 16; pointer-events: none;
   background:

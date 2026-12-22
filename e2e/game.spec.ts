@@ -642,7 +642,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
     expect(webps.length).toBeGreaterThanOrEqual(135);
-    expect(webps.length).toBe(150);
+    expect(webps.length).toBe(156);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -766,7 +766,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(150);
+    expect(webps.length).toBe(156);
     expect(webps).toEqual(expect.arrayContaining(["zones/zone_elite.webp", "zones/zone_supply.webp", "zones/zone_combat.webp", "zones/zone_mystery.webp", "bg/victory_banner.webp", "bg/defeat_banner.webp"]));
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
@@ -1057,7 +1057,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(150);
+    expect(webps.length).toBe(156);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -1340,6 +1340,111 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "mobile-portrait") await shot(page, "r10_inspect_shop_mobile.png");
     await page.keyboard.press("Escape");
     await expect(page.locator("#inspectLayer .inspect-card")).toHaveCount(0);
+
+    await assertClean(page, errors, notFound);
+  });
+
+  test("R11 突变赏金擦弹融合、补给站一屏与 V9 资源", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+
+    const v9 = [
+      "assets/webp/vfx/mut_emp_field.webp",
+      "assets/webp/vfx/mut_mirror_shield.webp",
+      "assets/webp/vfx/mut_split_core.webp",
+      "assets/webp/vfx/mut_berserk_overdrive.webp",
+      "assets/webp/medals/medal_bounty.webp",
+      "assets/webp/cutins/evo_overdrive_banner.webp",
+    ];
+    const loaded = await page.evaluate(async (paths) => {
+      const out: Record<string, number> = {};
+      for (const p of paths) out[p] = (await fetch(p)).status;
+      return out;
+    }, v9);
+    for (const p of v9) expect(loaded[p], p).toBe(200);
+
+    const manifest = await page.evaluate(async () => {
+      const res = await fetch("assets/present.json");
+      return (await res.json()) as string[];
+    });
+    expect(manifest).toEqual(expect.arrayContaining([
+      "webp/vfx/mut_emp_field.webp",
+      "webp/vfx/mut_mirror_shield.webp",
+      "webp/vfx/mut_split_core.webp",
+      "webp/vfx/mut_berserk_overdrive.webp",
+      "webp/medals/medal_bounty.webp",
+      "webp/cutins/evo_overdrive_banner.webp",
+    ]));
+    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(156);
+
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(240);
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageR11Bounty: () => void } }).__NS.stageR11Bounty());
+    await expect(page.locator(".bounty-hud")).toBeVisible();
+    await expect(page.locator(".bounty-hud .bounty-medal")).toBeVisible();
+    if (info.project.name === "desktop" || info.project.name === "mobile-portrait") {
+      const bounty = await boxOf(page, ".bounty-hud");
+      const wave = await boxOf(page, ".hud-tc");
+      const boss = await boxOf(page, ".boss-hud");
+      const skills = await boxOf(page, ".skill-keys");
+      const qBtn = await boxOf(page, "#skillQBtn");
+      expect(bounty).toBeTruthy();
+      expect(boxesOverlap(bounty, skills)).toBeFalsy();
+      expect(boxesOverlap(bounty, qBtn)).toBeFalsy();
+      expect(boxesOverlap(bounty, boss)).toBeFalsy();
+      if (wave && bounty) expect(bounty.y).toBeGreaterThanOrEqual(wave.y - 1);
+    }
+    if (info.project.name === "desktop") await shot(page, "r11_bounty_hud.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r11_bounty_mobile.png");
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageR11Mutator: () => void } }).__NS.stageR11Mutator());
+    await page.waitForTimeout(180);
+    const mut = await page.evaluate(() => (window as unknown as { __NS: { r11State: () => { mutators: string[][] } } }).__NS.r11State());
+    expect(mut.mutators.length).toBeGreaterThanOrEqual(4);
+    if (info.project.name === "desktop") await shot(page, "r11_elite_mutator.png");
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageR11Graze: () => void } }).__NS.stageR11Graze());
+    const graze = await page.evaluate(() => (window as unknown as { __NS: { get: () => { run: { grazeCount: number } } } }).__NS.get());
+    expect(graze.run.grazeCount).toBeGreaterThanOrEqual(1);
+
+    await page.evaluate(() => (window as unknown as { __NS: { stageR11Fusion: () => void } }).__NS.stageR11Fusion());
+    await expect(page.locator("#fusionBanner")).toBeVisible();
+    await expect(page.locator("#fusionBanner")).toContainText("超限融合");
+    if (info.project.name === "desktop") await shot(page, "r11_fusion_banner.png");
+
+    await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
+    await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    if (info.project.name === "desktop") {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      const buy = await page.locator(".shop-offer").first().locator(".buy-btn").boundingBox();
+      const lock = await page.locator(".shop-offer").first().locator(".lock-btn").boundingBox();
+      const reroll = await page.getByRole("button", { name: /刷新商店/ }).boundingBox();
+      const next = await page.getByRole("button", { name: /开始下一波/ }).boundingBox();
+      for (const box of [buy, lock, reroll, next]) {
+        expect(box).toBeTruthy();
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(720);
+      }
+      const panel = await page.locator(".shop-panel").boundingBox();
+      expect(panel).toBeTruthy();
+      expect(panel!.height).toBeLessThanOrEqual(720);
+      await shot(page, "r11_depot_1280x720.png");
+    }
 
     await assertClean(page, errors, notFound);
   });

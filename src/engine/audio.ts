@@ -237,6 +237,21 @@ export class AudioBus {
       this.tone(740, 0.07, "triangle", 0.022, 980);
     });
   }
+  graze(): void {
+    this.thr("graze", 90, () => {
+      this.tone(1680, 0.045, "square", 0.018, 2420);
+      this.noise(0.035, 0.016, 2400);
+    });
+  }
+  fusionChord(): void {
+    this.tone(392, 0.18, "triangle", 0.04, 523);
+    this.tone(523, 0.22, "triangle", 0.035, 784);
+    this.tone(784, 0.28, "sine", 0.03, 1174);
+  }
+  bountyClear(): void {
+    this.tone(660, 0.1, "triangle", 0.035, 990);
+    this.tone(990, 0.16, "sine", 0.028, 1320);
+  }
   setCombatBeat(on: boolean): void {
     this.beatOn = on && this.enabled;
   }
