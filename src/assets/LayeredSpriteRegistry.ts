@@ -7,13 +7,30 @@ import { assetBase } from "./assetUrl";
 
 export const V2_ENEMIES = [
   "grunt", "runner", "shooter", "splitter", "mini", "tank", "bomber", "ghost",
-  "charger", "summoner", "sniperE", "worm", "goldbug", "shielder", "medicDrone",
+  "charger", "summoner", "sniperE", "worm", "goldbug", "shielder", "medicDrone", "elite_commander",
 ] as const;
 
 export const V2_PICKUPS = ["apple", "xp", "coin", "crate", "relic", "portal"] as const;
 export const V2_TILES = ["ch1_neon", "ch2_lava", "ch3_void", "ch4_waste"] as const;
 export const V2_HAZARDS = ["barricade", "boost_pad", "lava_vent", "warp_gate", "emp_tower", "supply_station"] as const;
-export const V2_SEGMENTS = ["tail_thruster", "seg_joint"] as const;
+export const V2_SEGMENTS = ["tail_thruster", "seg_joint", "tail_neon", "tail_lava", "tail_thunder", "tail_frost", "tail_gold"] as const;
+export const V3_BOSSES_P2 = ["boss_beetle_p2", "boss_furnace_p2", "boss_void_p2", "boss_mech_python_p2", "boss_abyss_eye_p2"] as const;
+export const V3_PARTS = ["part_turret", "part_core", "part_shield_gen", "part_wreck"] as const;
+export const V3_VFX = ["hit_spark", "explosion_ring", "coil_burst", "dash_trail", "shield_dome", "heal_pulse"] as const;
+export const V3_PROPS = ["orbital_drop", "black_market"] as const;
+
+export const REQUIRED_HANDDRAWN = [
+  ...V2_ENEMIES.map((id) => `enemies/${id}`),
+  ...V2_PICKUPS.map((id) => `pickups/${id}`),
+  ...V2_HAZARDS.map((id) => `hazards/${id}`),
+  ...V2_TILES.map((id) => `tiles/${id}`),
+  ...V2_SEGMENTS.map((id) => `segments/${id}`),
+  ...V3_BOSSES_P2.map((id) => `bosses_p2/${id}`),
+  ...V3_PARTS.map((id) => `boss_parts/${id}`),
+  ...V3_VFX.map((id) => `vfx/${id}`),
+  ...V3_PROPS.map((id) => `props/${id}`),
+  "bg/hangar_hero",
+] as const;
 
 const ALIAS: Record<string, string> = {
   "pickups/gem": "pickups/xp",
@@ -78,8 +95,21 @@ export class LayeredSpriteRegistry {
       jobs.push(this.loadOptional(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(fallback)));
     }
     for (const kind of V2_SEGMENTS) {
-      jobs.push(this.loadOptional(`segments/${kind}`, `${baseUrl}segments/${kind}.png`, () => drawSegmentPart(kind)));
+      jobs.push(this.loadOptional(`segments/${kind}`, `${baseUrl}segments/${kind}.png`, () => drawSegmentPart(kind === "seg_joint" ? "seg_joint" : "tail_thruster")));
     }
+    for (const kind of V3_BOSSES_P2) {
+      jobs.push(this.loadOptional(`bosses_p2/${kind}`, `${baseUrl}bosses_p2/${kind}.png`, () => drawBoss(V3_BOSSES_P2.indexOf(kind))));
+    }
+    for (const kind of V3_PARTS) {
+      jobs.push(this.loadOptional(`boss_parts/${kind}`, `${baseUrl}boss_parts/${kind}.png`, () => drawPickup("crate")));
+    }
+    for (const kind of V3_VFX) {
+      jobs.push(this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
+    }
+    for (const kind of V3_PROPS) {
+      jobs.push(this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
+    }
+    jobs.push(this.loadOptional("bg/hangar_hero", `${baseUrl}bg/hangar_hero.png`, () => drawFloorTile(0)));
     await Promise.all(jobs);
     this.applyAliases();
   }
@@ -94,6 +124,10 @@ export class LayeredSpriteRegistry {
 
   fileKeys(): string[] {
     return [...this.source.entries()].filter(([, src]) => src === "file").map(([key]) => key);
+  }
+
+  hasFile(key: string): boolean {
+    return this.source.get(key) === "file";
   }
 
   private applyAliases(): void {

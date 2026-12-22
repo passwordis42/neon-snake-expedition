@@ -1,0 +1,103 @@
+import { BOSSES, isBossWave, waveDuration } from "../config/campaign";
+import { ENEMY, enemyPool, scaleHp } from "../config/enemies";
+import { APPLE } from "../config/movement";
+import { eliteChance } from "../config/r3";
+import { BASE_WEAPON_IDS, EVOS, WEAPONS, weaponDps, type WeaponId } from "../config/weapons";
+
+export interface WaveSim {
+  wave: number;
+  duration: number;
+  totalHp: number;
+  playerDps: number;
+  ttk: number;
+  apples: number;
+  heal: number;
+  expectedLoss: number;
+  gold: number;
+  boss: boolean;
+}
+
+export function dpsSpread(ids: WeaponId[], lv = 1): { min: number; max: number; ratio: number; values: Record<string, number> } {
+  const values: Record<string, number> = {};
+  for (const id of ids) values[id] = weaponDps(id, lv);
+  const nums = Object.values(values);
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  return { min, max, ratio: max / Math.max(0.001, min), values };
+}
+
+export function baseWeaponSpread(): ReturnType<typeof dpsSpread> {
+  return dpsSpread(BASE_WEAPON_IDS, 1);
+}
+
+export function evoWeaponSpread(): ReturnType<typeof dpsSpread> {
+  return dpsSpread(EVOS.map((e) => e.to), 5);
+}
+
+function avgEnemyHp(waveIndex: number): number {
+  const pool = enemyPool(waveIndex);
+  const wsum = pool.reduce((a, [, w]) => a + w, 0) || 1;
+  let hp = 0;
+  for (const [type, w] of pool) hp += (ENEMY[type]?.hp || 22) * w;
+  return (hp / wsum) * scaleHp(waveIndex);
+}
+
+export function estimatePlayerDps(waveIndex: number): number {
+  const weapons = Math.min(6, 1 + Math.floor(waveIndex / 3));
+  const lv = Math.min(5, 1 + Math.floor(waveIndex / 4));
+  const roster: WeaponId[] = ["blaster", "tesla", "frost", "missile", "flamer", "sniper"];
+  let dps = 8 + waveIndex * 1.4;
+  for (let i = 0; i < weapons; i++) dps += weaponDps(roster[i], lv) * 0.72;
+  dps += Math.min(12, 2 + Math.floor(waveIndex / 2)) * 3.8;
+  if (waveIndex >= 9) dps += weaponDps("stormgun", 5) * 0.42;
+  if (waveIndex >= 14) dps += weaponDps("zero", 5) * 0.36;
+  if (waveIndex >= 15) dps += 36;
+  return dps;
+}
+
+export function simulateWave(waveIndex: number): WaveSim {
+  const duration = waveDuration(waveIndex);
+  const boss = isBossWave(waveIndex);
+  const spawnRate = (0.8 + waveIndex * 0.28) * (boss ? 0.45 : 1);
+  const spawned = Math.min(90, spawnRate * duration);
+  const elite = eliteChance(waveIndex);
+  const avgHp = avgEnemyHp(waveIndex) * (1 + elite * 1.4);
+  const concurrent = Math.min(90, 7 + waveIndex * 1.35);
+  let totalHp = concurrent * avgHp;
+  if (boss) {
+    const kind = Math.min(4, Math.floor(waveIndex / 5));
+    totalHp += BOSSES[kind].hp * (waveIndex >= 20 ? 1.15 : 1);
+  }
+  const playerDps = estimatePlayerDps(waveIndex);
+  const ttk = totalHp / Math.max(1, playerDps);
+  void spawned;
+  const apples = 10 + duration * 0.5;
+  const chapter = Math.min(3, Math.floor(waveIndex / 5));
+  const heal = apples * (APPLE.baseHeal + APPLE.chapterBonus * chapter) * 0.42;
+  const expectedLoss = (18 + waveIndex * 3.4) * (boss ? 1.35 : 1) * duration * 0.085;
+  const gold = spawned * 0.55 * (1 + Math.floor(waveIndex / 3)) + (boss ? 28 : 8) + waveIndex * 2;
+  return { wave: waveIndex + 1, duration, totalHp, playerDps, ttk, apples, heal, expectedLoss, gold, boss };
+}
+
+export function simulateCampaign(): WaveSim[] {
+  return Array.from({ length: 20 }, (_, i) => simulateWave(i));
+}
+
+export function shopPrice(waveIndex: number): number {
+  return 28 + waveIndex * 3;
+}
+
+export function goldAtBossGates(): Record<number, number> {
+  const waves = simulateCampaign();
+  const out: Record<number, number> = {};
+  let gold = 20;
+  for (const w of waves) {
+    gold += w.gold;
+    if ([5, 10, 15, 20].includes(w.wave)) out[w.wave] = gold;
+  }
+  return out;
+}
+
+export function weaponName(id: WeaponId): string {
+  return WEAPONS[id].name;
+}

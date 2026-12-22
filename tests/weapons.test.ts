@@ -64,8 +64,8 @@ describe("武器与合体", () => {
     expect(WEAPONS.flamer.cd).toBe(0.15);
     expect(WEAPONS.shotgun.dmg).toBe(6.5);
     expect(WEAPONS.laser.dmg).toBe(36);
-    expect(WEAPONS.frost.dmg).toBe(16);
-    expect(WEAPONS.shockwave.dmg).toBe(32);
+    expect(WEAPONS.frost.dmg).toBe(17);
+    expect(WEAPONS.shockwave.dmg).toBe(34);
     expect(WEAPONS.boomerang.dmg).toBe(22);
     expect(weaponDps("flamer", 1)).toBeLessThan(4.5 / 0.11 * 2);
     expect(weaponDps("shotgun", 1)).toBeLessThan((6 * 8) / 0.95);
@@ -79,11 +79,11 @@ describe("武器与合体", () => {
   });
 
   it("究极武器毕业强度按修正值锁定", () => {
-    expect(WEAPONS.stormgun.dmg).toBe(14);
+    expect(WEAPONS.stormgun.dmg).toBe(13);
     expect(WEAPONS.stormgun.cd).toBe(0.14);
-    expect(WEAPONS.zero.dmg).toBe(105);
+    expect(WEAPONS.zero.dmg).toBe(96);
     expect(WEAPONS.zero.cd).toBe(1.3);
-    expect(WEAPONS.plague.dmg).toBe(62);
+    expect(WEAPONS.plague.dmg).toBe(58);
     expect(WEAPONS.plague.cd).toBe(1.15);
   });
 
