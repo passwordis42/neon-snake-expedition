@@ -33,16 +33,17 @@ export const ENDLESS_SHOP = {
     dmg: 0.04,
     rate: 0.03,
     basePrice: 48,
-    priceStep: 10,
+    priceStep: 15,
   },
   nano: {
     id: "nano_armor",
     name: "纳米装甲",
-    desc: "全蛇血上限 +4%，护甲 +0.35，可无限叠购",
+    desc: "全蛇血上限 +4%，护甲 +0.35，最多叠购 10 层",
     hp: 0.04,
     armor: 0.35,
     basePrice: 52,
     priceStep: 12,
+    maxCount: 10,
   },
 } as const;
 

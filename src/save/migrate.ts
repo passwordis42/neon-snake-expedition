@@ -1,6 +1,7 @@
 import { META_IDS } from "../config/meta";
 import type { SnakeId } from "../config/snakes";
 import { defaultAchievements, parseAchievements, type AchievementMap } from "../gameplay/achievements";
+import type { RankGrade } from "../config/r6";
 
 export const SAVE_KEY_V2 = "neonSnakeArmed_v2";
 export const SAVE_KEY_V3 = "neonSnakeArmed_v3";
@@ -34,6 +35,9 @@ export interface SaveData {
   chipsOwned: Record<string, boolean>;
   eventsDone: number;
   partsBroken: number;
+  gloryHeat10: boolean;
+  gloryEndless: boolean;
+  bestRank: RankGrade | "";
   migratedFrom?: "v2";
 }
 
@@ -67,6 +71,9 @@ export function defaultSave(): SaveData {
     chipsOwned: {},
     eventsDone: 0,
     partsBroken: 0,
+    gloryHeat10: false,
+    gloryEndless: false,
+    bestRank: "",
   };
 }
 
@@ -122,6 +129,9 @@ export function migrateV2(raw: unknown): SaveData {
     chipsOwned: {},
     eventsDone: 0,
     partsBroken: 0,
+    gloryHeat10: false,
+    gloryEndless: false,
+    bestRank: "",
     migratedFrom: "v2",
   };
 }
@@ -153,6 +163,9 @@ export function parseV3(raw: unknown): SaveData {
     chipsOwned,
     eventsDone: Math.max(0, Math.floor(num(s.eventsDone, 0))),
     partsBroken: Math.max(0, Math.floor(num(s.partsBroken, 0))),
+    gloryHeat10: s.gloryHeat10 === true,
+    gloryEndless: s.gloryEndless === true,
+    bestRank: s.bestRank === "S" || s.bestRank === "A" || s.bestRank === "B" ? s.bestRank : "",
     migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined,
   };
 }

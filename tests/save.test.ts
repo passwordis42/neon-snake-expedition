@@ -71,5 +71,7 @@ describe("存档迁移", () => {
     expect(data.achievements.endless_30.claimed).toBe(false);
     expect(data.stats.endlessBest).toBe(0);
     expect(data.evoPoints).toBe(0);
+    expect(data.gloryHeat10).toBe(false);
+    expect(data.bestRank).toBe("");
   });
 });

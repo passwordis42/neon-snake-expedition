@@ -59,3 +59,4 @@ describe("R5 成就、设置、粒子池与 V5 资源键", () => {
     expect(PORTRAIT_BY_SNAKE.midas).toBe("portraits/portrait_gold");
   });
 });
+
