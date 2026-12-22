@@ -1,0 +1,79 @@
+import { Texture } from "pixi.js";
+import { SNAKE_IDS, type SnakeId } from "../config/snakes";
+import { BASE_WEAPON_IDS, EVOS, type WeaponId } from "../config/weapons";
+import { drawBoss, drawCutin, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
+
+export class LayeredSpriteRegistry {
+  textures = new Map<string, Texture>();
+  source = new Map<string, "file" | "procedural">();
+  private present = new Set<string>();
+
+  async load(baseUrl = "./assets/"): Promise<void> {
+    this.present = await loadPresent(`${baseUrl}present.json`);
+    const jobs: Promise<void>[] = [];
+    for (const id of SNAKE_IDS) {
+      jobs.push(this.loadOrDraw(`heads/${id}`, `${baseUrl}heads/${id}.png`, () => drawHead(id)));
+      jobs.push(this.loadOrDraw(`cutins/${id}`, `${baseUrl}cutins/${id}.png`, () => drawCutin(id)));
+    }
+    for (const kind of ["normal", "heavy", "weapon", "ultimate"] as const) {
+      jobs.push(this.loadOrDraw(`hulls/${kind}`, `${baseUrl}hulls/${kind}.png`, () => drawHull(kind)));
+    }
+    jobs.push(this.loadOrDraw("overlays/damage", `${baseUrl}overlays/damage.png`, () => drawOverlay("damage")));
+    jobs.push(this.loadOrDraw("overlays/paralyzed", `${baseUrl}overlays/paralyzed.png`, () => drawOverlay("paralyzed")));
+    const turrets: WeaponId[] = [...BASE_WEAPON_IDS, ...EVOS.map((e) => e.to)];
+    for (const id of turrets) {
+      jobs.push(this.loadOrDraw(`turrets/${id}`, `${baseUrl}turrets/${id}.png`, () => drawTurret(id)));
+    }
+    const bosses = ["beetle", "furnace", "void", "python", "abyss"];
+    for (let i = 0; i < 5; i++) {
+      jobs.push(this.loadOrDraw(`bosses/${bosses[i]}`, `${baseUrl}bosses/${bosses[i]}.png`, () => drawBoss(i)));
+    }
+    await Promise.all(jobs);
+  }
+
+  get(key: string): Texture {
+    return this.textures.get(key) || Texture.WHITE;
+  }
+
+  private async loadOrDraw(key: string, url: string, draw: () => HTMLCanvasElement): Promise<void> {
+    const relPng = key + ".png";
+    const relWebp = key + ".webp";
+    let file: Texture | null = null;
+    if (this.present.has(relWebp)) file = await tryLoad(url.replace(/\.png$/, ".webp"));
+    else if (this.present.has(relPng)) file = await tryLoad(url);
+    if (file) {
+      this.textures.set(key, file);
+      this.source.set(key, "file");
+      return;
+    }
+    const tex = Texture.from(draw());
+    this.textures.set(key, tex);
+    this.source.set(key, "procedural");
+  }
+}
+
+async function loadPresent(url: string): Promise<Set<string>> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return new Set();
+    const list = (await res.json()) as string[];
+    return new Set(list);
+  } catch {
+    return new Set();
+  }
+}
+
+async function tryLoad(url: string): Promise<Texture | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob.type.startsWith("image/")) return null;
+    const bmp = await createImageBitmap(blob);
+    return Texture.from(bmp);
+  } catch {
+    return null;
+  }
+}
+
+export type { SnakeId };

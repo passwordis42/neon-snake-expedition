@@ -1,0 +1,133 @@
+import { META_IDS } from "../config/meta";
+import type { SnakeId } from "../config/snakes";
+
+export const SAVE_KEY_V2 = "neonSnakeArmed_v2";
+export const SAVE_KEY_V3 = "neonSnakeArmed_v3";
+
+export interface SaveStats {
+  runs: number;
+  wins: number;
+  bestWave: number;
+  bosses: number;
+  kills: number;
+  endless: number;
+}
+
+export interface SaveData {
+  version: 3;
+  souls: number;
+  meta: Record<string, number>;
+  chars: Record<string, boolean>;
+  char: SnakeId;
+  sound: boolean;
+  stats: SaveStats;
+  evos: Record<string, boolean>;
+  heat: number;
+  migratedFrom?: "v2";
+}
+
+export const DEFAULT_STATS: SaveStats = { runs: 0, wins: 0, bestWave: 0, bosses: 0, kills: 0, endless: 0 };
+
+export function defaultSave(): SaveData {
+  return {
+    version: 3,
+    souls: 0,
+    meta: {},
+    chars: { neon: true },
+    char: "neon",
+    sound: true,
+    stats: { ...DEFAULT_STATS },
+    evos: {},
+    heat: 0,
+  };
+}
+
+function asRecord(v: unknown): Record<string, unknown> {
+  return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+}
+
+function num(v: unknown, d = 0): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : d;
+}
+
+export function migrateV2(raw: unknown): SaveData {
+  const s = asRecord(raw);
+  const statsRaw = asRecord(s.stats);
+  const metaRaw = asRecord(s.meta);
+  const charsRaw = asRecord(s.chars);
+  const evosRaw = asRecord(s.evos);
+  const meta: Record<string, number> = {};
+  for (const id of META_IDS) meta[id] = Math.max(0, Math.floor(num(metaRaw[id], 0)));
+  const chars: Record<string, boolean> = { neon: true };
+  for (const id of ["neon", "ember", "volt", "frost", "midas"]) {
+    if (charsRaw[id]) chars[id] = true;
+  }
+  const char = (["neon", "ember", "volt", "frost", "midas"] as SnakeId[]).includes(s.char as SnakeId)
+    ? (s.char as SnakeId)
+    : "neon";
+  const evos: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(evosRaw)) if (v) evos[k] = true;
+  return {
+    version: 3,
+    souls: Math.max(0, Math.floor(num(s.souls, 0))),
+    meta,
+    chars,
+    char: chars[char] ? char : "neon",
+    sound: s.sound !== false,
+    stats: {
+      runs: num(statsRaw.runs),
+      wins: num(statsRaw.wins),
+      bestWave: num(statsRaw.bestWave),
+      bosses: num(statsRaw.bosses),
+      kills: num(statsRaw.kills),
+      endless: num(statsRaw.endless),
+    },
+    evos,
+    heat: 0,
+    migratedFrom: "v2",
+  };
+}
+
+export function parseV3(raw: unknown): SaveData {
+  const s = asRecord(raw);
+  if (s.version !== 3) return migrateV2(raw);
+  const base = migrateV2(raw);
+  return { ...base, version: 3, heat: Math.max(0, Math.floor(num(s.heat, 0))), migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined };
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export function loadAndMigrate(storage: StorageLike): SaveData {
+  try {
+    const v3 = storage.getItem(SAVE_KEY_V3);
+    if (v3) return parseV3(JSON.parse(v3));
+  } catch {
+    /* ignore broken v3 */
+  }
+  try {
+    const v2 = storage.getItem(SAVE_KEY_V2);
+    if (v2) {
+      const migrated = migrateV2(JSON.parse(v2));
+      try {
+        storage.setItem(SAVE_KEY_V3, JSON.stringify(migrated));
+      } catch {
+        /* keep playing even if write fails */
+      }
+      return migrated;
+    }
+  } catch {
+    /* ignore broken v2 */
+  }
+  return defaultSave();
+}
+
+export function persistSave(storage: StorageLike, data: SaveData): void {
+  try {
+    storage.setItem(SAVE_KEY_V3, JSON.stringify({ ...data, version: 3 }));
+  } catch {
+    /* ignore quota */
+  }
+}

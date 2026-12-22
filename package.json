@@ -1,0 +1,23 @@
+{
+  "name": "neon-snake-expedition",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "description": "霓虹蛇·武装远征 v3：开放竞技场日漫机甲战蛇",
+  "scripts": {
+    "dev": "node scripts/write-present.mjs && vite",
+    "build": "node scripts/write-present.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "pixi.js": "^8.8.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vitest": "^2.1.8"
+  }
+}
