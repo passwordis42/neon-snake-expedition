@@ -1,0 +1,48 @@
+export interface PerkDef {
+  r: number;
+  name: string;
+  desc: string;
+  max?: number;
+}
+
+export const RARITY = [
+  { name: "普通", color: "#cfd8dc" },
+  { name: "稀有", color: "#4cc9f0" },
+  { name: "史诗", color: "#c77dff" },
+  { name: "传说", color: "#ffd24a" },
+];
+
+export const PERKS: Record<string, PerkDef> = {
+  power: { r: 0, name: "火力强化", desc: "全部伤害 +12%" },
+  rapid: { r: 0, name: "速射", desc: "射速 +10%" },
+  eagle: { r: 0, name: "鹰眼", desc: "射程与范围 +15%" },
+  tough: { r: 0, name: "厚皮", desc: "蛇头最大生命 +20，并回复 20" },
+  regen: { r: 0, name: "再生", desc: "蛇头每秒回复 0.5" },
+  armor: { r: 0, name: "鳞甲", desc: "护甲 +1", max: 5 },
+  magnet: { r: 0, name: "磁铁", desc: "拾取范围 +36 px", max: 4 },
+  agile: { r: 0, name: "灵敏", desc: "移动速度 +6%", max: 4 },
+  crit: { r: 0, name: "致命", desc: "暴击率 +8%", max: 5 },
+  scholar: { r: 0, name: "学者", desc: "经验获取 +15%" },
+  greedy: { r: 0, name: "贪财", desc: "金币获取 +15%" },
+  harvest: { r: 0, name: "果农", desc: "苹果额外 +1% 大招能量，地图苹果更多", max: 3 },
+  pierce: { r: 1, name: "穿甲弹", desc: "所有子弹穿透 +1", max: 3 },
+  blast: { r: 1, name: "爆破专家", desc: "爆炸与毒雾范围 +25%", max: 3 },
+  vamp: { r: 1, name: "吸血", desc: "击杀时 4% 几率回复蛇头 3 生命", max: 3 },
+  thorns: { r: 1, name: "荆棘", desc: "碰到蛇身的敌人受到 25 点伤害", max: 3 },
+  ram: { r: 1, name: "铁头", desc: "蛇头撞击伤害提高", max: 2 },
+  longbody: { r: 1, name: "长身", desc: "每节身体额外 +1% 伤害", max: 3 },
+  fasthand: { r: 1, name: "快手", desc: "武器冷却 -8%，经验 +10%", max: 2 },
+  toxic: { r: 1, name: "剧毒", desc: "毒、火持续伤害 +40%", max: 2 },
+  multi: { r: 2, name: "多重射击", desc: "所有投射物数量 +1", max: 2 },
+  slot: { r: 2, name: "额外装甲节", desc: "立即获得 1 节普通节", max: 2 },
+  dashInv: { r: 2, name: "疾风", desc: "冲刺时无敌，能撞碎路障", max: 1 },
+  overheat: { r: 2, name: "过载", desc: "蛇头生命低于 40% 时伤害 +50%", max: 1 },
+  ultpower: { r: 2, name: "超载核心", desc: "大招伤害 +50%，吃苹果额外 +1% 能量", max: 2 },
+  phoenix: { r: 3, name: "凤凰之羽", desc: "死亡时满血复活", max: 1 },
+  overlord: { r: 3, name: "霸主", desc: "全部伤害 +40%", max: 1 },
+  ammo: { r: 3, name: "无尽弹匣", desc: "射速 +30%", max: 1 },
+  nine: { r: 3, name: "九命", desc: "蛇头最大生命 +60 并回满", max: 1 },
+  midas: { r: 3, name: "点金手", desc: "金币获取翻倍", max: 1 },
+  thunder: { r: 3, name: "雷神之怒", desc: "每 2 秒对附近敌人降下落雷", max: 1 },
+  drone: { r: 3, name: "护卫无人机", desc: "无人机环绕蛇头自动射击", max: 1 },
+};

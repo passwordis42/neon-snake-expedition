@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "view": "top-down-oblique-75-85",
+  "light": "cool-top-left",
+  "turretAnchor": "center",
+  "turretMuzzle": "right-0deg",
+  "hotSwap": "将透明底 PNG 或 WebP 按下列路径放入 public/assets/ 即可零代码替换程序化贴图",
+  "slots": {
+    "heads": [
+      "heads/neon.png",
+      "heads/ember.png",
+      "heads/volt.png",
+      "heads/frost.png",
+      "heads/midas.png"
+    ],
+    "hulls": [
+      "hulls/normal.png",
+      "hulls/heavy.png",
+      "hulls/weapon.png",
+      "hulls/ultimate.png"
+    ],
+    "overlays": [
+      "overlays/damage.png",
+      "overlays/paralyzed.png"
+    ],
+    "turrets": [
+      "turrets/blaster.png",
+      "turrets/shotgun.png",
+      "turrets/laser.png",
+      "turrets/missile.png",
+      "turrets/tesla.png",
+      "turrets/flamer.png",
+      "turrets/frost.png",
+      "turrets/blade.png",
+      "turrets/mine.png",
+      "turrets/sniper.png",
+      "turrets/boomerang.png",
+      "turrets/poison.png",
+      "turrets/plasma.png",
+      "turrets/shockwave.png",
+      "turrets/stormgun.png",
+      "turrets/dragon.png",
+      "turrets/zero.png",
+      "turrets/cluster.png",
+      "turrets/thousand.png",
+      "turrets/starbreaker.png",
+      "turrets/plague.png"
+    ],
+    "bosses": [
+      "bosses/beetle.png",
+      "bosses/furnace.png",
+      "bosses/void.png",
+      "bosses/python.png",
+      "bosses/abyss.png"
+    ],
+    "cutins": [
+      "cutins/neon.png",
+      "cutins/ember.png",
+      "cutins/volt.png",
+      "cutins/frost.png",
+      "cutins/midas.png"
+    ]
+  }
+}

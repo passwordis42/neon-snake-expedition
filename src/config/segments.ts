@@ -1,0 +1,51 @@
+/** 策划案 v1.0：每节独立血量、战损与融合 */
+
+export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate";
+
+export const SEG = {
+  head: { hp: 180, radius: 22, invuln: 0.45, armor: 0 },
+  normal: { hp: 45, hpPerChapter: 12, radius: 16, invuln: 0.2, armor: 0 },
+  heavy: { hp: 165, hpPerChapter: 40, radius: 20, invuln: 0.22, armor: 2 },
+  weapon: { hp: 95, hpPerLevel: 15, radius: 18, invuln: 0.25, armor: 0 },
+  ultimate: { hp: 220, radius: 22, invuln: 0.28, armor: 2 },
+} as const;
+
+export const RESTART = {
+  weapon: 0.3,
+  ultimate: 0.35,
+} as const;
+
+export const FUSION = {
+  normalThreshold: 12,
+  fuseCount: 3,
+  heavyCap: 6,
+  overclockHp: 35,
+  overclockDmg: 0.15,
+} as const;
+
+export const GROWTH_EARLY = [4, 4, 5, 5, 6, 6, 7, 7] as const;
+export const GROWTH_MID = [8, 9, 10, 11, 12, 14, 16, 18] as const;
+
+export function scoreToGrow(totalSegsIncludingHead: number): number {
+  const n = Math.max(1, totalSegsIncludingHead);
+  if (n <= 8) return GROWTH_EARLY[n - 1];
+  if (n <= 16) return GROWTH_MID[n - 9];
+  if (n <= 28) return Math.round(18 + (n - 16) * 3.2);
+  return Math.round(56 + (n - 28) * 5.5);
+}
+
+export function chapterIndex(wave: number): number {
+  return Math.min(3, Math.floor(Math.max(0, wave) / 5));
+}
+
+export function normalMaxHp(wave: number): number {
+  return SEG.normal.hp + SEG.normal.hpPerChapter * chapterIndex(wave);
+}
+
+export function heavyMaxHp(wave: number, overclock = 0): number {
+  return SEG.heavy.hp + SEG.heavy.hpPerChapter * chapterIndex(wave) + overclock * FUSION.overclockHp;
+}
+
+export function weaponMaxHp(level: number): number {
+  return SEG.weapon.hp + SEG.weapon.hpPerLevel * Math.max(0, level - 1);
+}
