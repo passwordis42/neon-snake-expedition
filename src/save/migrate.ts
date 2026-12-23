@@ -1,3 +1,4 @@
+import { CHIPS } from "../config/chips";
 import { META_IDS } from "../config/meta";
 import type { SnakeId } from "../config/snakes";
 import { defaultAchievements, parseAchievements, type AchievementMap } from "../gameplay/achievements";
@@ -41,7 +42,7 @@ export interface SaveData {
   gloryHeat10: boolean;
   gloryEndless: boolean;
   bestRank: RankGrade | "";
-  coilEver: boolean;
+  ramEver: boolean;
   guideDone: boolean;
   daily: DailySave;
   selectedProtocol: ProtocolId;
@@ -81,7 +82,7 @@ export function defaultSave(): SaveData {
     gloryHeat10: false,
     gloryEndless: false,
     bestRank: "",
-    coilEver: false,
+    ramEver: false,
     guideDone: false,
     daily: defaultDailySave(),
     selectedProtocol: "standard",
@@ -152,7 +153,7 @@ export function migrateV2(raw: unknown): SaveData {
     gloryHeat10: false,
     gloryEndless: false,
     bestRank: "",
-    coilEver: false,
+    ramEver: false,
     guideDone: false,
     daily: defaultDailySave(),
     selectedProtocol: "standard",
@@ -169,7 +170,7 @@ export function parseV3(raw: unknown): SaveData {
   const statsRaw = asRecord(s.stats);
   const chipsRaw = asRecord(s.chipsOwned);
   const chipsOwned: Record<string, boolean> = {};
-  for (const [k, v] of Object.entries(chipsRaw)) if (v) chipsOwned[k] = true;
+  for (const [k, v] of Object.entries(chipsRaw)) if (v && k in CHIPS) chipsOwned[k] = true;
   return {
     ...base,
     version: 3,
@@ -185,7 +186,7 @@ export function parseV3(raw: unknown): SaveData {
     gloryHeat10: s.gloryHeat10 === true,
     gloryEndless: s.gloryEndless === true,
     bestRank: s.bestRank === "S" || s.bestRank === "A" || s.bestRank === "B" ? s.bestRank : "",
-    coilEver: s.coilEver === true || parseAchievements(s.achievements).coil_master?.unlocked === true,
+    ramEver: s.ramEver === true || parseAchievements(s.achievements).ram_master?.unlocked === true,
     guideDone: s.guideDone === true,
     daily: parseDailySave(s.daily),
     selectedProtocol: parseProtocolId(s.selectedProtocol),

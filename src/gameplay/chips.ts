@@ -1,15 +1,6 @@
-import { COIL } from "../config/movement";
 import { CHIP_RULES, hasChip, type ChipId } from "../config/chips";
 import { FUSION, RESTART, type SegKind } from "../config/segments";
 import type { SynergyMods } from "../config/weapons";
-
-export function coilCooldownOf(owned: readonly ChipId[]): number {
-  return COIL.cooldown * (hasChip(owned, "coil_cd") ? CHIP_RULES.coilCdMul : 1);
-}
-
-export function coilMinAreaOf(owned: readonly ChipId[]): number {
-  return COIL.minArea * (hasChip(owned, "coil_cd") ? CHIP_RULES.coilAreaMul : 1);
-}
 
 export function fusionThresholdOf(owned: readonly ChipId[]): number {
   return hasChip(owned, "early_fuse") ? CHIP_RULES.fuseEarly : FUSION.normalThreshold;
@@ -74,7 +65,7 @@ export function detonateBonus(owned: readonly ChipId[]): number {
 }
 
 export function shockVulnMul(shockT: number): number {
-  return shockT > 0 ? 1 + CHIP_RULES.coilShockVuln : 1;
+  return shockT > 0 ? 1 + CHIP_RULES.shockVuln : 1;
 }
 
 export interface ShieldSeg {

@@ -1,7 +1,7 @@
 /** R7：补给购买预览、首局微引导状态机与快捷键状态机 */
 
 import { SCHOOL_NAME } from "../config/r4";
-import { GUIDE_COPY, GUIDE_DURATION, GUIDE_LARGE_COIL_SEGS } from "../config/r7";
+import { GUIDE_COPY, GUIDE_DURATION } from "../config/r7";
 import {
   WEAPONS,
   computeSynergy,
@@ -23,7 +23,7 @@ export interface ShopPreviewBadge {
 }
 
 export interface GuideSaveLike {
-  coilEver?: boolean;
+  ramEver?: boolean;
   guideDone?: boolean;
   stats?: { runs?: number };
 }
@@ -106,7 +106,7 @@ export function shopPreviewHtml(badges: ShopPreviewBadge[]): string {
 }
 
 export function shouldShowMicroGuide(save: GuideSaveLike): boolean {
-  if (save.coilEver) return false;
+  if (save.ramEver) return false;
   if (save.guideDone) return false;
   return true;
 }
@@ -120,10 +120,10 @@ export function startGuide(state: GuideState, save: GuideSaveLike): GuideState {
   return { phase: "in", elapsed: 0, fade: 0 };
 }
 
-export function tickGuide(state: GuideState, dt: number, coiled: boolean): GuideState {
+export function tickGuide(state: GuideState, dt: number, rammed: boolean): GuideState {
   if (state.phase === "idle" || state.phase === "done") return state;
   const elapsed = state.elapsed + dt;
-  if (state.phase === "out" || coiled || elapsed >= GUIDE_DURATION) {
+  if (state.phase === "out" || rammed || elapsed >= GUIDE_DURATION) {
     const fade = Math.max(0, (state.phase === "out" ? state.fade : 1) - dt / 0.35);
     return { phase: fade <= 0 ? "done" : "out", elapsed, fade };
   }
@@ -134,10 +134,8 @@ export function tickGuide(state: GuideState, dt: number, coiled: boolean): Guide
   return { ...state, elapsed, fade: 1 };
 }
 
-export function guideCopy(coarse: boolean, segCount = 0): string {
-  const large = segCount >= GUIDE_LARGE_COIL_SEGS;
-  if (coarse) return large ? GUIDE_COPY.mobileLarge : GUIDE_COPY.mobileSmall;
-  return large ? GUIDE_COPY.desktopLarge : GUIDE_COPY.desktopSmall;
+export function guideCopy(coarse: boolean): string {
+  return coarse ? GUIDE_COPY.mobile : GUIDE_COPY.desktop;
 }
 
 export function resolveHotkey(ctx: HotkeyContext, code: string): HotkeyAction {

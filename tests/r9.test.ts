@@ -135,7 +135,7 @@ describe("R9 战区权重、Combo 经济、电磁风暴与五系配对", () => {
     const summary = settleBuildSummary({
       char: "neon",
       weaponIds: [null, "blaster", "plasma"],
-      chips: ["coil_cd"],
+      chips: ["ram_breaker"],
       maxCombo: 28,
       partsBroken: 4,
     });

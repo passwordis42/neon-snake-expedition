@@ -1,11 +1,10 @@
-/** R13：600 帧满载纯逻辑压测与贴墙盘绕辅助 */
+/** R13：600 帧满载纯逻辑压测 */
 
-import { ARENA, COIL, MOVE } from "../config/movement";
+import { ARENA, MOVE } from "../config/movement";
 import { PERF_CAPS } from "../config/r5";
 import { BOUNTY } from "../config/r11";
 import { WEATHER } from "../config/r12";
 import { R13_PERF } from "../config/r13";
-import { detectCoil, insideCoil, type CoilHit } from "./coil";
 import { ParticlePool } from "./particles";
 import { PathTrail, sampleBody } from "./path";
 import { clamp } from "./math";
@@ -38,7 +37,6 @@ export interface R13StressResult {
   weather: number;
   gizmos: number;
   particles: number;
-  coils: number;
   grazes: number;
   leaked: boolean;
   nan: boolean;
@@ -100,8 +98,6 @@ export function runR13Stress(frames = R13_PERF.frames): R13StressResult {
   let hy = 1180;
   let heading = -Math.PI / 2;
   trail.reset(hx, hy);
-  let coilCd = 0;
-  let coils = 0;
   let grazes = 0;
   let grazeCd = 0;
   let bounty = createBounty(2, () => 0.3);
@@ -119,17 +115,8 @@ export function runR13Stress(frames = R13_PERF.frames): R13StressResult {
     hx = clamp(hx + Math.cos(heading) * MOVE.baseSpeed * dt, ARENA.margin, ARENA.width - ARENA.margin);
     hy = clamp(hy + Math.sin(heading) * MOVE.baseSpeed * dt, ARENA.margin, ARENA.height - ARENA.margin);
     trail.push(hx, hy);
-    const body = sampleBody(trail, kinds).map((p) => ({ x: p.x, y: p.y }));
-    coilCd = Math.max(0, coilCd - dt);
-    const hit: CoilHit | null = coilCd <= 0 ? detectCoil(body, COIL.minSegments, COIL.minArea, COIL.closeDist) : null;
-    if (hit) {
-      coils++;
-      coilCd = COIL.cooldown;
-      for (const e of enemies) {
-        if (insideCoil(e.x, e.y, hit)) e.hp -= 4;
-      }
-    }
-
+    const body = sampleBody(trail, kinds);
+    if (!finiteAll(body.flatMap((p) => [p.x, p.y]))) nan = true;
     for (const e of enemies) {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
@@ -175,7 +162,7 @@ export function runR13Stress(frames = R13_PERF.frames): R13StressResult {
     });
 
     for (const g of gizmos) {
-      if (g.kind === "capacitor") tickCapacitor(g, { dt, near: Math.hypot(g.x - hx, g.y - hy) < 70, coiled: !!hit, chargedByShot: f % 40 === 0 });
+      if (g.kind === "capacitor") tickCapacitor(g, { dt, near: Math.hypot(g.x - hx, g.y - hy) < 70, chargedByShot: f % 40 === 0 });
       else if (g.kind === "heatvent") tickHeatVent(g, dt);
       else if (g.kind === "frostpillar") tickFrostPillar(g, dt, Math.hypot(g.x - hx, g.y - hy) < 54);
       else tickGravityAnchor(g, dt);
@@ -209,7 +196,6 @@ export function runR13Stress(frames = R13_PERF.frames): R13StressResult {
     weather: peakWeather,
     gizmos: gizmos.length,
     particles: peakParticles,
-    coils,
     grazes,
     leaked:
       pool.slots.length !== PERF_CAPS.particles ||
@@ -220,33 +206,6 @@ export function runR13Stress(frames = R13_PERF.frames): R13StressResult {
       peakWeather > WEATHER.cap,
     nan,
   };
-}
-
-export function wallJitterBody(frames = 48): { x: number; y: number }[] {
-  const body: { x: number; y: number }[] = [];
-  for (let i = 0; i < 12; i++) {
-    const wobble = Math.sin(i * 1.7) * 3.2;
-    body.push({ x: ARENA.margin + wobble, y: 1100 + i * 6 + Math.cos(i) * 2.4 });
-  }
-  void frames;
-  return body;
-}
-
-export function wallCoilLoop(): { x: number; y: number }[] {
-  const n = 16;
-  const r = 150;
-  const cx = ARENA.margin + r;
-  const cy = 1200;
-  const body: { x: number; y: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = -Math.PI / 2 + (i / (n - 1)) * Math.PI * 2;
-    const x = clamp(cx + Math.cos(a) * r, ARENA.margin, ARENA.width - ARENA.margin);
-    const y = clamp(cy + Math.sin(a) * r, ARENA.margin, ARENA.height - ARENA.margin);
-    body.push({ x, y });
-  }
-  body[Math.floor(n / 2)] = { x: ARENA.margin, y: cy };
-  body.push({ ...body[0] });
-  return body;
 }
 
 /** 桌面端不得仅凭触屏接口判定为手机触屏。粗指针且窄屏，或横屏手机，才显示触屏操作提示。 */

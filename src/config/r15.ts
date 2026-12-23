@@ -1,21 +1,7 @@
 /** R15：玩法评审落地用的原型数值。全部用于本轮测试，不改手绘素材。 */
 
-export const SMALL_COIL = {
-  samples: 11,
-  maxTrail: 286,
-  minIndexGap: 8,
-  closeDist: 58,
-  minArea: 4200,
-  damage: 12,
-  slowMul: 0.6,
-  slowDur: 1,
-  cooldown: 3,
-  largeWait: 0.25,
-} as const;
-
 export const CONTACT = {
   interval: 0.35,
-  ramDamage: 16,
 } as const;
 
 export const BLADE_HIT = {
@@ -31,8 +17,6 @@ export const VISUAL = {
   coinWidth: 19,
   appleWidth: 26,
   crateWidth: 38,
-  outlineDesktop: 1.6,
-  outlinePhone: 1,
 } as const;
 
 /** 蛇头方向标：尖端在前进方向外侧，底边贴着外圈，不盖住机甲原画。 */
@@ -43,18 +27,14 @@ export const HEAD_MARK = {
   half: 5.5,
 } as const;
 
-export const DARK_OUTLINE_ALPHA = 0.5;
-
-export const DARK_ENEMY_OUTLINE = ["tank", "splitter", "worm", "elite_commander", "sniperE"] as const;
-
 export const CHARGER = {
   minDist: 180,
-  maxDist: 320,
+  maxDist: 380,
   aim: 0.6,
   lock: 0.2,
-  dash: 220,
+  dash: 300,
   stun: 0.8,
-  speed: 280,
+  speed: 460,
 } as const;
 
 export const SUMMONER = {
@@ -67,9 +47,10 @@ export const SUMMONER = {
 export const TUTORIAL = {
   crateAhead: 180,
   crystalArc: 7,
-  trainAt: 8,
-  trainRadius: 48,
-  successUntil: 22,
+  ramAt: 5,
+  quietSec: 4,
+  ramPack: 5,
+  ramAhead: 230,
   waveLen: 38,
 } as const;
 
@@ -107,9 +88,3 @@ export const SPAWN_SAFE = {
 } as const;
 
 export const CAMERA_LEAD = 0.08;
-
-export const COIL_FEEDBACK = {
-  closeHint: 0.3,
-  hitstop: 0.045,
-  poly: 0.32,
-} as const;

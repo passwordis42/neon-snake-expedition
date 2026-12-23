@@ -18,9 +18,9 @@ export function shielderDamageMul(
   fromY: number | undefined,
   ex: number,
   ey: number,
-  opt?: { ignoreShield?: boolean; explosive?: boolean; coil?: boolean },
+  opt?: { ignoreShield?: boolean; explosive?: boolean; ram?: boolean },
 ): number {
-  if (opt?.ignoreShield || opt?.explosive || opt?.coil) return 1;
+  if (opt?.ignoreShield || opt?.explosive || opt?.ram) return 1;
   if (fromX === undefined || fromY === undefined) return 1;
   return isFrontHit(enemyAng, fromX, fromY, ex, ey) ? SHIELDER.frontMul : 1;
 }

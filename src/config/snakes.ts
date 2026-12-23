@@ -74,7 +74,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startWeapons: ["frost", "blade"],
     startNormals: 0,
     startGold: 0,
-    passive: "盘绕绞杀必冻结圈内敌人 2.5 秒，冻结目标受伤 +25%",
+    passive: "冲刺撞击会冻结敌人 1.5 秒，冻结目标受伤 +25%",
     ultName: "绝对冰封",
     ultDesc: "全屏冻结 5 秒，期间易伤 40%",
     color: "#b8f4ff",

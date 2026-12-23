@@ -8,7 +8,7 @@ export type TraitFamily = "frenzy" | "split" | "shield" | "field";
 
 export type UnifiedTraitId = EliteAffix | R11MutatorId;
 
-export type BountyContractId = "coil_kill_5" | "elite_hunter" | "gizmo_master" | "graze_dancer";
+export type BountyContractId = "ram_kill_5" | "elite_hunter" | "gizmo_master" | "graze_dancer";
 
 export const R11_MUTATORS: Record<
   R11MutatorId,
@@ -67,14 +67,14 @@ export const BOUNTY = {
   goldMax: 70,
   soulMin: 15,
   soulMax: 25,
-  coilKills: 5,
+  ramKills: 5,
   eliteKills: 2,
   gizmoFires: 2,
   grazes: 4,
 } as const;
 
 export const BOUNTY_POOL: { id: BountyContractId; name: string; goal: number }[] = [
-  { id: "coil_kill_5", name: "盘绕绞杀", goal: BOUNTY.coilKills },
+  { id: "ram_kill_5", name: "冲撞歼灭", goal: BOUNTY.ramKills },
   { id: "elite_hunter", name: "精英猎杀", goal: BOUNTY.eliteKills },
   { id: "gizmo_master", name: "机关大师", goal: BOUNTY.gizmoFires },
   { id: "graze_dancer", name: "擦弹舞者", goal: BOUNTY.grazes },
@@ -91,10 +91,6 @@ export const GRAZE = {
 export const FUSION_SHOW = {
   duration: 0.65,
   vignette: 0.42,
-} as const;
-
-export const COIL_POLY = {
-  duration: 0.38,
 } as const;
 
 export const DASH_GHOST = {

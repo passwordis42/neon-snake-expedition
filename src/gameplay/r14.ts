@@ -15,11 +15,7 @@ import { SNAKES, type SnakeId } from "../config/snakes";
 import { topWeaponShares, weaponShareName } from "./r12";
 import { WEAPONS } from "../config/weapons";
 
-export interface FirstToastFlags {
-  coil: boolean;
-  graze: boolean;
-  gizmo: boolean;
-}
+export type FirstToastFlags = Record<FirstToastKind, boolean>;
 
 export interface CombatToast {
   kind: CombatToastKind;
@@ -66,12 +62,12 @@ export function snakeRoleOf(id: SnakeId): string {
 }
 
 export function protocolBriefOf(id: ProtocolId | string | null | undefined): string {
-  if (id === "coil" || id === "firepower" || id === "tactical" || id === "standard") return PROTOCOL_BRIEF[id];
+  if (id === "rush" || id === "firepower" || id === "tactical" || id === "standard") return PROTOCOL_BRIEF[id];
   return PROTOCOL_BRIEF.standard;
 }
 
 export function createFirstToastFlags(): FirstToastFlags {
-  return { coil: false, graze: false, gizmo: false };
+  return Object.fromEntries(Object.keys(FIRST_TOAST_COPY).map((k) => [k, false])) as FirstToastFlags;
 }
 
 export function takeFirstToast(flags: FirstToastFlags, kind: FirstToastKind): { show: boolean; flags: FirstToastFlags; text: string } {
@@ -106,13 +102,6 @@ export function tickCombatToast(queue: CombatToastQueue, dt: number): CombatToas
   if (!queue.pending.length) return { current: null, pending: [] };
   const [next, ...rest] = queue.pending;
   return { current: { ...next, remain: next.duration }, pending: rest };
-}
-
-export function toastTopPx(hasBounty: boolean, hasBoss: boolean): number {
-  if (hasBounty && hasBoss) return 118;
-  if (hasBounty) return 86;
-  if (hasBoss) return 92;
-  return 52;
 }
 
 export function bossWarnText(kind: number): string {

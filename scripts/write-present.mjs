@@ -21,7 +21,7 @@ const v2Slots = [
   "enemies/sniperE", "enemies/worm", "enemies/goldbug", "enemies/shielder", "enemies/medicDrone",
   "pickups/apple", "pickups/xp", "pickups/coin", "pickups/crate", "pickups/relic", "pickups/portal",
   "tiles/ch1_neon", "tiles/ch2_lava", "tiles/ch3_void", "tiles/ch4_waste",
-  "hazards/barricade", "hazards/boost_pad", "hazards/lava_vent", "hazards/warp_gate",
+  "hazards/boost_pad", "hazards/lava_vent", "hazards/warp_gate",
   "hazards/emp_tower", "hazards/supply_station",
   "segments/tail_thruster", "segments/seg_joint", "segments/tail_neon", "segments/tail_lava",
   "segments/tail_thunder", "segments/tail_frost", "segments/tail_gold",
@@ -30,7 +30,7 @@ const v2Slots = [
   "bosses_p2/boss_mech_python_p2", "bosses_p2/boss_abyss_eye_p2",
   "boss_parts/part_turret", "boss_parts/part_core", "boss_parts/part_shield_gen", "boss_parts/part_wreck",
   "bg/hangar_hero",
-  "vfx/hit_spark", "vfx/explosion_ring", "vfx/coil_burst", "vfx/dash_trail", "vfx/shield_dome", "vfx/heal_pulse",
+  "vfx/hit_spark", "vfx/explosion_ring", "vfx/dash_trail", "vfx/shield_dome", "vfx/heal_pulse",
   "props/orbital_drop", "props/black_market",
   "boss_cutins/cutin_boss_beetle", "boss_cutins/cutin_boss_furnace", "boss_cutins/cutin_boss_void",
   "boss_cutins/cutin_boss_mech_python", "boss_cutins/cutin_boss_abyss_eye",
@@ -49,7 +49,7 @@ const v2Slots = [
   "medals/medal_daily",
   "vfx/mut_emp_field", "vfx/mut_mirror_shield", "vfx/mut_split_core", "vfx/mut_berserk_overdrive",
   "medals/medal_bounty", "cutins/evo_overdrive_banner",
-  "medals/proto_standard", "medals/proto_coil", "medals/proto_firepower", "medals/proto_tactical",
+  "medals/proto_standard", "medals/proto_rush", "medals/proto_firepower", "medals/proto_tactical",
   "vfx/boss_weakpoint_reticle",
 ];
 for (const slot of v2Slots) {

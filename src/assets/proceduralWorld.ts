@@ -356,7 +356,7 @@ export function drawSegmentPart(kind: "tail_thruster" | "seg_joint"): HTMLCanvas
   return c;
 }
 
-export function drawHazardSprite(kind: "boost" | "cover" | "vent" | "gate" | "tower" | "supply"): HTMLCanvasElement {
+export function drawHazardSprite(kind: "boost" | "vent" | "gate" | "tower" | "supply"): HTMLCanvasElement {
   const [c, ctx] = canvas(128, 96);
   if (kind === "boost") {
     ctx.fillStyle = "#0c2430";
@@ -377,18 +377,6 @@ export function drawHazardSprite(kind: "boost" | "cover" | "vent" | "gate" | "to
       ctx.closePath();
       ctx.fill();
     }
-  } else if (kind === "cover") {
-    plate(ctx, 10, 18, 108, 60, metal(ctx, 16, 20, 110, 70, "#1a2230", "#3a4a60", "#8aa0b8"), 10, "#070b16", 3);
-    ctx.fillStyle = "#c9a227";
-    for (let i = 0; i < 6; i++) {
-      ctx.save();
-      ctx.translate(18 + i * 16, 22);
-      ctx.rotate(-0.6);
-      ctx.fillRect(0, 0, 8, 52);
-      ctx.restore();
-    }
-    ctx.fillStyle = "rgba(20,16,8,0.45)";
-    ctx.fillRect(16, 22, 96, 52);
   } else if (kind === "vent") {
     ctx.translate(64, 48);
     ctx.beginPath();

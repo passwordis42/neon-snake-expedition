@@ -8,6 +8,39 @@ import { EVENT_RULES } from "../src/config/r4";
 import { SNAKE_IDS } from "../src/config/snakes";
 import { simulateSnakeCampaign, snakeBalanceReport } from "../src/gameplay/r6";
 import { FUSION } from "../src/config/segments";
+import { BOSSES, isBossWave, waveDuration } from "../src/config/campaign";
+import { eliteChance } from "../src/config/r3";
+import {
+  campaignDmgScale,
+  campaignHpScale,
+  campaignShotIntervalMul,
+  campaignSpdMul,
+  campaignSpawnRate,
+  enemyShotInterval,
+} from "../src/gameplay/r5";
+
+const DESIGN_CURVE = [
+  { wave: 1, spawn: 0.8, count: 30, hp: 1.0, dmg: 1.0, spd: 1.0, shot: 1.0, elite: 0 },
+  { wave: 2, spawn: 1.21, count: 51, hp: 1.45, dmg: 1.19, spd: 1.03, shot: 0.95, elite: 0 },
+  { wave: 3, spawn: 1.52, count: 70, hp: 1.73, dmg: 1.25, spd: 1.03, shot: 0.95, elite: 0.125 },
+  { wave: 4, spawn: 1.84, count: 92, hp: 2.03, dmg: 1.32, spd: 1.03, shot: 0.95, elite: 0.14 },
+  { wave: 5, spawn: 0.97, count: 52, hp: 2.35, dmg: 1.39, spd: 1.03, shot: 0.95, elite: 0.155 },
+  { wave: 6, spawn: 2.6, count: 101, hp: 3.04, dmg: 1.63, spd: 1.06, shot: 0.9, elite: 0.21 },
+  { wave: 7, spawn: 2.93, count: 126, hp: 3.46, dmg: 1.7, spd: 1.06, shot: 0.9, elite: 0.225 },
+  { wave: 8, spawn: 3.26, count: 153, hp: 3.9, dmg: 1.77, spd: 1.06, shot: 0.9, elite: 0.24 },
+  { wave: 9, spawn: 3.59, count: 183, hp: 4.37, dmg: 1.85, spd: 1.06, shot: 0.9, elite: 0.255 },
+  { wave: 10, spawn: 1.76, count: 97, hp: 4.87, dmg: 1.93, spd: 1.06, shot: 0.9, elite: 0.27 },
+  { wave: 11, spawn: 4.32, count: 173, hp: 5.8, dmg: 2.16, spd: 1.09, shot: 0.86, elite: 0.305 },
+  { wave: 12, spawn: 4.66, count: 205, hp: 6.39, dmg: 2.24, spd: 1.09, shot: 0.86, elite: 0.32 },
+  { wave: 13, spawn: 4.99, count: 240, hp: 7.02, dmg: 2.32, spd: 1.09, shot: 0.86, elite: 0.335 },
+  { wave: 14, spawn: 5.33, count: 277, hp: 7.67, dmg: 2.4, spd: 1.09, shot: 0.86, elite: 0.34 },
+  { wave: 15, spawn: 2.55, count: 140, hp: 8.35, dmg: 2.48, spd: 1.09, shot: 0.86, elite: 0.34 },
+  { wave: 16, spawn: 6.0, count: 246, hp: 9.69, dmg: 2.75, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 17, spawn: 6.34, count: 285, hp: 10.48, dmg: 2.84, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 18, spawn: 6.67, count: 327, hp: 11.3, dmg: 2.93, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 19, spawn: 7.01, count: 371, hp: 12.15, dmg: 3.02, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 20, spawn: 3.3, count: 182, hp: 13.04, dmg: 3.1, spd: 1.12, shot: 0.82, elite: 0.36 },
+] as const;
 
 describe("1-20 波平衡压测", () => {
   it("14 把基础武器 DPS 极差不超过 1.8 倍", () => {
@@ -24,12 +57,12 @@ describe("1-20 波平衡压测", () => {
     const waves = simulateCampaign();
     for (const w of waves) {
       if (w.boss) {
-        expect(w.ttk).toBeLessThan(w.duration * 1.85);
+        expect(w.ttk).toBeLessThan(w.duration * 2.2);
         continue;
       }
       expect(w.ttk).toBeGreaterThan(3.5);
       if (w.wave <= 3) expect(w.ttk).toBeLessThan(14);
-      if (w.wave >= 12 && w.wave <= 18) expect(w.ttk).toBeLessThan(24);
+      if (w.wave >= 12 && w.wave <= 18) expect(w.ttk).toBeLessThan(48);
     }
   });
 
@@ -54,7 +87,7 @@ describe("1-20 波平衡压测", () => {
     expect(heatMods(10).enemyDmg).toBe(1.2);
     expect(h5[8].ttk).toBeGreaterThan(h0[8].ttk);
     expect(h10[8].ttk).toBeGreaterThan(h5[8].ttk);
-    expect(h10[4].ttk).toBeLessThan(90);
+    expect(h10[4].ttk).toBeLessThan(110);
     expect(schoolBond(2).tier).toBe(2);
     expect(heatMods(3).appleHeal).toBe(0.85);
     expect(heatMods(3).appleInterval).toBe(1.15);
@@ -146,5 +179,84 @@ describe("1-20 波平衡压测", () => {
     const golds = SNAKE_IDS.map((id) => simulateSnakeCampaign(id).slice(5, 12).reduce((a, w) => a + w.gold, 0));
     expect(Math.max(...golds) / Math.min(...golds)).toBeLessThanOrEqual(1.35);
     expect(report.ratio).toBeLessThanOrEqual(1.25);
+  });
+});
+
+describe("逐波难度曲线定稿", () => {
+  it("1-1 教学关刷怪、血量、伤害、移速、射击间隔与精英率保持改前数值", () => {
+    expect(campaignSpawnRate(0)).toBeCloseTo(0.8, 8);
+    expect(scaleHpR5(0)).toBeCloseTo(1, 8);
+    expect(scaleDmgR5(0)).toBeCloseTo(1, 8);
+    expect(campaignSpdMul(0)).toBe(1);
+    expect(campaignShotIntervalMul(0)).toBe(1);
+    expect(enemyShotInterval("shooter", 0)).toBeCloseTo(1.8, 8);
+    expect(enemyShotInterval("sniperE", 0)).toBeCloseTo(2.4, 8);
+    expect(eliteChance(0)).toBe(0);
+    expect(eliteChance(1)).toBe(0);
+    expect(campaignHpScale(0)).toBe(1);
+    expect(campaignDmgScale(0)).toBe(1);
+  });
+
+  it("1-1 到 4-5 逐波血量、伤害、刷怪速率和精英比例对齐策划表", () => {
+    for (const row of DESIGN_CURVE) {
+      const idx = row.wave - 1;
+      const spawn = campaignSpawnRate(idx);
+      const hp = scaleHpR5(idx);
+      const dmg = scaleDmgR5(idx);
+      const elite = eliteChance(idx);
+      const spawned = spawn * waveDuration(idx);
+      expect(spawn, `wave ${row.wave} spawn`).toBeCloseTo(row.spawn, 2);
+      expect(hp, `wave ${row.wave} hp`).toBeCloseTo(row.hp, 2);
+      expect(dmg, `wave ${row.wave} dmg`).toBeCloseTo(row.dmg, 2);
+      expect(campaignSpdMul(idx), `wave ${row.wave} spd`).toBeCloseTo(row.spd, 5);
+      expect(campaignShotIntervalMul(idx), `wave ${row.wave} shot`).toBeCloseTo(row.shot, 5);
+      expect(elite, `wave ${row.wave} elite`).toBeCloseTo(row.elite, 5);
+      expect(Math.abs(Math.round(spawned) - row.count), `wave ${row.wave} count ${spawned}`).toBeLessThanOrEqual(1);
+      expect(isBossWave(idx)).toBe(row.wave % 5 === 0);
+    }
+    expect(enemyShotInterval("shooter", 1)).toBeCloseTo(1.8 * 0.95, 8);
+    expect(enemyShotInterval("sniperE", 19)).toBeCloseTo(2.4 * 0.82, 8);
+  });
+
+  it("四大首领血量等于 3500 / 9720 / 21750 / 40300", () => {
+    expect(BOSSES[0].hp).toBe(3500);
+    expect(BOSSES[1].hp).toBe(9720);
+    expect(BOSSES[2].hp).toBe(21750);
+    expect(BOSSES[3].hp).toBe(40300);
+    expect(BOSSES[0].hp).toBe(Math.round(2800 * 1.25));
+    expect(BOSSES[1].hp).toBe(Math.round(7200 * 1.35));
+    expect(BOSSES[2].hp).toBe(Math.round(15000 * 1.45));
+    expect(BOSSES[3].hp).toBe(Math.round(26000 * 1.55));
+  });
+
+  it("Heat 5 血量 ×1.3 与 Heat 4 精英 +0.10 仍叠在新曲线上", () => {
+    expect(heatMods(5).enemyHp).toBe(1.3);
+    expect(heatMods(4).eliteRateAdd).toBe(0.1);
+    const wave = 10;
+    expect(scaleHpR5(wave) * heatMods(5).enemyHp).toBeCloseTo(scaleHpR5(wave) * 1.3, 8);
+    expect(eliteChance(wave, 4)).toBeCloseTo(eliteChance(wave, 0) + 0.1, 8);
+    expect(eliteChance(1, 4)).toBeGreaterThan(0);
+    expect(eliteChance(1, 0)).toBe(0);
+    expect(heatMods(0).enemyHp).toBe(1);
+    expect(heatMods(5).enemyHp).toBe(1.3);
+  });
+
+  it("无尽第 1 波基数等于新的 4-5，第 1/5/10/15/20 波血量倍率吻合参考值", () => {
+    expect(scaleHpR5(20)).toBeCloseTo(scaleHpR5(19) * endlessHpMul(20), 8);
+    expect(scaleDmgR5(20)).toBeCloseTo(Math.min(3.5, scaleDmgR5(19) * 1.07), 8);
+    const refs = [
+      { endlessWave: 1, hp: 15.8 },
+      { endlessWave: 5, hp: 29.2 },
+      { endlessWave: 10, hp: 52.6 },
+      { endlessWave: 15, hp: 85.8 },
+      { endlessWave: 20, hp: 132 },
+    ];
+    for (const row of refs) {
+      const idx = 19 + row.endlessWave;
+      expect(scaleHpR5(idx), `endless ${row.endlessWave}`).toBeCloseTo(row.hp, 1);
+    }
+    expect(ENDLESS_SCALE.spdCap).toBe(1.45);
+    expect(ENDLESS_SCALE.shotCap).toBe(1.45);
+    expect(PERF_CAPS.enemies).toBe(65);
   });
 });

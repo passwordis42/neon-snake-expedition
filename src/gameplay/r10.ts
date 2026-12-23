@@ -57,7 +57,7 @@ export interface Gizmo {
 }
 
 export interface DailyMods {
-  coilMul: number;
+  ramMul: number;
   startChips: number;
   dashCdMul: number;
   fuseThreshold: number | null;
@@ -159,7 +159,7 @@ export function dailyBrief(date = utc8DateKey()): DailyBrief {
 export function dailyModsOf(ids: readonly DailyAffixId[]): DailyMods {
   const has = (id: DailyAffixId) => ids.includes(id);
   return {
-    coilMul: has("coil_surge") ? DAILY_RULES.coilMul : 1,
+    ramMul: has("ram_surge") ? DAILY_RULES.ramMul : 1,
     startChips: has("chip_start") ? DAILY_RULES.startChips : 0,
     dashCdMul: has("dash_cool") ? DAILY_RULES.dashCdMul : 1,
     fuseThreshold: has("early_fuse") ? DAILY_RULES.fuseThreshold : null,
@@ -285,7 +285,6 @@ export function capacitorDamage(wave: number): number {
 export interface CapacitorTickInput {
   dt: number;
   near: boolean;
-  coiled: boolean;
   chargedByShot: boolean;
 }
 
@@ -298,7 +297,7 @@ export function tickCapacitor(g: Gizmo, input: CapacitorTickInput): { fired: boo
     return { fired: false };
   }
   g.phase = "idle";
-  if (input.coiled || input.chargedByShot) g.charge = GIZMO.capacitor.chargeNeed;
+  if (input.chargedByShot) g.charge = GIZMO.capacitor.chargeNeed;
   else if (input.near) g.charge = Math.min(GIZMO.capacitor.chargeNeed, g.charge + input.dt * 0.85);
   else g.charge = Math.max(0, g.charge - input.dt * 0.25);
   if (g.charge >= GIZMO.capacitor.chargeNeed) {
@@ -379,8 +378,7 @@ export function heatVentHurtsPlayer(dashing: boolean, dist: number): boolean {
   return !dashing && dist <= GIZMO.heatvent.radius;
 }
 
-export function shouldSpeedLines(coilKills: number, combo: number, prevCombo: number): boolean {
-  if (coilKills >= SPEEDLINE.coilKills) return true;
+export function shouldSpeedLines(combo: number, prevCombo: number): boolean {
   if (prevCombo < SPEEDLINE.comboA && combo >= SPEEDLINE.comboA) return true;
   if (prevCombo < SPEEDLINE.comboB && combo >= SPEEDLINE.comboB) return true;
   return false;
@@ -426,7 +424,7 @@ export function inspectWeaponCard(input: {
 
 export function inspectChipCard(id: ChipId): { name: string; group: string; desc: string } {
   const c = CHIPS[id];
-  const group = c.group === "coil" ? "盘绕系" : c.group === "damage" ? "战损护阵系" : c.group === "subgun" ? "副炮与融合系" : "经济与战术系";
+  const group = c.group === "ram" ? "冲撞系" : c.group === "damage" ? "战损护阵系" : c.group === "subgun" ? "副炮与融合系" : "经济与战术系";
   return { name: c.name, group, desc: c.desc };
 }
 
@@ -470,7 +468,7 @@ export function runGizmoStress(frames = 600): { frames: number; avgMs: number; n
   for (let f = 0; f < frames; f++) {
     const t0 = performance.now();
     for (const g of gizmos) {
-      if (g.kind === "capacitor") tickCapacitor(g, { dt, near: f % 17 === 0, coiled: false, chargedByShot: f % 41 === 0 });
+      if (g.kind === "capacitor") tickCapacitor(g, { dt, near: f % 17 === 0, chargedByShot: f % 41 === 0 });
       else if (g.kind === "heatvent") tickHeatVent(g, dt);
       else if (g.kind === "frostpillar") tickFrostPillar(g, dt, f % 53 === 0);
       else tickGravityAnchor(g, dt);

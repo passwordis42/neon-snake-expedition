@@ -56,7 +56,7 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
       heat: -3,
       evoPoints: Number.NaN,
       stats: { runs: -9, wins: Number.NaN, kills: -2, bestDps: Number.POSITIVE_INFINITY },
-      selectedProtocol: "coil",
+      selectedProtocol: "rush",
     });
     expect(dirty.souls).toBe(0);
     expect(dirty.heat).toBe(0);
@@ -65,7 +65,7 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
     expect(dirty.stats.wins).toBe(0);
     expect(dirty.stats.kills).toBe(0);
     expect(dirty.stats.bestDps).toBe(0);
-    expect(dirty.selectedProtocol).toBe("coil");
+    expect(dirty.selectedProtocol).toBe("rush");
 
     const storage = new Mem();
     storage.setItem(SAVE_KEY_V3, JSON.stringify({ version: 3, souls: Number.NaN, stats: { runs: -1 } }));
@@ -130,12 +130,12 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
       mode: "daily",
       seed: "2026-12-22",
       snake: "frost",
-      protocol: "coil",
+      protocol: "rush",
       heat: 2,
       wave: 7,
       score: 1280,
       rank: "A",
-      dmgByWeapon: { frost: 50, coil: 30, blade: 20 },
+      dmgByWeapon: { frost: 50, ram: 30, blade: 20 },
       maxCombo: 16,
       graze: 4,
       bounty: 1,
@@ -144,7 +144,7 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
     expect(battleReportHasKeyFields(text)).toBe(true);
     expect(text).toContain("模式 每日+2026-12-22");
     expect(text).toContain("机甲蛇 极寒刃影");
-    expect(text).toContain("核心协议 盘绕");
+    expect(text).toContain("核心协议 突袭");
     expect(text).toContain("Heat 2");
     expect(text).toContain("波次 7");
     expect(text).toContain("评级 A");
@@ -154,12 +154,12 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
     expect(text).toContain("赏金 1");
     expect(text.includes("😀")).toBe(false);
 
-    expect(protocolBriefOf("coil")).toBe("盘绕伤+25% 减伤窗+0.15s · 射速-10%");
+    expect(protocolBriefOf("rush")).toBe("撞击伤+60% 冲刺回复+15% · 射速-10%");
     const flags = createFirstToastFlags();
-    const first = takeFirstToast(flags, "coil");
+    const first = takeFirstToast(flags, "ram");
     expect(first.show).toBe(true);
-    expect(first.text).toBe("盘绕绞杀达成！");
-    expect(takeFirstToast(first.flags, "coil").show).toBe(false);
+    expect(first.text).toBe("冲刺撞击！撞击无视护盾");
+    expect(takeFirstToast(first.flags, "ram").show).toBe(false);
     expect(takeFirstToast(first.flags, "graze").show).toBe(true);
   });
 
@@ -171,9 +171,9 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
     expect(second.fire).toBe(false);
 
     let q = createToastQueue();
-    q = enqueueCombatToast(q, "coil", "盘绕绞杀达成！");
+    q = enqueueCombatToast(q, "ram", "冲刺撞击！撞击无视护盾");
     q = enqueueCombatToast(q, "bossWarn", "WARNING · 巨像甲虫");
-    expect(q.current?.text).toBe("盘绕绞杀达成！");
+    expect(q.current?.text).toBe("冲刺撞击！撞击无视护盾");
     q = tickCombatToast(q, R14_TOAST.firstSec + 0.01);
     expect(q.current?.text).toBe("WARNING · 巨像甲虫");
     q = tickCombatToast(q, R14_TOAST.warnSec + 0.01);

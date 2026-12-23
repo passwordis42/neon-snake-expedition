@@ -1,8 +1,7 @@
-/** R15：评审落地的纯函数。流程、盘绕、报价、首领计划和结算都从这里读同一份规则。 */
+/** R15：评审落地的纯函数。流程、报价、首领计划和结算都从这里读同一份规则。 */
 
 import { branchesFor, type BranchSlot } from "../config/branches";
 import { CAMPAIGN, type PocketId } from "../config/campaign";
-import { COIL } from "../config/movement";
 import { eliteChance } from "../config/r3";
 import { ROUTES, type RouteId } from "../config/r4";
 import {
@@ -12,16 +11,12 @@ import {
   CHARGER,
   CONTACT,
   DAILY_STREAM,
-  DARK_ENEMY_OUTLINE,
-  DARK_OUTLINE_ALPHA,
   HEAD_MARK,
-  SMALL_COIL,
   SPAWN_SAFE,
   SUMMONER,
   VISUAL,
 } from "../config/r15";
 import { WEAPONS, type WeaponId } from "../config/weapons";
-import { detectCoilFromBody, detectSmallCoil, diagnoseCoil, projectTrail, type CoilHit } from "./coil";
 import { dist } from "./math";
 import { mulberry32, shopRerollCost } from "./r8";
 import { hashDateSeed } from "./r10";
@@ -198,26 +193,6 @@ export function pickupDisplayWidth(kind: string): number {
   return VISUAL.gemWidth;
 }
 
-export function needsDarkOutline(type: string): boolean {
-  return (DARK_ENEMY_OUTLINE as readonly string[]).includes(type);
-}
-
-export function outlineWidth(phone: boolean): number {
-  return phone ? VISUAL.outlinePhone : VISUAL.outlineDesktop;
-}
-
-export function darkOutlineAlpha(): number {
-  return DARK_OUTLINE_ALPHA;
-}
-
-/** 长条敌人用贴合精灵的椭圆，其余暗色敌人用略收的圆，避免空出一大圈白边。 */
-export function darkOutlineRadii(type: string, displayWidth: number, collisionR: number): { rx: number; ry: number } {
-  if (type === "worm") return { rx: displayWidth * 0.46, ry: displayWidth * 0.15 };
-  if (type === "sniperE") return { rx: displayWidth * 0.46, ry: displayWidth * 0.19 };
-  const rad = Math.max(collisionR + 3, displayWidth * 0.44);
-  return { rx: rad, ry: rad };
-}
-
 export function headMarkPoints(x: number, y: number, heading: number): {
   tip: { x: number; y: number };
   left: { x: number; y: number };
@@ -246,54 +221,6 @@ export function shopRerollButtonParts(quote: { cost: number; free: boolean; labe
 export function settleWeaponRows<T extends { id: string }>(rows: T[], topIds: Iterable<string>): T[] {
   const skip = new Set(topIds);
   return rows.filter((row) => !skip.has(row.id));
-}
-
-export interface CoilAttempt {
-  large: CoilHit | null;
-  small: CoilHit | null;
-  waitLarge: boolean;
-  projected: { x: number; y: number }[];
-}
-
-export function resolveCoilAttempt(opts: {
-  body: { x: number; y: number }[];
-  trail: { x: number; y: number }[];
-  largeCd: number;
-  smallCd: number;
-  minArea: number;
-  turning: boolean;
-  hasTarget: boolean;
-  largeWaitT: number;
-}): CoilAttempt {
-  const projected = opts.turning && opts.hasTarget ? projectTrail(opts.trail) : [];
-  const large = opts.largeCd <= 0 ? detectCoilFromBody(opts.body, COIL.minSegments, opts.minArea, COIL.closeDist) : null;
-  const nearLarge = !!detectCoilFromBody(opts.body, COIL.minSegments, opts.minArea * 0.92, COIL.closeDist + 10);
-  const waitLarge = !large && nearLarge && opts.largeWaitT < SMALL_COIL.largeWait;
-  const smallBody = projected.length >= SMALL_COIL.samples ? [...opts.body.slice(0, 1), ...projected.slice().reverse()] : projected;
-  const small =
-    !large && !waitLarge && opts.smallCd <= 0 && smallBody.length >= SMALL_COIL.minIndexGap + 1
-      ? detectSmallCoil(smallBody)
-      : null;
-  return { large, small, waitLarge, projected };
-}
-
-export function coilHudLabel(body: { x: number; y: number }[], coilCd: number, minArea: number, smallCd: number, smallReady: boolean): string {
-  const d = diagnoseCoil(body, coilCd, minArea);
-  if (d.ready) return "盘绕绞杀 就绪";
-  if (coilCd > 0) return "盘绕绞杀 " + coilCd.toFixed(1) + "s";
-  if (smallReady && smallCd <= 0) return "小环回收 就绪";
-  if (smallCd > 0 && body.length < 18) return "小环回收 " + smallCd.toFixed(1) + "s";
-  return "盘绕绞杀 " + d.reason;
-}
-
-export function coilResultText(hits: number, kills: number): string {
-  if (hits <= 0) return "";
-  if (kills <= 0) return `命中 ${hits}`;
-  return `命中 ${hits} · 击破 ${kills}`;
-}
-
-export function emptyCoilCelebrates(): boolean {
-  return false;
 }
 
 export interface AttackPlan {
@@ -516,8 +443,8 @@ export function chapterEncounter(wave: number): { type: string; note: string }[]
 
 export function nextChapterHint(wave: number): string {
   if (wave === 4) return "下一章关键机关：热能喷口。推荐练习：冲刺过喷口，或绕后让追兵站在喷发处。";
-  if (wave === 9) return "下一章关键机关：成对折跃门。推荐练习：钻门躲狙击，但会放弃当前围圈。";
-  if (wave === 14) return "下一章关键机关：重力奇点锚。推荐练习：先借引力把小队拉到一起再收圈。";
+  if (wave === 9) return "下一章关键机关：成对折跃门。推荐练习：钻门躲狙击，再回头冲刺撞开追兵。";
+  if (wave === 14) return "下一章关键机关：重力奇点锚。推荐练习：先借引力把小队拉到一起，再冲刺撞穿。";
   return "";
 }
 
@@ -525,14 +452,14 @@ export function settlementRecap(log: {
   lastHit?: string;
   downSeg?: number;
   downT?: number;
-  coilHits: number;
-  coilKills: number;
+  ramHits: number;
+  ramKills: number;
   shieldReady: boolean;
 }): string {
   const bits: string[] = [];
   if (log.downSeg && (log.downT || 0) > 0) bits.push(`第 ${log.downSeg} 节停火了 ${Math.round(log.downT || 0)} 秒`);
   if (log.lastHit) bits.push(`最后一击来自${log.lastHit}${log.shieldReady ? "，当时护盾可用" : ""}`);
-  if (log.coilHits > 0) bits.push(`合环命中 ${log.coilHits} · 击破 ${log.coilKills}`);
+  if (log.ramHits > 0) bits.push(`冲刺撞中 ${log.ramHits} 次 · 击破 ${log.ramKills}`);
   return bits.join("。") || "本局没有足够的受击记录，无法判断死因。";
 }
 
@@ -540,4 +467,4 @@ export function trialCannotSell(trial: boolean): boolean {
   return trial;
 }
 
-export { SMALL_COIL, CONTACT, BLADE_HIT, CHARGER, SUMMONER, VISUAL, HEAD_MARK, DARK_OUTLINE_ALPHA };
+export { CONTACT, BLADE_HIT, CHARGER, SUMMONER, VISUAL, HEAD_MARK };

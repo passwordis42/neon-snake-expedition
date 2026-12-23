@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { COIL } from "../src/config/movement";
 import { WEATHER } from "../src/config/r12";
 import { R13_AUDIO, R13_PERF, V10_KEYS } from "../src/config/r13";
 import { REQUIRED_HANDDRAWN } from "../src/assets/LayeredSpriteRegistry";
 import { AUDIO_MIX } from "../src/config/r6";
 import { AudioBus } from "../src/engine/audio";
-import { detectCoilFromBody } from "../src/gameplay/coil";
 import { weatherDrawAlpha } from "../src/gameplay/r12";
-import { runR13Stress, wallCoilLoop, wallJitterBody } from "../src/gameplay/r13";
+import { runR13Stress } from "../src/gameplay/r13";
 
-describe("R13 性能基准、贴墙盘绕与音频淡入淡出", () => {
+describe("R13 性能基准与音频淡入淡出", () => {
   it("V10 五枚协议勋章与弱点准星进入手绘清单", () => {
     expect(V10_KEYS).toHaveLength(5);
     expect(REQUIRED_HANDDRAWN).toEqual(expect.arrayContaining([...V10_KEYS]));
-    expect(REQUIRED_HANDDRAWN.length).toBeGreaterThanOrEqual(115);
+    expect(REQUIRED_HANDDRAWN.length).toBeGreaterThanOrEqual(113);
   });
 
   it("BGM 淡入淡出落在 180–260ms，混音总线声明一致", () => {
@@ -38,13 +36,6 @@ describe("R13 性能基准、贴墙盘绕与音频淡入淡出", () => {
     expect(WEATHER.reduceMul).toBe(0.25);
     expect(weatherDrawAlpha(1, 1, false)).toBeLessThanOrEqual(0.18);
     expect(weatherDrawAlpha(1, 1, true)).toBeLessThanOrEqual(0.18);
-  });
-
-  it("贴墙闭合保持原面积/节数门槛，抖动不触发", () => {
-    expect(detectCoilFromBody(wallCoilLoop())).not.toBeNull();
-    expect(detectCoilFromBody(wallJitterBody())).toBeNull();
-    expect(COIL.minArea).toBe(22000);
-    expect(COIL.minSegments).toBe(8);
   });
 
   it("600 帧满载均值低于 2ms 且无泄漏/NaN", () => {

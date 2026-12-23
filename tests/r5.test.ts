@@ -11,11 +11,11 @@ describe("R5 成就、设置、粒子池与 V5 资源键", () => {
   it("16 项成就可推进且领奖幂等", () => {
     expect(ACHIEVEMENTS).toHaveLength(16);
     const map = defaultAchievements();
-    bumpAchievement(map, "coil_master", 30);
-    expect(map.coil_master.unlocked).toBe(true);
-    const first = claimAchievement(map, "coil_master");
+    bumpAchievement(map, "ram_master", 30);
+    expect(map.ram_master.unlocked).toBe(true);
+    const first = claimAchievement(map, "ram_master");
     expect(first?.souls).toBeGreaterThan(0);
-    expect(claimAchievement(map, "coil_master")).toBeNull();
+    expect(claimAchievement(map, "ram_master")).toBeNull();
     bumpAchievement(map, "first_win", 1);
     const all = claimAllAchievements(map);
     expect(all.ids).toContain("first_win");

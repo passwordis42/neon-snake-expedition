@@ -43,7 +43,7 @@ describe("R8 抽卡去重、连击、破甲与章节首刷", () => {
 
   it("芯片与分支候选同样保持唯一", () => {
     for (let i = 0; i < 80; i++) {
-      const chips = rollChipChoices(["coil_cd"], 3, mulberry32(1000 + i));
+      const chips = rollChipChoices(["ram_breaker"], 3, mulberry32(1000 + i));
       expect(new Set(chips).size).toBe(chips.length);
     }
     const branches = branchesFor("shotgun", 3);

@@ -116,7 +116,7 @@ async function assertClean(page: Page, errors: string[], notFound: string[]) {
 }
 
 test.describe("霓虹蛇武装远征 v3", () => {
-  test("主页选蛇、开战、移动开火、盘绕、补给站与存档迁移", async ({ page }, info) => {
+  test("主页选蛇、开战、移动开火、撞击、补给站与存档迁移", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -237,7 +237,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         const labels = [...hud.querySelectorAll(".hud-label")];
         const ultLabel = labels.find((el) => (el.textContent || "").includes("大招"));
         const ultBar = hud.querySelector(".bar.ult");
-        const coil = hud.querySelector(".hud-coil");
+        const dashLabel = labels.find((el) => (el.textContent || "").includes("冲刺"));
         const inside = (el: Element | null | undefined) => {
           if (!el) return false;
           const r = el.getBoundingClientRect();
@@ -247,8 +247,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         return {
           ultLabel: inside(ultLabel),
           ultBar: inside(ultBar),
-          coil: inside(coil),
-          coilText: coil?.textContent || "",
+          dashLabel: inside(dashLabel),
           hudBottom: hudR.bottom,
           stickTop: stickR.top,
           overlap,
@@ -257,13 +256,12 @@ test.describe("霓虹蛇武装远征 v3", () => {
       expect(land).toBeTruthy();
       expect(land!.ultLabel).toBeTruthy();
       expect(land!.ultBar).toBeTruthy();
-      expect(land!.coil).toBeTruthy();
-      expect(land!.coilText).toMatch(/小环回收|盘绕绞杀/);
+      expect(land!.dashLabel).toBeTruthy();
       expect(land!.overlap).toBeFalsy();
       expect(land!.hudBottom).toBeLessThanOrEqual(land!.stickTop);
     }
 
-    await page.evaluate(() => (window as unknown as { __NS: { forceCoil: () => void } }).__NS.forceCoil());
+    await page.evaluate(() => (window as unknown as { __NS: { forceRam: () => void } }).__NS.forceRam());
     await page.waitForTimeout(200);
 
     await page.evaluate(() => {
@@ -320,11 +318,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(300);
-    await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void; grantChip: (id: string) => void } }).__NS.grantChip("coil_cd"));
+    await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void; grantChip: (id: string) => void } }).__NS.grantChip("ram_breaker"));
     await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void } }).__NS.stageCombatShot());
     await page.waitForTimeout(250);
     await expect(page.locator(".chip-tray")).toBeVisible();
-    await expect(page.locator(".hud-coil")).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "r2_combat_hud.png");
 
     await page.evaluate(() => (window as unknown as { __NS: { openChipSelect: () => void } }).__NS.openChipSelect());
@@ -348,7 +345,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "远征结束" })).toBeVisible();
     await expect(page.locator(".dps-report")).toBeVisible();
     await expect(page.getByText("最高连杀")).toBeVisible();
-    await expect(page.locator(".dps-report").getByText("盘绕绞杀")).toBeVisible();
+    await expect(page.locator(".dps-report").getByText("冲刺撞击")).toBeVisible();
 
     await assertClean(page, errors, notFound);
   });
@@ -743,7 +740,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
     expect(webps.length).toBeGreaterThanOrEqual(135);
-    expect(webps.length).toBe(161);
+    expect(webps.length).toBe(159);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -780,13 +777,11 @@ test.describe("霓虹蛇武装远征 v3", () => {
           const r = el.getBoundingClientRect();
           return { x: r.x, y: r.y, w: r.width, h: r.height };
         };
-        return { hud: box(".hud-tl"), coil: box(".hud-coil"), gold: box(".res-gold"), hp: box(".hud-meter") };
+        return { hud: box(".hud-tl"), gold: box(".res-gold"), hp: box(".hud-meter") };
       });
       expect(hudBits.hud).toBeTruthy();
-      expect(hudBits.coil).toBeTruthy();
       expect(hudBits.gold).toBeTruthy();
       expect(hudBits.hp).toBeTruthy();
-      expect(hudBits.coil!.y + hudBits.coil!.h).toBeLessThanOrEqual(hudBits.hud!.y + hudBits.hud!.h + 1);
       expect(hudBits.gold!.y + hudBits.gold!.h).toBeLessThanOrEqual(hudBits.hud!.y + hudBits.hud!.h + 1);
       expect(hudBits.hp!.y + hudBits.hp!.h).toBeLessThanOrEqual(hudBits.hud!.y + hudBits.hud!.h + 1);
       const boxes = await page.evaluate(() => {
@@ -867,7 +862,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(161);
+    expect(webps.length).toBe(159);
     expect(webps).toEqual(expect.arrayContaining(["zones/zone_elite.webp", "zones/zone_supply.webp", "zones/zone_combat.webp", "zones/zone_mystery.webp", "bg/victory_banner.webp", "bg/defeat_banner.webp"]));
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
@@ -887,7 +882,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.waitForTimeout(250);
     if (info.project.name === "desktop") {
       await expect(page.locator("#microGuide")).toBeVisible();
-      await expect(page.locator("#microGuide")).toContainText("绕圈闭合触发小环回收");
+      await expect(page.locator("#microGuide")).toContainText("冲刺撞开敌人");
     }
     if (info.project.name === "mobile-portrait") {
       await expect(page.locator("#microGuide")).toBeVisible();
@@ -1158,7 +1153,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(161);
+    expect(webps.length).toBe(159);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -1489,7 +1484,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       "webp/medals/medal_bounty.webp",
       "webp/cutins/evo_overdrive_banner.webp",
     ]));
-    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(161);
+    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(159);
 
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -1568,7 +1563,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator("#protocolBar .protocol-cap")).toHaveCount(4);
     await expect(page.locator("#protocolBar")).toContainText("标准");
-    await expect(page.locator("#protocolBar")).toContainText("盘绕");
+    await expect(page.locator("#protocolBar")).toContainText("突袭");
     await expect(page.locator("#protocolBar")).toContainText("火力");
     await expect(page.locator("#protocolBar")).toContainText("战术");
     const startBtn = page.getByRole("button", { name: "开始远征" });
@@ -1593,10 +1588,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "desktop") await shot(page, "r12_home_protocol.png");
     if (info.project.name === "mobile-portrait") await shot(page, "r12_home_mobile.png");
 
-    await page.locator('#protocolBar [data-arg="coil"]').click();
-    await expect(page.locator('#protocolBar [data-arg="coil"]')).toHaveClass(/sel/);
+    await page.locator('#protocolBar [data-arg="rush"]').click();
+    await expect(page.locator('#protocolBar [data-arg="rush"]')).toHaveClass(/sel/);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neonSnakeArmed_v3") || "{}"));
-    expect(saved.selectedProtocol).toBe("coil");
+    expect(saved.selectedProtocol).toBe("rush");
 
     await page.getByRole("button", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
@@ -1616,7 +1611,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     const weather = await page.evaluate(() => (window as unknown as { __NS: { r12State: () => { weatherAlive: number; weatherKind: string; protocol: string } } }).__NS.r12State());
     expect(weather.weatherAlive).toBeGreaterThan(0);
     expect(weather.weatherKind).toBe("rain");
-    expect(weather.protocol).toBe("coil");
+    expect(weather.protocol).toBe("rush");
     if (info.project.name === "desktop") await shot(page, "r12_biome_weather.png");
 
     await page.evaluate(() => (window as unknown as { __NS: { stageR12LowHp: () => void } }).__NS.stageR12LowHp());
@@ -1671,7 +1666,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R13 Boss 深水、补给站双端、全弹窗与 161 资源", async ({ page }, info) => {
+  test("R13 Boss 深水、补给站双端、全弹窗与 159 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1701,10 +1696,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(161);
+    expect(webps.length).toBe(159);
     expect(webps).toEqual(expect.arrayContaining([
       "webp/medals/proto_standard.webp",
-      "webp/medals/proto_coil.webp",
+      "webp/medals/proto_rush.webp",
       "webp/medals/proto_firepower.webp",
       "webp/medals/proto_tactical.webp",
       "webp/vfx/boss_weakpoint_reticle.webp",
@@ -1717,7 +1712,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     for (const p of webps) expect(loaded[p], p).toBe(200);
     await waitAssets(page);
     const sources = await page.evaluate(() => (window as unknown as { __NS: { fileAssets: () => string[] } }).__NS.fileAssets());
-    expect(sources).toEqual(expect.arrayContaining(["medals/proto_standard", "medals/proto_coil", "vfx/boss_weakpoint_reticle"]));
+    expect(sources).toEqual(expect.arrayContaining(["medals/proto_standard", "medals/proto_rush", "vfx/boss_weakpoint_reticle"]));
 
     const openClose = async (open: () => Promise<void>, heading: string) => {
       await open();
@@ -1811,7 +1806,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 161 资源", async ({ page }, info) => {
+  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 159 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1829,9 +1824,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".snake-role").first()).toBeVisible();
     await expect(page.locator("#protocolBrief")).toBeVisible();
-    await page.locator('#protocolBar [data-arg="coil"]').click();
-    await expect(page.locator('#protocolBar [data-arg="coil"]')).toHaveClass(/sel/);
-    await expect(page.locator("#protocolBrief")).toContainText("盘绕伤+25%");
+    await page.locator('#protocolBar [data-arg="rush"]').click();
+    await expect(page.locator('#protocolBar [data-arg="rush"]')).toHaveClass(/sel/);
+    await expect(page.locator("#protocolBrief")).toContainText("撞击伤+60%");
     await expect(page.locator("#protocolBrief")).toContainText("射速-10%");
     if (info.project.name === "mobile-portrait") {
       await expect(page.locator(".protocol-kicker-short")).toBeVisible();
@@ -1856,7 +1851,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(161);
+    expect(webps.length).toBe(159);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -1891,12 +1886,12 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "暂停" })).toHaveCount(0);
     expect((await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string } } }).__NS.get())).state).toBe("play");
 
-    await page.evaluate(() => (window as unknown as { __NS: { forceCoil: () => void } }).__NS.forceCoil());
-    await expect(page.locator("#r14Toast")).toContainText("盘绕绞杀达成！");
+    await page.evaluate(() => (window as unknown as { __NS: { forceRam: () => void } }).__NS.forceRam());
+    await expect(page.locator("#r14Toast")).toContainText("冲刺撞击！");
     await page.evaluate(() => (window as unknown as { __NS: { forceGrazeToast: () => void; forceGizmoToast: () => void } }).__NS.forceGrazeToast());
     await page.evaluate(() => (window as unknown as { __NS: { stageBossCombo: () => void; forceBossWarn: (k?: number) => void } }).__NS.forceBossWarn(0));
     const warn = await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { toast: string; toastKind: string } } }).__NS.r14State());
-    expect(warn.toast.includes("盘绕") || warn.toast.includes("WARNING") || warn.toast.includes("擦弹") || warn.toast.includes("机关")).toBeTruthy();
+    expect(warn.toast.includes("撞击") || warn.toast.includes("WARNING") || warn.toast.includes("擦弹") || warn.toast.includes("机关")).toBeTruthy();
     await page.evaluate(() => (window as unknown as { __NS: { stageBossP2: () => void } }).__NS.stageBossP2());
     const p2 = await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { p2CueShown: boolean } } }).__NS.r14State());
     expect(p2.p2CueShown).toBeTruthy();
@@ -2122,6 +2117,53 @@ test.describe("霓虹蛇武装远征 v3", () => {
     after = await choiceSnapshot(page);
     expect(after.build).not.toBe(beforeKey.build);
     expect(after.heading === "升级" && !after.overlayHidden).toBeFalsy();
+  });
+
+  test("竖屏结算页滑到底后构筑速览最后一行不被吸底按钮遮挡", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile-portrait", "仅竖屏 390×844");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window as unknown as { __NS: { stageDefeatSettle: () => void } }).__NS.stageDefeatSettle());
+    await expect(page.getByRole("heading", { name: "远征结束" })).toBeVisible();
+    await expect(page.locator(".settle-build")).toContainText("本局构筑速览");
+    await page.locator(".settle-panel").evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.waitForTimeout(80);
+    const comboRow = page.locator(".settle-build-row").filter({ hasText: "最高 Combo" });
+    const lastRow = page.locator(".settle-build-row").last();
+    await expect(comboRow).toBeVisible();
+    await expect(lastRow).toBeVisible();
+    await expect(lastRow).toContainText("赏金合约");
+    const comboBox = await comboRow.boundingBox();
+    const lastBox = await lastRow.boundingBox();
+    const actionsBox = await page.locator(".settle-actions").boundingBox();
+    expect(comboBox).toBeTruthy();
+    expect(lastBox).toBeTruthy();
+    expect(actionsBox).toBeTruthy();
+    expect(comboBox!.y + comboBox!.height).toBeLessThanOrEqual(actionsBox!.y + 1);
+    expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(actionsBox!.y + 1);
+    await shot(page, "p2_portrait_settle_build_bottom.png");
+  });
+
+  test("战斗底栏分支角标显示中文简称而不是内部 ID 残片", async ({ page }, info) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window as unknown as { __NS: { stageBranchHud: () => void } }).__NS.stageBranchHud());
+    const badge = page.locator(".segchip .br").first();
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText("穿甲");
+    await expect(page.locator(".segstrip")).not.toContainText("Lv.3ce");
+    await expect(badge).not.toHaveText(/[A-Za-z]/);
+    if (info.project.name === "mobile-portrait") await shot(page, "p2_portrait_branch_hud_zh.png");
+    if (info.project.name === "desktop") await shot(page, "p2_desktop_branch_hud_zh.png");
   });
 
   test("标题页操作提示：桌面键鼠与手机摇杆分流", async ({ page }, info) => {

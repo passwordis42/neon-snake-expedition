@@ -3,8 +3,6 @@ import { CHIP_IDS, CHIPS, availableChips, rollChipChoices } from "../src/config/
 import {
   absorbShield,
   applySynergyBoost,
-  coilCooldownOf,
-  coilMinAreaOf,
   fusionThresholdOf,
   goldMulOf,
   grantHeavyShields,
@@ -16,7 +14,8 @@ import {
 import { fuseNormals, type FuseSeg } from "../src/gameplay/fusion";
 import { applyAppleHeal, type HealSeg } from "../src/gameplay/heal";
 import { computeSynergy } from "../src/config/weapons";
-import { COIL } from "../src/config/movement";
+import { ramDamage, ramEnergyCost, ramKnock } from "../src/gameplay/ram";
+import { RAM } from "../src/config/movement";
 
 describe("机甲核心芯片", () => {
   it("正好 18 枚且 ID 唯一", () => {
@@ -78,10 +77,12 @@ describe("机甲核心芯片", () => {
     expect(segs[1].shield).toBe(0);
   });
 
-  it("coil_cd 降低冷却与面积门槛", () => {
-    expect(coilCooldownOf([])).toBe(COIL.cooldown);
-    expect(coilCooldownOf(["coil_cd"])).toBeCloseTo(COIL.cooldown * 0.65, 5);
-    expect(coilMinAreaOf(["coil_cd"])).toBeCloseTo(COIL.minArea * 0.8, 5);
+  it("ram_breaker 提高撞击伤害与击退，并让撞击能耗减半", () => {
+    const base = { wave: 0, dmgMul: 1, perk: 0, protocolAdd: 0, dailyMul: 1 };
+    expect(ramDamage({ ...base, chips: [] })).toBe(RAM.baseDamage);
+    expect(ramDamage({ ...base, chips: ["ram_breaker"] })).toBeCloseTo(RAM.baseDamage * 1.5, 5);
+    expect(ramKnock(["ram_breaker"])).toBeCloseTo(RAM.knock * 1.4, 5);
+    expect(ramEnergyCost(true, ["ram_breaker"])).toBeCloseTo(RAM.energyHeavy / 2, 5);
   });
 
   it("ult_refund 返还 20% 大招充能", () => {

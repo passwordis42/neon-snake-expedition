@@ -45,7 +45,7 @@ export const ACH_CATEGORY_NAME: Record<AchCategory, string> = {
 
 export const ACH_CATEGORY_OF: Record<AchievementId, AchCategory> = {
   first_win: "basic",
-  coil_master: "basic",
+  ram_master: "basic",
   flawless_wave: "basic",
   tycoon: "basic",
   campaign_bosses: "basic",
@@ -72,9 +72,6 @@ export const JUICE = {
   dashDecay: 7.2,
   recoilPx: 2.5,
   recoilMs: 90,
-  coilHitstop: 0.045,
-  coilGuard: 0.35,
-  coilGuardDr: 0.5,
   partHitstop: 0.06,
   lowHpRatio: 0.28,
 } as const;
@@ -87,7 +84,7 @@ export const AUDIO_MIX = {
   shootGapMs: 42,
   hitGapMs: 38,
   pitchJitter: 0.06,
-  maxVoices: 12,
+  maxVoices: 26,
   bgmFade: 0.22,
 } as const;
 
@@ -95,6 +92,6 @@ export const SNAKE_R6 = {
   neonDashRate: 1.18,
   neonDashDur: 2.5,
   emberBurnBonus: 0.12,
-  frostCoilVuln: 1.25,
+  frostFreezeVuln: 1.25,
   frostUltVuln: 1.4,
 } as const;

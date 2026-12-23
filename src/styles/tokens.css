@@ -1,0 +1,48 @@
+/* 视觉语言：近黑底、酸黄主色、青色信息、品红危险。切角面板，压缩黑体标题。 */
+:root {
+  --void: #07080e;
+  --ink-0: #0b0d16;
+  --ink-1: #11141f;
+  --ink-2: #1a1e2d;
+  --ink-3: #272c40;
+
+  --acid: #fcee0a;
+  --acid-deep: #c9b800;
+  --cyan: #2de2e6;
+  --cyan-soft: #8ff4f2;
+  --rose: #ff2a6d;
+  --rose-soft: #ff7ba4;
+  --violet: #b15cff;
+  --amber: #ffab2e;
+  --green: #3df5a0;
+
+  --text: #f3f4fb;
+  --text-2: #b4b9d0;
+  --text-3: #767c99;
+
+  --line: rgba(143, 158, 214, 0.26);
+  --line-hot: rgba(45, 226, 230, 0.7);
+  --panel: rgba(11, 13, 22, 0.94);
+  --hp: var(--green);
+
+  /* 流派共鸣 */
+  --res-superconduct: #57b8ff;
+  --res-detonate: #ff8a3c;
+  --res-overload: #fcee0a;
+
+  --font-display: "ZCOOL QingKe HuangYou", "Chakra Petch", "Noto Sans CJK SC", sans-serif;
+  --font-num: "Chakra Petch", "DIN Alternate", "Noto Sans CJK SC", sans-serif;
+  --font-sans: "Chakra Petch", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+
+  --cut: 14px;
+  --z-hud: 20;
+  --z-touch: 25;
+  --z-cutin: 40;
+  --z-modal: 50;
+}
+
+/* 切角要按每个元素自己的 --cut 计算，所以不能放在 :root */
+* {
+  --notch: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  --notch-br: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+}

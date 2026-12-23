@@ -40,27 +40,6 @@ export function pick<T>(arr: T[]): T {
   return arr[rand(arr.length)];
 }
 
-export function pointInPoly(x: number, y: number, poly: { x: number; y: number }[]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i].x;
-    const yi = poly[i].y;
-    const xj = poly[j].x;
-    const yj = poly[j].y;
-    const hit = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi;
-    if (hit) inside = !inside;
-  }
-  return inside;
-}
-
-export function polygonArea(poly: { x: number; y: number }[]): number {
-  let a = 0;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    a += poly[j].x * poly[i].y - poly[i].x * poly[j].y;
-  }
-  return Math.abs(a) * 0.5;
-}
-
 export function segDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1;
   const dy = y2 - y1;

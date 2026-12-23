@@ -10,7 +10,7 @@ import { simulateWave } from "./balance";
 export interface RankInput {
   wavesCleared: number;
   flawlessWaves: number;
-  coilKills: number;
+  maxCombo: number;
   heat: number;
   win: boolean;
 }
@@ -23,9 +23,9 @@ export function flawlessRateOf(flawlessWaves: number, wavesCleared: number): num
 export function gradeRun(input: RankInput): RankGrade {
   const waveScore = Math.min(1, input.wavesCleared / 20);
   const flawless = flawlessRateOf(input.flawlessWaves, Math.max(1, input.wavesCleared));
-  const coilScore = Math.min(1, input.coilKills / 18);
+  const comboScore = Math.min(1, input.maxCombo / 60);
   const heatScore = Math.min(1, input.heat / 10);
-  const total = waveScore * 0.42 + flawless * 0.24 + coilScore * 0.18 + heatScore * 0.16 + (input.win ? 0.08 : 0);
+  const total = waveScore * 0.42 + flawless * 0.24 + comboScore * 0.18 + heatScore * 0.16 + (input.win ? 0.08 : 0);
   if (input.win && input.wavesCleared >= 18 && total >= 0.78) return "S";
   if (input.wavesCleared >= 10 && total >= 0.4) return "A";
   return "B";
@@ -41,9 +41,9 @@ export function sparkCount(omega: number): number {
   return omega > 10 ? JUICE.sparkCountMax : JUICE.sparkCountMin;
 }
 
-export function recoilOffset(recoilT: number): number {
+export function recoilOffset(recoilT: number, px: number = JUICE.recoilPx): number {
   if (recoilT <= 0) return 0;
-  return JUICE.recoilPx * Math.min(1, recoilT / (JUICE.recoilMs / 1000));
+  return px * Math.min(1, recoilT / (JUICE.recoilMs / 1000));
 }
 
 export function dashVisual(current: number, dashing: boolean, dt: number): number {
