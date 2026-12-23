@@ -161,10 +161,16 @@ export class AudioBus {
     return freq * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
   }
 
-  private takeVoice(): boolean {
-    if (this.sfxVoices >= AUDIO_MIX.maxVoices) return false;
+  private takeVoice(priority: "high" | "low" = "low"): boolean {
+    if (this.sfxVoices >= AUDIO_MIX.maxVoices) {
+      if (priority !== "high") return false;
+    }
     this.sfxVoices++;
     return true;
+  }
+
+  warn(): void {
+    this.tone(180, 0.16, "sawtooth", 0.05, 90);
   }
 
   private releaseVoice(dur: number): void {
