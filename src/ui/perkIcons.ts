@@ -46,3 +46,9 @@ function paint(svg: string, size: number): string {
 export function perkIcon(id: string, size = 28): string {
   return paint(ICONS[id] || ICONS.power, size);
 }
+
+const PACT = SVG(`<path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><circle cx="12" cy="12" r="2.6"/>`);
+
+export function pactIcon(size = 28): string {
+  return paint(PACT, size);
+}

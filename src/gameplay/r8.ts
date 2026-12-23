@@ -3,9 +3,10 @@
 import { PERKS } from "../config/perks";
 import { BASE_WEAPON_IDS, WEAPONS, type WeaponId } from "../config/weapons";
 import { CHAPTER_FIRST_SHOP_WAVES, COMBO, PART_BREAK, SHOP_REROLL } from "../config/r8";
+import { DRAFT, PACTS, PACT_IDS, type PactId } from "../config/threat";
 import { heatMods } from "./r4";
 
-export type DraftKind = "wup" | "wnew" | "perk";
+export type DraftKind = "wup" | "wnew" | "perk" | "pact";
 
 export interface DraftSeg {
   id: number;
@@ -50,7 +51,7 @@ export function mulberry32(seed: number): () => number {
 }
 
 export function draftKey(card: Pick<LevelDraftCard, "k" | "id" | "weaponId">): string {
-  if (card.k === "perk") return `perk:${card.id}`;
+  if (card.k === "perk" || card.k === "pact") return `${card.k}:${card.id}`;
   if (card.k === "wnew") return `weapon:${card.id}`;
   return `weapon:${card.weaponId || card.id}`;
 }
@@ -70,14 +71,34 @@ function takeRandom<T>(pool: T[], rng: () => number): T | undefined {
   return pool.splice(i, 1)[0];
 }
 
+function takeWeightedPerk(pool: string[], rng: () => number): string | undefined {
+  let r = rng() * pool.reduce((a, id) => a + DRAFT.rarity[PERKS[id].r], 0);
+  for (let i = 0; i < pool.length; i++) {
+    r -= DRAFT.rarity[PERKS[pool[i]].r];
+    if (r <= 0) return pool.splice(i, 1)[0];
+  }
+  return pool.pop();
+}
+
+export function rollPact(owned: readonly PactId[], level: number, dry: number, rng: () => number): PactId | null {
+  const pool = PACT_IDS.filter((id) => !owned.includes(id));
+  if (!pool.length || level < DRAFT.pactFrom) return null;
+  if (dry < DRAFT.pactPity && rng() >= DRAFT.pactChance) return null;
+  return pool[pickIndex(pool.length, rng)];
+}
+
 export function rollLevelDraft(input: {
   n: number;
   segs: DraftSeg[];
   perks?: Record<string, number>;
   rng?: () => number;
+  /** 本轮固定占用最后一格的契约 */
+  pact?: PactId | null;
+  /** 武器位已满：不再出新武器，改为多给一张升级 */
+  slotsFull?: boolean;
 }): LevelDraftCard[] {
   const rng = input.rng || Math.random;
-  const n = Math.max(1, input.n);
+  const n = Math.max(1, input.n) - (input.pact ? 1 : 0);
   const out: LevelDraftCard[] = [];
   const used = new Set<string>();
 
@@ -89,11 +110,13 @@ export function rollLevelDraft(input: {
   };
 
   const weapons = input.segs.filter((s) => s.weaponId && !s.evo && !WEAPONS[s.weaponId]?.evo && s.weaponLv < 5);
-  if (weapons[0]?.weaponId) {
-    const wid = weapons[0].weaponId;
+  const upgrades = input.slotsFull ? 2 : 1;
+  for (let i = 0; i < upgrades && weapons.length; i++) {
+    const seg = takeRandom(weapons, rng)!;
+    const wid = seg.weaponId!;
     push({
       k: "wup",
-      id: String(weapons[0].id),
+      id: String(seg.id),
       weaponId: wid,
       name: WEAPONS[wid].name,
       desc: "武器升级，伤害 +28%，冷却 -6%",
@@ -101,7 +124,7 @@ export function rollLevelDraft(input: {
     });
   }
 
-  const weaponPool = BASE_WEAPON_IDS.filter((id) => !used.has(`weapon:${id}`));
+  const weaponPool = input.slotsFull ? [] : BASE_WEAPON_IDS.filter((id) => !used.has(`weapon:${id}`));
   const perkPool = Object.keys(PERKS).filter((id) => {
     const max = PERKS[id].max;
     if (max != null && (input.perks?.[id] || 0) >= max) return false;
@@ -115,7 +138,7 @@ export function rollLevelDraft(input: {
       if (!id) continue;
       push({ k: "wnew", id, weaponId: id, name: WEAPONS[id].name, desc: WEAPONS[id].desc, key: `weapon:${id}` });
     } else {
-      const id = takeRandom(perkPool, rng);
+      const id = takeWeightedPerk(perkPool, rng);
       if (!id) continue;
       push({ k: "perk", id, name: PERKS[id].name, desc: PERKS[id].desc, key: `perk:${id}` });
     }
@@ -130,7 +153,12 @@ export function rollLevelDraft(input: {
     push({ k: "perk", id, name: PERKS[id].name, desc: PERKS[id].desc, key: `perk:${id}` });
   }
 
-  return out.slice(0, n);
+  const picked = out.slice(0, n);
+  if (input.pact) {
+    const p = PACTS[input.pact];
+    picked.push({ k: "pact", id: input.pact, name: p.name, desc: `${p.gain}；${p.cost}`, key: `pact:${input.pact}` });
+  }
+  return picked;
 }
 
 export function createComboState(): ComboState {

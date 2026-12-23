@@ -35,12 +35,12 @@ export const DARK_ENEMY_OUTLINE = ["tank", "splitter", "worm", "elite_commander"
 
 export const CHARGER = {
   minDist: 180,
-  maxDist: 320,
+  maxDist: 380,
   aim: 0.6,
   lock: 0.2,
-  dash: 220,
+  dash: 300,
   stun: 0.8,
-  speed: 280,
+  speed: 460,
 } as const;
 
 export const SUMMONER = {
@@ -53,7 +53,8 @@ export const SUMMONER = {
 export const TUTORIAL = {
   crateAhead: 180,
   crystalArc: 7,
-  ramAt: 6,
+  ramAt: 5,
+  quietSec: 4,
   ramPack: 5,
   ramAhead: 230,
   waveLen: 38,
