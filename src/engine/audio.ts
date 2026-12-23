@@ -323,6 +323,33 @@ export class AudioBus {
       this.noise(0.035, 0.016, 2400);
     });
   }
+  selectSnake(id: string): void {
+    const table: Record<string, [number, number]> = {
+      neon: [740, 1180],
+      ember: [220, 360],
+      volt: [980, 1460],
+      frost: [620, 930],
+      midas: [520, 780],
+    };
+    const pair = table[id] || table.neon;
+    this.thr("select-snake", 70, () => {
+      this.tone(pair[0], 0.07, "triangle", 0.028, pair[1]);
+      this.tone(pair[1], 0.09, "sine", 0.018, pair[0] * 1.5);
+    });
+  }
+  bossAlarm(): void {
+    this.thr("boss-alarm", 240, () => {
+      this.tone(62, 0.42, "sawtooth", 0.045, 38);
+      this.tone(93, 0.36, "square", 0.022, 55);
+      this.tone(48, 0.5, "sine", 0.03, 32);
+    });
+  }
+  bossP2(): void {
+    this.thr("boss-p2", 280, () => {
+      this.tone(84, 0.28, "sawtooth", 0.04, 42);
+      this.tone(168, 0.22, "square", 0.02, 96);
+    });
+  }
   fusionChord(): void {
     this.tone(392, 0.18, "triangle", 0.04, 523);
     this.tone(523, 0.22, "triangle", 0.035, 784);

@@ -89,8 +89,21 @@ button { transition: transform 80ms ease, filter 80ms ease; }
   background: rgba(4,8,16,0.55); border: 1px solid rgba(255,255,255,0.1);
 }
 .snake-card.sel { box-shadow: 0 0 22px currentColor, 0 0 0 2px currentColor; }
-.snake-card.sel .snake-portrait { animation: portrait-bob 2.4s ease-in-out infinite; }
+.snake-card.sel .snake-portrait {
+  animation: portrait-bob 2.4s ease-in-out infinite, portrait-breathe 1.8s ease-in-out infinite;
+  box-shadow: 0 0 0 2px currentColor, 0 0 16px currentColor;
+}
 @keyframes portrait-bob { 50% { transform: translateY(-3px); } }
+@keyframes portrait-breathe {
+  0%, 100% { box-shadow: 0 0 0 1px currentColor, 0 0 8px currentColor; filter: brightness(1); }
+  50% { box-shadow: 0 0 0 2px currentColor, 0 0 18px currentColor; filter: brightness(1.08); }
+}
+.snake-role {
+  font-size: 10px; line-height: 1.2; letter-spacing: 0.4px; color: #cfe8f6;
+  padding: 1px 6px; border: 1px solid rgba(255,255,255,0.16); background: rgba(8,12,20,0.45);
+}
+html.reduce-motion .snake-card.sel .snake-portrait,
+html.reduce-motion .title-emblem { animation: none; }
 .codex-portrait { width: 96px; height: 128px; object-fit: cover; display: block; margin: 0 auto 6px; }
 .ach-filters, .set-row, .endless-shop { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .ach-list { display: grid; gap: 8px; }
@@ -586,6 +599,7 @@ button { transition: transform 80ms ease, filter 80ms ease; }
   .snake-cards .card { width: 118px; min-width: 118px; min-height: 168px; padding: 6px; }
   .snake-cards .snake-portrait { width: 96px; height: auto; aspect-ratio: 3 / 4; max-height: none; }
   .snake-cards .ds, .snake-cards .ev { display: none; }
+  .snake-cards .snake-role { font-size: 9px; padding: 0 4px; }
   .title-emblem { height: 56px; max-height: 56px; }
   .menu-lead { display: none; }
   .desk-help { display: none !important; }
@@ -861,6 +875,12 @@ button.abandon-btn.armed {
   gap: 4px; height: 26px; margin: 2px 0 4px; overflow: hidden;
 }
 .protocol-kicker { font-size: 11px; color: var(--muted); letter-spacing: 1px; white-space: nowrap; }
+.protocol-kicker-short { display: none; font-size: 11px; color: #94a3b8; letter-spacing: 0.4px; white-space: nowrap; }
+.protocol-brief {
+  font-size: 11px; line-height: 14px; color: #cfe8f6; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin: 0 0 2px; min-height: 14px;
+}
 .protocol-cap {
   margin: 0; padding: 3px 8px; font-size: 11px; line-height: 16px; height: 22px;
   background: rgba(255,255,255,0.08); color: var(--text);
@@ -868,10 +888,23 @@ button.abandon-btn.armed {
 }
 .protocol-ico { width: 14px; height: 14px; object-fit: contain; display: block; }
 .protocol-cap.sel { background: linear-gradient(90deg, var(--cyan-primary), var(--blue-weapon)); color: #071018; }
-.protocol-hint {
-  font-size: 10px; color: #cfe8f6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  max-width: min(420px, 46vw);
+.protocol-hint { display: none; }
+#r14Toast {
+  position: absolute; left: 50%; top: 52px; transform: translateX(-50%);
+  z-index: 17; max-width: min(520px, 86vw); padding: 5px 12px;
+  pointer-events: none; text-align: center;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.4px;
+  color: #e8fbff; background: rgba(8, 12, 20, 0.82);
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.22);
 }
+#r14Toast.warn {
+  color: #ffe4ea; border-color: #ff2e63;
+  background: linear-gradient(90deg, rgba(8, 18, 28, 0.9), rgba(42, 8, 18, 0.9));
+  box-shadow: 0 0 16px rgba(255, 46, 99, 0.35), 0 0 12px rgba(34, 211, 238, 0.25);
+}
+#r14Toast.p2 { color: #fff4d6; border-color: #f59e0b; }
+button.copy-report { padding: 8px 12px; font-size: 12px; }
 #lowHpWarn {
   position: absolute; inset: 0; z-index: 16; pointer-events: none;
   opacity: 0;
@@ -925,10 +958,14 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
 @media (min-width: 900px) and (max-height: 760px) {
   .protocol-bar { height: 22px; margin: 0 0 2px; }
   .protocol-hint { display: none; }
+  .protocol-brief { font-size: 10px; line-height: 13px; min-height: 13px; margin: 0; }
   .snake-summary { margin: 2px 0 4px; padding: 6px 8px; }
+  .snake-role { font-size: 9px; }
 }
 @media (orientation: portrait) and (max-width: 430px) {
-  .protocol-bar { height: 22px; margin: 2px 0; }
+  .protocol-bar { height: 32px; margin: 2px 0; }
   .protocol-kicker, .protocol-hint { display: none; }
-  .protocol-cap { padding: 2px 7px; font-size: 10px; }
+  .protocol-kicker-short { display: inline; font-size: 11px; color: #94a3b8; }
+  .protocol-cap { padding: 4px 8px; font-size: 10px; min-height: 32px; height: 32px; }
+  .protocol-brief { font-size: 10px; line-height: 13px; min-height: 13px; margin: 0 0 2px; }
 }

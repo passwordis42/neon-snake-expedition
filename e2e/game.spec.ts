@@ -1714,5 +1714,126 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await assertClean(page, errors, notFound);
   });
+
+  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 161 资源", async ({ page }, info) => {
+    const errors: string[] = [];
+    const notFound: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("response", (res) => {
+      if (res.status() === 404) notFound.push(res.url());
+    });
+    page.on("requestfailed", (req) => {
+      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await expect(page.locator(".snake-role").first()).toBeVisible();
+    await expect(page.locator("#protocolBrief")).toBeVisible();
+    await page.locator('#protocolBar [data-arg="coil"]').click();
+    await expect(page.locator('#protocolBar [data-arg="coil"]')).toHaveClass(/sel/);
+    await expect(page.locator("#protocolBrief")).toContainText("盘绕伤+25%");
+    await expect(page.locator("#protocolBrief")).toContainText("射速-10%");
+    if (info.project.name === "mobile-portrait") {
+      await expect(page.locator(".protocol-kicker-short")).toBeVisible();
+      await expect(page.locator(".protocol-kicker-short")).toHaveText("协议");
+      const capH = await page.locator("#protocolBar .protocol-cap").first().evaluate((el) => el.getBoundingClientRect().height);
+      expect(capH).toBeGreaterThanOrEqual(32);
+    }
+    if (info.project.name === "desktop" || info.project.name === "mobile-portrait") {
+      const overflow = await page.evaluate(() => ({
+        doc: document.documentElement.scrollHeight <= document.documentElement.clientHeight,
+        overlay: document.getElementById("overlay")!.scrollHeight <= document.getElementById("overlay")!.clientHeight,
+        menu: document.querySelector(".menu-panel")!.scrollHeight <= document.querySelector(".menu-panel")!.clientHeight,
+      }));
+      expect(overflow.doc).toBeTruthy();
+      expect(overflow.overlay || overflow.menu).toBeTruthy();
+    }
+    if (info.project.name === "desktop") await shot(page, "r14_home_protocol_brief.png");
+    if (info.project.name === "mobile-portrait") await shot(page, "r14_home_mobile.png");
+
+    const manifest = await page.evaluate(async () => {
+      const res = await fetch("assets/present.json");
+      return (await res.json()) as string[];
+    });
+    const webps = manifest.filter((p) => p.endsWith(".webp"));
+    expect(webps.length).toBe(161);
+    const loaded = await page.evaluate(async (paths) => {
+      const out: Record<string, number> = {};
+      for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
+      return out;
+    }, webps);
+    for (const p of webps) expect(loaded[p], p).toBe(200);
+
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(220);
+    await page.keyboard.down("KeyD");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.getByRole("heading", { name: "暂停" })).toBeVisible();
+    const hiddenState = await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string }; r14State: () => { pausedByHide: boolean; keys: string[]; dashing: boolean } } }).__NS);
+    expect((await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string } } }).__NS.get())).state).toBe("pause");
+    expect((await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { pausedByHide: boolean; keys: string[]; dashing: boolean } } }).__NS.r14State())).pausedByHide).toBeTruthy();
+    expect((await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { keys: string[] } } }).__NS.r14State())).keys).toEqual([]);
+    void hiddenState;
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.getByRole("heading", { name: "暂停" })).toBeVisible();
+    expect((await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string } } }).__NS.get())).state).toBe("pause");
+    await page.keyboard.up("KeyD");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("heading", { name: "暂停" })).toHaveCount(0);
+    expect((await page.evaluate(() => (window as unknown as { __NS: { get: () => { state: string } } }).__NS.get())).state).toBe("play");
+
+    await page.evaluate(() => (window as unknown as { __NS: { forceCoil: () => void } }).__NS.forceCoil());
+    await expect(page.locator("#r14Toast")).toContainText("盘绕绞杀达成！");
+    await page.evaluate(() => (window as unknown as { __NS: { forceGrazeToast: () => void; forceGizmoToast: () => void } }).__NS.forceGrazeToast());
+    await page.evaluate(() => (window as unknown as { __NS: { stageBossCombo: () => void; forceBossWarn: (k?: number) => void } }).__NS.forceBossWarn(0));
+    const warn = await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { toast: string; toastKind: string } } }).__NS.r14State());
+    expect(warn.toast.includes("盘绕") || warn.toast.includes("WARNING") || warn.toast.includes("擦弹") || warn.toast.includes("机关")).toBeTruthy();
+    await page.evaluate(() => (window as unknown as { __NS: { stageBossP2: () => void } }).__NS.stageBossP2());
+    const p2 = await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { p2CueShown: boolean } } }).__NS.r14State());
+    expect(p2.p2CueShown).toBeTruthy();
+    await page.evaluate(() => (window as unknown as { __NS: { stageBossP2: () => void } }).__NS.stageBossP2());
+    expect((await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { p2CueShown: boolean } } }).__NS.r14State())).p2CueShown).toBeTruthy();
+
+    await page.setViewportSize({
+      width: info.project.name === "mobile-portrait" ? 390 : info.project.name === "mobile-landscape" ? 844 : 1280,
+      height: info.project.name === "mobile-portrait" ? 844 : info.project.name === "mobile-landscape" ? 390 : 720,
+    });
+    const view = await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { viewW: number; viewH: number } } }).__NS.r14State());
+    expect(view.viewW).toBeGreaterThan(0);
+    expect(view.viewH).toBeGreaterThan(0);
+
+    await page.evaluate(() => (window as unknown as { __NS: { forceSettle: () => void } }).__NS.forceSettle());
+    await expect(page.getByRole("heading", { name: "远征结束" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "复制战报" })).toBeVisible();
+    if (info.project.name === "desktop") {
+      const copyBox = await page.getByRole("button", { name: "复制战报" }).boundingBox();
+      expect(copyBox).toBeTruthy();
+      expect(copyBox!.y + copyBox!.height).toBeLessThanOrEqual(720);
+      await shot(page, "r14_settlement_copy.png");
+    }
+    await page.getByRole("button", { name: "复制战报" }).click();
+    await expect(page.getByRole("button", { name: "已复制" })).toBeVisible();
+    const report = await page.evaluate(() => (window as unknown as { __NS: { r14State: () => { report: string } } }).__NS.r14State().report);
+    expect(report).toContain("模式 ");
+    expect(report).toContain("机甲蛇 ");
+    expect(report).toContain("核心协议 ");
+    expect(report).toContain("Top 3 武器占比 ");
+    expect(/\p{Extended_Pictographic}/u.test(report)).toBeFalsy();
+
+    await assertClean(page, errors, notFound);
+  });
 });
 
