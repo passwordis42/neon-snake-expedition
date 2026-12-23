@@ -282,7 +282,7 @@
   #skillEBtn { right: 142px; bottom: 86px; }
   #ultBtn { right: 74px; bottom: 160px; }
   #microGuide { bottom: 60px; font-size: 12px; }
-  #r14Toast { bottom: 96px; font-size: 12px; }
+  #r14Toast { left: 12px; top: 86px; bottom: auto; transform: none; max-width: 250px; font-size: 12px; text-align: left; }
   #bossCutin { height: 130px; }
 }
 .touch-ui .desk-key, .touch-ui kbd { display: none !important; }

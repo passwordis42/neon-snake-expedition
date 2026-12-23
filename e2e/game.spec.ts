@@ -2182,6 +2182,44 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(errors).toEqual([]);
   });
 
+  test("芯片集齐后地雷击杀首领，画面不会卡死", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "仅桌面项目");
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto("/");
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(280);
+    await page.evaluate(() => {
+      type Foe = { boss?: boolean; x: number; y: number; hp: number; armT?: number };
+      const g = (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game as {
+        run: { wave: number; chips: string[]; runT: number };
+        enemies: Foe[];
+        zones: object[];
+        state: string;
+        phase: string;
+        spawnBoss: (n: number) => void;
+        skipBossCutin?: () => void;
+      };
+      const all = ["ram_volley", "ram_breaker", "ram_siphon", "ram_shock", "last_stand", "heavy_shield", "auto_nanobot", "explode_normal", "quick_reboot", "subgun_pierce", "early_fuse", "overclock_amp", "tail_blade", "bounty_magnet", "dash_emp", "apple_surge", "synergy_boost", "ult_refund"];
+      g.run.chips = all;
+      g.run.wave = 4;
+      g.enemies = [];
+      g.spawnBoss(0);
+      g.skipBossCutin?.();
+      g.state = "play";
+      const boss = g.enemies.find((e) => e.boss)!;
+      boss.hp = 1;
+      boss.armT = 0;
+      for (let k = 0; k < 4; k++) g.zones.push({ x: boss.x, y: boss.y, r: 60, t: 5, dps: 0, color: "#fff", kind: "mine:99999" });
+    });
+    const game = (key: "phase" | "time") => page.evaluate((k) => (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game[k], key);
+    await expect.poll(() => game("phase")).toBe("rest");
+    const t0 = (await game("time")) as number;
+    await expect.poll(async () => ((await game("time")) as number) > t0).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("R16.1 桌面鼠标点击与键盘 1/2/3 仍可选卡", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     await page.goto("/");
