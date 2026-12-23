@@ -35,6 +35,8 @@ export const FIRST_TOAST_COPY = {
   grass: "藏进草丛，远处的射手看不见你；小心着火",
   wall: "按住冲刺撞碎护墙，碎片会打穿后面的敌人",
   barrel: "爆燃罐引爆！会点燃草丛并连锁",
+  rock: "岩体撞不碎，也挡得住子弹；贴着它绕，身子就有掩护",
+  cave: "洞里打不着；圈满之前从另一头出去，待久了洞口会被炸",
 } as const;
 
 export const BOSS_P2_HINT = "二阶段过载！优先击破弱点";

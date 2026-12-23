@@ -2,6 +2,7 @@
 
 import { BARREL, GRASS, TERRAIN_BY_CHAPTER, WALL, WATER } from "../config/terrain";
 import { ARENA } from "../config/movement";
+import { caveAt, layoutRocks, resetCaves, type Cave, type RockGroup, type RockLayout } from "./caves";
 import { clamp } from "./math";
 
 export interface Blob {
@@ -40,6 +41,14 @@ export interface Wall {
   hp: number;
   maxHp: number;
   shakeT: number;
+  /** 不可破坏：弹药、爆炸和撞击都打不碎，只有首领能碾碎 */
+  indestructible?: boolean;
+  /** 圆角半径，等于半宽时是圆石 */
+  round?: number;
+  /** 所属岩体编号，整块烘焙成一张贴图 */
+  group?: number;
+  /** 堵洞口的碎石，平时不存在，每波不补 */
+  plug?: boolean;
 }
 
 export interface Barrel {
@@ -59,6 +68,8 @@ export interface Terrain {
   tufts: Tuft[];
   walls: Wall[];
   barrels: Barrel[];
+  rocks: RockGroup[];
+  caves: Cave[];
   grid: Map<number, Tuft[]>;
 }
 
@@ -72,7 +83,7 @@ const CELL = 64;
 const cellKey = (cx: number, cy: number) => cx * 4096 + cy;
 
 export function emptyTerrain(): Terrain {
-  return { chapter: 0, pools: [], tufts: [], walls: [], barrels: [], grid: new Map() };
+  return { chapter: 0, pools: [], tufts: [], walls: [], barrels: [], rocks: [], caves: [], grid: new Map() };
 }
 
 /** 元球场强，>= 1 为水面内部；渲染和判定共用同一条曲线，边界看到哪就到哪。 */
@@ -111,8 +122,46 @@ export function wallAlive(w: Wall): boolean {
   return w.hp > 0;
 }
 
+const WALL_CELL = 128;
+/** 登记时外扩的距离，小于它的查询只看一格 */
+const WALL_SLACK = 64;
+const wallIndex = new WeakMap<Wall[], { n: number; cells: Map<number, Wall[]> }>();
+const NO_WALLS: Wall[] = [];
+
+/** 墙不会移动，首次查询时建一次格子索引。 */
+function wallCells(walls: Wall[]): Map<number, Wall[]> {
+  const old = wallIndex.get(walls);
+  if (old && old.n === walls.length) return old.cells;
+  const cells = new Map<number, Wall[]>();
+  for (const w of walls) {
+    const x1 = Math.floor((w.x + w.w + WALL_SLACK) / WALL_CELL);
+    const y1 = Math.floor((w.y + w.h + WALL_SLACK) / WALL_CELL);
+    for (let cx = Math.floor((w.x - WALL_SLACK) / WALL_CELL); cx <= x1; cx++)
+      for (let cy = Math.floor((w.y - WALL_SLACK) / WALL_CELL); cy <= y1; cy++) {
+        const k = cellKey(cx, cy);
+        const list = cells.get(k);
+        if (list) list.push(w);
+        else cells.set(k, [w]);
+      }
+  }
+  wallIndex.set(walls, { n: walls.length, cells });
+  return cells;
+}
+
+/** 可能碰到半径 r 圆的墙；r 超过登记外扩时退回全表。 */
+function wallsNear(t: Terrain, x: number, y: number, r: number): readonly Wall[] {
+  if (r > WALL_SLACK) return t.walls;
+  return wallCells(t.walls).get(cellKey(Math.floor(x / WALL_CELL), Math.floor(y / WALL_CELL))) || NO_WALLS;
+}
+
+/** 点到墙面的距离，墙内为负或 0。 */
+export function wallGap(w: Wall, x: number, y: number): number {
+  const q = Math.min(w.round || 0, w.w / 2, w.h / 2);
+  return Math.hypot(x - clamp(x, w.x + q, w.x + w.w - q), y - clamp(y, w.y + q, w.y + w.h - q)) - q;
+}
+
 export function wallAt(t: Terrain, x: number, y: number, pad = 0): Wall | null {
-  for (const w of t.walls) if (wallAlive(w) && x >= w.x - pad && x <= w.x + w.w + pad && y >= w.y - pad && y <= w.y + w.h + pad) return w;
+  for (const w of wallsNear(t, x, y, pad)) if (wallAlive(w) && wallGap(w, x, y) <= pad) return w;
   return null;
 }
 
@@ -124,64 +173,107 @@ export interface WallPush {
   ny: number;
 }
 
-/** 把圆形单位推出墙体，返回法线供滑行与撞墙判定使用。 */
+/** 把圆形单位推出墙体，返回法线供滑行与撞墙判定使用。连成一片的岩体要多推几轮才不会被挤进隔壁。 */
 export function pushOutOfWalls(t: Terrain, x: number, y: number, r: number): WallPush {
   const out: WallPush = { x, y, wall: null, nx: 0, ny: 0 };
-  for (const w of t.walls) {
-    if (!wallAlive(w)) continue;
-    const px = clamp(out.x, w.x, w.x + w.w);
-    const py = clamp(out.y, w.y, w.y + w.h);
-    let dx = out.x - px;
-    let dy = out.y - py;
-    let d = Math.hypot(dx, dy);
-    if (d >= r) continue;
-    if (d < 1e-4) {
-      const left = out.x - w.x;
-      const right = w.x + w.w - out.x;
-      const top = out.y - w.y;
-      const bottom = w.y + w.h - out.y;
-      const m = Math.min(left, right, top, bottom);
-      dx = m === left ? -1 : m === right ? 1 : 0;
-      dy = dx ? 0 : m === top ? -1 : 1;
-      out.x += dx * (m + r);
-      out.y += dy * (m + r);
-      d = 1;
-    } else {
-      out.x = px + (dx / d) * r;
-      out.y = py + (dy / d) * r;
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const w of wallsNear(t, out.x, out.y, r)) {
+      if (!wallAlive(w)) continue;
+      const q = Math.min(w.round || 0, w.w / 2, w.h / 2);
+      const px = clamp(out.x, w.x + q, w.x + w.w - q);
+      const py = clamp(out.y, w.y + q, w.y + w.h - q);
+      let dx = out.x - px;
+      let dy = out.y - py;
+      let d = Math.hypot(dx, dy);
+      if (d >= r + q - 1e-6) continue;
+      if (d < 1e-4) {
+        const left = out.x - w.x - q;
+        const right = w.x + w.w - q - out.x;
+        const top = out.y - w.y - q;
+        const bottom = w.y + w.h - q - out.y;
+        const m = Math.min(left, right, top, bottom);
+        dx = m === left ? -1 : m === right ? 1 : 0;
+        dy = dx ? 0 : m === top ? -1 : 1;
+        out.x += dx * (m + q + r);
+        out.y += dy * (m + q + r);
+        d = 1;
+      } else {
+        out.x = px + (dx / d) * (r + q);
+        out.y = py + (dy / d) * (r + q);
+      }
+      out.wall = w;
+      out.nx = dx / d;
+      out.ny = dy / d;
+      moved = true;
     }
-    out.wall = w;
-    out.nx = dx / d;
-    out.ny = dy / d;
+    if (!moved) break;
   }
   return out;
 }
 
-function segHitsRect(x1: number, y1: number, x2: number, y2: number, w: Wall): boolean {
+function segHitsWall(x1: number, y1: number, x2: number, y2: number, w: Wall): boolean {
+  const q = Math.min(w.round || 0, w.w / 2, w.h / 2);
+  if (q > 0 && q >= Math.min(w.w, w.h) / 2 && w.w === w.h) {
+    const cx = w.x + q;
+    const cy = w.y + q;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const k = clamp(((cx - x1) * dx + (cy - y1) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return (x1 + dx * k - cx) ** 2 + (y1 + dy * k - cy) ** 2 < q * q;
+  }
   let t0 = 0;
   let t1 = 1;
   const dx = x2 - x1;
   const dy = y2 - y1;
-  for (const [p, q] of [[-dx, x1 - w.x], [dx, w.x + w.w - x1], [-dy, y1 - w.y], [dy, w.y + w.h - y1]]) {
+  for (const [p, k] of [[-dx, x1 - w.x], [dx, w.x + w.w - x1], [-dy, y1 - w.y], [dy, w.y + w.h - y1]]) {
     if (Math.abs(p) < 1e-9) {
-      if (q < 0) return false;
+      if (k < 0) return false;
       continue;
     }
-    const k = q / p;
-    if (p < 0) t0 = Math.max(t0, k);
-    else t1 = Math.min(t1, k);
+    if (p < 0) t0 = Math.max(t0, k / p);
+    else t1 = Math.min(t1, k / p);
     if (t0 > t1) return false;
   }
   return true;
 }
 
 export function wallBetween(t: Terrain, x1: number, y1: number, x2: number, y2: number): Wall | null {
-  for (const w of t.walls) {
-    if (!wallAlive(w)) continue;
-    if (Math.max(x1, x2) < w.x || Math.min(x1, x2) > w.x + w.w || Math.max(y1, y2) < w.y || Math.min(y1, y2) > w.y + w.h) continue;
-    if (segHitsRect(x1, y1, x2, y2, w)) return w;
+  const cells = wallCells(t.walls);
+  const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / WALL_SLACK));
+  let prev = -1;
+  for (let i = 0; i <= n; i++) {
+    const k = cellKey(Math.floor((x1 + ((x2 - x1) * i) / n) / WALL_CELL), Math.floor((y1 + ((y2 - y1) * i) / n) / WALL_CELL));
+    if (k === prev) continue;
+    prev = k;
+    for (const w of cells.get(k) || NO_WALLS) if (wallAlive(w) && segHitsWall(x1, y1, x2, y2, w)) return w;
   }
   return null;
+}
+
+/** 半径 r 的圆能否沿直线走过去。 */
+export function clearPath(t: Terrain, x1: number, y1: number, x2: number, y2: number, r: number): boolean {
+  const d = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const ox = (-(y2 - y1) / d) * r;
+  const oy = ((x2 - x1) / d) * r;
+  return !wallBetween(t, x1 + ox, y1 + oy, x2 + ox, y2 + oy) && !wallBetween(t, x1 - ox, y1 - oy, x2 - ox, y2 - oy);
+}
+
+/** 离目标最近的空地：不压墙、不在洞里、留在场内。刷怪、道具和机关都用它落位。 */
+export function openGround(t: Terrain, x: number, y: number, r: number, caves = true): { x: number; y: number } {
+  const ok = (px: number, py: number) =>
+    px >= 60 && py >= 60 && px <= ARENA.width - 60 && py <= ARENA.height - 60 && !wallAt(t, px, py, Math.min(r, WALL_SLACK)) && !(caves && caveAt(t, px, py));
+  if (ok(x, y)) return { x, y };
+  for (let d = 24; d < 900; d += 24) {
+    const n = Math.ceil((Math.PI * 2 * d) / 40);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const px = x + Math.cos(a) * d;
+      const py = y + Math.sin(a) * d;
+      if (ok(px, py)) return { x: px, y: py };
+    }
+  }
+  return { x: ARENA.width / 2, y: ARENA.height / 2 };
 }
 
 export function ignite(t: Terrain, x: number, y: number, r: number): number {
@@ -291,16 +383,24 @@ const WALL_SHAPES: [number, number, boolean][][] = [
 /** 首个章节在出生点附近各放一处，让玩家第一波就能碰到四种地形。 */
 const SHOWCASE = { water: { x: 430, y: 270 }, grass: { x: -430, y: -230 }, wall: { x: 330, y: -230 }, barrel: { x: -330, y: 240 } };
 
-export function layoutTerrain(chapter: number, rng: () => number, keepouts: readonly Keepout[]): Terrain {
+export function layoutTerrain(chapter: number, rng: () => number, keepouts: readonly Keepout[], layout: RockLayout = layoutRocks(chapter, rng)): Terrain {
   const plan = TERRAIN_BY_CHAPTER[chapter] || TERRAIN_BY_CHAPTER[0];
   const t = emptyTerrain();
   t.chapter = chapter;
+  t.rocks = layout.rocks;
+  t.caves = layout.caves;
+  t.walls = [...layout.rocks.flatMap((r) => r.walls), ...layout.caves.flatMap((c) => c.mouths.flatMap((m) => m.plug))];
   const keep: Keepout[] = [...keepouts];
   const cx = ARENA.width / 2;
   const cy = ARENA.height / 2;
 
   const reserved = Object.values(SHOWCASE).map((s) => ({ x: cx + s.x, y: cy + s.y, r: 120 }));
   keep.push(...reserved);
+  // 水面和草丛可以挨着岩体，但不能淹掉洞道和洞口
+  for (const c of t.caves) {
+    for (const n of c.nodes) keep.push({ x: n.x, y: n.y, r: n.r * 0.6 });
+    for (const m of c.mouths) keep.push({ x: m.x + Math.cos(m.ang) * 70, y: m.y + Math.sin(m.ang) * 70, r: 60 });
+  }
 
   for (let i = 0; i < plan.pools; i++) {
     const at = i === 0 ? { x: cx + SHOWCASE.water.x, y: cy + SHOWCASE.water.y } : spot(rng, 240, 190, keep);
@@ -322,7 +422,7 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
         const x = gx + (rng() - 0.5) * 38;
         const y = gy + (rng() - 0.5) * 24;
         if (x < 60 || y < 60 || x > ARENA.width - 60 || y > ARENA.height - 60) continue;
-        if (!blobs.some((o) => Math.hypot(x - o.x, y - o.y) < o.r) || poolAt(t, x, y)) continue;
+        if (!blobs.some((o) => Math.hypot(x - o.x, y - o.y) < o.r) || poolAt(t, x, y) || wallAt(t, x, y, 6) || caveAt(t, x, y)) continue;
         t.tufts.push({ x, y, seed: rng(), state: "alive", t: 0, spreadT: 0 });
       }
     }
@@ -335,7 +435,9 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
     else t.grid.set(k, [g]);
   }
 
-  let id = 1;
+  for (const r of t.rocks) for (const w of r.walls) keep.push({ x: w.x + w.w / 2, y: w.y + w.h / 2, r: Math.max(w.w, w.h) / 2 + 10 });
+  t.walls.forEach((w, i) => (w.id = i + 1));
+  let id = t.walls.length + 1;
   for (let i = 0; i < plan.walls; i++) {
     const shape = WALL_SHAPES[Math.floor(rng() * WALL_SHAPES.length)];
     const at = i === 0 ? { x: cx + SHOWCASE.wall.x, y: cy + SHOWCASE.wall.y } : spot(rng, 230, 140, keep);
@@ -352,7 +454,7 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
 
   for (let i = 0; i < plan.barrels; i++) {
     const at = i === 0 ? { x: cx + SHOWCASE.barrel.x, y: cy + SHOWCASE.barrel.y } : spot(rng, 150, 46, keep);
-    if (!at || poolAt(t, at.x, at.y)) continue;
+    if (!at || poolAt(t, at.x, at.y) || caveAt(t, at.x, at.y)) continue;
     t.barrels.push({ id: i + 1, x: at.x, y: at.y, hp: BARREL.hp, fuse: 0, mine: true, dead: false });
     keep.push({ x: at.x, y: at.y, r: 60 });
   }
@@ -362,7 +464,13 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
 /** 每波开始时补回被撞碎的墙和用掉的罐子，避开正压在上面的蛇身。 */
 export function restockTerrain(t: Terrain, wave: number, busy: readonly { x: number; y: number }[]): void {
   const near = (x: number, y: number, r: number) => busy.some((b) => Math.hypot(b.x - x, b.y - y) < r);
+  resetCaves(t.caves);
   for (const w of t.walls) {
+    if (w.plug) continue;
+    if (w.indestructible) {
+      w.hp = w.maxHp;
+      continue;
+    }
     w.maxHp = WALL.hp + WALL.hpPerWave * wave;
     if (w.hp > 0 || !near(w.x + w.w / 2, w.y + w.h / 2, 90)) w.hp = w.maxHp;
   }

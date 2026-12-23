@@ -3,7 +3,9 @@
 import { Container, Sprite, Texture } from "pixi.js";
 import { TERRAIN_BY_CHAPTER, WALL, type TerrainPlan } from "../config/terrain";
 import { poolField, wallAlive, type Barrel, type Pool, type Terrain, type Tuft, type Wall } from "../gameplay/terrain";
+import type { Cave } from "../gameplay/caves";
 import type { FxSystem } from "./fx";
+import { RockView } from "./rockView";
 
 const POOL_RES = 0.5;
 const TUFT = 84;
@@ -12,6 +14,7 @@ const WALL_PAD = 14;
 const WALL_RISE = 20;
 const CRACKS = 4;
 const BARREL_SIZE = 60;
+const PLUG = 84;
 
 export interface TerrainWindow {
   x0: number;
@@ -269,6 +272,23 @@ function bakeRubble(w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
+function bakePlug(): HTMLCanvasElement {
+  const [c, g] = canvas(PLUG, PLUG);
+  g.translate(PLUG / 2, PLUG / 2);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4;
+    const d = i ? 14 + (i % 3) * 7 : 0;
+    const r = 15 - (i % 4) * 2;
+    for (const [off, fill] of [[5, "rgba(0,0,0,.6)"], [0, ["#8d8378", "#6a6158", "#a59888"][i % 3]]] as const) {
+      g.fillStyle = fill;
+      g.beginPath();
+      for (let k = 0; k < 6; k++) g.lineTo(Math.cos(a) * d + Math.cos(k + a) * r * (0.8 + ((k * i) % 3) * 0.15), Math.sin(a) * d + off + Math.sin(k + a) * r * 0.9);
+      g.fill();
+    }
+  }
+  return c;
+}
+
 function bakeBarrel(): HTMLCanvasElement {
   const S = 2;
   const [c, g] = canvas(BARREL_SIZE * S, BARREL_SIZE * S);
@@ -317,9 +337,12 @@ function bakeBarrel(): HTMLCanvasElement {
 
 export class TerrainView {
   root = new Container();
+  private rocks = new RockView();
+  /** 山洞顶盖，要盖在角色上面，由外部挂到更高的层 */
+  readonly roof = this.rocks.roof;
   private pools: PoolSprites[] = [];
   private tufts: Sprite[] = [];
-  private walls: Sprite[] = [];
+  private walls: (Sprite | null)[] = [];
   private barrels: Sprite[] = [];
   private baked: Texture[] = [];
   private live: Texture[] = [];
@@ -328,6 +351,7 @@ export class TerrainView {
   private bend = new Map<Tuft, number>();
 
   build(t: Terrain, accent: string): void {
+    this.root.removeChild(this.rocks.ground);
     for (const c of this.root.removeChildren()) c.destroy();
     for (const x of this.baked) x.destroy(true);
     this.baked = [];
@@ -357,6 +381,8 @@ export class TerrainView {
       out.shineB.blendMode = "add";
       return out;
     });
+    this.rocks.build(t);
+    this.root.addChild(this.rocks.ground);
     this.wallTex.clear();
     for (const [w, h] of [[WALL.long, WALL.thick], [WALL.thick, WALL.long]]) {
       for (let s = 0; s < CRACKS; s++) this.wallTex.set(`${w}:${s}`, tex(bakeWall(w, h, s, accent)));
@@ -369,7 +395,16 @@ export class TerrainView {
       s.position.set(g.x, g.y + 14);
       return s;
     });
+    const plug = tex(bakePlug());
     this.walls = t.walls.map((w) => {
+      if (w.indestructible) return null;
+      if (w.plug) {
+        const s = sprite(plug);
+        s.position.set(w.x + w.w / 2, w.y + w.h / 2);
+        s.scale.set((w.w * 1.25) / PLUG);
+        s.rotation = w.id * 1.9;
+        return s;
+      }
       const s = sprite(this.wallTex.get(`${w.w}:0`)!, 0, 0);
       s.scale.set(0.5);
       return s;
@@ -383,7 +418,8 @@ export class TerrainView {
     });
   }
 
-  sync(t: Terrain, time: number, dt: number, win: TerrainWindow, actors: readonly TerrainActor[], fxs: FxSystem): void {
+  sync(t: Terrain, time: number, dt: number, win: TerrainWindow, actors: readonly TerrainActor[], fxs: FxSystem, roofAlpha: (c: Cave) => number): void {
+    this.rocks.sync(time, dt, win, roofAlpha);
     const seen = (x: number, y: number, r: number) => x + r > win.x0 && x - r < win.x1 && y + r > win.y0 && y - r < win.y1;
     for (const p of this.pools) this.syncPool(p, time, seen, fxs);
     t.tufts.forEach((g, i) => this.syncTuft(g, this.tufts[i], time, dt, seen, actors, fxs));
@@ -449,7 +485,12 @@ export class TerrainView {
     } else s.tint = 0xffffff;
   }
 
-  private syncWall(w: Wall, s: Sprite, seen: (x: number, y: number, r: number) => boolean): void {
+  private syncWall(w: Wall, s: Sprite | null, seen: (x: number, y: number, r: number) => boolean): void {
+    if (!s) return;
+    if (w.plug) {
+      s.visible = wallAlive(w);
+      return;
+    }
     s.visible = seen(w.x + w.w / 2, w.y + w.h / 2, 80);
     if (!s.visible) return;
     const alive = wallAlive(w);
