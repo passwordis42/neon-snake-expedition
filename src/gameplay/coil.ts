@@ -1,0 +1,226 @@
+/** 盘踞护盾与蓄力出击的状态机和几何，不依赖引擎。 */
+
+import { COIL, STRIKE } from "../config/coil";
+import type { SegKind } from "../config/segments";
+import { angDiff, clamp } from "./math";
+import { followOffsets, PathTrail } from "./path";
+
+export type CoilPhase = "idle" | "gather" | "hold" | "strike" | "broken";
+export type CoilEvent = "start" | "denied" | "coiled" | "scatter" | "strike" | "land" | "break" | "recover";
+
+export interface CoilState {
+  phase: CoilPhase;
+  /** 0 展开，1 完全收拢 */
+  amt: number;
+  /** 护盾剩余比例 */
+  hp: number;
+  charge: number;
+  heldT: number;
+  blocked: number;
+  cd: number;
+  regenT: number;
+  breakT: number;
+  strikeT: number;
+  strikeDur: number;
+  power: number;
+  grace: number;
+  wasHeld: boolean;
+  /** 这次按键已经作废，要松开重按才能再盘踞 */
+  spent: boolean;
+}
+
+export function createCoil(): CoilState {
+  return { phase: "idle", amt: 0, hp: 1, charge: 0, heldT: 0, blocked: 0, cd: 0, regenT: 0, breakT: 0, strikeT: 0, strikeDur: 0, power: 0, grace: 0, wasHeld: false, spent: false };
+}
+
+export function shieldUp(c: CoilState): boolean {
+  return c.phase === "gather" || c.phase === "hold";
+}
+
+/** 三格蓄力，满格才有落点爆震。 */
+export function chargeLevel(charge: number): 0 | 1 | 2 | 3 {
+  if (charge >= 1 - 1e-6) return 3;
+  if (charge >= 2 / 3) return 2;
+  return charge >= 1 / 3 ? 1 : 0;
+}
+
+export function strikeTime(charge: number): number {
+  return STRIKE.minTime + (STRIKE.maxTime - STRIKE.minTime) * clamp(charge, 0, 1);
+}
+
+export function strikeDistance(charge: number): number {
+  return strikeTime(charge) * STRIKE.speed;
+}
+
+export function strikeDamage(wave: number, charge: number, dmgMul: number): number {
+  return (STRIKE.damage + STRIKE.damagePerWave * Math.max(0, wave)) * (1 + STRIKE.chargeMul * clamp(charge, 0, 1)) * dmgMul;
+}
+
+/** 长身体换来更厚的护盾，segs 不含蛇头。 */
+export function lengthMul(segs: number): number {
+  return COIL.lengthBase + COIL.lengthAdd * Math.max(0, segs);
+}
+
+/** 障碍默认可以撞碎；带 indestructible 的会把冲刺和出击挡停。 */
+export function blocksCharge(o: object): boolean {
+  return (o as { indestructible?: boolean }).indestructible === true;
+}
+
+function breakShield(c: CoilState): void {
+  c.hp = 0;
+  c.phase = "broken";
+  c.breakT = COIL.breakT;
+  c.charge = 0;
+  c.heldT = 0;
+}
+
+/** 护盾承伤，amount 是占总容量的比例。返回 true 表示这一下打爆了护盾。 */
+export function absorb(c: CoilState, amount: number, charge = 0): boolean {
+  if (!shieldUp(c) || amount <= 0) return false;
+  c.hp -= amount;
+  if (c.hp <= 1e-6) {
+    breakShield(c);
+    return true;
+  }
+  c.charge = Math.min(1, c.charge + charge);
+  return false;
+}
+
+export function tickCoil(c: CoilState, pressed: boolean, dt: number): CoilEvent | null {
+  const fresh = pressed && !c.wasHeld;
+  c.wasHeld = pressed;
+  if (!pressed) c.spent = false;
+  c.cd = Math.max(0, c.cd - dt);
+  if (pressed) c.grace = 0;
+  else if (c.grace > 0) c.grace = Math.max(0, c.grace - dt);
+  const held = pressed || c.grace > 0;
+
+  if (c.phase === "strike") {
+    c.strikeT -= dt;
+    if (c.strikeT > 0) return null;
+    c.phase = "idle";
+    c.cd = COIL.cooldown;
+    c.regenT = COIL.regenDelay;
+    return "land";
+  }
+  if (c.phase === "broken") {
+    c.amt = Math.max(0, c.amt - dt / COIL.scatter);
+    if (pressed) c.spent = true;
+    c.breakT -= dt;
+    if (c.breakT > 0) return null;
+    c.breakT = 0;
+    c.phase = "idle";
+    return "recover";
+  }
+  if (c.phase === "idle") {
+    c.amt = Math.max(0, c.amt - dt / COIL.scatter);
+    c.regenT = Math.max(0, c.regenT - dt);
+    if (c.regenT <= 0) c.hp = Math.min(1, c.hp + COIL.regen * dt);
+    if (!pressed || c.spent || c.cd > 0) return null;
+    if (c.hp < COIL.startMin) {
+      c.spent = true;
+      return fresh ? "denied" : null;
+    }
+    c.phase = "gather";
+    c.hp -= COIL.startCost;
+    c.charge = 0;
+    c.heldT = 0;
+    c.blocked = 0;
+    return "start";
+  }
+
+  c.heldT += dt;
+  c.hp -= COIL.drain * dt;
+  if (c.hp <= 0) {
+    breakShield(c);
+    return "break";
+  }
+  if (c.phase === "gather") {
+    if (!held) {
+      c.phase = "idle";
+      c.cd = COIL.scatter;
+      c.regenT = COIL.regenDelay;
+      return "scatter";
+    }
+    c.amt = Math.min(1, c.amt + dt / COIL.gather);
+    if (c.amt < 1) return null;
+    c.phase = "hold";
+    return "coiled";
+  }
+  if (c.charge < COIL.holdMax) c.charge = Math.min(COIL.holdMax, c.charge + (COIL.holdMax / COIL.holdTime) * dt);
+  if (held) return null;
+  c.phase = "strike";
+  c.amt = 0;
+  c.power = c.charge;
+  c.strikeDur = strikeTime(c.charge);
+  c.strikeT = c.strikeDur;
+  c.charge = 0;
+  return "strike";
+}
+
+/** 传送、换场等位置突变时放弃当前盘踞，护盾余量保留。 */
+export function cancelCoil(c: CoilState): void {
+  if (c.phase !== "broken") c.phase = "idle";
+  c.amt = 0;
+  c.charge = 0;
+  c.heldT = 0;
+  c.grace = 0;
+}
+
+/** 以蛇头为原点的螺旋轨迹，弧长与身体间距一致，写回轨迹后能直接被跟随算法展开。 */
+export function buildSpiral(length: number, start: number, dir: 1 | -1): PathTrail {
+  const pts: { x: number; y: number }[] = [{ x: 0, y: 0 }];
+  let th = 0;
+  let acc = 0;
+  let px = 0;
+  let py = 0;
+  while (acc < length && pts.length < 1200) {
+    const slope = (COIL.inner / 0.45) * Math.exp(-th / 0.45) + COIL.pitch / (Math.PI * 2);
+    const rNow = COIL.inner * (1 - Math.exp(-th / 0.45)) + (COIL.pitch * th) / (Math.PI * 2);
+    th += 5 / Math.hypot(slope, rNow);
+    const r = COIL.inner * (1 - Math.exp(-th / 0.45)) + (COIL.pitch * th) / (Math.PI * 2);
+    const a = start + dir * th;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    acc += Math.hypot(x - px, y - py);
+    px = x;
+    py = y;
+    pts.push({ x, y });
+  }
+  const trail = new PathTrail();
+  for (let i = pts.length - 1; i >= 0; i--) trail.push(pts[i].x, pts[i].y);
+  return trail;
+}
+
+export interface Pose {
+  x: number;
+  y: number;
+  ang: number;
+}
+
+const smooth = (k: number): number => {
+  const t = clamp(k, 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** 收拢过程：各节先沿自己走过的路滑向蛇头，靠近后再落进螺旋位，避免横穿墙体。 */
+export function gatherPose(trail: PathTrail, spiral: PathTrail, kinds: SegKind[], head: { x: number; y: number }, amt: number, reach: number): Pose[] {
+  const e = smooth(amt);
+  const ramp = smooth(amt / 0.35);
+  return followOffsets(kinds).map((d) => {
+    const rem = d * (1 - e);
+    const a = trail.sampleBehind(rem);
+    const b = spiral.sampleBehind(d);
+    const w = ramp * clamp(1 - rem / (reach * 1.5), 0, 1);
+    return {
+      x: a.x + (head.x + b.x - a.x) * w,
+      y: a.y + (head.y + b.y - a.y) * w,
+      ang: a.ang + angDiff(a.ang, b.ang) * w,
+    };
+  });
+}
+
+/** 去掉落在安全通道里的弹道，通道随预警一起显示。 */
+export function carveLane(dirs: number[], lane: number, half: number): number[] {
+  return dirs.filter((a) => Math.abs(angDiff(a, lane)) > half);
+}

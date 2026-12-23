@@ -45,6 +45,8 @@ import {
 } from "../config/weapons";
 import { mulberry32 } from "../gameplay/r8";
 import { caveAt, layoutRocks, type RockLayout } from "../gameplay/caves";
+import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
+import { drawCoil } from "./coilView";
 import { bossExtra, drawFoeTells, separateFoes, updateFoe, updateStrikes, type FoeMind, type Spiral, type Strike } from "./foes";
 import { createDirector, pickSquad, squadSpots, tickDirector, type DirectorState } from "../gameplay/director";
 import { ARMORY, BOSS_EXTRA, DIRECTOR, FOE, DRAFT, PACTS, THREAT, threatDmg, threatHp, weaponSlots, xpToLevel, type PactId } from "../config/threat";
@@ -57,6 +59,8 @@ import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
 import { barrelDamage, debrisDamage, emptyTerrain, grassAt, ignite, isCold, isElectric, layoutTerrain, openGround, poolAt, pushOutOfWalls, restockTerrain, slamDamage, tickGrass, wallAlive, wallAt, wallBetween, wetMul, type Barrel, type Pool, type Terrain, type Wall } from "../gameplay/terrain";
 import { FxSystem } from "./fx";
+import { BLAST_SEG_CAP, COIL } from "../config/coil";
+import { blocksCharge } from "../gameplay/coil";
 import { HITSTOP, SLOWMO, feelOf, requestHitstop, type WeaponFeel } from "../config/juice";
 import { addKnock, decayKnock, knockResist, ramDamage, ramEnergyCost, ramKnock, ramResultText } from "../gameplay/ram";
 import {
@@ -73,6 +77,7 @@ import {
   enemyDisplayWidth,
   filterRoutePool,
   furnacePlan,
+  openLane,
   laserPlan,
   nextChapterHint,
   pickupDisplayWidth,
@@ -94,7 +99,7 @@ import {
   type ChargerState,
   type PocketSource,
 } from "../gameplay/r15";
-import { CAMERA_LEAD, CHARGER, HEAD_MARK, SPAWN_SAFE, TUTORIAL } from "../config/r15";
+import { CAMERA_LEAD, CHARGER, HEAD_MARK, LANE, SPAWN_SAFE, TUTORIAL } from "../config/r15";
 import { BOSS_P2, ELITE, ELITE_MODS, ELITE_SHIELD, GRAVITY, MEDIC, SKILLS, eliteChance, type EliteAffix } from "../config/r3";
 import { applyEliteShield, medicAnchor, shielderDamageMul } from "../gameplay/r3";
 import {
@@ -754,6 +759,7 @@ export class Game {
   clearKills = 0;
   clearT = 0;
   dashHeld = false;
+  coil = createRig();
   afterChip: "rest" | "fight" | "shop" | null = null;
   chipTip: ChipId | null = null;
   edgeFlash = 0;
@@ -962,6 +968,17 @@ export class Game {
     $("boostBtn").addEventListener("pointercancel", () => {
       this.input.dashing = false;
     });
+    const coilBtn = $("coilBtn");
+    coilBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      coilBtn.setPointerCapture(e.pointerId);
+      this.input.coil("touch");
+    });
+    const endCoil = () => {
+      if (this.input.coilBy === "touch") this.input.coiling = false;
+    };
+    coilBtn.addEventListener("pointerup", endCoil);
+    coilBtn.addEventListener("pointercancel", endCoil);
     $("ultBtn").addEventListener("pointerdown", (e) => {
       e.preventDefault();
       this.input.mark("ult");
@@ -1193,6 +1210,7 @@ export class Game {
       const h = this.run.segs[0];
       this.audio.setIntensity(0.3 + Math.min(0.5, this.enemies.length / 50) + (h.hp < h.maxHp * 0.35 ? 0.25 : 0) + (this.enemies.some((e) => e.boss) ? 0.4 : 0), dt);
     } else {
+      if (this.coil.s.phase === "gather" || this.coil.s.phase === "hold") this.coil.s.grace = COIL.resumeGrace;
       if (this.state === "dying" && this.run) {
         this.bannerT -= dt;
         if (this.bannerT <= 0) this.runEnd(!!this.run.campaignCleared);
@@ -1215,7 +1233,10 @@ export class Game {
     const head = R.segs[0];
     const want = this.input.desiredHeading(head.x, head.y, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
-    const dashWant = this.input.dashing || this.input.buffered("dash", this.time, SKILLS.buffer);
+    const x0 = head.x;
+    const y0 = head.y;
+    const coil = stepCoil(this, want, dt);
+    const dashWant = coil === "free" && (this.input.dashing || this.input.buffered("dash", this.time, SKILLS.buffer));
     const dashing = canDash(R.energy, R.dashLocked, dashWant);
     if (dashing) this.input.consume("dash");
     const wasDash = this.dashHeld;
@@ -1223,7 +1244,8 @@ export class Game {
     this.tickSkillBuffers();
     const prevHeading = R.heading;
     const feel = turnFeelOf(this.settings.turnFeel);
-    if (want !== null) {
+    if (coil !== "free") this.aimSmooth = R.heading;
+    else if (want !== null) {
       this.aimSmooth = smoothDesiredHeading(this.aimSmooth, want, turnDampOf(feel), dt);
       const omega = applyTurnFeel(turnOmega(dashing, R.heading, this.aimSmooth), feel) * (this.footing.ice ? WATER.iceTurnMul : 1);
       R.heading = steerHeading(R.heading, this.aimSmooth, dt, omega);
@@ -1240,7 +1262,7 @@ export class Game {
       if (R.char === "neon") R.neonDashT = SNAKE_R6.neonDashDur;
     }
     if (dashing) this.spawnDashTrail(head.x, head.y, R.heading);
-    R.energy = this.applyDashEnergyDaily(R.energy, dashing, dt);
+    if (coil !== "coil") R.energy = this.applyDashEnergyDaily(R.energy, dashing, dt);
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
     R.runT += dt;
     R.appleSurgeT = Math.max(0, R.appleSurgeT - dt);
@@ -1265,18 +1287,24 @@ export class Game {
     const inMag = this.magFields.some((f) => inMagneticField(head.x, head.y, f.x, f.y, f.r));
     spd *= magneticSlowMul(inMag, dashing);
     spd *= this.footingMul(dashing) * (this.hasPact("bulwark") ? 0.86 : 1);
+    if (this.coil.s.phase === "broken") spd *= COIL.breakSpeed;
     if (dashing && this.hasPact("burnrush")) head.hp = Math.max(1, head.hp - head.maxHp * 0.05 * dt);
-    head.x = clamp(head.x + Math.cos(R.heading) * spd * dt, ARENA.margin, ARENA.width - ARENA.margin);
-    head.y = clamp(head.y + Math.sin(R.heading) * spd * dt, ARENA.margin, ARENA.height - ARENA.margin);
-    this.collideHeadWalls(dashing);
-    this.trail.push(head.x, head.y);
+    if (coil === "strike") moveStrike(this, dt);
+    else if (coil === "coil") moveCoil(this, spd, dt);
+    else {
+      head.x = clamp(head.x + Math.cos(R.heading) * spd * dt, ARENA.margin, ARENA.width - ARENA.margin);
+      head.y = clamp(head.y + Math.sin(R.heading) * spd * dt, ARENA.margin, ARENA.height - ARENA.margin);
+      this.collideHeadWalls(dashing);
+      this.trail.push(head.x, head.y);
+    }
     this.syncBody();
+    finishCoil(this, x0, y0, dt);
     if (dashing && R.char === "neon") this.ghosts.push({ x: head.x, y: head.y, t: 1.5 });
     if (R.char === "ember") this.lava.push({ x: R.segs[R.segs.length - 1].x, y: R.segs[R.segs.length - 1].y, t: 1.8 });
     this.updateHazards(dt);
     this.updateTerrain(dt);
     this.updateGizmos(dt);
-    this.updateWeapons(dt);
+    if (!weaponsSilent(this)) this.updateWeapons(dt);
     this.updateBullets(dt);
     this.updateRam();
     this.tactics.update(this, dt);
@@ -1330,7 +1358,7 @@ export class Game {
 
   syncBody(): void {
     const R = this.run!;
-    const posed = sampleBody(
+    const posed = coilPose(this) || sampleBody(
       this.trail,
       R.segs.map((s) => s.kind),
     );
@@ -1741,10 +1769,17 @@ export class Game {
           continue;
         }
         if (this.tactics.stopsShot(this, b.x, b.y)) dead = true;
-        else if (this.run) {
+        else if (this.run && underShield(this, b.x, b.y, b.r)) {
+          shieldBullet(this, b);
+          dead = true;
+        } else if (this.run) {
           for (const s of this.run.segs) {
             if (s.cover || (s.paralyzed && s.kind !== "head")) continue;
             if (circlesHit(b.x, b.y, b.r, s.x, s.y, s.radius)) {
+              if (striking(this)) {
+                dead = true;
+                break;
+              }
               if (this.dashHeld && s.kind === "head") {
                 this.triggerHighlight("dodge");
                 this.bumpRunCombo(1);
@@ -1823,8 +1858,10 @@ export class Game {
       const at = this.bullets[i] === b ? i : this.bullets.indexOf(b);
       if (at >= 0) this.bullets.splice(at, 1);
     }
-    for (let i = this.zones.length - 1; i >= 0; i--) {
-      const z = this.zones[i];
+    // 地雷炸死首领会当场换场并清空区域，这里只遍历进入时的那一份
+    const zones = this.zones;
+    for (let i = zones.length - 1; i >= 0; i--) {
+      const z = zones[i];
       z.t -= dt;
       if (z.kind.startsWith("mine:")) {
         const dmg = Number(z.kind.slice(5));
@@ -1838,7 +1875,7 @@ export class Game {
           for (const s of this.run.segs) if (dist(s.x, s.y, z.x, z.y) < z.r + s.radius) this.hurtSeg(s, 9, "喷口");
         }
       }
-      if (z.t <= 0) this.zones.splice(i, 1);
+      if (z.t <= 0) zones.splice(i, 1);
     }
   }
 
@@ -2071,6 +2108,7 @@ export class Game {
   hurtSeg(s: Seg, dmg: number, from = "接触"): void {
     if (!this.run || s.invuln > 0) return;
     if (this.dashHeld && this.run.perks.dashInv) return;
+    if (striking(this) || shieldCovers(this, s.x, s.y, dmg, from)) return;
     if (s.kind === "head") {
       this.run.lastHitSrc = from;
       this.run.lastHitFrom = from;
@@ -2214,6 +2252,7 @@ export class Game {
       this.collideEnemyWalls(e, dt, sp, ux, uy);
       e.x = clamp(e.x, 20, ARENA.width - 20);
       e.y = clamp(e.y, 20, ARENA.height - 20);
+      if (shieldContact(this, e)) continue;
       for (const s of this.run.segs) {
         if (s.paralyzed && s.kind !== "head") continue;
         if (circlesHit(e.x, e.y, e.r, s.x, s.y, s.radius)) {
@@ -2280,9 +2319,9 @@ export class Game {
       e.skillWarn = (e.skillWarn || 0) - dt;
       if (e.attackPlan && (e.skillWarn || 0) > 0.2) {
         const aim = Math.atan2(uy, ux);
-        if (e.kind === 1) e.attackPlan = furnacePlan(!!e.p2, e.x, e.y, e.attackPlan.dirs[0] || this.time);
+        if (e.kind === 1) e.attackPlan = openLane(furnacePlan(!!e.p2, e.x, e.y, e.attackPlan.dirs[0] || this.time), e.attackPlan.lane);
         if (e.kind === 2) e.attackPlan = laserPlan(!!e.p2, e.x, e.y, aim, this.time);
-        if (e.kind === 4) e.attackPlan = starPlan(!!e.p2, e.x, e.y, e.attackPlan.dirs[0] || this.time);
+        if (e.kind === 4) e.attackPlan = openLane(starPlan(!!e.p2, e.x, e.y, e.attackPlan.dirs[0] || this.time), e.attackPlan.lane);
       }
       if ((e.skillWarn || 0) <= 0) this.fireBossSkill(e, ux, uy);
     } else {
@@ -2306,7 +2345,7 @@ export class Game {
     } else if (e.kind === 1) {
       e.skillKind = "furnace";
       e.skillWarn = BOSS_WARN.furnace;
-      e.attackPlan = furnacePlan(!!e.p2, e.x, e.y, this.time);
+      e.attackPlan = openLane(furnacePlan(!!e.p2, e.x, e.y, this.time), this.pickLane(ux, uy));
     } else if (e.kind === 2) {
       e.skillKind = "laser";
       e.skillWarn = e.p2 ? BOSS_P2.voidWarn : BOSS_WARN.laser;
@@ -2316,9 +2355,14 @@ export class Game {
     } else {
       e.skillKind = "star";
       e.skillWarn = e.p2 ? BOSS_P2.abyssWarn : BOSS_WARN.star;
-      e.attackPlan = starPlan(!!e.p2, e.x, e.y, this.time * 1.4);
+      e.attackPlan = openLane(starPlan(!!e.p2, e.x, e.y, this.time * 1.4), this.pickLane(ux, uy));
     }
     void d;
+  }
+
+  /** 安全通道开在玩家侧面，需要走几步才进得去 */
+  pickLane(ux: number, uy: number): number {
+    return Math.atan2(uy, ux) + (Math.random() < 0.5 ? -1 : 1) * LANE.offset;
   }
 
   fireBossSkill(e: Enemy, ux: number, uy: number): void {
@@ -2962,23 +3006,32 @@ export class Game {
     return this.tactics.sees(this, e, d);
   }
 
-  collideHeadWalls(dashing: boolean): void {
+  collideHeadWalls(dashing: boolean, strike = false): boolean {
     const R = this.run!;
     const h = R.segs[0];
     const hit = pushOutOfWalls(this.terrain, h.x, h.y, h.radius);
-    if (!hit.wall || this.tactics.headBlocked(this, hit, dashing)) return;
-    if (dashing) {
-      R.energy = Math.max(0, R.energy - WALL.ramEnergy);
+    if (!hit.wall) return false;
+    if (!strike && !underShield(this, h.x, h.y) && this.tactics.headBlocked(this, hit, dashing)) return true;
+    const solid = blocksCharge(hit.wall);
+    if ((dashing || strike) && !solid) {
+      if (dashing) R.energy = Math.max(0, R.energy - WALL.ramEnergy);
       this.breakWall(hit.wall, R.heading);
       this.audio.ram();
       this.kickCamera(R.heading, 10);
       this.triggerHitstop(0.05);
-      return;
+      return false;
     }
     h.x = clamp(hit.x, ARENA.margin, ARENA.width - ARENA.margin);
     h.y = clamp(hit.y, ARENA.margin, ARENA.height - ARENA.margin);
-    this.noteFirstToast("wall");
+    if (strike) {
+      this.fxs.sparks(h.x - hit.nx * h.radius, h.y - hit.ny * h.radius, 0xffc76a, 12, 420, Math.atan2(hit.ny, hit.nx), 1);
+      this.audio.ram();
+      this.addShake(6);
+      return true;
+    }
+    if (!solid) this.noteFirstToast("wall");
     if (Math.random() < 0.3) this.fxs.sparks(h.x - hit.nx * h.radius, h.y - hit.ny * h.radius, 0xffc76a, 2, 220);
+    return solid;
   }
 
   damageWall(w: Wall, dmg: number, ang: number): void {
@@ -3029,7 +3082,20 @@ export class Game {
     this.explode(b.x, b.y, BARREL.blast, barrelDamage(this.run?.wave || 0) * this.dmgMul(), "barrel");
     this.triggerHitstop(0.05);
     if (b.mine || !this.run) return;
-    for (const s of this.run.segs) if (dist(s.x, s.y, b.x, b.y) < BARREL.blast * 0.8 + s.radius) this.hurtSeg(s, BARREL.snakeDmg * heatMods(this.run.heat).enemyDmg, "爆燃罐");
+    this.blastSnake(b.x, b.y, BARREL.blast * 0.8, 1, BARREL.snakeDmg * heatMods(this.run.heat).enemyDmg, 1, "爆燃罐");
+  }
+
+  /** 爆炸伤到蛇：护盾整团承受；没有护盾时只伤离爆心最近的几节，避免一炸断半条身体。 */
+  blastSnake(x: number, y: number, r: number, edge: number, dmg: number, bodyMul: number, from: string): void {
+    const R = this.run;
+    if (!R) return;
+    const h = R.segs[0];
+    const covered = underShield(this, x, y, r);
+    if (covered) shieldTake(this, dmg * COIL.blastMul, x, y, COIL.chargeBlast);
+    const hit = (s: Seg) => dist(s.x, s.y, x, y) < r + s.radius * edge && !(covered && dist(s.x, s.y, h.x, h.y) < this.coil.r + 6);
+    if (hit(h) && !this.dashHeld) this.hurtSeg(h, dmg, from);
+    const body = R.segs.filter((s) => s.kind !== "head" && !s.paralyzed && hit(s)).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y));
+    for (const s of body.slice(0, BLAST_SEG_CAP)) this.hurtSeg(s, dmg * bodyMul, from);
   }
 
   blastTerrain(x: number, y: number, r: number, dmg: number): void {
@@ -3646,6 +3712,7 @@ export class Game {
     }
     for (let i = 0; i < def.startNormals + this.save.meta("slots"); i++) this.addNormal();
     this.trail.reset(segs[0].x, segs[0].y);
+    this.coil = createRig();
     for (let i = 1; i < 40; i++) this.trail.push(segs[0].x - i * 6, segs[0].y);
     this.syncBody();
     this.save.data.stats.runs++;
@@ -3709,7 +3776,7 @@ export class Game {
     $("overlay").innerHTML = `<div class="panel wave-intro">
       <div class="wave-kicker">${this.run.daily ? "今日挑战 · " : ""}${w >= CAMPAIGN ? "无尽模式" : "第 " + (Math.floor(w / WAVES_PER_CH) + 1) + " 章"} · ${CHAPTERS[chapterOf(w)].name}</div>
       <h2 class="wave-title">${boss ? "首领战 " + BOSSES[bossKindFor(w)].name : "波次 " + waveLabel(w)}</h2>
-      <div class="sub wave-copy">${boss ? "击败首领即可过关。" : "坚持 " + waveDuration(w) + " 秒。"} 自由移动，按住冲刺可撞开敌群。</div>
+      <div class="sub wave-copy">${boss ? "击败首领即可过关。" : "坚持 " + waveDuration(w) + " 秒。"} 自由移动，按住冲刺撞开敌群；弹幕太密就盘踞，挡满再弹射出去。</div>
       <button class="wave-go" data-act="go" data-hot="1">开始</button>
     </div>`;
   }
@@ -3913,6 +3980,8 @@ export class Game {
       for (const a of dirs) {
         this.dangerFx.moveTo(e.x, e.y).lineTo(e.x + Math.cos(a) * 160, e.y + Math.sin(a) * 160).stroke({ width: 4, color: 0xff3355, alpha: 0.4 + pulse * 0.3 });
       }
+      const lane = e.attackPlan?.lane;
+      if (lane !== undefined) this.strokeArc(this.dangerFx, e.x, e.y, 160, lane - LANE.half, lane + LANE.half, { width: 7, color: 0x7dffcf, alpha: 0.9 });
     }
     const maxW = e.skillKind === "laser" ? BOSS_WARN.laser : e.skillKind === "star" ? BOSS_WARN.star : e.skillKind === "furnace" ? BOSS_WARN.furnace : BOSS_WARN.charge;
     const remain = Math.max(0, warnT);
@@ -4145,8 +4214,8 @@ export class Game {
         <button class="alt" data-act="settings">设置</button>
       </div>
       <div class="menu-foot">
-        <div class="sub menu-help desk-help">WASD 或方向键移动，鼠标指向转向。Space/Shift 冲刺，Q 超频齐射，E 护盾脉冲，R/右键 大招。</div>
-        <div class="sub menu-help touch-help">单指摇杆移动 · 右下键冲刺/战术技/大招</div>
+        <div class="sub menu-help desk-help">WASD 或方向键移动，鼠标指向转向。按住左键或 F 盘踞挡弹，松开朝指针弹射。<br>Space/Shift 冲刺，Q 超频齐射，E 护盾脉冲，R/右键 大招。</div>
+        <div class="sub menu-help touch-help">单指摇杆移动 · 右下键冲刺/战术技/大招<br>按住盘踞挡弹，推摇杆瞄准，松开弹射</div>
         ${this.gloryBarHtml()}
         <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
       </div>
@@ -5091,6 +5160,7 @@ export class Game {
     this.syncSprites();
     for (const b of this.bullets) if (b.enemy) this.drawEnemyBullet(b);
     this.drawHeadMark();
+    drawCoil(this);
     this.drawBossReticle();
     this.drawFloats();
     if (this.cutin) this.drawCutinBanner();
@@ -5418,9 +5488,9 @@ export class Game {
     put(key, white, x, y, rot, size, clamp(k, 0, 1) * 0.92, true);
   }
 
-  skillKeyHtml(id: "dash" | "q" | "e" | "ult", key: string, name: string, icon: string, ready: boolean, fill: number, state: string): string {
-    const pop = id !== "dash" && this.skillFlash[id] > 0 ? "pop" : "";
-    const pulse = this.skillReadyPulse[id];
+  skillKeyHtml(id: "dash" | "coil" | "q" | "e" | "ult", key: string, name: string, icon: string, ready: boolean, fill: number, state: string): string {
+    const pop = id !== "dash" && id !== "coil" && this.skillFlash[id] > 0 ? "pop" : "";
+    const pulse = id === "coil" ? 0 : this.skillReadyPulse[id];
     return `<span class="skill-key ${id} ${ready ? "ready" : ""} ${pop} ${pulse > 0 ? "ready-pulse" : ""}" style="${pulse > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - pulse).toFixed(3)}s` : ""}"><i style="height:${ready ? 0 : clamp(fill, 0, 1) * 100}%"></i>${icon}<kbd class="desk-key">${key}</kbd><b>${name}</b><em>${state}</em></span>`;
   }
 
@@ -5469,6 +5539,7 @@ export class Game {
         </div>
         <div class="skill-keys">
           ${this.skillKeyHtml("dash", "Space", "冲刺", svgIcon("dash", 24), R.energy >= MOVE.energyMax - 1e-6 && !R.dashLocked, R.energy / MOVE.energyMax, `${Math.floor(R.energy)}%`)}
+          ${this.skillKeyHtml("coil", "左键/F", "盘踞", svgIcon("coil", 24), this.coil.s.phase !== "broken" && this.coil.s.hp >= COIL.startMin, this.coil.s.hp, this.coil.s.phase === "broken" ? "破裂" : `护盾 ${Math.round(this.coil.s.hp * 100)}%`)}
           ${this.skillKeyHtml("q", "Q", "超频齐射", r34Icon("skill_overclock_q", 24), R.qCd <= 0, 1 - R.qCd / skillCooldown(SKILLS.overclockCd, this.protocolMods()), R.qCd > 0 ? R.qCd.toFixed(1) : "就绪")}
           ${this.skillKeyHtml("e", "E", "护盾脉冲", r34Icon("skill_shield_pulse_e", 24), R.eCd <= 0, 1 - R.eCd / skillCooldown(SKILLS.pulseCd, this.protocolMods()), R.eCd > 0 ? R.eCd.toFixed(1) : "就绪")}
           ${this.skillKeyHtml("ult", "R/右键", "大招", svgIcon("ult", 24), R.ult >= 100, R.ult / 100, R.ult >= 100 ? "就绪" : `${Math.floor(R.ult)}%`)}
@@ -6773,6 +6844,11 @@ export class Game {
       el.classList.toggle("ready", flags[key]);
       el.classList.toggle("ready-pulse", (this.skillReadyPulse[key] || 0) > 0);
     }
+    const coil = document.getElementById("coilBtn");
+    if (!coil) return;
+    coil.style.setProperty("--hp", `${Math.round(this.coil.s.hp * 100)}%`);
+    coil.classList.toggle("ready", this.coil.s.phase !== "broken" && this.coil.s.hp >= COIL.startMin);
+    coil.classList.toggle("broken", this.coil.s.phase === "broken");
   }
 
   markRamEver(): void {
@@ -7128,7 +7204,7 @@ export class Game {
   }
 
   tryWorldGraze(): void {
-    if (!this.run || this.phase !== "fight") return;
+    if (!this.run || this.phase !== "fight" || this.coil.s.phase !== "idle") return;
     const head = this.run.segs[0];
     const chargerLive = this.enemies.filter((e) => !e.dead && ((e.charge || 0) > 0 || (e.type === "charger" && (e.windup || 0) > 0)));
     const chargers = chargerLive.map((e) => ({
@@ -7496,13 +7572,27 @@ export class Game {
 
   drawEnemyBullet(b: Bullet): void {
     const ang = Math.atan2(b.vy, b.vx);
-    const tx = b.x - Math.cos(ang) * 16;
-    const ty = b.y - Math.sin(ang) * 16;
-    this.fxs.draw("glow", "under", b.x, b.y, 0, b.r * 9, b.r * 9, 0xff2f7a, 0.5);
-    this.dangerFx.moveTo(tx, ty).lineTo(b.x, b.y).stroke({ width: b.r + 2, color: 0xff4d9a, alpha: 0.55 });
-    this.dangerFx.circle(b.x, b.y, b.r + 3).stroke({ width: 2.4, color: 0xff7a22 });
-    this.dangerFx.circle(b.x, b.y, b.r + 1.4).fill({ color: 0xff4d9a });
-    this.dangerFx.circle(b.x, b.y, Math.max(2.2, b.r * 0.48)).fill({ color: 0xffffff });
+    const hw = this.viewW / (2 * this.zoom) - 16;
+    const hh = this.viewH / (2 * this.zoom) - 16;
+    const ox = b.x - this.cam.x;
+    const oy = b.y - this.cam.y;
+    if (Math.abs(ox) > hw + 26 || Math.abs(oy) > hh + 26) {
+      // 屏幕外飞来的子弹在边缘给一个箭头
+      const h = this.run?.segs[0];
+      if (!h || dist(b.x, b.y, h.x, h.y) > 900 || (h.x - b.x) * b.vx + (h.y - b.y) * b.vy <= 0) return;
+      const x = this.cam.x + clamp(ox, -hw, hw);
+      const y = this.cam.y + clamp(oy, -hh, hh);
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      this.dangerFx.moveTo(x + c * 13, y + s * 13).lineTo(x - c * 9 - s * 10, y - s * 9 + c * 10).lineTo(x - c * 9 + s * 10, y - s * 9 - c * 10).closePath().fill({ color: 0xff3d8a, alpha: 0.95 });
+      return;
+    }
+    const tail = 16 + Math.min(70, Math.hypot(b.vx, b.vy) * 0.06);
+    this.fxs.draw("glow", "under", b.x, b.y, 0, b.r * 11, b.r * 11, 0xff2f7a, 0.6);
+    this.dangerFx.moveTo(b.x - Math.cos(ang) * tail, b.y - Math.sin(ang) * tail).lineTo(b.x, b.y).stroke({ width: b.r + 3, color: 0xff4d9a, alpha: 0.6 });
+    this.dangerFx.circle(b.x, b.y, b.r + 5.5).fill({ color: 0x0a0208, alpha: 0.85 });
+    this.dangerFx.circle(b.x, b.y, b.r + 3).fill({ color: 0xff2f7a });
+    this.dangerFx.circle(b.x, b.y, b.r * 0.72).fill({ color: 0xffffff });
   }
 
   drawHeadMark(): void {
@@ -7522,6 +7612,7 @@ export class Game {
     if (!this.run) return;
     const h = this.run.segs[0];
     this.trail.reset(h.x, h.y);
+    resetCoil(this, false);
     this.syncBody();
   }
 
@@ -7613,6 +7704,19 @@ export class Game {
         });
       }
       this.tutorialHint = this.isTouchUi() ? "按住冲刺键，撞穿敌群" : "按住空格冲刺，撞穿敌群";
+    }
+    if (this.tutorialT >= TUTORIAL.coilAt && this.coil.lesson === "idle") {
+      this.coil.lesson = "active";
+      this.ramLesson = "done";
+      const h = this.run.segs[0];
+      for (const off of [-0.5, 0.5]) {
+        const a = this.run.heading + off;
+        this.spawnEnemy("shooter", false, { x: clamp(h.x + Math.cos(a) * TUTORIAL.coilAhead, 60, ARENA.width - 60), y: clamp(h.y + Math.sin(a) * TUTORIAL.coilAhead, 60, ARENA.height - 60) });
+      }
+      this.tutorialHint = this.isTouchUi() ? "按住盘踞挡弹，推摇杆瞄准，松开弹射" : "按住左键盘踞挡弹，指向敌人，松开弹射";
+    } else if (this.coil.lesson === "active" && this.tutorialT >= TUTORIAL.coilAt + TUTORIAL.coilHint) {
+      this.coil.lesson = "done";
+      this.tutorialHint = "";
     }
     if (this.tutorialT >= 22 && this.tutorialT < 23) {
       const h = this.run.segs[0];

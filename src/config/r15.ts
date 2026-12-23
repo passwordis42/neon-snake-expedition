@@ -51,6 +51,9 @@ export const TUTORIAL = {
   quietSec: 4,
   ramPack: 5,
   ramAhead: 230,
+  coilAt: 14,
+  coilAhead: 300,
+  coilHint: 12,
   waveLen: 38,
 } as const;
 
@@ -64,6 +67,9 @@ export const BUILD = {
   rearStart: 8,
   rearBonus: 0.18,
 } as const;
+
+/** 首领环形弹幕的安全通道：半角与相对玩家方位的偏移（弧度） */
+export const LANE = { half: 0.44, offset: 0.62, drift: 0.3 } as const;
 
 export const BOSS_PLAN = {
   lockTail: 0.2,

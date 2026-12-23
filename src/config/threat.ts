@@ -76,7 +76,7 @@ export const FOE = {
   tank: { range: 150, warn: 0.85, r: 138, rest: 3.1 },
   ghost: { every: 3.8, fade: 0.4, ahead: 210, side: 0.7 },
   leech: { drain: 5, shake: 0.32, dmg: 0.4 },
-  mortar: { near: 340, far: 560, every: 3.6, warn: 1.15, r: 72, gap: 0.22 },
+  mortar: { near: 340, far: 560, every: 3.6, warn: 1.35, r: 64, gap: 0.22 },
   jammer: { near: 170, far: 230, r: 200, rate: 0.4 },
   commander: { every: 6, r: 330, dur: 2.6, spd: 1.4 },
 } as const;

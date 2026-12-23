@@ -37,6 +37,8 @@ export const FIRST_TOAST_COPY = {
   barrel: "爆燃罐引爆！会点燃草丛并连锁",
   rock: "岩体撞不碎，也挡得住子弹；贴着它绕，身子就有掩护",
   cave: "洞里打不着；圈满之前从另一头出去，待久了洞口会被炸",
+  coil: "盘踞中：挡下的子弹会变成出击威力，松开就弹射",
+  coilBreak: "护盾破了：先跑动躲开，等护盾回充再盘踞",
 } as const;
 
 export const BOSS_P2_HINT = "二阶段过载！优先击破弱点";
