@@ -165,7 +165,42 @@ test.describe("霓虹蛇武装远征 v3", () => {
       expect(overlap(boxes.tr, boxes.tc)).toBeFalsy();
       expect(overlap(boxes.tl, boxes.tr)).toBeFalsy();
     }
-    if (info.project.name === "mobile-landscape") await shot(page, "mobile_landscape_hud.png");
+    if (info.project.name === "mobile-landscape") {
+      await shot(page, "mobile_landscape_hud.png");
+      const land = await page.evaluate(() => {
+        const hud = document.querySelector(".hud-tl");
+        const stick = document.querySelector("#stick");
+        if (!hud || !stick) return null;
+        const hudR = hud.getBoundingClientRect();
+        const stickR = stick.getBoundingClientRect();
+        const labels = [...hud.querySelectorAll(".hud-label")];
+        const ultLabel = labels.find((el) => (el.textContent || "").includes("大招"));
+        const ultBar = hud.querySelector(".bar.ult");
+        const coil = hud.querySelector(".hud-coil");
+        const inside = (el: Element | null | undefined) => {
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.top >= hudR.top - 1 && r.bottom <= hudR.bottom + 1 && r.left >= hudR.left - 1 && r.right <= hudR.right + 1;
+        };
+        const overlap = hudR.x < stickR.x + stickR.width && hudR.x + hudR.width > stickR.x && hudR.y < stickR.y + stickR.height && hudR.y + hudR.height > stickR.y;
+        return {
+          ultLabel: inside(ultLabel),
+          ultBar: inside(ultBar),
+          coil: inside(coil),
+          coilText: coil?.textContent || "",
+          hudBottom: hudR.bottom,
+          stickTop: stickR.top,
+          overlap,
+        };
+      });
+      expect(land).toBeTruthy();
+      expect(land!.ultLabel).toBeTruthy();
+      expect(land!.ultBar).toBeTruthy();
+      expect(land!.coil).toBeTruthy();
+      expect(land!.coilText).toMatch(/小环回收|盘绕绞杀/);
+      expect(land!.overlap).toBeFalsy();
+      expect(land!.hudBottom).toBeLessThanOrEqual(land!.stickTop);
+    }
 
     await page.evaluate(() => (window as unknown as { __NS: { forceCoil: () => void } }).__NS.forceCoil());
     await page.waitForTimeout(200);
@@ -791,7 +826,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.waitForTimeout(250);
     if (info.project.name === "desktop") {
       await expect(page.locator("#microGuide")).toBeVisible();
-      await expect(page.locator("#microGuide")).toContainText("绕圈闭合触发盘绕绞杀");
+      await expect(page.locator("#microGuide")).toContainText("绕圈闭合触发小环回收");
     }
     if (info.project.name === "mobile-portrait") {
       await expect(page.locator("#microGuide")).toBeVisible();
@@ -1834,6 +1869,41 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(/\p{Extended_Pictographic}/u.test(report)).toBeFalsy();
 
     await assertClean(page, errors, notFound);
+  });
+
+  test("R16 触屏点选升级卡生效", async ({ page }, info) => {
+    test.skip(info.project.name === "desktop", "仅竖屏与横屏触屏项目");
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await page.getByRole("button", { name: "开始远征" }).tap();
+    await page.getByRole("button", { name: "开始" }).tap();
+    await page.waitForTimeout(280);
+    await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
+    await expect(page.getByRole("heading", { name: "升级" })).toBeVisible();
+    await expect(page.locator("#touch")).toBeHidden();
+    const before = await page.evaluate(() => {
+      const run = (window as unknown as { __NS: { get: () => { run: { segs: { weaponId: string | null; weaponLv: number }[]; perks: Record<string, number> } } } }).__NS.get().run;
+      return JSON.stringify({ segs: run.segs.map((s) => [s.weaponId, s.weaponLv]), perks: run.perks });
+    });
+    const card = page.locator(".lv-card").first();
+    await expect(card).toBeVisible();
+    const box = await card.boundingBox();
+    expect(box).toBeTruthy();
+    await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.waitForTimeout(220);
+    const after = await page.evaluate(() => {
+      const snap = (window as unknown as { __NS: { get: () => { state: string; run: { segs: { weaponId: string | null; weaponLv: number }[]; perks: Record<string, number> } } } }).__NS.get();
+      return {
+        state: snap.state,
+        overlayHidden: document.getElementById("overlay")!.classList.contains("hidden"),
+        heading: document.querySelector("#overlay h2")?.textContent || "",
+        snap: JSON.stringify({ segs: snap.run.segs.map((s) => [s.weaponId, s.weaponLv]), perks: snap.run.perks }),
+      };
+    });
+    expect(after.snap).not.toBe(before);
+    expect(after.heading === "升级" && !after.overlayHidden).toBeFalsy();
+    if (info.project.name === "mobile-portrait") await shot(page, "r16_portrait_levelup_tapped.png");
+    if (info.project.name === "mobile-landscape") await shot(page, "r16_landscape_levelup_tapped.png");
   });
 
   test("标题页操作提示：桌面键鼠与手机摇杆分流", async ({ page }, info) => {

@@ -73,6 +73,11 @@ import {
   rearWeaponMul,
   resolveCoilAttempt,
   settlementRecap,
+  darkOutlineAlpha,
+  darkOutlineRadii,
+  headMarkPoints,
+  settleWeaponRows,
+  shopRerollButtonParts,
   shopRerollQuote,
   shopWeaponPrice,
   starPlan,
@@ -83,7 +88,7 @@ import {
   type ChargerState,
   type PocketSource,
 } from "../gameplay/r15";
-import { CAMERA_LEAD, COIL_FEEDBACK, SMALL_COIL, SPAWN_SAFE, TUTORIAL, VISUAL } from "../config/r15";
+import { CAMERA_LEAD, COIL_FEEDBACK, HEAD_MARK, SMALL_COIL, SPAWN_SAFE, TUTORIAL, VISUAL } from "../config/r15";
 import { BOSS_P2, ELITE, ELITE_MODS, ELITE_SHIELD, GRAVITY, MEDIC, SKILLS, eliteChance, pickEliteAffix, type EliteAffix } from "../config/r3";
 import { applyEliteShield, medicAnchor, shielderDamageMul } from "../gameplay/r3";
 import {
@@ -738,6 +743,9 @@ export class Game {
   firstToasts: FirstToastFlags = createFirstToastFlags();
   combatToasts: CombatToastQueue = createToastQueue();
   actionGate: ActionGate = createActionGate();
+  overlayTouch: { id: number; x: number; y: number } | null = null;
+  suppressOverlayClick = false;
+  suppressOverlayClickTimer = 0;
   pausedByHide = false;
   p2CueShown = false;
   p2Shock: { x: number; y: number; t: number; max: number } | null = null;
@@ -987,7 +995,30 @@ export class Game {
         el?.click();
       }
     });
-    $("overlay").addEventListener("click", (e) => {
+    const overlay = $("overlay");
+    overlay.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return;
+      this.overlayTouch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    overlay.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "mouse") return;
+      const start = this.overlayTouch;
+      this.overlayTouch = null;
+      if (!start || start.id !== e.pointerId) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 16) return;
+      const el = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
+      if (!el) return;
+      this.armOverlayClickSuppress();
+      this.onAct(el.dataset.act || "", el.dataset.arg || "");
+    });
+    overlay.addEventListener("pointercancel", () => {
+      this.overlayTouch = null;
+    });
+    overlay.addEventListener("click", (e) => {
+      if (this.suppressOverlayClick) {
+        this.suppressOverlayClick = false;
+        return;
+      }
       const el = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
       if (!el) return;
       this.onAct(el.dataset.act || "", el.dataset.arg || "");
@@ -1052,6 +1083,7 @@ export class Game {
       this.hudTick = 0;
       this.renderHud();
     }
+    this.syncTouchChrome();
   }
 
   updatePlay(dt: number): void {
@@ -3346,7 +3378,8 @@ export class Game {
     }
     this.afterChip = after;
     this.state = "ui";
-    $("overlay").classList.remove("hidden");
+    $("overlay").classList.remove("hidden", "play");
+    this.syncTouchChrome();
     $("overlay").innerHTML = `<div class="panel chip-panel"><h2>机甲核心芯片</h2><div class="sub">选择 1 枚芯片装入核心。已拥有的芯片不会重复出现。<span class="desk-key"> 按 1 / 2 / 3 快速选择</span></div><div class="cards">${ids
       .map((id, i) => `<div class="card chip-card" data-act="chip" data-arg="${id}" data-hot="${i + 1}" data-key="chip:${id}" style="color:${CHIPS[id].color}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">机甲芯片</span><div class="lv-ico-frame">${chipIcon(id, 28)}</div><div class="nm">${CHIPS[id].name}</div><div class="ds">${CHIPS[id].desc}</div></div>`)
       .join("")}</div></div>`;
@@ -3393,7 +3426,7 @@ export class Game {
       return;
     }
     this.state = "ui";
-    $("overlay").classList.remove("hidden");
+    $("overlay").classList.remove("hidden", "play");
     $("overlay").innerHTML = `<div class="panel branch-panel"><h2>特化分支</h2><div class="sub">${WEAPONS[seg.weaponId].name} Lv${job.slot} · 二选一<span class="desk-key"> · 按 1 / 2 快速选择</span></div><div class="cards">${opts
       .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" data-key="branch:${b.id}" style="color:${WEAPONS[seg.weaponId!].color}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">Lv3 分支</span><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="64" height="64"></canvas>${branchIcon(b.icon, 22)}<div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
       .join("")}</div></div>`;
@@ -3405,15 +3438,25 @@ export class Game {
     const entries = Object.entries(this.run.dmgByWeapon).sort((a, b) => b[1] - a[1]);
     const total = entries.reduce((a, [, v]) => a + v, 0) || 1;
     const t = Math.max(1, this.run.runT);
-    const rows = entries
-      .map(([id, dmg]) => {
+    const topIds = topWeaponShares(this.run.dmgByWeapon, 3).map((row) => row.id);
+    const extra = settleWeaponRows(
+      entries.map(([id, dmg]) => ({ id, dmg })),
+      topIds,
+    );
+    const rows = extra
+      .map(({ id, dmg }) => {
         const name = id === "subgun" ? "轻型副炮" : id === "coil" ? "盘绕绞杀" : id === "tail_blade" ? "等离子尾刃" : WEAPONS[id as WeaponId]?.name || id;
         const pct = Math.round((dmg / total) * 100);
         return `<div class="dps-row"><span>${name}</span><span>${Math.round(dmg)} · ${Math.round(dmg / t)} DPS</span><i style="width:${pct}%"></i></div>`;
       })
       .join("");
-    const chips = this.run.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].name}">${chipIcon(id, 16)}</span>`).join("") || "无";
-    return `<div class="dps-report"><h3>本局武器战报</h3><div class="stats"><span>最高连杀 ${this.run.maxCombo}</span><span>盘绕绞杀 ${this.run.coilCount}</span></div>${rows || "<div class='sub'>本局尚未造成武器伤害</div>"}<div class="chip-row">${chips}</div></div>`;
+    const chips = this.run.chips.map((id) => `<span class="chip-badge" title="${CHIPS[id].name}">${chipIcon(id, 16)}</span>`).join("");
+    const body = rows
+      ? rows
+      : entries.length
+        ? "<div class='sub'>武器伤害占比见上方构成，此处保留连杀与盘绕统计</div>"
+        : "<div class='sub'>本局尚未造成武器伤害</div>";
+    return `<div class="dps-report"><h3>本局武器战报</h3><div class="stats"><span>最高连杀 ${this.run.maxCombo}</span><span>盘绕绞杀 ${this.run.coilCount}</span></div>${body}${chips ? `<div class="chip-row">${chips}</div>` : ""}</div>`;
   }
 
   syncChromeIcons(): void {
@@ -3430,10 +3473,28 @@ export class Game {
     $("hud").classList.toggle("hidden", !on);
     $("pauseBtn").classList.toggle("hidden", !on);
     $("soundBtn").classList.toggle("hidden", !on);
-    const coarse = this.isTouchUi();
-    $("touch").classList.toggle("hidden", !on || !coarse);
+    this.syncTouchChrome();
     if (on) this.dockHudChrome();
     else this.undockHudChrome();
+  }
+
+  syncTouchChrome(): void {
+    const touch = document.getElementById("touch");
+    if (!touch) return;
+    const overlayOpen = this.overlayBlocksCombat();
+    const show = this.isTouchUi() && this.state === "play" && !overlayOpen && !$("hud").classList.contains("hidden");
+    const wasHidden = touch.classList.contains("hidden");
+    touch.classList.toggle("hidden", !show);
+    if (!show && !wasHidden) this.clearCombatInput();
+  }
+
+  armOverlayClickSuppress(): void {
+    this.suppressOverlayClick = true;
+    if (this.suppressOverlayClickTimer) window.clearTimeout(this.suppressOverlayClickTimer);
+    this.suppressOverlayClickTimer = window.setTimeout(() => {
+      this.suppressOverlayClick = false;
+      this.suppressOverlayClickTimer = 0;
+    }, 450);
   }
 
   showMenu(): void {
@@ -3595,7 +3656,8 @@ export class Game {
     this.state = "ui";
     const opts = this.rollLevelOpts(3 + this.save.meta("choice"));
     (this as Game & { lvOpts?: typeof opts }).lvOpts = opts;
-    $("overlay").classList.remove("hidden");
+    $("overlay").classList.remove("hidden", "play");
+    this.syncTouchChrome();
     $("overlay").innerHTML = `<div class="panel lv-panel"><h2>升级</h2><div class="sub">三选一强化，本轮选项互不重复。<span class="desk-key"> 按 1 / 2 / 3 快速选择</span></div><div class="cards">${opts
       .map((o, i) => this.levelCardHtml(o, i))
       .join("")}</div></div>`;
@@ -3694,10 +3756,9 @@ export class Game {
     const lockedN = R.shopLocked.filter(Boolean).length;
     const nextZone = R.route ? ROUTES[R.route].name : "未选定战区";
     const quote = shopRerollQuote({ heat: R.heat, paidCount: R.shopRerollN, free: R.shopFreeRefresh, protocol: this.protocolMods() });
-    const rerollCost = quote.cost;
-    const rerollText = quote.label;
+    const rerollBtn = shopRerollButtonParts(quote);
     this.hideInspect(false);
-    $("overlay").classList.remove("hidden");
+    $("overlay").classList.remove("hidden", "play");
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel shop-panel">
       <div class="shop-title-row">
@@ -3706,7 +3767,7 @@ export class Game {
           <span>${svgIcon("gold", 14)} 金币 ${R.gold}</span>
           <span>下一波 ${nextZone}</span>
           <span>锁定 ${lockedN}</span>
-          <span class="shop-fault">${this.shopFaultText()}</span>
+          <span class="shop-fault${this.shopFaultOk() ? "" : " alert"}">${this.shopFaultText()}</span>
         </div>
         ${this.shopEvoHtml()}
         ${this.shopTrialHtml()}
@@ -3731,7 +3792,7 @@ export class Game {
         ${isEndlessWave(R.wave) || R.endless ? this.endlessShopHtml() : ""}
       </div>
       <div class="shop-footer">
-        <button class="alt" data-act="rerollShop">${rerollText}${quote.free ? "" : " " + svgIcon("gold", 14) + " " + rerollCost}<span class="hotkey-cap inline">R</span></button>
+        <button class="alt" data-act="rerollShop">${rerollBtn.text}${rerollBtn.showGold ? " " + svgIcon("gold", 14) + " " + rerollBtn.cost : ""}<span class="hotkey-cap inline">R</span></button>
         <button class="alt" data-act="undoShop" ${R.shopUndo ? "" : "disabled"}>撤销上一步</button>
         <button class="gold" data-act="nextWave">开始下一波<span class="hotkey-cap inline">Enter</span></button>
         <button class="alt" data-act="leaveShop">返回地图</button>
@@ -4703,7 +4764,7 @@ export class Game {
         const tex = e.elite && this.registry.hasFile("enemies/elite_commander") && e.type !== "elite_commander" ? `enemies/${e.type}` : `enemies/${e.type}`;
         put("e" + e.id, tex, e.x, e.y, e.ang || Math.atan2((this.run.segs[0].y - e.y), (this.run.segs[0].x - e.x)), width, e.flash > 0 ? 1 : e.clone ? 0.72 : 0.96, true);
         if (e.flash > 0) put("ef" + e.id, tex, e.x, e.y, 0, width, 0.55, true);
-        if (needsDarkOutline(e.type) || e.elite) this.fx.circle(e.x, e.y, width * 0.48).stroke({ width: outlineWidth(this.isTouchUi()), color: 0xe8fbff, alpha: 0.85 });
+        if (needsDarkOutline(e.type) || e.elite) this.strokeDarkEnemyOutline(e, width);
         if ((e.armT || 0) > 0) this.dangerFx.circle(e.x, e.y, e.r + 10).stroke({ width: 2, color: 0xffe27a, alpha: 0.8 });
         if (e.elite && this.registry.hasFile("enemies/elite_commander")) put("eb" + e.id, "enemies/elite_commander", e.x, e.y - e.r - 10, 0, 18, 0.85, true);
         if (e.elite && e.affix) {
@@ -4788,15 +4849,15 @@ export class Game {
     $("hud").innerHTML = `
       <div class="hud-tl hud-plate">
         <div class="hud-kicker">${snakeIcon(R.char, 14)} ${SNAKES[R.char].name}</div>
-        <div class="hud-meter">
+        <div class="hud-meter hud-hp">
           <div class="hud-label">${svgIcon("hp", 13)} 蛇头 ${Math.ceil(head.hp)} / ${head.maxHp}</div>
           <div class="bar"><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
         </div>
-        <div class="hud-meter">
+        <div class="hud-meter hud-dash">
           <div class="hud-label">${svgIcon("dash", 13)} 冲刺能量 ${Math.floor(R.energy)} <kbd class="desk-key">Space/Shift</kbd></div>
           <div class="bar energy"><i style="width:${R.energy}%"></i></div>
         </div>
-        <div class="hud-meter">
+        <div class="hud-meter hud-ult">
           <div class="hud-label">${svgIcon("ult", 13)} 大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName} <kbd class="desk-key">R/右键</kbd></div>
           <div class="bar ult"><i style="width:${R.ult}%"></i></div>
         </div>
@@ -5573,7 +5634,7 @@ export class Game {
     const filtered = filterRoutePool([...picked], this.run.wave, this.run.heat);
     this.routeChoices = filtered.length >= 2 ? [filtered[0], filtered[1]] : picked[0] === "elite_zone" ? ["repair_zone", "black_market_zone"] : picked;
     this.state = "ui";
-    $("overlay").classList.remove("hidden");
+    $("overlay").classList.remove("hidden", "play");
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel route-panel"><h2>战区二选一</h2><div class="sub">选择下一段远征路线，风险与奖励同时生效。<span class="desk-key"> 按 1 / 2 快速选择</span></div><div class="cards">${this.routeChoices
       .map((id, i) => {
@@ -6052,7 +6113,7 @@ export class Game {
       return;
     }
     const coarse = this.isTouchUi();
-    el.textContent = guideCopy(coarse);
+    el.textContent = guideCopy(coarse, this.run?.segs.length || 0);
     el.style.opacity = String(this.guide.fade);
     el.classList.remove("hidden");
     this.placeMicroGuide(el, coarse);
@@ -6889,12 +6950,29 @@ export class Game {
     if (!this.run) return;
     const h = this.run.segs[0];
     const a = this.run.heading;
-    this.headMark.circle(h.x, h.y, 30).stroke({ width: 2, color: 0xe8fbff, alpha: 0.55 });
-    this.headMark.moveTo(h.x + Math.cos(a) * 34, h.y + Math.sin(a) * 34)
-      .lineTo(h.x + Math.cos(a + 2.5) * 16, h.y + Math.sin(a + 2.5) * 16)
-      .lineTo(h.x + Math.cos(a - 2.5) * 16, h.y + Math.sin(a - 2.5) * 16)
+    const mark = headMarkPoints(h.x, h.y, a);
+    this.headMark.circle(h.x, h.y, HEAD_MARK.ring).stroke({ width: 2, color: 0xe8fbff, alpha: 0.55 });
+    this.headMark.moveTo(mark.tip.x, mark.tip.y)
+      .lineTo(mark.left.x, mark.left.y)
+      .lineTo(mark.right.x, mark.right.y)
       .closePath()
-      .fill({ color: 0xe8fbff, alpha: 0.9 });
+      .fill({ color: 0xe8fbff, alpha: 0.92 });
+  }
+
+  strokeDarkEnemyOutline(e: Enemy, width: number): void {
+    const radii = darkOutlineRadii(e.type, width, e.r);
+    const ang = e.ang || Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x);
+    const steps = 28;
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2;
+      const lx = Math.cos(t) * radii.rx;
+      const ly = Math.sin(t) * radii.ry;
+      const wx = e.x + lx * Math.cos(ang) - ly * Math.sin(ang);
+      const wy = e.y + lx * Math.sin(ang) + ly * Math.cos(ang);
+      if (i === 0) this.fx.moveTo(wx, wy);
+      else this.fx.lineTo(wx, wy);
+    }
+    this.fx.closePath().stroke({ width: outlineWidth(this.isTouchUi()), color: 0xe8fbff, alpha: darkOutlineAlpha() });
   }
 
   drawCoilHints(): void {
@@ -7021,6 +7099,10 @@ export class Game {
     for (const s of this.run.segs) {
       if (s.paralyzed) this.weaponDownT.set(s.id, (this.weaponDownT.get(s.id) || 0) + dt);
     }
+  }
+
+  shopFaultOk(): boolean {
+    return !!this.run && !this.run.segs.some((s) => s.paralyzed);
   }
 
   shopFaultText(): string {

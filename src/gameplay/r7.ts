@@ -1,7 +1,7 @@
 /** R7：补给购买预览、首局微引导状态机与快捷键状态机 */
 
 import { SCHOOL_NAME } from "../config/r4";
-import { GUIDE_COPY, GUIDE_DURATION } from "../config/r7";
+import { GUIDE_COPY, GUIDE_DURATION, GUIDE_LARGE_COIL_SEGS } from "../config/r7";
 import {
   WEAPONS,
   computeSynergy,
@@ -134,8 +134,10 @@ export function tickGuide(state: GuideState, dt: number, coiled: boolean): Guide
   return { ...state, elapsed, fade: 1 };
 }
 
-export function guideCopy(coarse: boolean): string {
-  return coarse ? GUIDE_COPY.mobile : GUIDE_COPY.desktop;
+export function guideCopy(coarse: boolean, segCount = 0): string {
+  const large = segCount >= GUIDE_LARGE_COIL_SEGS;
+  if (coarse) return large ? GUIDE_COPY.mobileLarge : GUIDE_COPY.mobileSmall;
+  return large ? GUIDE_COPY.desktopLarge : GUIDE_COPY.desktopSmall;
 }
 
 export function resolveHotkey(ctx: HotkeyContext, code: string): HotkeyAction {

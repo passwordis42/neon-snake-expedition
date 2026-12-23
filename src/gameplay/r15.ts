@@ -13,6 +13,8 @@ import {
   CONTACT,
   DAILY_STREAM,
   DARK_ENEMY_OUTLINE,
+  DARK_OUTLINE_ALPHA,
+  HEAD_MARK,
   SMALL_COIL,
   SPAWN_SAFE,
   SUMMONER,
@@ -202,6 +204,48 @@ export function needsDarkOutline(type: string): boolean {
 
 export function outlineWidth(phone: boolean): number {
   return phone ? VISUAL.outlinePhone : VISUAL.outlineDesktop;
+}
+
+export function darkOutlineAlpha(): number {
+  return DARK_OUTLINE_ALPHA;
+}
+
+/** 长条敌人用贴合精灵的椭圆，其余暗色敌人用略收的圆，避免空出一大圈白边。 */
+export function darkOutlineRadii(type: string, displayWidth: number, collisionR: number): { rx: number; ry: number } {
+  if (type === "worm") return { rx: displayWidth * 0.46, ry: displayWidth * 0.15 };
+  if (type === "sniperE") return { rx: displayWidth * 0.46, ry: displayWidth * 0.19 };
+  const rad = Math.max(collisionR + 3, displayWidth * 0.44);
+  return { rx: rad, ry: rad };
+}
+
+export function headMarkPoints(x: number, y: number, heading: number): {
+  tip: { x: number; y: number };
+  left: { x: number; y: number };
+  right: { x: number; y: number };
+} {
+  const fx = Math.cos(heading);
+  const fy = Math.sin(heading);
+  const px = -fy;
+  const py = fx;
+  return {
+    tip: { x: x + fx * HEAD_MARK.tip, y: y + fy * HEAD_MARK.tip },
+    left: { x: x + fx * HEAD_MARK.base + px * HEAD_MARK.half, y: y + fy * HEAD_MARK.base + py * HEAD_MARK.half },
+    right: { x: x + fx * HEAD_MARK.base - px * HEAD_MARK.half, y: y + fy * HEAD_MARK.base - py * HEAD_MARK.half },
+  };
+}
+
+export function shopRerollButtonParts(quote: { cost: number; free: boolean; label: string }): {
+  text: string;
+  showGold: boolean;
+  cost: number;
+} {
+  if (quote.free) return { text: quote.label, showGold: false, cost: 0 };
+  return { text: "刷新商店", showGold: true, cost: quote.cost };
+}
+
+export function settleWeaponRows<T extends { id: string }>(rows: T[], topIds: Iterable<string>): T[] {
+  const skip = new Set(topIds);
+  return rows.filter((row) => !skip.has(row.id));
 }
 
 export interface CoilAttempt {
@@ -496,4 +540,4 @@ export function trialCannotSell(trial: boolean): boolean {
   return trial;
 }
 
-export { SMALL_COIL, CONTACT, BLADE_HIT, CHARGER, SUMMONER, VISUAL };
+export { SMALL_COIL, CONTACT, BLADE_HIT, CHARGER, SUMMONER, VISUAL, HEAD_MARK, DARK_OUTLINE_ALPHA };
