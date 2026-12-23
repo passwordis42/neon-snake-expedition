@@ -6,7 +6,7 @@ import { NEON_ICONS, type NeonIconId } from "./neonIcons";
 export type { NeonIconId };
 export { NEON_ICONS };
 
-const ALIAS: Record<string, NeonIconId | "lock" | "dash" | "ult"> = {
+const ALIAS: Record<string, NeonIconId | "lock" | "dash" | "coil" | "ult"> = {
   soul: "snake-soul",
   gold: "gold-coin",
   hp: "armor-shield",
@@ -20,6 +20,7 @@ const ALIAS: Record<string, NeonIconId | "lock" | "dash" | "ult"> = {
   altar: "score-crystal",
   bug: "paralyzed",
   dash: "dash",
+  coil: "coil",
   ult: "ult",
   weapon: "wp-pulse",
   repair: "repair-wrench",
@@ -27,8 +28,9 @@ const ALIAS: Record<string, NeonIconId | "lock" | "dash" | "ult"> = {
   lock: "lock",
 };
 
-const EXTRA: Record<"lock" | "dash" | "ult", string> = {
+const EXTRA: Record<"lock" | "dash" | "coil" | "ult", string> = {
   lock: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><rect x="5" y="11" width="14" height="10"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`,
+  coil: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 12a2 2 0 1 1 2 2 5 5 0 1 1 3-5 8 8 0 1 1-5-5"/></svg>`,
   dash: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 12h11"/><path d="M12 6l8 6-8 6"/></svg>`,
   ult: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 2 15 9 22 9.5 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.5 9 9" fill="currentColor" fill-opacity="0.2"/><polygon points="12 2 15 9 22 9.5 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.5 9 9"/></svg>`,
 };
@@ -74,7 +76,7 @@ function paint(svg: string, size: number): string {
 
 export function svgIcon(name: string, size = 18): string {
   const mapped = ALIAS[name] || name;
-  if (mapped === "lock" || mapped === "dash" || mapped === "ult") return paint(EXTRA[mapped], size);
+  if (mapped === "lock" || mapped === "coil" || mapped === "dash" || mapped === "ult") return paint(EXTRA[mapped], size);
   const id = mapped as NeonIconId;
   return paint(NEON_ICONS[id] || NEON_ICONS["wp-pulse"], size);
 }

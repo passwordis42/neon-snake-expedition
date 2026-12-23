@@ -1,11 +1,15 @@
 /** 敌人招式：每种敌人一套可读的前摇和破绽，外加通用落点预警与首领第二技能。 */
 
 import { BOSS_EXTRA, FOE } from "../config/threat";
-import { ARENA } from "../config/movement";
+import { COIL } from "../config/coil";
+import { LANE } from "../config/r15";
+import { shieldUp } from "../gameplay/coil";
+import { ARENA, MOVE } from "../config/movement";
 import { BARREL } from "../config/terrain";
-import { TAU, clamp, dist, rnd } from "../gameplay/math";
+import { TAU, angDiff, clamp, dist, rnd } from "../gameplay/math";
 import { wallAlive, wallAt, wallBetween } from "../gameplay/terrain";
 import { enemyShotInterval } from "../gameplay/r5";
+import { shieldDrain } from "./coilControl";
 import type { Enemy, Game, Seg } from "./Game";
 
 export interface Strike {
@@ -38,6 +42,8 @@ export interface Spiral {
   acc: number;
   a: number;
   arms: number;
+  /** 螺旋弹幕里缓慢漂移的安全通道 */
+  lane: number;
   dir: number;
   dmg: number;
   color: string;
@@ -69,11 +75,17 @@ function step(e: Enemy, a: number, v: number, dt: number): void {
 /** 预判蛇头 t 秒后的位置，误差随距离放大，保证落点可躲。 */
 export function leadHead(g: Game, t: number, blur = 0): { x: number; y: number } {
   const h = g.run!.segs[0];
-  const v = 230;
+  // 跟踪真实速度，原地盘踞会被直接炸到；上限按步行算，冲刺仍能甩开
+  const v = Math.min(MOVE.baseSpeed, g.coil.speed);
   return {
     x: clamp(h.x + Math.cos(g.run!.heading) * v * t + rnd(-blur, blur), 60, ARENA.width - 60),
     y: clamp(h.y + Math.sin(g.run!.heading) * v * t + rnd(-blur, blur), 60, ARENA.height - 60),
   };
+}
+
+/** 盘踞太久会招来迫击炮和自爆虫。 */
+function hunting(g: Game): boolean {
+  return shieldUp(g.coil.s) && g.coil.s.heldT > COIL.huntAfter;
 }
 
 /** 前摇、突进、硬直三段式近身攻击；前摇锁定方向，侧移即可躲开。 */
@@ -140,8 +152,9 @@ function bomber(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
     }
     return;
   }
-  e.x += ux * sp * dt;
-  e.y += uy * sp * dt;
+  const v = sp * (hunting(g) ? COIL.huntBomber : 1);
+  e.x += ux * v * dt;
+  e.y += uy * v * dt;
   if (nearestSeg(g, e).d < FOE.bomber.range) {
     m.phase = "fuse";
     m.t = FOE.bomber.fuse;
@@ -153,7 +166,7 @@ export function detonate(g: Game, x: number, y: number, r: number, dmg: number, 
   g.fxs.explosion(x, y, r, color, 0xffe0c0);
   g.audio.explode(r);
   g.addShake(4 + r * 0.03);
-  for (const s of g.run!.segs) if (dist(s.x, s.y, x, y) < r + s.radius * 0.6 && !(s.kind === "head" && g.dashHeld)) g.hurtSeg(s, dmg * (s.kind === "head" ? 1 : 0.7), from);
+  g.blastSnake(x, y, r, 0.6, dmg, 0.7, from);
   for (const b of g.terrain.barrels) if (!b.dead && dist(b.x, b.y, x, y) < r + BARREL.r) g.hitBarrel(b, BARREL.hp, false);
   for (const w of g.terrain.walls) if (wallAlive(w) && dist(w.x + w.w / 2, w.y + w.h / 2, x, y) < r + 20) g.damageWall(w, 60, Math.atan2(w.y + w.h / 2 - y, w.x + w.w / 2 - x));
 }
@@ -278,7 +291,8 @@ function leech(g: Game, e: Enemy, dt: number, sp: number): void {
     e.y = s.y + Math.sin(a) * 15;
     e.ang = a + Math.PI;
     s.jamT = 0.15;
-    s.hp = Math.max(1, s.hp - FOE.leech.drain * dt * (1 + R.wave * 0.06));
+    if (shieldUp(g.coil.s)) shieldDrain(g, dt);
+    else s.hp = Math.max(1, s.hp - FOE.leech.drain * dt * (1 + R.wave * 0.06));
     m.t = g.dashHeld ? m.t + dt : 0;
     if (m.t < FOE.leech.shake) return;
     m.phase = "chase";
@@ -305,7 +319,7 @@ function leech(g: Game, e: Enemy, dt: number, sp: number): void {
     m.phase = "latched";
     m.seg = best.id;
     m.t = 0;
-    g.showBanner("水蛭附体：冲刺甩掉它");
+    g.showBanner("水蛭附体：冲刺或出击甩掉它");
   }
 }
 
@@ -314,7 +328,7 @@ function mortar(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   const dir = d < FOE.mortar.near ? -1 : d > FOE.mortar.far ? 1 : 0;
   e.x += ux * dir * sp * dt;
   e.y += uy * dir * sp * dt;
-  m.cd -= dt;
+  m.cd -= dt * (hunting(g) ? COIL.huntMortar : 1);
   if (m.cd > 0 || d > 760) return;
   m.cd = FOE.mortar.every / (e.fireMul || 1);
   const n = 2 + Math.min(2, Math.floor(g.run!.wave / 7));
@@ -444,7 +458,8 @@ export function updateStrikes(g: Game, dt: number): void {
     p.acc += dt;
     while (p.acc > 0.13) {
       p.acc -= 0.13;
-      for (let i = 0; i < p.arms; i++) g.spawnBullet(boss.x, boss.y, p.a + (i / p.arms) * TAU, { spd: 190, dmg: p.dmg, r: 6, color: p.color, alpha: 1, life: 3.4, enemy: true });
+      p.lane += p.dir * LANE.drift * 0.13;
+      for (let i = 0; i < p.arms; i++) if (Math.abs(angDiff(p.a + (i / p.arms) * TAU, p.lane)) > LANE.half) g.spawnBullet(boss.x, boss.y, p.a + (i / p.arms) * TAU, { spd: 190, dmg: p.dmg, r: 6, color: p.color, alpha: 1, life: 3.4, enemy: true });
     }
   }
   g.spirals = g.spirals.filter((p) => p.t > 0);
@@ -473,7 +488,7 @@ export function bossExtra(g: Game, e: Enemy): boolean {
     e.x = clamp(h.x + Math.cos(a) * 330, 120, ARENA.width - 120);
     e.y = clamp(h.y + Math.sin(a) * 330, 120, ARENA.height - 120);
     g.fxs.ring(e.x, e.y, 0xb79bff, 200, 30, 0.4, 1);
-    g.spirals.push({ owner: e.id, t: 2 + hard * 0.8, acc: -0.5, a: aim, arms: 3 + hard, dir: e.skillN % 4 ? 1 : -1, dmg: e.dmg * 0.45, color: "#c9b6ff" });
+    g.spirals.push({ owner: e.id, t: 2 + hard * 0.8, acc: -0.5, a: aim, lane: aim + LANE.offset, arms: 3 + hard, dir: e.skillN % 4 ? 1 : -1, dmg: e.dmg * 0.45, color: "#c9b6ff" });
   } else if (e.kind === 3) {
     for (let i = 0; i < 7 + hard * 3; i++) {
       const s = e.segs?.[i % (e.segs.length || 1)] || e;
@@ -482,7 +497,7 @@ export function bossExtra(g: Game, e: Enemy): boolean {
     }
     for (let i = 0; i < 2; i++) g.spawnEnemy("runner");
   } else {
-    g.spirals.push({ owner: e.id, t: 2.4 + hard, acc: -0.4, a: aim, arms: 4, dir: e.skillN % 4 ? 1 : -1, dmg: e.dmg * 0.4, color: "#ff4d9a" });
+    g.spirals.push({ owner: e.id, t: 2.4 + hard, acc: -0.4, a: aim, lane: aim + LANE.offset, arms: 4, dir: e.skillN % 4 ? 1 : -1, dmg: e.dmg * 0.4, color: "#ff4d9a" });
     for (let i = 0; i < 4 + hard * 2; i++) {
       const p = leadHead(g, i * 0.4, 110);
       strike(g, p.x, p.y, 82, 1.1, e.dmg * 0.8, 0xff4d9a, "深渊凝视", { delay: i * 0.2 });
