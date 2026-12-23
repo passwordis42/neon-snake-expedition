@@ -44,11 +44,11 @@ describe("R7 横幅、羁绊预览、微引导与快捷键", () => {
     expect(badges.some((b) => b.label === "+邻接元素共鸣")).toBe(true);
   });
 
-  it("首局引导仅在未盘绕且未完成引导时启动，盘绕或满 8 秒后结束", () => {
-    expect(shouldShowMicroGuide({ coilEver: false, guideDone: false })).toBe(true);
-    expect(shouldShowMicroGuide({ coilEver: true, guideDone: false })).toBe(false);
-    expect(shouldShowMicroGuide({ coilEver: false, guideDone: true })).toBe(false);
-    let g = startGuide({ phase: "idle", elapsed: 0, fade: 0 }, { coilEver: false, guideDone: false });
+  it("首局引导仅在未撞击且未完成引导时启动，撞击或满 8 秒后结束", () => {
+    expect(shouldShowMicroGuide({ ramEver: false, guideDone: false })).toBe(true);
+    expect(shouldShowMicroGuide({ ramEver: true, guideDone: false })).toBe(false);
+    expect(shouldShowMicroGuide({ ramEver: false, guideDone: true })).toBe(false);
+    let g = startGuide({ phase: "idle", elapsed: 0, fade: 0 }, { ramEver: false, guideDone: false });
     expect(g.phase).toBe("in");
     g = tickGuide(g, 0.3, false);
     expect(g.phase).toBe("hold");
@@ -73,11 +73,11 @@ describe("R7 横幅、羁绊预览、微引导与快捷键", () => {
     expect(resolveHotkey("settle", "Enter")).toEqual({ type: "settleRetry" });
   });
 
-  it("旧 v3 缺 coilEver/guideDone 时默认 false，音量档位可回推", () => {
+  it("旧 v3 缺 ramEver/guideDone 时默认 false，音量档位可回推", () => {
     const storage = new Mem();
     storage.setItem(SAVE_KEY_V3, JSON.stringify({ version: 3, souls: 9, meta: {}, chars: { neon: true }, char: "neon", sound: true, stats: { runs: 2 }, evos: {} }));
     const data = loadAndMigrate(storage);
-    expect(data.coilEver).toBe(false);
+    expect(data.ramEver).toBe(false);
     expect(data.guideDone).toBe(false);
     expect(data.souls).toBe(9);
     expect(volumeTier(0.4)).toBe(40);

@@ -1,12 +1,12 @@
 /** R2：18 件机甲核心芯片（遗物） */
 
-export type ChipGroup = "coil" | "damage" | "subgun" | "economy";
+export type ChipGroup = "ram" | "damage" | "subgun" | "economy";
 
 export type ChipId =
-  | "coil_volley"
-  | "coil_cd"
-  | "coil_heal"
-  | "coil_shock"
+  | "ram_volley"
+  | "ram_breaker"
+  | "ram_siphon"
+  | "ram_shock"
   | "last_stand"
   | "heavy_shield"
   | "auto_nanobot"
@@ -33,17 +33,17 @@ export interface ChipDef {
 export const CHIP_PRICE = 65;
 
 export const CHIP_GROUPS: { id: ChipGroup; name: string }[] = [
-  { id: "coil", name: "盘绕系" },
+  { id: "ram", name: "冲撞系" },
   { id: "damage", name: "战损护阵系" },
   { id: "subgun", name: "副炮与融合系" },
   { id: "economy", name: "经济与战术系" },
 ];
 
 export const CHIPS: Record<ChipId, ChipDef> = {
-  coil_volley: { id: "coil_volley", name: "全弹齐射芯片", desc: "盘绕绞杀闭合瞬间触发全武器节免费齐射 1 次", group: "coil", color: "#3dffd0" },
-  coil_cd: { id: "coil_cd", name: "高速绞杀芯片", desc: "盘绕冷却 -35%，面积门槛 -20%", group: "coil", color: "#7dffcf" },
-  coil_heal: { id: "coil_heal", name: "战地虹吸芯片", desc: "每次盘绕击杀不少于 3 名敌人时回复 20 点，按苹果回血优先级分配", group: "coil", color: "#7dff9a" },
-  coil_shock: { id: "coil_shock", name: "电磁易伤芯片", desc: "盘绕圈内敌人附加易伤 +30%，持续 4 秒", group: "coil", color: "#8af6ff" },
+  ram_volley: { id: "ram_volley", name: "冲撞齐射芯片", desc: "单次冲刺撞中 3 个敌人，或撞中精英、首领时，全部武器节免费齐射 1 次", group: "ram", color: "#3dffd0" },
+  ram_breaker: { id: "ram_breaker", name: "破障芯片", desc: "冲刺撞击伤害 +50%，击退距离 +40%，撞击消耗的能量减半", group: "ram", color: "#7dffcf" },
+  ram_siphon: { id: "ram_siphon", name: "战地虹吸芯片", desc: "冲刺撞击每击破 1 名敌人回复 5 点生命，按苹果回血优先级分配", group: "ram", color: "#7dff9a" },
+  ram_shock: { id: "ram_shock", name: "电磁易伤芯片", desc: "被冲刺撞中的敌人附加易伤 +30%，持续 4 秒", group: "ram", color: "#8af6ff" },
   last_stand: { id: "last_stand", name: "濒死过载芯片", desc: "武器节或究极节血量归零时进入过载 3 秒不停火，攻速临时提升，随后停火；每波每节限 1 次", group: "damage", color: "#ff7a22" },
   heavy_shield: { id: "heavy_shield", name: "重甲护盾芯片", desc: "每个重甲护卫节每波开始获得 60 点可吸收伤害的独立能量护盾", group: "damage", color: "#4cc9f0" },
   auto_nanobot: { id: "auto_nanobot", name: "纳米修复芯片", desc: "每 8 秒自动给最残血的武器节或究极节回复 12 点，可协助瘫痪节累积重启", group: "damage", color: "#9dff4a" },
@@ -61,10 +61,10 @@ export const CHIPS: Record<ChipId, ChipDef> = {
 };
 
 export const CHIP_IDS: ChipId[] = [
-  "coil_volley",
-  "coil_cd",
-  "coil_heal",
-  "coil_shock",
+  "ram_volley",
+  "ram_breaker",
+  "ram_siphon",
+  "ram_shock",
   "last_stand",
   "heavy_shield",
   "auto_nanobot",
@@ -105,12 +105,12 @@ export function isChapterChipShopWave(waveAfterClear: number): boolean {
 }
 
 export const CHIP_RULES = {
-  coilCdMul: 0.65,
-  coilAreaMul: 0.8,
-  coilHealKills: 3,
-  coilHealAmount: 20,
-  coilShockVuln: 0.3,
-  coilShockDur: 4,
+  ramBreakerDmg: 1.5,
+  ramBreakerKnock: 1.4,
+  ramBreakerEnergy: 0.5,
+  ramSiphonHeal: 5,
+  shockVuln: 0.3,
+  shockDur: 4,
   lastStandDur: 3,
   lastStandRate: 1.45,
   heavyShield: 60,

@@ -1,8 +1,7 @@
 /** R12：协议加算、天气对象池、战报占比与手感纯函数 */
 
-import { ARENA, COIL, MOVE } from "../config/movement";
+import { ARENA, MOVE } from "../config/movement";
 import { GRAZE } from "../config/r11";
-import { JUICE } from "../config/r6";
 import {
   ANALYTICS,
   LOW_HP,
@@ -23,8 +22,7 @@ export interface ProtocolMods {
   dmgAdd: number;
   rateAdd: number;
   critAdd: number;
-  coilDmgAdd: number;
-  coilGuardAdd: number;
+  ramDmgAdd: number;
   headHpAdd: number;
   dashRegenAdd: number;
   skillCdAdd: number;
@@ -52,7 +50,7 @@ export interface WeaponShare {
 }
 
 export function parseProtocolId(raw: unknown): ProtocolId {
-  return raw === "coil" || raw === "firepower" || raw === "tactical" || raw === "standard" ? raw : "standard";
+  return raw === "rush" || raw === "firepower" || raw === "tactical" || raw === "standard" ? raw : "standard";
 }
 
 export function protocolOf(id: ProtocolId | null | undefined): ProtocolMods {
@@ -62,8 +60,7 @@ export function protocolOf(id: ProtocolId | null | undefined): ProtocolMods {
     dmgAdd: def.dmgAdd,
     rateAdd: def.rateAdd,
     critAdd: def.critAdd,
-    coilDmgAdd: def.coilDmgAdd,
-    coilGuardAdd: def.coilGuardAdd,
+    ramDmgAdd: def.ramDmgAdd,
     headHpAdd: def.headHpAdd,
     dashRegenAdd: def.dashRegenAdd,
     skillCdAdd: def.skillCdAdd,
@@ -89,10 +86,6 @@ export function protocolDmgMul(baseMul: number, protocol: ProtocolMods, snakeAdd
 
 export function protocolRateMul(baseMul: number, protocol: ProtocolMods, snakeAdd = 0, chipAdd = 0): number {
   return additiveMul(baseMul, protocol.rateAdd, snakeAdd, chipAdd);
-}
-
-export function coilGuardDuration(protocol: ProtocolMods, base = JUICE.coilGuard): number {
-  return base + protocol.coilGuardAdd;
 }
 
 export function skillCooldown(base: number, protocol: ProtocolMods): number {
@@ -141,7 +134,7 @@ export function smoothDesiredHeading(prev: number | null, next: number, damp: nu
 }
 
 export function turnFeelPreservesCombat(): boolean {
-  return MOVE.baseSpeed === 240 && MOVE.dashSpeed === 390 && COIL.closeDist === 58 && GRAZE.edgeDist === 28;
+  return MOVE.baseSpeed === 240 && MOVE.dashSpeed === 390 && GRAZE.edgeDist === 28;
 }
 
 export function weatherKindOf(chapter: number): WeatherKind {
@@ -331,13 +324,12 @@ export function protocolPower(protocol: ProtocolMods): { dps: number; surv: numb
     (1 + protocol.dmgAdd) *
     (1 + protocol.rateAdd) *
     (1 + protocol.critAdd) *
-    (1 + protocol.coilDmgAdd * 0.22);
+    (1 + protocol.ramDmgAdd * 0.15);
   const surv =
     (1 + protocol.headHpAdd) *
     (1 + protocol.dashRegenAdd * 0.45) *
     (1 - protocol.skillCdAdd * 0.35) *
     (1 - protocol.shopRerollAdd * 0.15) *
-    (1 + protocol.coilGuardAdd * 0.4) *
     (1 + (protocol.grazeUltCap - 25) * 0.008);
   return { dps, surv, power: dps * surv };
 }
@@ -378,7 +370,7 @@ export function r12SnakeProtocolReport(): {
 
 export function weaponShareName(id: string, lookup: (id: string) => string | undefined): string {
   if (id === "subgun") return "轻型副炮";
-  if (id === "coil") return "盘绕绞杀";
+  if (id === "ram") return "冲刺撞击";
   if (id === "tail_blade") return "等离子尾刃";
   if (id === "gizmo") return "战区机关";
   return lookup(id) || id;

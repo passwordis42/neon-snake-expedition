@@ -17,17 +17,14 @@ describe("R6 勋章、手感、混音与压测", () => {
     expect(REQUIRED_HANDDRAWN.length).toBeGreaterThanOrEqual(90);
   });
 
-  it("结算评级综合波次、无伤、盘绕与 Heat", () => {
-    expect(gradeRun({ wavesCleared: 20, flawlessWaves: 16, coilKills: 24, heat: 8, win: true })).toBe("S");
-    expect(gradeRun({ wavesCleared: 12, flawlessWaves: 4, coilKills: 6, heat: 2, win: false })).toBe("A");
-    expect(gradeRun({ wavesCleared: 3, flawlessWaves: 0, coilKills: 0, heat: 0, win: false })).toBe("B");
+  it("结算评级综合波次、无伤、连击与 Heat", () => {
+    expect(gradeRun({ wavesCleared: 20, flawlessWaves: 16, maxCombo: 70, heat: 8, win: true })).toBe("S");
+    expect(gradeRun({ wavesCleared: 12, flawlessWaves: 4, maxCombo: 25, heat: 2, win: false })).toBe("A");
+    expect(gradeRun({ wavesCleared: 3, flawlessWaves: 0, maxCombo: 0, heat: 0, win: false })).toBe("B");
   });
 
-  it("炮塔后坐力峰值 2.5px，盘绕减伤与融合阈值符合调参单", () => {
+  it("炮塔后坐力峰值 2.5px，部位顿帧与融合阈值符合调参单", () => {
     expect(recoilOffset(JUICE.recoilMs / 1000)).toBeCloseTo(2.5, 5);
-    expect(JUICE.coilHitstop).toBe(0.045);
-    expect(JUICE.coilGuard).toBe(0.35);
-    expect(JUICE.coilGuardDr).toBe(0.5);
     expect(JUICE.partHitstop).toBe(0.06);
     expect(FUSION.normalThreshold).toBe(9);
     expect(fusionThresholdOf([])).toBe(9);

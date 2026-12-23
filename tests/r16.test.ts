@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { HEAD_MARK } from "../src/config/r15";
-import { GUIDE_LARGE_COIL_SEGS } from "../src/config/r7";
 import { guideCopy } from "../src/gameplay/r7";
 import {
   darkOutlineAlpha,
@@ -44,11 +43,9 @@ describe("R16 画面与界面可读性", () => {
     expect(`${parts.text} ${parts.cost}`.includes(`${quote.cost} ${quote.cost}`)).toBe(false);
   });
 
-  it("短蛇微引导用小环回收，够长后改盘绕绞杀", () => {
-    expect(guideCopy(false, 4)).toContain("小环回收");
-    expect(guideCopy(true, 4)).toContain("小环回收");
-    expect(guideCopy(false, GUIDE_LARGE_COIL_SEGS)).toContain("盘绕绞杀");
-    expect(guideCopy(true, GUIDE_LARGE_COIL_SEGS)).toContain("盘绕绞杀");
+  it("微引导按设备给出冲刺撞击的操作说明", () => {
+    expect(guideCopy(false)).toContain("按住空格冲刺撞开敌人");
+    expect(guideCopy(true)).toContain("按住冲刺撞开敌人");
   });
 
   it("结算战报去掉 Top 3 已列出的武器", () => {

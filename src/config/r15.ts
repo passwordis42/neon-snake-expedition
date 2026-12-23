@@ -1,21 +1,7 @@
 /** R15：玩法评审落地用的原型数值。全部用于本轮测试，不改手绘素材。 */
 
-export const SMALL_COIL = {
-  samples: 11,
-  maxTrail: 286,
-  minIndexGap: 8,
-  closeDist: 58,
-  minArea: 4200,
-  damage: 12,
-  slowMul: 0.6,
-  slowDur: 1,
-  cooldown: 3,
-  largeWait: 0.25,
-} as const;
-
 export const CONTACT = {
   interval: 0.35,
-  ramDamage: 16,
 } as const;
 
 export const BLADE_HIT = {
@@ -67,9 +53,9 @@ export const SUMMONER = {
 export const TUTORIAL = {
   crateAhead: 180,
   crystalArc: 7,
-  trainAt: 8,
-  trainRadius: 48,
-  successUntil: 22,
+  ramAt: 6,
+  ramPack: 5,
+  ramAhead: 230,
   waveLen: 38,
 } as const;
 
@@ -107,9 +93,3 @@ export const SPAWN_SAFE = {
 } as const;
 
 export const CAMERA_LEAD = 0.08;
-
-export const COIL_FEEDBACK = {
-  closeHint: 0.3,
-  hitstop: 0.045,
-  poly: 0.32,
-} as const;

@@ -15,19 +15,19 @@ export const SNAKE_ROLE: Record<SnakeId, string> = {
   neon: "机动突进",
   ember: "熔岩近战",
   volt: "连锁电击",
-  frost: "盘绕控制",
+  frost: "冰冻控制",
   midas: "金币经济",
 };
 
 export const PROTOCOL_BRIEF: Record<ProtocolId, string> = {
   standard: "全属性无修正 · 无负面词条",
-  coil: "盘绕伤+25% 减伤窗+0.15s · 射速-10%",
+  rush: "撞击伤+60% 冲刺回复+15% · 射速-10%",
   firepower: "全伤+15% 暴击+5% · 蛇头生命-15% 冲刺回复-10%",
   tactical: "技能冷却-15% 刷新费-20% 擦弹上限30% · 全伤-10%",
 };
 
 export const FIRST_TOAST_COPY = {
-  coil: "盘绕绞杀达成！",
+  ram: "冲刺撞击！撞击无视护盾",
   graze: "极限擦弹！冲刺冷却缩短",
   gizmo: "地形机关已激活！",
 } as const;

@@ -282,9 +282,11 @@ export class AudioBus {
     this.tone(523, 0.2, "triangle", 0.05);
     this.tone(784, 0.25, "triangle", 0.05);
   }
-  coil(): void {
-    this.tone(70, 0.42, "sawtooth", 0.07, 28);
-    this.tone(140, 0.28, "square", 0.03, 40);
+  ram(): void {
+    this.thr("ram", 70, () => {
+      this.tone(120, 0.16, "sawtooth", 0.07, 38);
+      this.noise(0.09, 0.04, 300);
+    });
   }
   fuse(): void {
     this.tone(180, 0.18, "triangle", 0.04, 520);
@@ -307,7 +309,7 @@ export class AudioBus {
   }
   comboPing(kind: string, combo: number): void {
     this.thr("combo-ping", 140, () => {
-      const base = kind === "part" ? 420 : kind === "coil" ? 520 : kind === "dodge" ? 640 : 480;
+      const base = kind === "part" ? 420 : kind === "ram" ? 520 : kind === "dodge" ? 640 : 480;
       const freq = base + Math.min(12, combo) * 18;
       this.tone(freq, 0.08, "triangle", 0.028, freq * 1.25);
     });

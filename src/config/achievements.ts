@@ -2,7 +2,7 @@
 
 export type AchievementId =
   | "first_win"
-  | "coil_master"
+  | "ram_master"
   | "full_fire"
   | "armor_break"
   | "fusion_master"
@@ -29,7 +29,7 @@ export interface AchievementDef {
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "first_win", name: "初次胜利", desc: "通关第 4 章并击败深渊之眼", goal: 1, souls: 40, evo: 1 },
-  { id: "coil_master", name: "盘绕大师", desc: "单局盘绕绞杀 30 名敌兵", goal: 30, souls: 50, evo: 1 },
+  { id: "ram_master", name: "撞击大师", desc: "单局用冲刺撞击击破 30 名敌兵", goal: 30, souls: 50, evo: 1 },
   { id: "full_fire", name: "火力全开", desc: "激活任意流派 6 件套羁绊", goal: 1, souls: 45, evo: 1 },
   { id: "armor_break", name: "破甲专家", desc: "累计摧毁 5 个 Boss 部位", goal: 5, souls: 55, evo: 1 },
   { id: "fusion_master", name: "融合大师", desc: "合成究极双联炮风暴加特林", goal: 1, souls: 60, evo: 2 },

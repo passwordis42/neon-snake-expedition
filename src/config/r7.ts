@@ -20,13 +20,8 @@ export const ZONE_BANNER: Record<RouteId, string> = {
 export const GUIDE_DURATION = 8;
 
 export const GUIDE_COPY = {
-  desktopSmall: "鼠标/WASD 移动 · 绕圈闭合触发小环回收 · 空格冲刺 · Q/E/R 战术技与大招",
-  desktopLarge: "鼠标/WASD 移动 · 绕圈闭合触发盘绕绞杀 · 空格冲刺 · Q/E/R 战术技与大招",
-  mobileSmall: "左侧摇杆移动 · 绕圈触发小环回收 · 右下释放技能",
-  mobileLarge: "左侧摇杆移动 · 绕圈触发盘绕绞杀 · 右下释放技能",
+  desktop: "鼠标/WASD 移动 · 按住空格冲刺撞开敌人 · Q/E/R 战术技与大招",
+  mobile: "左侧摇杆移动 · 按住冲刺撞开敌人 · 右下释放技能",
 } as const;
-
-/** 与左栏小环回收口径一致：短于 18 节走小环，够长后改大环。 */
-export const GUIDE_LARGE_COIL_SEGS = 18;
 
 export const SETTLE_MASK = 0.5;

@@ -16,7 +16,7 @@ export const V2_HAZARDS = ["barricade", "boost_pad", "lava_vent", "warp_gate", "
 export const V2_SEGMENTS = ["tail_thruster", "seg_joint", "tail_neon", "tail_lava", "tail_thunder", "tail_frost", "tail_gold"] as const;
 export const V3_BOSSES_P2 = ["boss_beetle_p2", "boss_furnace_p2", "boss_void_p2", "boss_mech_python_p2", "boss_abyss_eye_p2"] as const;
 export const V3_PARTS = ["part_turret", "part_core", "part_shield_gen", "part_wreck"] as const;
-export const V3_VFX = ["hit_spark", "explosion_ring", "coil_burst", "dash_trail", "shield_dome", "heal_pulse"] as const;
+export const V3_VFX = ["hit_spark", "explosion_ring", "dash_trail", "shield_dome", "heal_pulse"] as const;
 export const V3_PROPS = ["orbital_drop", "black_market"] as const;
 export const V4_CUTINS = ["cutin_boss_beetle", "cutin_boss_furnace", "cutin_boss_void", "cutin_boss_mech_python", "cutin_boss_abyss_eye"] as const;
 export const V4_AURAS = ["aura_frenzy", "aura_split", "aura_fortress", "aura_vamp"] as const;
@@ -32,7 +32,7 @@ export const V8_MEDALS = ["medal_daily"] as const;
 export const V9_VFX = ["mut_emp_field", "mut_mirror_shield", "mut_split_core", "mut_berserk_overdrive"] as const;
 export const V9_MEDALS = ["medal_bounty"] as const;
 export const V9_CUTINS = ["evo_overdrive_banner"] as const;
-export const V10_PROTO_MEDALS = ["proto_standard", "proto_coil", "proto_firepower", "proto_tactical"] as const;
+export const V10_PROTO_MEDALS = ["proto_standard", "proto_rush", "proto_firepower", "proto_tactical"] as const;
 export const V10_VFX = ["boss_weakpoint_reticle"] as const;
 
 export const REQUIRED_HANDDRAWN = [

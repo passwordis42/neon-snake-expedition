@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { COIL, MOVE } from "../src/config/movement";
+import { MOVE } from "../src/config/movement";
 import { GRAZE } from "../src/config/r11";
-import { JUICE } from "../src/config/r6";
 import { PROTOCOLS } from "../src/config/r12";
 import { parseSettings } from "../src/gameplay/settings";
 import { SAVE_KEY_V3, loadAndMigrate, parseV3 } from "../src/save/migrate";
@@ -13,7 +12,6 @@ import {
   additiveMul,
   applyTurnFeel,
   bossReticleTargets,
-  coilGuardDuration,
   dashRegenWithProtocol,
   grazeUltCapOf,
   headHpWithProtocol,
@@ -47,9 +45,9 @@ describe("R12 核心协议、天气、战报与手感", () => {
   it("四套协议正负数值精确，每日挑战强制标准协议", () => {
     expect(PROTOCOLS.standard.dmgAdd).toBe(0);
     expect(PROTOCOLS.standard.rateAdd).toBe(0);
-    expect(PROTOCOLS.coil.coilDmgAdd).toBe(0.25);
-    expect(PROTOCOLS.coil.coilGuardAdd).toBe(0.15);
-    expect(PROTOCOLS.coil.rateAdd).toBe(-0.1);
+    expect(PROTOCOLS.rush.ramDmgAdd).toBe(0.6);
+    expect(PROTOCOLS.rush.dashRegenAdd).toBe(0.15);
+    expect(PROTOCOLS.rush.rateAdd).toBe(-0.1);
     expect(PROTOCOLS.firepower.dmgAdd).toBe(0.15);
     expect(PROTOCOLS.firepower.critAdd).toBe(0.05);
     expect(PROTOCOLS.firepower.headHpAdd).toBe(-0.15);
@@ -59,7 +57,6 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(PROTOCOLS.tactical.grazeUltCap).toBe(30);
     expect(PROTOCOLS.tactical.dmgAdd).toBe(-0.1);
 
-    expect(coilGuardDuration(protocolOf("coil"))).toBeCloseTo(JUICE.coilGuard + 0.15);
     expect(headHpWithProtocol(180, protocolOf("firepower"))).toBe(153);
     expect(dashRegenWithProtocol(MOVE.dashRegen, protocolOf("firepower"))).toBeCloseTo(MOVE.dashRegen * 0.9);
     expect(skillCooldown(18, protocolOf("tactical"))).toBeCloseTo(15.3);
@@ -67,7 +64,7 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(grazeUltCapOf(protocolOf("tactical"))).toBe(30);
     expect(grazeUltCapOf(protocolOf("standard"))).toBe(25);
 
-    expect(activeProtocol("coil", true).id).toBe("standard");
+    expect(activeProtocol("rush", true).id).toBe("standard");
     expect(activeProtocol("firepower", false).id).toBe("firepower");
     expect(parseProtocolId("nope")).toBe("standard");
     expect(parseProtocolId(undefined)).toBe("standard");
@@ -77,14 +74,14 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(additiveMul(1.18, 0.15)).toBeCloseTo(1.33);
     expect(1.18 * 1.15).toBeGreaterThan(additiveMul(1.18, 0.15));
     expect(protocolDmgMul(1.1, protocolOf("firepower"), 0.12, 0.04)).toBeCloseTo(1.1 + 0.15 + 0.12 + 0.04);
-    expect(protocolRateMul(1.1, protocolOf("coil"), 0.18, 0.05)).toBeCloseTo(1.1 - 0.1 + 0.18 + 0.05);
+    expect(protocolRateMul(1.1, protocolOf("rush"), 0.18, 0.05)).toBeCloseTo(1.1 - 0.1 + 0.18 + 0.05);
 
     const storage = new Mem();
     storage.setItem(SAVE_KEY_V3, JSON.stringify({ version: 3, souls: 21, meta: {}, chars: { neon: true }, char: "neon", sound: true, stats: {}, evos: {} }));
     const migrated = loadAndMigrate(storage);
     expect(migrated.selectedProtocol).toBe("standard");
     expect(parseV3({ version: 3, selectedProtocol: "tactical" }).selectedProtocol).toBe("tactical");
-    expect(parseV3({ version: 3, selectedProtocol: "coil_protocol" }).selectedProtocol).toBe("standard");
+    expect(parseV3({ version: 3, selectedProtocol: "removed_protocol" }).selectedProtocol).toBe("standard");
   });
 
   it("四章天气对象池固定容量，低动效降采样 25% 且可静默", () => {
@@ -118,12 +115,12 @@ describe("R12 核心协议、天气、战报与手感", () => {
   });
 
   it("武器伤害 Top 3 占比、转向手感与弱点准星/低血量判定", () => {
-    const top = topWeaponShares({ blaster: 50, tesla: 30, coil: 15, subgun: 5, frost: 0 }, 3);
+    const top = topWeaponShares({ blaster: 50, tesla: 30, ram: 15, subgun: 5, frost: 0 }, 3);
     expect(top).toHaveLength(3);
     expect(top[0].id).toBe("blaster");
     expect(top[0].pct).toBeCloseTo(0.5);
     expect(top[1].id).toBe("tesla");
-    expect(top[2].id).toBe("coil");
+    expect(top[2].id).toBe("ram");
     expect(top.reduce((a, r) => a + r.pct, 0)).toBeCloseTo(0.95);
 
     expect(turnOmegaMul("standard")).toBe(1);
@@ -132,7 +129,6 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(applyTurnFeel(turnOmega(false, 0, 1), "agile")).toBeCloseTo(turnOmega(false, 0, 1) * 1.28);
     expect(turnFeelPreservesCombat()).toBe(true);
     expect(MOVE.baseSpeed).toBe(240);
-    expect(COIL.closeDist).toBe(58);
     expect(GRAZE.edgeDist).toBe(28);
     expect(parseSettings({ turnFeel: "agile", reduceMotion: true }).turnFeel).toBe("agile");
     expect(parseSettings({}).reduceMotion).toBe(false);

@@ -1,4 +1,4 @@
-/** 策划案 v1.0：开放竞技场、移动与盘绕绞杀 */
+/** 策划案 v1.0：开放竞技场、移动与冲刺撞击 */
 
 export const ARENA = {
   width: 3600,
@@ -30,15 +30,19 @@ export const TRAIL = {
   maxPoints: 2400,
 } as const;
 
-export const COIL = {
-  minSegments: 8,
-  minArea: 22000,
-  cooldown: 4,
-  closeDist: 58,
-  previewDist: 75,
-  baseDamage: 120,
-  damagePerSeg: 18,
-  executeHpRatio: 0.25,
+/** 冲刺撞击：冲刺中的蛇头是一件武器，撞谁、花多少能量由玩家决定。 */
+export const RAM = {
+  baseDamage: 34,
+  damagePerWave: 7,
+  cooldown: 0.45,
+  reach: 12,
+  knock: 520,
+  perkAdd: 0.6,
+  energyLight: 3,
+  energyHeavy: 9,
+  frostFreeze: 1.5,
+  volleyHits: 3,
+  highlightHits: 3,
 } as const;
 
 export const SUBGUN = {

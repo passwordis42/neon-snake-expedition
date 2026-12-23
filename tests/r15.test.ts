@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVOS } from "../src/config/weapons";
-import { COIL } from "../src/config/movement";
-import { detectCoilFromBody } from "../src/gameplay/coil";
 import { applyFusionPlan, planFusionById } from "../src/gameplay/fusion";
-import { PathTrail, sampleBody } from "../src/gameplay/path";
 import {
   advancePlanShots,
   applyShopReroll,
@@ -24,20 +21,6 @@ import {
 } from "../src/gameplay/r15";
 import { protocolOf } from "../src/gameplay/r12";
 import type { SegKind } from "../src/config/segments";
-
-function circleBody(segCount: number, radius: number) {
-  const kinds: SegKind[] = Array.from({ length: segCount }, (_, i) => (i === 0 ? "head" : "normal"));
-  const trail = new PathTrail();
-  const cx = 800;
-  const cy = 800;
-  trail.reset(cx + radius, cy);
-  const steps = Math.ceil((Math.PI * 2 * radius) / 4) + 80;
-  for (let i = 1; i <= steps; i++) {
-    const a = (i * 4) / radius;
-    trail.push(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
-  }
-  return sampleBody(trail, kinds).map((p) => ({ x: p.x, y: p.y }));
-}
 
 describe("R15 流程与资产", () => {
   it("合体后失效的 Lv5 分支会被丢掉，究极武器没有分支选项", () => {
@@ -148,23 +131,5 @@ describe("R15 流程与资产", () => {
         false,
       ),
     ).toBe(0);
-  });
-});
-
-describe("真实移动轨迹闭合", () => {
-  it("17 节半径 81 面积不足", () => {
-    const body = circleBody(17, 81);
-    expect(detectCoilFromBody(body, COIL.minSegments, COIL.minArea, COIL.closeDist)).toBeNull();
-  });
-
-  it("18 节半径 85 可以闭合", () => {
-    const body = circleBody(18, 85);
-    const hit = detectCoilFromBody(body, COIL.minSegments, COIL.minArea, COIL.closeDist);
-    expect(hit).not.toBeNull();
-  });
-
-  it("18 节半径 89 缺口过大", () => {
-    const body = circleBody(18, 89);
-    expect(detectCoilFromBody(body, COIL.minSegments, COIL.minArea, COIL.closeDist)).toBeNull();
   });
 });

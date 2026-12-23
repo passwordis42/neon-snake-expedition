@@ -5,10 +5,10 @@ const SVG = (inner: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">${inner}</svg>`;
 
 export const CHIP_ICONS: Record<ChipId, string> = {
-  coil_volley: SVG(`<polygon points="8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8"/><path d="M7 12h10M12 7v10"/>`),
-  coil_cd: SVG(`<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/>`),
-  coil_heal: SVG(`<polygon points="8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8"/><path d="M12 8v8M8 12h8"/>`),
-  coil_shock: SVG(`<path d="M13 2L5 13h6l-1 9 9-12h-6z"/>`),
+  ram_volley: SVG(`<polygon points="8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8"/><path d="M7 12h10M12 7v10"/>`),
+  ram_breaker: SVG(`<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/>`),
+  ram_siphon: SVG(`<polygon points="8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8"/><path d="M12 8v8M8 12h8"/>`),
+  ram_shock: SVG(`<path d="M13 2L5 13h6l-1 9 9-12h-6z"/>`),
   last_stand: SVG(`<polygon points="12 3 21 20 3 20"/><path d="M12 9v5M12 17h.01"/>`),
   heavy_shield: SVG(`<polygon points="12 2 20 5 20 13 12 22 4 13 4 5"/><path d="M12 8v7"/>`),
   auto_nanobot: SVG(`<rect x="5" y="7" width="14" height="10"/><path d="M9 7V4h6v3M8 12h8"/>`),

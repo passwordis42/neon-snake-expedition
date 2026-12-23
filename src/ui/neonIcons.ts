@@ -11,7 +11,6 @@ export type NeonIconId =
   | 'paralyzed'
   | 'repair-wrench'
   | 'fusion-3to1'
-  | 'coil-strangle'
   | 'wp-pulse'
   | 'wp-shotgun'
   | 'wp-laser'
@@ -58,7 +57,6 @@ export const NEON_ICONS: Record<NeonIconId, string> = {
   'paralyzed': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 3 22 20 2 20" fill="currentColor" fill-opacity="0.2"/><polygon points="12 3 22 20 2 20"/><path d="M13 8l-3 5h4l-2 4"/></svg>`,
   'repair-wrench': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M14.5 4.5a4.5 4.5 0 0 0-5.4 5.9L4 15.5 8.5 20l5.1-5.1a4.5 4.5 0 0 0 5.9-5.4l-2.8 2.8-2.8-2.8 2.8-2.8z" fill="currentColor" fill-opacity="0.16"/><path d="M14.5 4.5a4.5 4.5 0 0 0-5.4 5.9L4 15.5 8.5 20l5.1-5.1a4.5 4.5 0 0 0 5.9-5.4l-2.8 2.8-2.8-2.8 2.8-2.8z"/></svg>`,
   'fusion-3to1': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="4" width="5" height="5"/><rect x="3" y="15" width="5" height="5"/><rect x="9" y="9.5" width="4" height="5"/><path d="M8 6.5h4l3 3.5M8 17.5h4l3-3.5"/><polygon points="16 7 21 12 16 17" fill="currentColor" fill-opacity="0.24"/><polygon points="16 7 21 12 16 17"/></svg>`,
-  'coil-strangle': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8" stroke-dasharray="4 2"/><polygon points="10 8 14 8 16 10 16 14 14 16 10 16 8 14 8 10" fill="currentColor" fill-opacity="0.2"/><path d="M12 10v4M10 12h4"/></svg>`,
   'wp-pulse': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 10h11l3 2-3 2H3z" fill="currentColor" fill-opacity="0.18"/><path d="M3 10h11l3 2-3 2H3zM18 12h4M6 14v5h3"/></svg>`,
   'wp-shotgun': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 10h10v4H3z" fill="currentColor" fill-opacity="0.18"/><path d="M3 10h10v4H3zM15 12l6-4M15 12h6M15 12l6 4"/></svg>`,
   'wp-laser': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="3 9 10 9 12 12 10 15 3 15" fill="currentColor" fill-opacity="0.2"/><polygon points="3 9 10 9 12 12 10 15 3 15"/><line x1="12" y1="12" x2="22" y2="12"/><path d="M15 7l2 2M15 17l2-2"/></svg>`,

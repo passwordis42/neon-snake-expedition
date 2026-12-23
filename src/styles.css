@@ -253,9 +253,6 @@ html.reduce-motion .title-emblem { animation: none; }
   display: inline-block; margin-left: 4px; padding: 0 5px; font-size: 10px; font-family: var(--font-mono);
   border: 1px solid rgba(255,255,255,0.28); color: #e2e8f0; background: rgba(255,255,255,0.06);
 }
-.hud-coil { margin-top: 8px; font-size: 12px; font-weight: 800; }
-.hud-coil.ready { color: #3dffd0; }
-.hud-coil.cool { color: #64748b; }
 .hud-res { display: flex; gap: 8px; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .res-gold { color: #f59e0b; }
 .res-score { color: #22d3ee; }
@@ -564,7 +561,7 @@ html.reduce-motion .title-emblem { animation: none; }
   .hud-label { font-size: 10px; margin: 0; }
   .hud-meter { margin-top: 4px; gap: 3px; }
   .hud-tl .hud-kicker { margin-bottom: 2px; }
-  .hud-coil, .hud-res, .chip-tray { margin-top: 4px; }
+  .hud-res, .chip-tray { margin-top: 4px; }
   .bar { height: 10px; margin-top: 0; }
   .hud-tr { top: 8px; right: 8px; width: auto; max-width: min(220px, 52vw); }
   .hud-tc { top: 8px; max-width: 46vw; font-size: 12px; }
@@ -672,12 +669,10 @@ html.reduce-motion .title-emblem { animation: none; }
   .hud-tl .hud-label { font-size: 10px; }
   .hud-tl .hud-meter { margin-top: 0; }
   .hud-tl .hud-ult,
-  .hud-tl .hud-coil,
   .hud-tl .synergy-bar,
   .hud-tl .chip-tray,
   .hud-tl .hud-evo,
   .hud-tl .chip-tip { grid-column: 1 / -1; }
-  .hud-tl .hud-coil { margin-top: 2px; font-size: 11px; }
   .hud-tc { top: 8px; max-width: 34vw; }
   .hud-tr { max-width: min(240px, 42vw); }
   .hud-bc { bottom: 4px; width: fit-content; max-width: min(520px, 62vw); }

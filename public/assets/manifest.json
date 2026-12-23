@@ -1192,20 +1192,6 @@
       "png": "png/vfx/explosion_ring.png",
       "webp_bytes": 24354
     },
-    "vfx/coil_burst": {
-      "size": [
-        384,
-        384
-      ],
-      "facing_deg": 0,
-      "pivot": [
-        0.5,
-        0.5
-      ],
-      "webp": "webp/vfx/coil_burst.webp",
-      "png": "png/vfx/coil_burst.png",
-      "webp_bytes": 64434
-    },
     "vfx/dash_trail": {
       "size": [
         256,
@@ -1926,17 +1912,6 @@
       "facing_deg": null,
       "alpha": true
     },
-    "medals/proto_coil": {
-      "category": "medals",
-      "key": "proto_coil",
-      "pack": "v10",
-      "webp": "webp/medals/proto_coil.webp",
-      "png": "png/medals/proto_coil.png",
-      "width": 256,
-      "height": 256,
-      "facing_deg": null,
-      "alpha": true
-    },
     "medals/proto_firepower": {
       "category": "medals",
       "key": "proto_firepower",
@@ -1969,6 +1944,17 @@
       "height": 256,
       "facing_deg": null,
       "alpha": true
+    },
+    "medals/proto_rush": {
+      "category": "medals",
+      "key": "proto_rush",
+      "pack": "v10",
+      "webp": "webp/medals/proto_rush.webp",
+      "png": "png/medals/proto_rush.png",
+      "width": 256,
+      "height": 256,
+      "facing_deg": null,
+      "alpha": true
     }
   },
   "summary": {
@@ -1979,7 +1965,7 @@
   },
   "v2_count": 44,
   "v2_webp_bytes": 786476,
-  "v3_count": 13,
+  "v3_count": 12,
   "v3_webp_bytes": 398796,
-  "total_assets": 157
+  "total_assets": 156
 }

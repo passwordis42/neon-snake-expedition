@@ -1,6 +1,6 @@
 /** R12：核心协议、四章天气、转向手感与战场反馈 */
 
-export type ProtocolId = "standard" | "coil" | "firepower" | "tactical";
+export type ProtocolId = "standard" | "rush" | "firepower" | "tactical";
 
 export type TurnFeel = "standard" | "agile";
 
@@ -14,8 +14,7 @@ export interface ProtocolDef {
   dmgAdd: number;
   rateAdd: number;
   critAdd: number;
-  coilDmgAdd: number;
-  coilGuardAdd: number;
+  ramDmgAdd: number;
   headHpAdd: number;
   dashRegenAdd: number;
   skillCdAdd: number;
@@ -23,7 +22,7 @@ export interface ProtocolDef {
   grazeUltCap: number;
 }
 
-export const PROTOCOL_IDS: ProtocolId[] = ["standard", "coil", "firepower", "tactical"];
+export const PROTOCOL_IDS: ProtocolId[] = ["standard", "rush", "firepower", "tactical"];
 
 export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
   standard: {
@@ -34,26 +33,24 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     dmgAdd: 0,
     rateAdd: 0,
     critAdd: 0,
-    coilDmgAdd: 0,
-    coilGuardAdd: 0,
+    ramDmgAdd: 0,
     headHpAdd: 0,
     dashRegenAdd: 0,
     skillCdAdd: 0,
     shopRerollAdd: 0,
     grazeUltCap: 25,
   },
-  coil: {
-    id: "coil",
-    name: "盘绕",
-    plus: "盘绕伤害 +25% · 闭合减伤窗 +0.15s",
+  rush: {
+    id: "rush",
+    name: "突袭",
+    plus: "冲刺撞击伤害 +60% · 冲刺回复 +15%",
     minus: "武器射速 -10%",
     dmgAdd: 0,
     rateAdd: -0.1,
     critAdd: 0,
-    coilDmgAdd: 0.25,
-    coilGuardAdd: 0.15,
+    ramDmgAdd: 0.6,
     headHpAdd: 0,
-    dashRegenAdd: 0,
+    dashRegenAdd: 0.15,
     skillCdAdd: 0,
     shopRerollAdd: 0,
     grazeUltCap: 25,
@@ -66,8 +63,7 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     dmgAdd: 0.15,
     rateAdd: 0,
     critAdd: 0.05,
-    coilDmgAdd: 0,
-    coilGuardAdd: 0,
+    ramDmgAdd: 0,
     headHpAdd: -0.15,
     dashRegenAdd: -0.1,
     skillCdAdd: 0,
@@ -82,8 +78,7 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     dmgAdd: -0.1,
     rateAdd: 0,
     critAdd: 0,
-    coilDmgAdd: 0,
-    coilGuardAdd: 0,
+    ramDmgAdd: 0,
     headHpAdd: 0,
     dashRegenAdd: 0,
     skillCdAdd: -0.15,

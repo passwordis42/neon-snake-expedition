@@ -183,9 +183,9 @@ export function mirrorShieldMul(input: {
   fromY?: number;
   ex: number;
   ey: number;
-  coil?: boolean;
+  ram?: boolean;
 }): number {
-  if (input.coil) return MIRROR_SHIELD.breakMul;
+  if (input.ram) return MIRROR_SHIELD.breakMul;
   if (input.fromX === undefined || input.fromY === undefined) return 1;
   const front = isFrontHit(input.enemyAng, input.fromX, input.fromY, input.ex, input.ey, MIRROR_SHIELD.frontArc);
   return front ? 1 - MIRROR_SHIELD.frontDr : MIRROR_SHIELD.breakMul;

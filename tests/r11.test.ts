@@ -94,7 +94,7 @@ describe("R11 精英突变、赏金合约、擦弹与平衡", () => {
 
     expect(mirrorShieldMul({ enemyAng: 0, fromX: 12, fromY: 0, ex: 0, ey: 0 })).toBeCloseTo(1 - MIRROR_SHIELD.frontDr);
     expect(mirrorShieldMul({ enemyAng: 0, fromX: -12, fromY: 0, ex: 0, ey: 0 })).toBeCloseTo(MIRROR_SHIELD.breakMul);
-    expect(mirrorShieldMul({ enemyAng: 0, fromX: 12, fromY: 0, ex: 0, ey: 0, coil: true })).toBeCloseTo(1.6);
+    expect(mirrorShieldMul({ enemyAng: 0, fromX: 12, fromY: 0, ex: 0, ey: 0, ram: true })).toBeCloseTo(1.6);
 
     const spawned = splitCoreSpawn({ hp: 80, maxHp: 80, spd: 90, r: 18, x: 40, y: 50 });
     expect(SPLIT_CORE.count).toBe(2);
@@ -125,11 +125,11 @@ describe("R11 精英突变、赏金合约、擦弹与平衡", () => {
     const fail = tickBounty({ ...b, progress: 1 }, 20);
     expect(fail.failed).toBe(true);
     expect(fail.done).toBe(false);
-    let coil = createBounty(2, () => 0);
-    coil = { ...coil, id: "coil_kill_5", goal: 5, progress: 0 };
-    coil = bumpBounty(coil, "coil_kill_5", 5);
-    expect(coil.done).toBe(true);
-    expect(bumpBounty(coil, "elite_hunter", 2).progress).toBe(5);
+    let ram = createBounty(2, () => 0);
+    ram = { ...ram, id: "ram_kill_5", goal: 5, progress: 0 };
+    ram = bumpBounty(ram, "ram_kill_5", 5);
+    expect(ram.done).toBe(true);
+    expect(bumpBounty(ram, "elite_hunter", 2).progress).toBe(5);
 
     expect(shouldStartBounty({ wave: 1, chapterDone: false, eventTriggered: false, eventTried: true, alreadyActive: false, bossWave: false })).toBe(true);
     expect(shouldStartBounty({ wave: 1, chapterDone: false, eventTriggered: true, eventTried: true, alreadyActive: false, bossWave: false })).toBe(false);

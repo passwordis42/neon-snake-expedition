@@ -29,10 +29,10 @@ export interface ComboState {
   max: number;
 }
 
-export type HighlightKind = "coil" | "dodge" | "part" | "clear";
+export type HighlightKind = "ram" | "dodge" | "part" | "clear";
 
 export const HIGHLIGHT_COPY: Record<HighlightKind, string> = {
-  coil: "连环绞杀",
+  ram: "连环冲撞",
   dodge: "完美闪避",
   part: "部位破甲",
   clear: "极速清场",
@@ -193,6 +193,6 @@ export function partBrokenLabel(broken: boolean): string {
 }
 
 export function highlightPitch(kind: HighlightKind, combo: number): number {
-  const base = kind === "part" ? 420 : kind === "coil" ? 520 : kind === "dodge" ? 640 : 480;
+  const base = kind === "part" ? 420 : kind === "ram" ? 520 : kind === "dodge" ? 640 : 480;
   return base + Math.min(12, combo) * 18;
 }

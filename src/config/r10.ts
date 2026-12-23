@@ -5,7 +5,7 @@ import type { SnakeId } from "./snakes";
 export type DailyAffixTone = "positive" | "challenge";
 
 export type DailyAffixId =
-  | "coil_surge"
+  | "ram_surge"
   | "chip_start"
   | "dash_cool"
   | "early_fuse"
@@ -22,7 +22,7 @@ export interface DailyAffixDef {
 }
 
 export const DAILY_POSITIVE: DailyAffixDef[] = [
-  { id: "coil_surge", name: "盘绕狂潮", desc: "盘绕绞杀伤害 +35%", tone: "positive" },
+  { id: "ram_surge", name: "冲撞狂潮", desc: "冲刺撞击伤害 +60%", tone: "positive" },
   { id: "chip_start", name: "芯片洪流", desc: "开局自带 2 枚芯片", tone: "positive" },
   { id: "dash_cool", name: "极速超频", desc: "冲刺冷却 -40%", tone: "positive" },
   { id: "early_fuse", name: "早熟熔炉", desc: "融合门槛降至 6", tone: "positive" },
@@ -44,7 +44,7 @@ export const DAILY_AFFIX_BY_ID: Record<DailyAffixId, DailyAffixDef> = Object.fro
 export const DAILY_RULES = {
   heat: 0,
   firstClearSouls: 200,
-  coilMul: 1.35,
+  ramMul: 1.6,
   startChips: 2,
   dashCdMul: 0.6,
   fuseThreshold: 6,
@@ -87,7 +87,6 @@ export const CRIT_FLOAT = {
 } as const;
 
 export const SPEEDLINE = {
-  coilKills: 4,
   comboA: 25,
   comboB: 50,
   dur: 0.42,

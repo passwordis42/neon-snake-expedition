@@ -93,8 +93,8 @@ describe("R10 每日挑战、地形机关与详情速查", () => {
     expect(nextDay.save.totalDays).toBe(2);
     expect(DAILY_RULES.firstClearSouls).toBe(200);
     expect(DAILY_RULES.heat).toBe(0);
-    const mods = dailyModsOf(["coil_surge", "shop_limit"]);
-    expect(mods.coilMul).toBeCloseTo(1.35);
+    const mods = dailyModsOf(["ram_surge", "shop_limit"]);
+    expect(mods.ramMul).toBeCloseTo(1.6);
     expect(mods.shopBuyLimit).toBe(2);
   });
 
@@ -102,12 +102,12 @@ describe("R10 每日挑战、地形机关与详情速查", () => {
     expect(capacitorDamage(0)).toBe(45);
     expect(capacitorDamage(3)).toBe(63);
     const cap = createGizmo(1, "capacitor", 980, 620);
-    expect(tickCapacitor(cap, { dt: 0.2, near: true, coiled: false, chargedByShot: false }).fired).toBe(false);
-    expect(tickCapacitor(cap, { dt: 0.1, near: false, coiled: true, chargedByShot: false }).fired).toBe(true);
+    expect(tickCapacitor(cap, { dt: 0.2, near: true, chargedByShot: false }).fired).toBe(false);
+    expect(tickCapacitor(cap, { dt: 0.1, near: false, chargedByShot: true }).fired).toBe(true);
     expect(cap.cd).toBe(GIZMO.capacitor.cd);
-    expect(tickCapacitor(cap, { dt: 0.1, near: true, coiled: true, chargedByShot: true }).fired).toBe(false);
+    expect(tickCapacitor(cap, { dt: 0.1, near: true, chargedByShot: true }).fired).toBe(false);
     cap.cd = 0;
-    expect(tickCapacitor(cap, { dt: 0.1, near: false, coiled: false, chargedByShot: true }).fired).toBe(true);
+    expect(tickCapacitor(cap, { dt: 0.1, near: false, chargedByShot: true }).fired).toBe(true);
 
     const vent = createGizmo(2, "heatvent", 2620, 620);
     vent.t = 0;
@@ -169,10 +169,9 @@ describe("R10 每日挑战、地形机关与详情速查", () => {
     expect(gun.school).toBe("动能");
     expect(gun.lv3).toContain("穿甲脉冲");
     expect(gun.active).toContain("穿甲脉冲");
-    expect(inspectChipCard("coil_cd").name).toBe("高速绞杀芯片");
-    expect(shouldSpeedLines(4, 10, 9)).toBe(true);
-    expect(shouldSpeedLines(2, 25, 24)).toBe(true);
-    expect(shouldSpeedLines(2, 50, 49)).toBe(true);
-    expect(shouldSpeedLines(1, 12, 11)).toBe(false);
+    expect(inspectChipCard("ram_breaker").name).toBe("破障芯片");
+    expect(shouldSpeedLines(25, 24)).toBe(true);
+    expect(shouldSpeedLines(50, 49)).toBe(true);
+    expect(shouldSpeedLines(12, 11)).toBe(false);
   });
 });
