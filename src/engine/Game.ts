@@ -677,6 +677,7 @@ export class Game {
   runRng: () => number = Math.random;
   inspectHtml = "";
   inspectHold = false;
+  inspectHideTimer = 0;
   speedLineT = 0;
   comboPrev = 0;
   lastDaily = false;
@@ -6954,6 +6955,7 @@ export class Game {
 
   showInspect(kind: "weapon" | "chip" | "seg", arg: string, fromHover = false): void {
     if (fromHover && this.inspectHold) return;
+    window.clearTimeout(this.inspectHideTimer);
     if (!fromHover) this.inspectHold = false;
     const close = `<button type="button" class="alt inspect-close" data-act="inspectClose">关闭</button>`;
     const wrap = (html: string) => `<div class="inspect-layer">${html.replace(/<\/div>\s*$/, `${close}</div>`)}</div>`;
@@ -6974,7 +6976,8 @@ export class Game {
   }
 
   scheduleInspectHide(): void {
-    window.setTimeout(() => {
+    window.clearTimeout(this.inspectHideTimer);
+    this.inspectHideTimer = window.setTimeout(() => {
       const layer = document.getElementById("inspectLayer");
       if (layer?.matches(":hover")) return;
       this.inspectHold = false;

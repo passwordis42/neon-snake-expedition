@@ -70,7 +70,6 @@
 .snake-card.sel .nm { color: var(--snake); }
 .snake-role { font-size: 11px; line-height: 1.3; color: var(--text-2); }
 .snake-state { font-size: 11px; color: var(--text-3); font-family: var(--font-num); }
-.snake-card.sel .snake-role { display: none; }
 .snake-dots { display: none; }
 
 .menu-foot { grid-area: help; display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
