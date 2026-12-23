@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -43,6 +43,67 @@ async function boxOf(page: Page, sel: string) {
 
 async function waitAssets(page: Page) {
   await page.waitForFunction(() => (window as unknown as { __NS?: { assetsReady?: () => boolean } }).__NS?.assetsReady?.() === true);
+}
+
+type CdpTouch = { x: number; y: number; id: number };
+
+const cdpSessions = new WeakMap<Page, CDPSession>();
+
+async function cdpSession(page: Page) {
+  const cached = cdpSessions.get(page);
+  if (cached) return cached;
+  const client = await page.context().newCDPSession(page);
+  cdpSessions.set(page, client);
+  return client;
+}
+
+async function cdpTouch(page: Page, type: "touchStart" | "touchMove" | "touchEnd", points: CdpTouch[]) {
+  const client = await cdpSession(page);
+  await client.send("Input.dispatchTouchEvent", {
+    type,
+    touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id })),
+  });
+}
+
+async function startTouchFight(page: Page) {
+  const prev = cdpSessions.get(page);
+  if (prev) await prev.detach().catch(() => undefined);
+  cdpSessions.delete(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+  await page.getByRole("button", { name: "开始远征" }).tap();
+  await page.getByRole("button", { name: "开始" }).tap();
+  await page.waitForTimeout(280);
+}
+
+async function centerOf(page: Page, sel: string) {
+  const box = await page.locator(sel).first().boundingBox();
+  expect(box).toBeTruthy();
+  return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
+}
+
+async function choiceSnapshot(page: Page) {
+  return page.evaluate(() => {
+    const snap = (window as unknown as {
+      __NS: {
+        get: () => {
+          state: string;
+          run: {
+            segs: { weaponId: string | null; weaponLv: number; branch3?: string }[];
+            perks: Record<string, number>;
+            chips: string[];
+          };
+        };
+      };
+    }).__NS.get();
+    return {
+      overlayHidden: document.getElementById("overlay")!.classList.contains("hidden"),
+      heading: document.querySelector("#overlay h2")?.textContent || "",
+      chips: [...(snap.run.chips || [])],
+      branch: snap.run.segs.map((s) => s.branch3 || "").join(","),
+      build: JSON.stringify({ segs: snap.run.segs.map((s) => [s.weaponId, s.weaponLv]), perks: snap.run.perks }),
+    };
+  });
 }
 
 async function assertClean(page: Page, errors: string[], notFound: string[]) {
@@ -1904,6 +1965,163 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(after.heading === "升级" && !after.overlayHidden).toBeFalsy();
     if (info.project.name === "mobile-portrait") await shot(page, "r16_portrait_levelup_tapped.png");
     if (info.project.name === "mobile-landscape") await shot(page, "r16_landscape_levelup_tapped.png");
+  });
+
+  test("R16.1 拖动摇杆保持时第二指可点选升级/分支/芯片卡", async ({ page }, info) => {
+    test.skip(info.project.name === "desktop", "仅竖屏与横屏触屏项目");
+    const kinds = [
+      { kind: "level" as const, heading: "升级", card: ".lv-card", open: "openLevelUp" },
+      { kind: "branch" as const, heading: "特化分支", card: ".branch-card", open: "openBranchSelect" },
+      { kind: "chip" as const, heading: "机甲核心芯片", card: ".chip-card", open: "openChipSelect" },
+    ];
+    for (const item of kinds) {
+      await startTouchFight(page);
+      const stick = await centerOf(page, "#stick");
+      const hold = { id: 1, x: stick.x, y: stick.y };
+      await cdpTouch(page, "touchStart", [hold]);
+      const dragged = { id: 1, x: stick.x + 28, y: stick.y - 18 };
+      await cdpTouch(page, "touchMove", [dragged]);
+      await page.evaluate((open) => {
+        const ns = (window as unknown as { __NS: Record<string, (id?: string) => void> }).__NS;
+        if (open === "openBranchSelect") ns.openBranchSelect("blaster");
+        else ns[open]();
+      }, item.open);
+      await expect(page.getByRole("heading", { name: item.heading })).toBeVisible();
+      const before = await choiceSnapshot(page);
+      const card = await centerOf(page, item.card);
+      const tap = { id: 2, x: card.x, y: card.y };
+      await cdpTouch(page, "touchStart", [dragged, tap]);
+      await cdpTouch(page, "touchEnd", [tap]);
+      await page.waitForTimeout(220);
+      const after = await choiceSnapshot(page);
+      expect(after.heading === item.heading && !after.overlayHidden, `${item.kind} 弹窗应关闭`).toBeFalsy();
+      if (item.kind === "level") expect(after.build).not.toBe(before.build);
+      if (item.kind === "chip") expect(after.chips.join(",")).not.toBe(before.chips.join(","));
+      if (item.kind === "branch") expect(after.branch).not.toBe(before.branch);
+      await cdpTouch(page, "touchEnd", [dragged]);
+    }
+    if (info.project.name === "mobile-portrait") await shot(page, "r16_portrait_stick_hold_choice.png");
+    if (info.project.name === "mobile-landscape") await shot(page, "r16_landscape_stick_hold_choice.png");
+  });
+
+  test("R16.1 触屏点选回归：单指、抖动、旁路按住、滑动不选", async ({ page }, info) => {
+    test.skip(info.project.name === "desktop", "仅竖屏与横屏触屏项目");
+
+    async function openLevel() {
+      await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
+      await expect(page.getByRole("heading", { name: "升级" })).toBeVisible();
+    }
+
+    async function expectLevelPicked(before: Awaited<ReturnType<typeof choiceSnapshot>>) {
+      await page.waitForTimeout(220);
+      const after = await choiceSnapshot(page);
+      expect(after.build).not.toBe(before.build);
+      expect(after.heading === "升级" && !after.overlayHidden).toBeFalsy();
+    }
+
+    await startTouchFight(page);
+    await openLevel();
+    let before = await choiceSnapshot(page);
+    let card = await centerOf(page, ".lv-card");
+    await cdpTouch(page, "touchStart", [{ id: 2, x: card.x, y: card.y }]);
+    await cdpTouch(page, "touchEnd", [{ id: 2, x: card.x, y: card.y }]);
+    await expectLevelPicked(before);
+
+    await startTouchFight(page);
+    await openLevel();
+    before = await choiceSnapshot(page);
+    card = await centerOf(page, ".lv-card");
+    await cdpTouch(page, "touchStart", [{ id: 2, x: card.x, y: card.y }]);
+    await cdpTouch(page, "touchMove", [{ id: 2, x: card.x + 6, y: card.y }]);
+    await cdpTouch(page, "touchEnd", [{ id: 2, x: card.x + 6, y: card.y }]);
+    await expectLevelPicked(before);
+
+    await startTouchFight(page);
+    await openLevel();
+    before = await choiceSnapshot(page);
+    card = await centerOf(page, ".lv-card");
+    await cdpTouch(page, "touchStart", [{ id: 2, x: card.x, y: card.y }]);
+    await cdpTouch(page, "touchMove", [{ id: 2, x: card.x + 14, y: card.y }]);
+    await cdpTouch(page, "touchEnd", [{ id: 2, x: card.x + 14, y: card.y }]);
+    await expectLevelPicked(before);
+
+    await startTouchFight(page);
+    const stick = await centerOf(page, "#stick");
+    await cdpTouch(page, "touchStart", [{ id: 1, x: stick.x, y: stick.y }]);
+    await openLevel();
+    before = await choiceSnapshot(page);
+    card = await centerOf(page, ".lv-card");
+    await cdpTouch(page, "touchStart", [
+      { id: 1, x: stick.x, y: stick.y },
+      { id: 2, x: card.x, y: card.y },
+    ]);
+    await cdpTouch(page, "touchEnd", [{ id: 2, x: card.x, y: card.y }]);
+    await expectLevelPicked(before);
+    await cdpTouch(page, "touchEnd", [{ id: 1, x: stick.x, y: stick.y }]);
+
+    await startTouchFight(page);
+    const boost = await centerOf(page, "#boostBtn");
+    await cdpTouch(page, "touchStart", [{ id: 1, x: boost.x, y: boost.y }]);
+    await openLevel();
+    before = await choiceSnapshot(page);
+    card = await centerOf(page, ".lv-card");
+    await cdpTouch(page, "touchStart", [
+      { id: 1, x: boost.x, y: boost.y },
+      { id: 2, x: card.x, y: card.y },
+    ]);
+    await cdpTouch(page, "touchEnd", [{ id: 2, x: card.x, y: card.y }]);
+    await expectLevelPicked(before);
+    await cdpTouch(page, "touchEnd", [{ id: 1, x: boost.x, y: boost.y }]);
+
+    await startTouchFight(page);
+    const empty = { id: 1, x: 195, y: 280 };
+    await cdpTouch(page, "touchStart", [empty]);
+    await openLevel();
+    before = await choiceSnapshot(page);
+    card = await centerOf(page, ".lv-card");
+    await cdpTouch(page, "touchStart", [empty, { id: 2, x: card.x, y: card.y }]);
+    await cdpTouch(page, "touchEnd", [{ id: 2, x: card.x, y: card.y }]);
+    await expectLevelPicked(before);
+    await cdpTouch(page, "touchEnd", [empty]);
+
+    await startTouchFight(page);
+    await openLevel();
+    before = await choiceSnapshot(page);
+    card = await centerOf(page, ".lv-card");
+    await cdpTouch(page, "touchStart", [{ id: 2, x: card.x, y: card.y }]);
+    await cdpTouch(page, "touchMove", [{ id: 2, x: card.x + 28, y: card.y + 8 }]);
+    await cdpTouch(page, "touchEnd", [{ id: 2, x: card.x + 28, y: card.y + 8 }]);
+    await page.waitForTimeout(220);
+    const swiped = await choiceSnapshot(page);
+    expect(swiped.heading).toBe("升级");
+    expect(swiped.overlayHidden).toBeFalsy();
+    expect(swiped.build).toBe(before.build);
+  });
+
+  test("R16.1 桌面鼠标点击与键盘 1/2/3 仍可选卡", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "仅桌面项目");
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(280);
+    await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
+    await expect(page.getByRole("heading", { name: "升级" })).toBeVisible();
+    const before = await choiceSnapshot(page);
+    await page.locator(".lv-card").first().click();
+    await page.waitForTimeout(180);
+    let after = await choiceSnapshot(page);
+    expect(after.build).not.toBe(before.build);
+    expect(after.heading === "升级" && !after.overlayHidden).toBeFalsy();
+
+    await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
+    await expect(page.getByRole("heading", { name: "升级" })).toBeVisible();
+    const beforeKey = await choiceSnapshot(page);
+    await page.keyboard.press("Digit2");
+    await page.waitForTimeout(180);
+    after = await choiceSnapshot(page);
+    expect(after.build).not.toBe(beforeKey.build);
+    expect(after.heading === "升级" && !after.overlayHidden).toBeFalsy();
   });
 
   test("标题页操作提示：桌面键鼠与手机摇杆分流", async ({ page }, info) => {

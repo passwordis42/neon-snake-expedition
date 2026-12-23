@@ -744,6 +744,7 @@ export class Game {
   combatToasts: CombatToastQueue = createToastQueue();
   actionGate: ActionGate = createActionGate();
   overlayTouch: { id: number; x: number; y: number } | null = null;
+  overlayFingers = new Map<number, { x: number; y: number; dragged: boolean }>();
   suppressOverlayClick = false;
   suppressOverlayClickTimer = 0;
   pausedByHide = false;
@@ -1004,6 +1005,7 @@ export class Game {
       if (e.pointerType === "mouse") return;
       const start = this.overlayTouch;
       this.overlayTouch = null;
+      if (this.suppressOverlayClick) return;
       if (!start || start.id !== e.pointerId) return;
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 16) return;
       const el = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
@@ -1014,6 +1016,52 @@ export class Game {
     overlay.addEventListener("pointercancel", () => {
       this.overlayTouch = null;
     });
+    overlay.addEventListener(
+      "touchstart",
+      (e) => {
+        for (const t of e.changedTouches) {
+          this.overlayFingers.set(t.identifier, { x: t.clientX, y: t.clientY, dragged: false });
+        }
+      },
+      { passive: true },
+    );
+    overlay.addEventListener(
+      "touchmove",
+      (e) => {
+        for (const t of e.changedTouches) {
+          const start = this.overlayFingers.get(t.identifier);
+          if (!start) continue;
+          if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 16) start.dragged = true;
+        }
+      },
+      { passive: true },
+    );
+    overlay.addEventListener(
+      "touchend",
+      (e) => {
+        const pointerOwned = !!this.overlayTouch || this.suppressOverlayClick;
+        let picked: HTMLElement | null = null;
+        for (const t of e.changedTouches) {
+          const start = this.overlayFingers.get(t.identifier);
+          this.overlayFingers.delete(t.identifier);
+          if (pointerOwned || picked || !start || start.dragged) continue;
+          if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 16) continue;
+          const el = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
+          if (el) picked = el;
+        }
+        if (!picked) return;
+        this.armOverlayClickSuppress();
+        this.onAct(picked.dataset.act || "", picked.dataset.arg || "");
+      },
+      { passive: true },
+    );
+    overlay.addEventListener(
+      "touchcancel",
+      (e) => {
+        for (const t of e.changedTouches) this.overlayFingers.delete(t.identifier);
+      },
+      { passive: true },
+    );
     overlay.addEventListener("click", (e) => {
       if (this.suppressOverlayClick) {
         this.suppressOverlayClick = false;
