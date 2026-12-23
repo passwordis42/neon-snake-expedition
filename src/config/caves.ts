@@ -48,6 +48,8 @@ export const BRACE = { gap: 26, mul: 0.5 } as const;
 export const BULKY_ROOM = 72;
 
 export const HUNT = {
+  /** 重甲、举盾卫在岩边挪不开身时的速度倍率 */
+  bulkySlow: 0.6,
   /** 寻路网格与刷新间隔 */
   refresh: 0.25,
   sightEvery: 0.16,
@@ -56,6 +58,8 @@ export const HUNT = {
   flankAhead: 300,
   /** 目标进洞后在洞口外多远守候 */
   gather: 210,
+  /** 守洞口的敌人偏离出洞方向的角度 */
+  guardAng: 0.85,
   /** 射手丢失视线多久后往最后看见的位置投弹 */
   lobAfter: 2.2,
   lobEvery: 5.5,

@@ -2980,7 +2980,13 @@ export class Game {
 
   /** 机关和危险区避开岩体与山洞，挪到最近的空地。 */
   clearRocks(rocks: RockLayout): void {
-    const ground = { ...emptyTerrain(), walls: rocks.rocks.flatMap((r) => r.walls), caves: rocks.caves };
+    // 洞口外的一段也留空，出洞时不会踩进传送门或机关
+    const aprons = rocks.caves.flatMap((c) => c.mouths).map((m): Wall => {
+      const x = m.x + Math.cos(m.ang) * m.r;
+      const y = m.y + Math.sin(m.ang) * m.r;
+      return { id: 0, x: x - m.r, y: y - m.r, w: m.r * 2, h: m.r * 2, round: m.r, hp: 1, maxHp: 1, shakeT: 0 };
+    });
+    const ground = { ...emptyTerrain(), walls: [...rocks.rocks.flatMap((r) => r.walls), ...aprons], caves: rocks.caves };
     for (const h of this.hazards) {
       // 喷口会伤人，不能压在贴岩和进洞的路线上
       const p = openGround(ground, h.x + h.w / 2, h.y + h.h / 2, h.kind === "vent" ? ROCK.ventGap : 64);

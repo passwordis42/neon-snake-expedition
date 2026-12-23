@@ -75,8 +75,7 @@ export class Tactics {
     this.cave = h.cover ? caveAt(T, h.x, h.y) : null;
     if (g.phase === "fight") this.tickCaves(g, dt);
 
-    const raid = !!this.cave && this.cave.gasT > 0;
-    const covered = !!this.cave && !raid;
+    const covered = !!this.cave;
     const bare = covered ? R.segs.find((s) => !s.cover && !s.paralyzed) || null : h;
     if (this.lost !== !bare) this.refresh = 0;
     this.lost = !bare;
@@ -127,10 +126,12 @@ export class Tactics {
         ty = g.run!.segs[0].y;
       } else {
         const p = this.gather[flank ? this.gather.length - 1 : 0];
-        const a = p.a + Math.sin(g.time * 0.5 + e.id * 2.4) * 1.1;
-        const spread = 30 + (e.id % 4) * 34;
-        tx = p.x + Math.cos(a) * spread;
-        ty = p.y + Math.sin(a) * spread;
+        // 守在洞口两侧，正前方留一条出洞的路
+        const side = Math.floor(e.id / HUNT.flankMod) % 2 ? 1 : -1;
+        const a = p.a + side * (HUNT.guardAng + Math.sin(g.time * 0.5 + e.id * 2.4) * 0.15);
+        const far = HUNT.gather + (e.id % 4) * 36;
+        tx = p.x + Math.cos(a) * far - Math.cos(p.a) * HUNT.gather;
+        ty = p.y + Math.sin(a) * far - Math.sin(p.a) * HUNT.gather;
       }
     }
     const dx = tx - e.x;
@@ -140,7 +141,7 @@ export class Tactics {
     const w = this.waypoint(g, e, n, tx, ty, flank ? this.flank : this.main, dt);
     const wd = Math.hypot(w.x - e.x, w.y - e.y) || 1;
     // 到了守候点就停下，别原地抖
-    const hold = this.lost && d < 26 ? 0.05 : 1;
+    const hold = this.lost && d < 26 ? 0.05 : BULKY.has(e.type) && rockNear(g.terrain, e.x, e.y, BULKY_ROOM + 4) ? HUNT.bulkySlow : 1;
     return { ux: ((w.x - e.x) / wd) * hold, uy: ((w.y - e.y) / wd) * hold, d, x: tx, y: ty };
   }
 
