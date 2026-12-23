@@ -75,11 +75,14 @@ export const V5_KEYS = [
 
 export const SETTINGS_KEY = "neonSnakeArmed_settings";
 
+export type QualitySetting = "auto" | "high" | "medium" | "low";
+
 export type ShakeLevel = "standard" | "gentle" | "off";
 
 export type TurnFeelSetting = "standard" | "agile";
 
 export interface GameSettings {
+  quality: QualitySetting;
   volume: number;
   bgm: boolean;
   shake: ShakeLevel;
@@ -90,6 +93,7 @@ export interface GameSettings {
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
+  quality: "auto",
   volume: 0.85,
   bgm: true,
   shake: "standard",

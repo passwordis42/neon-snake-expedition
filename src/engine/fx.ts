@@ -1,7 +1,8 @@
-/** 战斗特效：单图集精灵池，叠加混合分角色层上下两组，每帧重排不产生垃圾对象。 */
+/** 战斗特效：全部取自一张图集，分角色层上下两组，每组一次绘制，每帧重写不产生垃圾对象。 */
 
 import { Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import type { WeaponFeel } from "../config/juice";
+import { ShapeLayer } from "./shapes";
 
 export type FxTex = "glow" | "core" | "ring" | "shock" | "streak" | "spark" | "beam" | "smoke" | "shard" | "slash" | "star" | "scorch" | "bubble" | "crystal";
 export type FxLayer = "ground" | "under" | "body" | "over";
@@ -43,6 +44,8 @@ const CELL = 128;
 const TEX_ORDER: FxTex[] = ["glow", "core", "ring", "shock", "streak", "spark", "beam", "smoke", "shard", "slash", "star", "scorch", "bubble", "crystal"];
 const CAP = 720;
 const LAYERS: FxLayer[] = ["ground", "under", "body", "over"];
+/** 闪电三遍描边：宽度倍率、是否白芯、透明度 */
+const BOLT_PASSES = [[3.4, false, 0.28], [1.5, false, 0.85], [0.6, true, 1]] as const;
 
 function radial(g: CanvasRenderingContext2D, r: number, stops: [number, number][]): void {
   const grad = g.createRadialGradient(0, 0, 0, 0, 0, r);
@@ -234,6 +237,8 @@ export class FxSystem {
     body: new SpriteList(false),
     over: new SpriteList(true),
   };
+  /** 有 WebGL 时图集特效写进顶点层；敌人碎片等外来贴图仍走上面的精灵池 */
+  private mesh: Record<FxLayer, ShapeLayer> | null = null;
   private boltG = new Graphics();
   private parts: Part[] = [];
   private free: Part[] = [];
@@ -243,11 +248,26 @@ export class FxSystem {
   /** 减弱动态时减少粒子数量 */
   density = 1;
 
-  init(): void {
+  init(webgl: boolean): void {
     this.tex = buildAtlas();
-    this.under.addChild(this.lists.ground.box, this.lists.under.box);
+    const atlas = this.tex.glow;
+    if (webgl) {
+      this.mesh = { ground: new ShapeLayer(atlas), under: new ShapeLayer(atlas), body: new ShapeLayer(atlas), over: new ShapeLayer(atlas, 1024) };
+      this.mesh.under.additive = this.mesh.over.additive = true;
+    }
     this.boltG.blendMode = "add";
-    this.over.addChild(this.lists.body.box, this.lists.over.box, this.boltG);
+    for (const [group, layers] of [[this.under, ["ground", "under"]], [this.over, ["body", "over"]]] as const) {
+      for (const l of layers) {
+        group.addChild(this.lists[l].box);
+        if (this.mesh) group.addChild(this.mesh[l]);
+      }
+    }
+    if (!this.mesh) this.over.addChild(this.boltG);
+  }
+
+  /** 图集里的任意一张，给其他顶点层当底图 */
+  get atlas(): Texture {
+    return this.tex.glow;
   }
 
   get count(): number {
@@ -255,7 +275,7 @@ export class FxSystem {
   }
 
   get drawn(): number {
-    return LAYERS.reduce((n, l) => n + this.lists[l].count, 0);
+    return LAYERS.reduce((n, l) => n + this.lists[l].count + (this.mesh?.[l].quads || 0), 0);
   }
 
   clear(): void {
@@ -564,8 +584,14 @@ export class FxSystem {
     for (let i = this.bolts.length - 1; i >= 0; i--) if ((this.bolts[i].t -= dt) <= 0) this.bolts.splice(i, 1);
   }
 
-  begin(): void {
-    for (const l of LAYERS) this.lists[l].begin();
+  /** px：一个屏幕像素对应的世界长度 */
+  begin(px = 1): void {
+    for (const l of LAYERS) {
+      this.lists[l].begin();
+      if (!this.mesh) continue;
+      this.mesh[l].clear();
+      this.mesh[l].px = px;
+    }
   }
 
   /** 即时绘制一张特效图，供子弹、地形等逐帧物体使用。 */
@@ -574,6 +600,10 @@ export class FxSystem {
   }
 
   private place(tex: Texture, layer: FxLayer, x: number, y: number, rot: number, w: number, h: number, color: number, alpha: number, ax: number): void {
+    if (this.mesh && tex.source === this.tex.glow.source) {
+      this.mesh[layer].quad(tex, x, y, rot, w, h, color, alpha, ax);
+      return;
+    }
     const sp = this.lists[layer].next(tex);
     sp.anchor.set(ax, 0.5);
     sp.position.set(x, y);
@@ -593,15 +623,18 @@ export class FxSystem {
       const fade = p.layer === "ground" ? Math.min(1, p.life / 1.5) : Math.min(1, (1 - k) * 1.6);
       this.place(p.tex, p.layer, p.x, p.y, p.align ? Math.atan2(p.vy, p.vx) : p.rot, p.w0 + (p.w1 - p.w0) * e, p.h0 + (p.h1 - p.h0) * e, p.color, p.alpha * fade, p.ax);
     }
-    for (const l of LAYERS) this.lists[l].end();
-    this.boltG.clear();
+    const pen = this.mesh?.over || this.boltG.clear();
     for (const b of this.bolts) {
       const k = b.t / b.max;
-      for (const [w, c, a] of [[b.width * 3.4, b.color, 0.28], [b.width * 1.5, b.color, 0.85], [b.width * 0.6, 0xffffff, 1]] as const) {
-        this.boltG.moveTo(b.pts[0], b.pts[1]);
-        for (let i = 2; i < b.pts.length; i += 2) this.boltG.lineTo(b.pts[i], b.pts[i + 1]);
-        this.boltG.stroke({ width: w * (0.4 + k * 0.6), color: c, alpha: a * k });
+      for (const [w, white, a] of BOLT_PASSES) {
+        pen.moveTo(b.pts[0], b.pts[1]);
+        for (let i = 2; i < b.pts.length; i += 2) pen.lineTo(b.pts[i], b.pts[i + 1]);
+        pen.stroke({ width: b.width * w * (0.4 + k * 0.6), color: white ? 0xffffff : b.color, alpha: a * k });
       }
+    }
+    for (const l of LAYERS) {
+      this.lists[l].end();
+      this.mesh?.[l].commit();
     }
   }
 }

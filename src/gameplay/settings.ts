@@ -17,6 +17,7 @@ function asShake(v: unknown): ShakeLevel {
 export function parseSettings(raw: unknown): GameSettings {
   const s = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
+    quality: s.quality === "high" || s.quality === "medium" || s.quality === "low" ? s.quality : "auto",
     volume: clamp01(typeof s.volume === "number" ? s.volume : DEFAULT_SETTINGS.volume),
     bgm: s.bgm !== false,
     shake: asShake(s.shake),

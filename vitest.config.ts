@@ -1,9 +1,13 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, mergeConfig } from "vitest/config";
+import base from "./vite.config";
 
-export default defineConfig({
-  test: {
-    environment: "node",
-    include: ["tests/**/*.test.ts"],
-    globals: true,
-  },
-});
+export default mergeConfig(
+  base,
+  defineConfig({
+    test: {
+      environment: "node",
+      include: ["tests/**/*.test.ts"],
+      globals: true,
+    },
+  })
+);

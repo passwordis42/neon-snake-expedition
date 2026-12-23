@@ -98,3 +98,9 @@ button.abandon-btn:hover:not(:disabled), button.abandon-btn.armed { background: 
 @keyframes pop-in { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .pop-in { animation: pop-in 0.42s cubic-bezier(0.18, 1.4, 0.32, 1) both; }
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+
+/* 按钮底边的资源加载进度 */
+.start-btn, .wave-go { position: relative; }
+.asset-bar { position: absolute; inset: auto 0 0 0; height: 4px; background: rgba(0, 0, 0, 0.28); pointer-events: none; }
+.asset-bar i { display: block; height: 100%; background: var(--rose); transition: width 160ms linear; }
+.asset-bar em { position: absolute; right: 16px; bottom: 9px; font: 600 12px/1 var(--font-num); letter-spacing: 0; }

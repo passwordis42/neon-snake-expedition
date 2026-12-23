@@ -289,3 +289,5 @@
 html.touch-ui .kbd-hint, html.touch-ui .hotkey-cap, html.touch-ui .desk-help, html.touch-ui .skill-keys { display: none !important; }
 html.touch-ui .touch-help { display: block; }
 html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
+
+.hud-slot { display: contents; }
