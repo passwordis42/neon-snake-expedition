@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { HEAD_MARK } from "../src/config/r15";
 import { guideCopy } from "../src/gameplay/r7";
 import {
-  darkOutlineAlpha,
-  darkOutlineRadii,
   headMarkPoints,
   settleWeaponRows,
   shopRerollButtonParts,
@@ -21,17 +19,6 @@ describe("R16 画面与界面可读性", () => {
     expect(mark.left.x).toBeCloseTo(100 + HEAD_MARK.base, 5);
     expect(Math.abs(mark.left.y - 80)).toBeCloseTo(HEAD_MARK.half, 5);
     expect(Math.abs(mark.right.y - 80)).toBeCloseTo(HEAD_MARK.half, 5);
-  });
-
-  it("暗色敌人描边透明度落在可辨识区间，长条敌人用扁椭圆", () => {
-    expect(darkOutlineAlpha()).toBeGreaterThanOrEqual(0.45);
-    expect(darkOutlineAlpha()).toBeLessThanOrEqual(0.55);
-    const worm = darkOutlineRadii("worm", 47, 18);
-    expect(worm.ry).toBeLessThan(worm.rx * 0.5);
-    const sniper = darkOutlineRadii("sniperE", 39, 15);
-    expect(sniper.ry).toBeLessThan(sniper.rx * 0.55);
-    const tank = darkOutlineRadii("tank", 63, 24);
-    expect(tank.rx).toBeCloseTo(tank.ry, 5);
   });
 
   it("补给站刷新按钮只带一次价格", () => {

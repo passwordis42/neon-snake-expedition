@@ -104,13 +104,6 @@ export function tickCombatToast(queue: CombatToastQueue, dt: number): CombatToas
   return { current: { ...next, remain: next.duration }, pending: rest };
 }
 
-export function toastTopPx(hasBounty: boolean, hasBoss: boolean): number {
-  if (hasBounty && hasBoss) return 118;
-  if (hasBounty) return 86;
-  if (hasBoss) return 92;
-  return 52;
-}
-
 export function bossWarnText(kind: number): string {
   const name = BOSSES[kind]?.name || "首领";
   return `WARNING · ${name}`;

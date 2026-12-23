@@ -17,8 +17,6 @@ export const VISUAL = {
   coinWidth: 19,
   appleWidth: 26,
   crateWidth: 38,
-  outlineDesktop: 1.6,
-  outlinePhone: 1,
 } as const;
 
 /** 蛇头方向标：尖端在前进方向外侧，底边贴着外圈，不盖住机甲原画。 */
@@ -28,10 +26,6 @@ export const HEAD_MARK = {
   base: 30.5,
   half: 5.5,
 } as const;
-
-export const DARK_OUTLINE_ALPHA = 0.5;
-
-export const DARK_ENEMY_OUTLINE = ["tank", "splitter", "worm", "elite_commander", "sniperE"] as const;
 
 export const CHARGER = {
   minDist: 180,

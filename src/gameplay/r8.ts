@@ -119,7 +119,7 @@ export function rollLevelDraft(input: {
       id: String(seg.id),
       weaponId: wid,
       name: WEAPONS[wid].name,
-      desc: "武器升级，伤害 +28%，冷却 -6%",
+      desc: `Lv${seg.weaponLv} → Lv${seg.weaponLv + 1}，伤害 +28%，冷却 -6%`,
       key: `weapon:${wid}`,
     });
   }

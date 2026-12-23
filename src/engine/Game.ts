@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
+import { Application, Container, Graphics, Sprite } from "pixi.js";
 import { LayeredSpriteRegistry } from "../assets/LayeredSpriteRegistry";
 import { APPLE, ARENA, MOVE, RAM, SUBGUN } from "../config/movement";
 import {
@@ -49,6 +49,8 @@ import { createDirector, pickSquad, squadSpots, tickDirector, type DirectorState
 import { ARMORY, BOSS_EXTRA, DIRECTOR, FOE, DRAFT, PACTS, THREAT, threatDmg, threatHp, weaponSlots, xpToLevel, type PactId } from "../config/threat";
 import type { CombatToastKind, FirstToastKind } from "../config/r14";
 import { TerrainView } from "./terrainView";
+import { ArenaView } from "./arenaView";
+import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
 import { barrelDamage, debrisDamage, emptyTerrain, grassAt, ignite, isCold, isElectric, layoutTerrain, poolAt, pushOutOfWalls, restockTerrain, slamDamage, tickGrass, wallAlive, wallAt, wallBetween, wetMul, type Barrel, type Pool, type Terrain, type Wall } from "../gameplay/terrain";
 import { FxSystem } from "./fx";
@@ -69,17 +71,13 @@ import {
   filterRoutePool,
   furnacePlan,
   laserPlan,
-  needsDarkOutline,
   nextChapterHint,
-  outlineWidth,
   pickupDisplayWidth,
   pickSafeSpawn,
   pocketExitPlan,
   prunePendingBranches,
   rearWeaponMul,
   settlementRecap,
-  darkOutlineAlpha,
-  darkOutlineRadii,
   headMarkPoints,
   settleWeaponRows,
   shopRerollButtonParts,
@@ -186,7 +184,6 @@ import {
   stayPausedOnShow,
   takeFirstToast,
   tickCombatToast,
-  toastTopPx,
   tryAcquireGate,
   type ActionGate,
   type CombatToastQueue,
@@ -288,7 +285,6 @@ import {
   endlessBossMode,
   endlessShopPrice,
   endlessSpdMul,
-  enemyShotInterval,
   isEndlessWave,
   overflowCompensation,
   shakeAmp,
@@ -325,7 +321,7 @@ import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
 import { Input } from "./input";
 import { segIcon, snakeIcon, svgIcon, synergyIcon, weaponIcon } from "../ui/icons";
-import { branchIcon, chipIcon } from "../ui/chipIcons";
+import { chipIcon } from "../ui/chipIcons";
 import { drawHead, drawHull, drawTurret } from "../assets/procedural";
 import { assetUrl } from "../assets/assetUrl";
 
@@ -645,7 +641,8 @@ const $ = (id: string) => document.getElementById(id)!;
 export class Game {
   app = new Application();
   world = new Container();
-  floor = new TilingSprite({ texture: Texture.WHITE, width: ARENA.width, height: ARENA.height });
+  arenaView = new ArenaView();
+  skins = new SkinShop((key) => this.registry.image(key));
   lvOpts: LevelDraftCard[] = [];
   strikes: Strike[] = [];
   spirals: Spiral[] = [];
@@ -738,7 +735,6 @@ export class Game {
   particles = new ParticlePool(PARTICLE_CAP);
   floats: { x: number; y: number; text: string; t: number; color: string; scale: number }[] = [];
   fuseRing: { x: number; y: number; r: number; t: number } | null = null;
-  floorChapter = -1;
   hitstop: { left: number; gate: number } = { left: 0, gate: 0 };
   slowmo = { t: 0, scale: 1 };
   floatEls: HTMLDivElement[] = [];
@@ -824,7 +820,7 @@ export class Game {
       resolution: Math.min(2, window.devicePixelRatio || 1),
     });
     $("stage").appendChild(this.app.canvas);
-    this.world.addChild(this.floor);
+    this.world.addChild(this.arenaView.root);
     this.world.addChild(this.terrainView.root);
     this.world.addChild(this.weatherFx);
     this.world.addChild(this.fx);
@@ -839,6 +835,7 @@ export class Game {
     this.app.stage.addChild(this.reticleLayer);
     await this.registry.loadCritical();
     this.ensureFloor(0);
+    document.documentElement.style.setProperty("--hangar", `url("${new URL(assetUrl("bg/hangar_hero.webp"), document.baseURI).href}")`);
     this.input.attach(this.app.canvas);
     this.bindUi();
     this.audio.bindUnlock();
@@ -3458,7 +3455,8 @@ export class Game {
   scheduleAssetWarmup(): void {
     const kick = () => {
       void this.registry.loadDeferred().then(() => {
-        this.floorChapter = -1;
+        this.arenaView.invalidate();
+        this.skins.clear();
         this.ensureFloor(chapterOf(this.run?.wave || 0));
       });
     };
@@ -3991,7 +3989,7 @@ export class Game {
     this.state = "ui";
     $("overlay").classList.remove("hidden", "play");
     $("overlay").innerHTML = `<div class="panel branch-panel"><h2>特化分支</h2><div class="sub">${WEAPONS[seg.weaponId].name} Lv${job.slot} · 二选一<span class="desk-key"> · 按 1 / 2 快速选择</span></div><div class="cards">${opts
-      .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" data-key="branch:${b.id}" style="color:${WEAPONS[seg.weaponId!].color}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">Lv3 分支</span><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="64" height="64"></canvas>${branchIcon(b.icon, 22)}<div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
+      .map((b, i) => `<div class="card branch-card" data-act="branch" data-arg="${b.id}" data-hot="${i + 1}" data-key="branch:${b.id}" style="color:${WEAPONS[seg.weaponId!].color}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">Lv3 分支</span><canvas class="shop-ico branch-thumb" data-weapon="${seg.weaponId}" width="96" height="96"></canvas><div class="nm">${b.name}</div><div class="ds">${b.school} · ${b.desc}</div><button type="button" class="branch-pick">选择 ${i + 1}</button></div>`)
       .join("")}</div></div>`;
     this.paintShopIcons();
   }
@@ -4074,52 +4072,54 @@ export class Game {
     $("nextBtn").classList.add("hidden");
     $("overlay").classList.remove("hidden", "play");
     $("overlay").classList.add("menu-hangar");
-    $("overlay").style.backgroundImage = `linear-gradient(180deg, rgba(6,8,16,0.62), rgba(6,8,16,0.78)), url("${assetUrl("bg/hangar_hero.webp")}")`;
+    $("overlay").style.backgroundImage = `linear-gradient(90deg, rgba(7,8,14,0.94) 22%, rgba(38,8,52,0.62) 58%, rgba(7,8,14,0.9)), linear-gradient(0deg, rgba(7,8,14,0.96), transparent 60%), url("${assetUrl("bg/victory_banner.webp")}")`;
     const st = this.save.data.stats;
     const cards = SNAKE_IDS.map((id) => {
       const c = SNAKES[id];
       const own = !!this.save.data.chars[id];
       const sel = this.save.data.char === id;
       const portrait = assetUrl(`${PORTRAIT_BY_SNAKE[id]}.webp`);
-      return `<div class="card snake-card ${own ? "" : "lock"} ${sel ? "sel" : ""}" data-act="char" data-arg="${id}" style="color:${c.color}">
-        <div class="snake-badge">${snakeIcon(id, 22)}</div>
-        <img class="snake-portrait" alt="${c.name}" src="${portrait}" width="132" height="176" decoding="async" />
-        <canvas class="snake-preview hidden" data-snake="${id}" width="176" height="84"></canvas>
-        <div class="nm">${c.name}</div>
+      return `<div class="card snake-card ${own ? "" : "lock"} ${sel ? "sel" : ""}" data-act="char" data-arg="${id}" style="--snake:${c.color}">
+        <div class="snake-badge">${snakeIcon(id, 20)}</div>
+        <img class="snake-portrait" alt="${c.name}" src="${portrait}" width="102" height="136" decoding="async" />
+        <div class="snake-meta"><div class="nm">${c.name}</div>
         <div class="snake-role">${snakeRoleOf(id)}</div>
-        ${sel ? `<div class="ds">${c.passive}</div><div class="ev">大招 ${c.ultName}<br>${c.ultDesc}</div>${this.hangarPreview(id)}` : ""}
-        <div>${own ? (sel ? "已选择" : "点击选择") : svgIcon("lock") + " " + c.cost + " 蛇魂"}</div>
+        <div class="snake-state">${own ? (sel ? "已选择" : "点击选择") : svgIcon("lock", 12) + " " + c.cost + " 蛇魂"}</div></div>
       </div>`;
     }).join("");
     const cur = SNAKES[this.save.data.char];
     const endlessOpen = this.save.data.stats.wins > 0 || this.save.data.stats.bestWave >= 20;
-    $("overlay").innerHTML = `<div class="panel menu-panel">
+    $("overlay").innerHTML = `<div class="panel menu-panel" style="--snake:${cur.color}">
       <div class="title-row">
-        <div class="title-emblem-wrap"><img class="title-emblem" alt="" role="img" aria-label="霓虹徽章" src="${assetUrl("bg/title_emblem.webp")}" width="68" height="68" decoding="async" /></div>
-        <h1>霓虹蛇 · 武装远征</h1>
+        <div class="title-emblem-wrap"><img class="title-emblem" alt="" role="img" aria-label="霓虹徽章" src="${assetUrl("bg/title_emblem.webp")}" width="96" height="54" decoding="async" /></div>
+        <h1 aria-label="霓虹蛇 · 武装远征">霓虹蛇<i> · </i><small>武装远征</small></h1>
+        <div class="sub menu-lead">每一节身体都是一门炮。冲刺撞穿敌群，用地形反杀。</div>
       </div>
-      <div class="sub menu-lead">开放竞技场自由移动。每节独立装甲血量，普通节副炮齐射，按住冲刺撞穿敌群。</div>
-      <h3>选择机甲蛇</h3><div class="cards snake-cards" id="snakeCards">${cards}</div>
+      <img class="menu-hero" alt="" src="${assetUrl(`${PORTRAIT_BY_SNAKE[this.save.data.char]}.webp`)}" width="384" height="512" />
+      <div class="menu-file">
+        <div class="snake-summary" id="snakeSummary"><b>${cur.name}</b><div class="file-role">${snakeRoleOf(this.save.data.char)}</div><div><em>被动</em> ${cur.passive}</div><div><em>大招 ${cur.ultName}</em> ${cur.ultDesc}</div>${this.hangarPreview(this.save.data.char)}</div>
+        ${this.protocolBarHtml()}
+        <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
+      </div>
+      <div class="cards snake-cards" id="snakeCards">${cards}</div>
       <div class="snake-dots" id="snakeDots">${SNAKE_IDS.map((id) => `<i class="${id === this.save.data.char ? "on" : ""}" data-snake="${id}"></i>`).join("")}</div>
-      <div class="snake-summary" id="snakeSummary"><b>当前选中机甲蛇：${cur.name}</b><div>被动：${cur.passive}</div><div>大招 ${cur.ultName}：${cur.ultDesc}</div></div>
-      ${this.protocolBarHtml()}
-      <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
       <div class="menu-actions">
-        <button data-act="start" data-hot="1">开始远征</button>
+        <button class="start-btn" data-act="start" data-hot="1">开始远征</button>
+        ${endlessOpen ? `<button class="gold endless-btn" data-act="endlessHome">无尽远征</button>` : ""}
         ${this.heatCapsuleHtml()}
-        ${endlessOpen ? `<button class="gold" data-act="endlessHome">无尽远征</button>` : ""}
         <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
+        <button class="alt daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
         <button class="alt" data-act="codex">进化图鉴</button>
         <button class="alt" data-act="achs">成就勋章</button>
         <button class="alt" data-act="settings">设置</button>
-        <button class="alt daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
       </div>
-      ${this.gloryBarHtml()}
-      <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>无尽 ${st.endlessBest || 0}</span><span>最高DPS ${Math.round(st.bestDps || 0)}</span><span>通关Heat ${st.bestHeatClear || 0}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
-      <div class="sub menu-help desk-help">WASD 或方向键八向移动，鼠标指向可瞄准转向。Space/Shift 冲刺，Q 超频齐射，E 护盾脉冲，R/右键 大招。</div>
-      <div class="sub menu-help touch-help">单指摇杆移动 · 右下键冲刺/战术技/大招</div>
+      <div class="menu-foot">
+        <div class="sub menu-help desk-help">WASD 或方向键移动，鼠标指向转向。Space/Shift 冲刺，Q 超频齐射，E 护盾脉冲，R/右键 大招。</div>
+        <div class="sub menu-help touch-help">单指摇杆移动 · 右下键冲刺/战术技/大招</div>
+        ${this.gloryBarHtml()}
+        <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
+      </div>
     </div>`;
-    this.paintMenuPreviews();
     this.bindSnakePager();
   }
 
@@ -4142,29 +4142,6 @@ export class Game {
     };
     root.addEventListener("scroll", sync, { passive: true });
     sync();
-  }
-
-  paintMenuPreviews(): void {
-    document.querySelectorAll<HTMLImageElement>("img.snake-portrait").forEach((img) => {
-      img.onerror = () => {
-        img.classList.add("hidden");
-        const cv = img.parentElement?.querySelector("canvas.snake-preview");
-        cv?.classList.remove("hidden");
-      };
-    });
-    document.querySelectorAll<HTMLCanvasElement>("canvas.snake-preview").forEach((cv) => {
-      const id = cv.dataset.snake as SnakeId;
-      const def = SNAKES[id];
-      const ctx = cv.getContext("2d")!;
-      ctx.clearRect(0, 0, cv.width, cv.height);
-      this.drawAsset(ctx, PORTRAIT_BY_SNAKE[id], 0, 0, cv.width, cv.height, () => drawHead(id));
-      if (!this.registry.hasFile(PORTRAIT_BY_SNAKE[id])) {
-        this.drawAsset(ctx, "hulls/normal", 2, 22, 46, 46, () => drawHull("normal"));
-        this.drawAsset(ctx, "hulls/weapon", 44, 16, 54, 54, () => drawHull("weapon"));
-        if (def.startWeapons[0]) this.drawAsset(ctx, `turrets/${def.startWeapons[0]}`, 46, 18, 50, 50, () => drawTurret(def.startWeapons[0]));
-        this.drawAsset(ctx, `heads/${id}`, 96, 2, 78, 78, () => drawHead(id));
-      }
-    });
   }
 
   showMeta(): void {
@@ -4241,9 +4218,9 @@ export class Game {
     const cat = o.k === "perk" ? RARITY[rarity].name : LEVEL_CAT[o.k] || "被动强化";
     const icon = o.k === "perk" ? perkIcon(o.id || "power", 28) : o.weaponId ? weaponIcon(o.weaponId, 28) : svgIcon("weapon", 28);
     const thumb = o.weaponId
-      ? `<canvas class="shop-ico lv-thumb" data-weapon="${o.weaponId}" width="64" height="64"></canvas>`
+      ? `<canvas class="shop-ico lv-thumb" data-weapon="${o.weaponId}" width="108" height="108"></canvas>`
       : `<div class="lv-ico-frame">${icon}</div>`;
-    return `<div class="card lv-card rarity-${rarity}" data-act="lv" data-arg="${i}" data-hot="${i + 1}" data-key="${o.key}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">${cat}</span>${thumb}<div class="nm">${o.name}</div><div class="ds">${o.desc}</div></div>`;
+    return `<div class="card lv-card ${o.k === "perk" ? `rarity-${rarity}` : "weapon-card"}" data-act="lv" data-arg="${i}" data-hot="${i + 1}" data-key="${o.key}"><span class="hotkey-cap">${i + 1}</span><span class="lv-cat">${cat}</span>${thumb}<div class="nm">${o.name}</div><div class="ds">${o.desc}</div></div>`;
   }
 
   finishLevelPick(): void {
@@ -4944,18 +4921,14 @@ export class Game {
   }
 
   ensureFloor(chapter: number): void {
-    if (this.floorChapter === chapter && this.floor.texture) return;
-    const tile = ["tiles/ch1_neon", "tiles/ch2_lava", "tiles/ch3_void", "tiles/ch4_waste"][chapter] || `floors/${chapter}`;
-    this.floor.texture = this.registry.hasFile(tile) ? this.registry.get(tile) : this.registry.get(`floors/${chapter}`);
-    this.floor.width = ARENA.width;
-    this.floor.height = ARENA.height;
-    this.floor.tileScale.set(1);
-    this.floorChapter = chapter;
+    const tile = ["tiles/ch1_neon", "tiles/ch2_lava", "tiles/ch3_void", "tiles/ch4_waste"][chapter];
+    this.arenaView.build(chapter, this.registry.hasFile(tile) ? this.registry.image(tile) : null, this.registry.get(`floors/${chapter}`), this.station);
   }
 
   updateFx(dt: number): void {
     this.decayShake(dt);
     this.fxs.density = this.settings.reduceMotion ? 0.45 : 1;
+    document.documentElement.classList.toggle("reduce-motion", this.settings.reduceMotion);
     this.fxs.tick(dt);
     this.edgeFlash = Math.max(0, this.edgeFlash - dt);
     if (this.edgeFlash <= 0) document.getElementById("edgeFlash")?.classList.add("hidden");
@@ -5010,9 +4983,6 @@ export class Game {
     this.fxTop.clear();
     this.fxs.begin();
     this.drawWeather();
-    const ch = CHAPTERS[chapter];
-    this.fx.rect(0, 0, ARENA.width, ARENA.height).fill({ color: ch.bg, alpha: 0.18 });
-    this.drawArenaWalls(ch.accent);
     this.drawTerrain();
     for (const h of this.hazards) this.drawHazard(h);
     for (const g of this.gizmos) this.drawGizmo(g);
@@ -5096,20 +5066,6 @@ export class Game {
     const hw = this.viewW / (2 * this.zoom);
     const hh = this.viewH / (2 * this.zoom);
     this.fxs.flush(this.cam.x - hw, this.cam.y - hh, this.cam.x + hw, this.cam.y + hh);
-  }
-
-  drawArenaWalls(accent: string): void {
-    const col = parseInt(accent.slice(1), 16);
-    this.fx.rect(0, 0, ARENA.width, ARENA.height).stroke({ width: 18, color: col, alpha: 0.85 });
-    this.fx.rect(10, 10, ARENA.width - 20, ARENA.height - 20).stroke({ width: 4, color: 0xffffff, alpha: 0.28 });
-    for (let x = 0; x < ARENA.width; x += 36) {
-      this.fx.moveTo(x, 0).lineTo(x + 18, 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
-      this.fx.moveTo(x, ARENA.height).lineTo(x + 18, ARENA.height - 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
-    }
-    for (let y = 0; y < ARENA.height; y += 36) {
-      this.fx.moveTo(0, y).lineTo(18, y + 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
-      this.fx.moveTo(ARENA.width, y).lineTo(ARENA.width - 18, y + 18).stroke({ width: 3, color: 0xffcc33, alpha: 0.55 });
-    }
   }
 
   drawHazard(h: Hazard): void {
@@ -5272,10 +5228,14 @@ export class Game {
     this.drawDecals(put);
     this.drawR4Props(put);
     if (this.run) {
+      const hue = parseInt(SNAKES[this.run.char].color.slice(1), 16);
+      const plate = { rim: hue, gain: 0.7 };
       for (let i = this.run.segs.length - 1; i >= 0; i--) {
         const s = this.run.segs[i];
+        this.fxs.draw("glow", "under", s.x, s.y, 0, s.kind === "head" ? 170 : 104, s.kind === "head" ? 170 : 104, hue, s.kind === "head" ? 0.42 : 0.24);
         if (s.kind === "head") {
-          put("head", `heads/${this.run.char}`, s.x, s.y, s.ang, 58, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : this.footing.hidden ? 0.62 : 1, true);
+          const body = this.skinOf(`heads/${this.run.char}`, plate);
+          put("head", body.key, s.x, s.y, s.ang, 58 * body.grow, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : this.footing.hidden ? 0.62 : 1, true);
           if (this.dashVis > 0.04) {
             this.fx.circle(s.x, s.y, 30 + this.dashVis * 6).stroke({ width: 2.4, color: 0x7dffe8, alpha: 0.28 + this.dashVis * 0.45 });
           }
@@ -5283,7 +5243,8 @@ export class Game {
         else {
           const hull = s.kind === "heavy" ? "heavy" : s.kind === "ultimate" ? "ultimate" : s.kind === "weapon" ? "weapon" : "normal";
           const hs = s.kind === "ultimate" ? 54 : s.kind === "heavy" ? 46 : s.kind === "weapon" ? 42 : 36;
-          put("h" + s.id, `hulls/${hull}`, s.x, s.y, s.ang, hs, s.paralyzed ? 0.42 : 1, true);
+          const body = this.skinOf(`hulls/${hull}`, plate);
+          put("h" + s.id, body.key, s.x, s.y, s.ang, hs * body.grow, s.paralyzed ? 0.42 : 1, true);
           if (s.weaponId) {
             const rec = recoilOffset(s.recoil, feelOf(s.weaponId).recoil);
             const ts = WEAPONS[s.weaponId].evo ? 52 : 44;
@@ -5341,11 +5302,10 @@ export class Game {
         const tex = this.enemyTexKey(e);
         const pop = e.flash > 0 ? 1 + e.flash * 1.6 : 1;
         const rot = e.ang || Math.atan2(this.run.segs[0].y - e.y, this.run.segs[0].x - e.x);
-        put("e" + e.id, tex, e.x, e.y, rot, width * pop, e.clone ? 0.72 : e.mind?.phase === "fade" ? Math.max(0.05, e.mind.t / FOE.ghost.fade) : 0.98, true);
-        const skin = FOE_SKIN[e.type];
-        if (skin) this.sprites.get("e" + e.id)!.tint = skin.tint;
+        const body = this.foeSkin(e, tex);
+        put("e" + e.id, body.key, e.x, e.y, rot, width * pop * body.grow, e.clone ? 0.72 : e.mind?.phase === "fade" ? Math.max(0.05, e.mind.t / FOE.ghost.fade) : 0.98, true);
         if (e.flash > 0) this.putFlash("ef" + e.id, tex, e.x, e.y, rot, width * pop, e.flash / 0.1, put);
-        if (needsDarkOutline(e.type) || e.elite) this.strokeDarkEnemyOutline(e, width);
+        this.fxs.draw("glow", "under", e.x, e.y, 0, width * 2.1, width * 2.1, parseInt(e.color.slice(1), 16), e.elite ? 0.5 : 0.26);
         if ((e.armT || 0) > 0) this.dangerFx.circle(e.x, e.y, e.r + 10).stroke({ width: 2, color: 0xffe27a, alpha: 0.8 });
         if (e.elite && this.registry.hasFile("enemies/elite_commander")) put("eb" + e.id, "enemies/elite_commander", e.x, e.y - e.r - 10, 0, 18, 0.85, true);
         if (e.elite && e.affix) {
@@ -5359,7 +5319,9 @@ export class Game {
       }
       for (const boss of this.enemies.filter((e) => e.boss && !e.dead)) {
         const key = this.enemyTexKey(boss);
-        put("boss" + boss.id, key, boss.x, boss.y, boss.ang, 148, boss.clone ? 0.72 : 0.98, true);
+        const body = this.foeSkin(boss, key);
+        this.fxs.draw("glow", "under", boss.x, boss.y, 0, 460, 460, parseInt(boss.color.slice(1), 16), 0.34);
+        put("boss" + boss.id, body.key, boss.x, boss.y, boss.ang, 148 * body.grow, boss.clone ? 0.72 : 0.98, true);
         if (boss.flash > 0) this.putFlash("bf" + boss.id, key, boss.x, boss.y, boss.ang, 148, boss.flash / 0.07, put);
         if (boss.clone) this.fx.circle(boss.x, boss.y, 16).stroke({ width: 2, color: 0xc084fc, alpha: 0.9 });
         else if (boss.kind === 4) this.fx.circle(boss.x, boss.y, 10).fill({ color: 0xfff4c2, alpha: 0.9 });
@@ -5402,6 +5364,19 @@ export class Game {
     return e.p2 && this.registry.hasFile(p2) ? p2 : `bosses/${["beetle", "furnace", "void", "python", "abyss"][e.kind]}`;
   }
 
+  /** 敌人原画偏暗：战斗里一律用提亮并带本色轮廓光的烘焙版本。 */
+  foeSkin(e: Enemy, tex: string): { key: string; grow: number } {
+    const rim = e.elite && e.affix ? ELITE_MODS[e.affix].color : e.color;
+    return this.skinOf(tex, { rim: parseInt(rim.slice(1), 16), gain: 0.85, tint: e.boss || e.clone ? undefined : FOE_SKIN[e.type]?.tint });
+  }
+
+  skinOf(tex: string, spec: SkinSpec): { key: string; grow: number } {
+    const skin = this.skins.get(tex, spec);
+    if (!skin) return { key: tex, grow: 1 };
+    this.registry.textures.set(skin.key, skin.tex);
+    return { key: skin.key, grow: skin.grow };
+  }
+
   putFlash(key: string, tex: string, x: number, y: number, rot: number, size: number, k: number, put: (key: string, tex: string, x: number, y: number, rot: number, size?: number, alpha?: number, pixels?: boolean) => void): void {
     const white = "white/" + tex;
     if (!this.registry.textures.has(white)) {
@@ -5410,6 +5385,12 @@ export class Game {
       this.registry.textures.set(white, made);
     }
     put(key, white, x, y, rot, size, clamp(k, 0, 1) * 0.92, true);
+  }
+
+  skillKeyHtml(id: "dash" | "q" | "e" | "ult", key: string, name: string, icon: string, ready: boolean, fill: number, state: string): string {
+    const pop = id !== "dash" && this.skillFlash[id] > 0 ? "pop" : "";
+    const pulse = this.skillReadyPulse[id];
+    return `<span class="skill-key ${id} ${ready ? "ready" : ""} ${pop} ${pulse > 0 ? "ready-pulse" : ""}" style="${pulse > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - pulse).toFixed(3)}s` : ""}"><i style="height:${ready ? 0 : clamp(fill, 0, 1) * 100}%"></i>${icon}<kbd class="desk-key">${key}</kbd><b>${name}</b><em>${state}</em></span>`;
   }
 
   renderHud(): void {
@@ -5427,7 +5408,7 @@ export class Game {
         const br = brLabel ? `<span class="br">${brLabel}</span>` : "";
         const sh = s.kind === "heavy" && (s.shield || 0) > 0 ? `<div class="hp shield"><i style="width:${Math.min(100, ((s.shield || 0) / CHIP_RULES.heavyShield) * 100)}%"></i></div>` : "";
         const lag = Math.max(s.hp, s.hpLag || s.hp);
-        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${ (s.flash || 0) > 0 ? "hit" : ""} ${s.weaponId ? "inspectable" : ""}" data-inspect-seg="${i}" ${s.weaponId ? `data-act="inspectSeg" data-arg="${i}" role="button" tabindex="0" aria-label="武器详情"` : ""}><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${Math.max(0, (lag / s.maxHp) * 100)}%"></b><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
+        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${(s.jamT || 0) > 0 || (s.slowFireT || 0) > 0 ? "jam" : ""} ${(s.flash || 0) > 0 ? "hit" : ""} ${s.weaponId ? "inspectable" : ""}" data-inspect-seg="${i}" ${s.weaponId ? `data-act="inspectSeg" data-arg="${i}" role="button" tabindex="0" aria-label="武器详情"` : ""}><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${Math.max(0, (lag / s.maxHp) * 100)}%"></b><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
       })
       .join("") + (normals ? `<div class="segchip normal-count">${svgIcon("seg-normal", 16)}<span>普通节 ×${normals}</span></div>` : "");
     const boss = this.enemies.find((e) => e.boss);
@@ -5441,38 +5422,39 @@ export class Game {
     if (nextBtn && nextBtn.parentElement !== $("app")) $("app").appendChild(nextBtn);
     this.undockHudChrome();
     $("hud").innerHTML = `
-      <div class="hud-tl hud-plate">
-        <div class="hud-kicker">${snakeIcon(R.char, 14)} ${SNAKES[R.char].name}</div>
-        <div class="hud-meter hud-hp">
-          <div class="hud-label">${svgIcon("hp", 13)} 蛇头 ${Math.ceil(head.hp)} / ${head.maxHp}</div>
-          <div class="bar"><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
+      <div class="hud-tl">
+        <div class="hud-kicker">${snakeIcon(R.char, 38)}</div>
+        <div class="hud-meter hud-hp ${head.hp < head.maxHp * 0.35 ? "low" : ""}">
+          <div class="hud-label"><b>${Math.ceil(Math.max(0, head.hp))}</b> / ${head.maxHp} 蛇头</div>
+          <div class="bar"><b style="width:${(Math.max(head.hp, head.hpLag || 0) / head.maxHp) * 100}%"></b><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
         </div>
-        <div class="hud-meter hud-dash">
-          <div class="hud-label">${svgIcon("dash", 13)} 冲刺能量 ${Math.floor(R.energy)} <kbd class="desk-key">Space/Shift</kbd></div>
+        <div class="hud-meter hud-dash ${R.dashLocked ? "locked" : ""}">
+          <div class="hud-label">冲刺能量 ${Math.floor(R.energy)}</div>
           <div class="bar energy"><i style="width:${R.energy}%"></i></div>
         </div>
-        <div class="hud-meter hud-ult">
-          <div class="hud-label">${svgIcon("ult", 13)} 大招 ${Math.floor(R.ult)}% · ${SNAKES[R.char].ultName} <kbd class="desk-key">R/右键</kbd></div>
+        <div class="hud-meter hud-ult ${R.ult >= 100 ? "full" : ""}">
+          <div class="hud-label">大招 ${SNAKES[R.char].ultName} ${Math.floor(R.ult)}%</div>
           <div class="bar ult"><i style="width:${R.ult}%"></i></div>
         </div>
         <div class="skill-keys">
-          <span class="skill-key ${R.qCd <= 0 ? "ready" : ""} ${this.skillFlash.q > 0 ? "pop" : ""} ${this.skillReadyPulse.q > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.q > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.q).toFixed(3)}s` : ""}">${r34Icon("skill_overclock_q", 12)} <kbd class="desk-key">Q</kbd> 超频齐射 ${R.qCd > 0 ? R.qCd.toFixed(1) : "就绪"}</span>
-          <span class="skill-key ${R.eCd <= 0 ? "ready" : ""} ${this.skillFlash.e > 0 ? "pop" : ""} ${this.skillReadyPulse.e > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.e > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.e).toFixed(3)}s` : ""}">${r34Icon("skill_shield_pulse_e", 12)} <kbd class="desk-key">E</kbd> 护盾脉冲 ${R.eCd > 0 ? R.eCd.toFixed(1) : "就绪"}</span>
-          <span class="skill-key ${R.ult >= 100 ? "ready" : ""} ${this.skillFlash.ult > 0 ? "pop" : ""} ${this.skillReadyPulse.ult > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.ult > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.ult).toFixed(3)}s` : ""}"><kbd class="desk-key">R/右键</kbd> 大招</span>
-          <span class="skill-key ${R.energy >= MOVE.energyMax - 1e-6 && !R.dashLocked ? "ready" : ""} ${this.skillReadyPulse.dash > 0 ? "ready-pulse" : ""}" style="${this.skillReadyPulse.dash > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - this.skillReadyPulse.dash).toFixed(3)}s` : ""}"><kbd class="desk-key">Space/Shift</kbd> 冲刺</span>
+          ${this.skillKeyHtml("dash", "Space", "冲刺", svgIcon("dash", 24), R.energy >= MOVE.energyMax - 1e-6 && !R.dashLocked, R.energy / MOVE.energyMax, `${Math.floor(R.energy)}%`)}
+          ${this.skillKeyHtml("q", "Q", "超频齐射", r34Icon("skill_overclock_q", 24), R.qCd <= 0, 1 - R.qCd / skillCooldown(SKILLS.overclockCd, this.protocolMods()), R.qCd > 0 ? R.qCd.toFixed(1) : "就绪")}
+          ${this.skillKeyHtml("e", "E", "护盾脉冲", r34Icon("skill_shield_pulse_e", 24), R.eCd <= 0, 1 - R.eCd / skillCooldown(SKILLS.pulseCd, this.protocolMods()), R.eCd > 0 ? R.eCd.toFixed(1) : "就绪")}
+          ${this.skillKeyHtml("ult", "R/右键", "大招", svgIcon("ult", 24), R.ult >= 100, R.ult / 100, R.ult >= 100 ? "就绪" : `${Math.floor(R.ult)}%`)}
         </div>
         ${this.synergyHudHtml()}
         <div class="hud-res">
           <span class="res-gold" title="金币">${svgIcon("gold", 13)} ${R.gold}</span>
           <span class="res-score" title="挑战分">${svgIcon("score-crystal", 13)} ${Math.floor(R.daily ? R.challengeScore || 0 : R.score)}</span>
         </div>
-        <div class="chip-tray">${tray}</div>
+        <div class="chip-tray">${R.pacts.map((id) => `<span class="pact-slot" title="${PACTS[id].gain}；${PACTS[id].cost}">${PACTS[id].name}</span>`).join("")}${tray}</div>
         ${R.pendingEvo ? `<div class="hud-evo">可合体</div>` : ""}
         ${tip}
       </div>
       <div class="hud-tc ${this.phase === "rest" ? "resting" : ""}">
         <div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
-        <div class="wave-time">${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT)) + "s"}</div>
+        <div class="wave-time ${this.phase === "rest" || boss ? "named" : ""}">${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT))}</div>
+        ${this.phase !== "rest" && !boss ? `<div class="wave-track"><i style="width:${Math.min(100, (this.waveT / Math.max(1, this.waveDur)) * 100)}%"></i></div>` : ""}
         ${boss ? this.bossHudHtml(boss) : ""}
         ${this.bountyHudHtml()}
         ${this.bannerT > 0 ? `<div class="banner-line rest-hint">${this.banner}</div>` : ""}
@@ -5481,8 +5463,8 @@ export class Game {
       </div>
       <div class="hud-tr">
         <div class="hud-tr-main">
-          ${R.combo >= 2 ? `<div class="combo-hud combo-${comboTier(R.combo)} ${this.comboGoldPulse > 0 ? "gold-pulse" : ""}">×${R.combo} COMBO${comboGoldBonusPct(R.combo) > 0 ? `<span class="combo-gold">${comboGoldLabel(R.combo)}</span>` : ""}</div>` : ""}
-          ${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="132" height="88"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}
+          ${R.combo >= 2 ? `<div class="combo-hud combo-${comboTier(R.combo)} ${this.comboGoldPulse > 0 ? "gold-pulse" : ""}">×${R.combo}<small>COMBO</small>${comboGoldBonusPct(R.combo) > 0 ? `<span class="combo-gold">${comboGoldLabel(R.combo)}</span>` : ""}</div>` : ""}
+          ${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="180" height="120"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}
         </div>
         <div class="hud-tr-actions" id="hudTrActions"></div>
       </div>
@@ -6165,12 +6147,9 @@ export class Game {
       el.textContent = "";
       return;
     }
-    const hasBounty = !!(this.bounty && !this.bounty.failed);
-    const hasBoss = this.enemies.some((e) => e.boss && !e.dead);
     el.classList.remove("hidden");
     el.classList.toggle("warn", cur.kind === "bossWarn");
     el.classList.toggle("p2", cur.kind === "bossP2");
-    el.style.top = `${toastTopPx(hasBounty, hasBoss)}px`;
     el.textContent = cur.text;
   }
 
@@ -7508,22 +7487,6 @@ export class Game {
       .lineTo(mark.right.x, mark.right.y)
       .closePath()
       .fill({ color: 0xe8fbff, alpha: 0.92 });
-  }
-
-  strokeDarkEnemyOutline(e: Enemy, width: number): void {
-    const radii = darkOutlineRadii(e.type, width, e.r);
-    const ang = e.ang || Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x);
-    const steps = 28;
-    for (let i = 0; i <= steps; i++) {
-      const t = (i / steps) * Math.PI * 2;
-      const lx = Math.cos(t) * radii.rx;
-      const ly = Math.sin(t) * radii.ry;
-      const wx = e.x + lx * Math.cos(ang) - ly * Math.sin(ang);
-      const wy = e.y + lx * Math.sin(ang) + ly * Math.cos(ang);
-      if (i === 0) this.fx.moveTo(wx, wy);
-      else this.fx.lineTo(wx, wy);
-    }
-    this.fx.closePath().stroke({ width: outlineWidth(this.isTouchUi()), color: 0xe8fbff, alpha: darkOutlineAlpha() });
   }
 
   resetTrail(): void {

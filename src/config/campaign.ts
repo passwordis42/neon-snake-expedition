@@ -5,28 +5,24 @@ export const CHAPTERS = [
   {
     name: "霓虹高架城",
     theme: "暗紫赛博电路",
-    bg: 0x0b0714,
     accent: "#c45bff",
     hazard: "顺行加速带提速 35%；积水导电，护墙可以撞碎",
   },
   {
     name: "熔岩锻造厂",
     theme: "焦黑工业钢板",
-    bg: 0x140804,
     accent: "#ff7a22",
     hazard: "岩浆喷口会先亮红圈；干草一点就着，到处是爆燃罐",
   },
   {
     name: "虚空观测站",
     theme: "深蓝星界阵列",
-    bg: 0x070614,
     accent: "#8f6bff",
     hazard: "成对折跃门可跨屏，冷却 8 秒；液面能冻成冰道",
   },
   {
     name: "机械废土核",
     theme: "青绿高压电网",
-    bg: 0x041210,
     accent: "#2dffd2",
     hazard: "击碎电磁塔可清除敌弹 2 秒；护墙最密，废液导电",
   },

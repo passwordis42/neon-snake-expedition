@@ -11,8 +11,6 @@ import {
   CHARGER,
   CONTACT,
   DAILY_STREAM,
-  DARK_ENEMY_OUTLINE,
-  DARK_OUTLINE_ALPHA,
   HEAD_MARK,
   SPAWN_SAFE,
   SUMMONER,
@@ -193,26 +191,6 @@ export function pickupDisplayWidth(kind: string): number {
   if (kind === "apple") return VISUAL.appleWidth;
   if (kind === "crate" || kind === "relic") return VISUAL.crateWidth;
   return VISUAL.gemWidth;
-}
-
-export function needsDarkOutline(type: string): boolean {
-  return (DARK_ENEMY_OUTLINE as readonly string[]).includes(type);
-}
-
-export function outlineWidth(phone: boolean): number {
-  return phone ? VISUAL.outlinePhone : VISUAL.outlineDesktop;
-}
-
-export function darkOutlineAlpha(): number {
-  return DARK_OUTLINE_ALPHA;
-}
-
-/** 长条敌人用贴合精灵的椭圆，其余暗色敌人用略收的圆，避免空出一大圈白边。 */
-export function darkOutlineRadii(type: string, displayWidth: number, collisionR: number): { rx: number; ry: number } {
-  if (type === "worm") return { rx: displayWidth * 0.46, ry: displayWidth * 0.15 };
-  if (type === "sniperE") return { rx: displayWidth * 0.46, ry: displayWidth * 0.19 };
-  const rad = Math.max(collisionR + 3, displayWidth * 0.44);
-  return { rx: rad, ry: rad };
 }
 
 export function headMarkPoints(x: number, y: number, heading: number): {
@@ -489,4 +467,4 @@ export function trialCannotSell(trial: boolean): boolean {
   return trial;
 }
 
-export { CONTACT, BLADE_HIT, CHARGER, SUMMONER, VISUAL, HEAD_MARK, DARK_OUTLINE_ALPHA };
+export { CONTACT, BLADE_HIT, CHARGER, SUMMONER, VISUAL, HEAD_MARK };

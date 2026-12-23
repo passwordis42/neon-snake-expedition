@@ -659,15 +659,3 @@ export function drawCutin(id: SnakeId): HTMLCanvasElement {
   return c;
 }
 
-export function drawSnakePreview(id: SnakeId): HTMLCanvasElement {
-  const def = SNAKES[id];
-  const [c, ctx] = canvas(168, 72);
-  ctx.fillStyle = "rgba(6,10,18,0.35)";
-  ctx.fillRect(0, 0, 168, 72);
-  const hullKind = def.startWeapons.length ? "weapon" : "normal";
-  ctx.drawImage(drawHull("normal"), 8, 16, 40, 40);
-  ctx.drawImage(drawHull(hullKind), 52, 12, 48, 48);
-  if (def.startWeapons[0]) ctx.drawImage(drawTurret(def.startWeapons[0]), 54, 14, 44, 44);
-  ctx.drawImage(drawHead(id), 100, 4, 64, 64);
-  return c;
-}

@@ -1,5 +1,4 @@
 import type { ChipId } from "../config/chips";
-import type { BranchDef } from "../config/branches";
 
 const SVG = (inner: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">${inner}</svg>`;
@@ -25,18 +24,6 @@ export const CHIP_ICONS: Record<ChipId, string> = {
   ult_refund: SVG(`<polygon points="12 2 15 9 22 9.5 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.5 9 9"/>`),
 };
 
-export const BRANCH_ICONS: Record<BranchDef["icon"], string> = {
-  pierce: SVG(`<path d="M3 12h14"/><path d="M14 8l6 4-6 4"/>`),
-  split: SVG(`<path d="M4 12h7"/><path d="M11 12l8-6M11 12l8 6"/>`),
-  range: SVG(`<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>`),
-  crit: SVG(`<circle cx="12" cy="12" r="7"/><path d="M12 5v4M12 15v4M5 12h4M15 12h4"/>`),
-  rapid: SVG(`<path d="M4 8h10l3 4-3 4H4z"/><path d="M18 8v8"/>`),
-  power: SVG(`<polygon points="12 3 20 8 20 16 12 21 4 16 4 8"/>`),
-  aoe: SVG(`<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>`),
-  slow: SVG(`<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/>`),
-  burn: SVG(`<polygon points="12 3 18 10 18 16 14 21 10 21 6 16 6 10"/>`),
-};
-
 function paint(svg: string, size: number): string {
   return svg
     .replace("<svg ", `<svg class="ico" aria-hidden="true" `)
@@ -46,8 +33,4 @@ function paint(svg: string, size: number): string {
 
 export function chipIcon(id: ChipId, size = 18): string {
   return paint(CHIP_ICONS[id], size);
-}
-
-export function branchIcon(kind: BranchDef["icon"], size = 18): string {
-  return paint(BRANCH_ICONS[kind], size);
 }
