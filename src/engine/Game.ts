@@ -836,6 +836,7 @@ export class Game {
     this.app.stage.addChild(this.reticleLayer);
     await this.registry.loadCritical();
     this.ensureFloor(0);
+    this.app.canvas.addEventListener("webglcontextrestored", () => this.arenaView.invalidate());
     document.documentElement.style.setProperty("--hangar", `url("${new URL(assetUrl("bg/hangar_hero.webp"), document.baseURI).href}")`);
     this.input.attach(this.app.canvas);
     this.bindUi();
@@ -1937,7 +1938,7 @@ export class Game {
     this.triggerHitstop(feel.hitstop * (crit ? 1.3 : 1));
     this.addShake(feel.shake * (crit ? 1.3 : 1));
     this.audio.hit(feel.impact, crit);
-    this.spawnFloat(e.x, e.y - e.r, String(Math.round(dmg)), crit ? CRIT_FLOAT.color : "#ffffff", crit ? CRIT_FLOAT.scale : 1, dmg);
+    if (dmg >= 0.5) this.spawnFloat(e.x, e.y - e.r, String(Math.round(dmg)), crit ? CRIT_FLOAT.color : "#ffffff", crit ? CRIT_FLOAT.scale : 1, dmg);
   }
 
   shieldHit(e: Enemy, opt?: HitOpts): void {
@@ -4923,7 +4924,7 @@ export class Game {
 
   ensureFloor(chapter: number): void {
     const tile = ["tiles/ch1_neon", "tiles/ch2_lava", "tiles/ch3_void", "tiles/ch4_waste"][chapter];
-    this.arenaView.build(chapter, this.registry.hasFile(tile) ? this.registry.image(tile) : null, this.registry.get(`floors/${chapter}`), this.station);
+    this.arenaView.build(this.app.renderer, chapter, this.registry.hasFile(tile) ? this.registry.image(tile) : null, this.registry.get(`floors/${chapter}`), this.station);
   }
 
   updateFx(dt: number): void {
@@ -5233,8 +5234,8 @@ export class Game {
       const plate = { rim: hue, gain: 0.7 };
       for (let i = this.run.segs.length - 1; i >= 0; i--) {
         const s = this.run.segs[i];
-        this.fxs.draw("glow", "under", s.x, s.y, 0, s.kind === "head" ? 170 : 104, s.kind === "head" ? 170 : 104, hue, s.kind === "head" ? 0.42 : 0.24);
         if (s.kind === "head") {
+          this.fxs.draw("glow", "under", s.x, s.y, 0, 170, 170, hue, 0.42);
           const body = this.skinOf(`heads/${this.run.char}`, plate);
           put("head", body.key, s.x, s.y, s.ang, 58 * body.grow, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : this.footing.hidden ? 0.62 : 1, true);
           if (this.dashVis > 0.04) {
@@ -5306,7 +5307,7 @@ export class Game {
         const body = this.foeSkin(e, tex);
         put("e" + e.id, body.key, e.x, e.y, rot, width * pop * body.grow, e.clone ? 0.72 : e.mind?.phase === "fade" ? Math.max(0.05, e.mind.t / FOE.ghost.fade) : 0.98, true);
         if (e.flash > 0) this.putFlash("ef" + e.id, tex, e.x, e.y, rot, width * pop, e.flash / 0.1, put);
-        this.fxs.draw("glow", "under", e.x, e.y, 0, width * 2.1, width * 2.1, parseInt(e.color.slice(1), 16), e.elite ? 0.5 : 0.26);
+        if (e.elite) this.fxs.draw("glow", "under", e.x, e.y, 0, width * 2.1, width * 2.1, parseInt(e.color.slice(1), 16), 0.5);
         if ((e.armT || 0) > 0) this.dangerFx.circle(e.x, e.y, e.r + 10).stroke({ width: 2, color: 0xffe27a, alpha: 0.8 });
         if (e.elite && this.registry.hasFile("enemies/elite_commander")) put("eb" + e.id, "enemies/elite_commander", e.x, e.y - e.r - 10, 0, 18, 0.85, true);
         if (e.elite && e.affix) {

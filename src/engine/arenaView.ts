@@ -1,6 +1,6 @@
-/** 场地底图：提亮后的地砖、地面涂装、霓虹灯带和低分辨率光照图。全部按章节烘焙，每帧不重画。 */
+/** 场地底图：提亮后的地砖、地面涂装、霓虹灯带和光照合成一张不透明贴图，每帧只画一个精灵，省掉全屏混合。 */
 
-import { Container, Graphics, Sprite, Text, Texture, TilingSprite } from "pixi.js";
+import { Container, Graphics, RenderTexture, Sprite, Text, Texture, TilingSprite, type Renderer } from "pixi.js";
 import { ARENA } from "../config/movement";
 
 interface ArenaPalette {
@@ -20,6 +20,8 @@ const PALETTES: ArenaPalette[] = [
 
 const LIGHT_SCALE = 1 / 8;
 const RAIL = 6;
+/** 场外边框宽度 */
+const BAND = 90;
 
 interface Rail {
   x0: number;
@@ -99,44 +101,53 @@ function liftTile(img: CanvasImageSource, lift: number): Texture {
 
 export class ArenaView {
   readonly root = new Container();
-  private readonly floor = new TilingSprite({ texture: Texture.WHITE, width: ARENA.width, height: ARENA.height });
-  private readonly paint = new Container();
-  private readonly light = new Sprite(Texture.EMPTY);
+  private readonly ground = new Sprite(Texture.EMPTY);
+  private baked: RenderTexture | null = null;
   private chapter = -1;
 
   constructor() {
-    this.light.blendMode = "add";
-    this.root.addChild(this.floor, this.paint, this.light);
+    this.ground.position.set(-BAND, -BAND);
+    this.root.addChild(this.ground);
   }
 
-  build(chapter: number, tile: CanvasImageSource | null, fallback: Texture, station: { x: number; y: number }): void {
+  build(renderer: Renderer, chapter: number, tile: CanvasImageSource | null, fallback: Texture, station: { x: number; y: number }): void {
     if (this.chapter === chapter) return;
     this.chapter = chapter;
     const p = PALETTES[chapter] || PALETTES[0];
-    const old = this.floor.texture;
-    this.floor.texture = tile ? liftTile(tile, p.lift) : fallback;
-    if (old !== Texture.WHITE && old !== fallback) old.destroy(true);
     const rails = railsOf(p);
-    this.paintGround(p, rails, station);
-    if (this.light.texture !== Texture.EMPTY) this.light.texture.destroy(true);
-    this.light.texture = Texture.from(lightMap(p, rails));
-    this.light.width = ARENA.width;
-    this.light.height = ARENA.height;
+    const floorTex = tile ? liftTile(tile, p.lift) : fallback;
+    const lightTex = Texture.from(lightMap(p, rails));
+    const scene = new Container();
+    const floor = new TilingSprite({ texture: floorTex, width: ARENA.width, height: ARENA.height });
+    const light = new Sprite(lightTex);
+    light.blendMode = "add";
+    light.width = ARENA.width;
+    light.height = ARENA.height;
+    scene.addChild(floor, this.paintGround(p, rails, station), light);
+    scene.position.set(BAND, BAND);
+    this.baked ??= RenderTexture.create({ width: ARENA.width + BAND * 2, height: ARENA.height + BAND * 2, resolution: 1 });
+    const stage = new Container();
+    stage.addChild(scene);
+    renderer.render({ container: stage, target: this.baked, clear: true });
+    this.ground.texture = this.baked;
+    stage.destroy({ children: true });
+    lightTex.destroy(true);
+    if (tile) floorTex.destroy(true);
   }
 
   invalidate(): void {
     this.chapter = -1;
   }
 
-  private paintGround(p: ArenaPalette, rails: Rail[], station: { x: number; y: number }): void {
-    for (const ch of this.paint.removeChildren()) ch.destroy();
+  private paintGround(p: ArenaPalette, rails: Rail[], station: { x: number; y: number }): Container {
+    const paint = new Container();
     const { width: W, height: H } = ARENA;
     for (const [x, y, s] of [[0.24, 0.42, 1], [0.76, 0.24, 0.8], [0.7, 0.86, 1], [0.34, 0.9, 0.7]] as const) {
       const t = new Text({ text: p.code, style: { fontFamily: "Chakra Petch, sans-serif", fontWeight: "700", fontSize: 260 * s, fill: p.paint } });
       t.anchor.set(0.5);
       t.position.set(W * x, H * y);
       t.alpha = 0.1;
-      this.paint.addChild(t);
+      paint.addChild(t);
     }
     const g = new Graphics();
     for (const r of rails) {
@@ -158,7 +169,8 @@ export class ArenaView {
       g.moveTo(station.x + c * 150, station.y + s * 150).lineTo(station.x + c * 226, station.y + s * 226).stroke({ width: 8, color: p.paint, alpha: 0.18 });
     }
     this.edge(g, p);
-    this.paint.addChild(g);
+    paint.addChild(g);
+    return paint;
   }
 
   private hazardPlate(g: Graphics, x: number, y: number, w: number, h: number, color: number): void {
@@ -174,8 +186,7 @@ export class ArenaView {
 
   private edge(g: Graphics, p: ArenaPalette): void {
     const { width: W, height: H } = ARENA;
-    const band = 90;
-    for (const [x, y, w, h] of [[-band, -band, W + band * 2, band], [-band, H, W + band * 2, band], [-band, 0, band, H], [W, 0, band, H]]) {
+    for (const [x, y, w, h] of [[-BAND, -BAND, W + BAND * 2, BAND], [-BAND, H, W + BAND * 2, BAND], [-BAND, 0, BAND, H], [W, 0, BAND, H]]) {
       g.rect(x, y, w, h).fill({ color: 0x0c0e18 });
     }
     for (let x = 0; x < W; x += 120) {
