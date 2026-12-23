@@ -84,7 +84,7 @@ export const AUDIO_MIX = {
   shootGapMs: 42,
   hitGapMs: 38,
   pitchJitter: 0.06,
-  maxVoices: 12,
+  maxVoices: 26,
   bgmFade: 0.22,
 } as const;
 

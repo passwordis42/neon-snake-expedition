@@ -41,9 +41,9 @@ export function sparkCount(omega: number): number {
   return omega > 10 ? JUICE.sparkCountMax : JUICE.sparkCountMin;
 }
 
-export function recoilOffset(recoilT: number): number {
+export function recoilOffset(recoilT: number, px: number = JUICE.recoilPx): number {
   if (recoilT <= 0) return 0;
-  return JUICE.recoilPx * Math.min(1, recoilT / (JUICE.recoilMs / 1000));
+  return px * Math.min(1, recoilT / (JUICE.recoilMs / 1000));
 }
 
 export function dashVisual(current: number, dashing: boolean, dt: number): number {
