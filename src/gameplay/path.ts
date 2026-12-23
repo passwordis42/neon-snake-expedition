@@ -1,6 +1,6 @@
 import { TRAIL } from "../config/movement";
 import type { SegKind } from "../config/segments";
-import { dist } from "./math";
+import { angDiff, dist } from "./math";
 
 export interface TrailPoint {
   x: number;
@@ -29,6 +29,13 @@ export class PathTrail {
     }
     this.points.push({ x, y, s: last.s + d });
     if (this.points.length > TRAIL.maxPoints) this.points.splice(0, this.points.length - TRAIL.maxPoints);
+  }
+
+  shift(dx: number, dy: number): void {
+    for (const p of this.points) {
+      p.x += dx;
+      p.y += dy;
+    }
   }
 
   get length(): number {
@@ -100,7 +107,7 @@ export function sampleBody(
       cur.y = prev.y + (dy / gap) * want;
     }
     const blend = 0.38;
-    cur.ang = prev.ang + (cur.ang - prev.ang) * blend;
+    cur.ang = prev.ang + angDiff(prev.ang, cur.ang) * blend;
   }
   return posed;
 }

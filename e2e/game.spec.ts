@@ -506,6 +506,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         };
         return {
           boost: pick("#boostBtn"),
+          coil: pick("#coilBtn"),
           q: pick("#skillQBtn"),
           e: pick("#skillEBtn"),
           ult: pick("#ultBtn"),
@@ -517,7 +518,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         if (!a || !b) return false;
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
       };
-      const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
+      const btns = [boxes.boost, boxes.coil, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
         expect(b!.w).toBeGreaterThanOrEqual(54);
@@ -653,6 +654,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         };
         return {
           boost: pick("#boostBtn"),
+          coil: pick("#coilBtn"),
           q: pick("#skillQBtn"),
           e: pick("#skillEBtn"),
           ult: pick("#ultBtn"),
@@ -663,7 +665,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         if (!a || !b) return false;
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
       };
-      const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
+      const btns = [boxes.boost, boxes.coil, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
         expect(b!.w).toBeGreaterThanOrEqual(54);
@@ -793,6 +795,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         };
         return {
           boost: pick("#boostBtn"),
+          coil: pick("#coilBtn"),
           q: pick("#skillQBtn"),
           e: pick("#skillEBtn"),
           ult: pick("#ultBtn"),
@@ -803,7 +806,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         if (!a || !b) return false;
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
       };
-      const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
+      const btns = [boxes.boost, boxes.coil, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
         expect(b!.w).toBeGreaterThanOrEqual(54);
@@ -896,6 +899,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         };
         return {
           boost: pick("#boostBtn"),
+          coil: pick("#coilBtn"),
           q: pick("#skillQBtn"),
           e: pick("#skillEBtn"),
           ult: pick("#ultBtn"),
@@ -907,7 +911,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         if (!a || !b) return false;
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
       };
-      const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
+      const btns = [boxes.boost, boxes.coil, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
         expect(b!.w).toBeGreaterThanOrEqual(54);
@@ -1126,6 +1130,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         };
         return {
           boost: pick("#boostBtn"),
+          coil: pick("#coilBtn"),
           q: pick("#skillQBtn"),
           e: pick("#skillEBtn"),
           ult: pick("#ultBtn"),
@@ -1136,7 +1141,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         if (!a || !b) return false;
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
       };
-      const btns = [boxes.boost, boxes.q, boxes.e, boxes.ult];
+      const btns = [boxes.boost, boxes.coil, boxes.q, boxes.e, boxes.ult];
       for (const b of btns) {
         expect(b).toBeTruthy();
         expect(b!.w).toBeGreaterThanOrEqual(54);
@@ -2091,6 +2096,128 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(swiped.heading).toBe("升级");
     expect(swiped.overlayHidden).toBeFalsy();
     expect(swiped.build).toBe(before.build);
+  });
+
+  test("盘踞挡弹、松开出击，破盾后要重新按", async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const touch = info.project.name !== "desktop";
+    type Rig = {
+      state: string;
+      waveDur: number;
+      bullets: { enemy?: boolean }[];
+      enemies: unknown[];
+      input: { mouseX: number };
+      coil: { s: { phase: string; hp: number; charge: number; blocked: number }; aim: number };
+      run: { segs: { x: number; y: number; hp: number }[] };
+      spawnBullet: (x: number, y: number, a: number, o: object) => void;
+    };
+    const rig = <T>(fn: (g: Rig) => T) => page.evaluate(`(${fn.toString()})(window.__NS.game)`) as Promise<T>;
+    const phase = () => rig((g) => g.coil.s.phase);
+    if (touch) await startTouchFight(page);
+    else {
+      await page.goto("/");
+      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.getByRole("button", { name: "开始" }).click();
+      await page.waitForTimeout(280);
+    }
+    await rig((g) => {
+      g.waveDur = 9999;
+      g.enemies = [];
+    });
+    const btn = touch ? await centerOf(page, "#coilBtn") : { x: 0, y: 0 };
+    const stick = touch ? await centerOf(page, "#stick") : { x: 0, y: 0 };
+    const press = async () => {
+      if (!touch) return page.mouse.down();
+      await cdpTouch(page, "touchStart", [{ id: 2, x: btn.x, y: btn.y }]);
+    };
+    const release = async () => {
+      if (!touch) return page.mouse.up();
+      await cdpTouch(page, "touchEnd", [{ id: 2, x: btn.x, y: btn.y }]);
+    };
+    if (!touch) await page.mouse.move(1100, 360);
+    await press();
+    await expect.poll(phase).toBe("hold");
+    if (touch) {
+      const both = (dx: number) => [
+        { id: 2, x: btn.x, y: btn.y },
+        { id: 1, x: stick.x + dx, y: stick.y },
+      ];
+      await cdpTouch(page, "touchStart", both(0));
+      await cdpTouch(page, "touchMove", both(40));
+    }
+    await rig((g) => {
+      g.enemies = [];
+      const h = g.run.segs[0];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        g.spawnBullet(h.x + Math.cos(a) * 200, h.y + Math.sin(a) * 200, a + Math.PI, { spd: 260, dmg: 4, r: 6, color: "#ff4d9a", alpha: 1, life: 3, enemy: true });
+      }
+    });
+    await expect.poll(() => rig((g) => g.coil.s.blocked)).toBeGreaterThanOrEqual(6);
+    await expect.poll(() => rig((g) => Math.abs(g.coil.aim))).toBeLessThan(0.35);
+    const from = await rig((g) => g.run.segs[0].x);
+    await release();
+    await expect.poll(phase).toBe("idle");
+    expect((await rig((g) => g.run.segs[0].x)) - from).toBeGreaterThan(150);
+
+    await expect.poll(() => rig((g) => ((g.coil.s.hp = 1), (g.enemies = []), g.coil.s.phase))).toBe("idle");
+    await page.waitForTimeout(700);
+    await press();
+    await expect.poll(phase).toBe("hold");
+    await rig((g) => {
+      g.coil.s.hp = 0.01;
+    });
+    await expect.poll(phase).toBe("broken");
+    await expect.poll(phase).toBe("idle");
+    await rig((g) => {
+      g.coil.s.hp = 1;
+    });
+    await page.waitForTimeout(700);
+    expect(await phase()).toBe("idle");
+    await release();
+    await press();
+    await expect.poll(phase).toBe("hold");
+    await release();
+    expect(errors).toEqual([]);
+  });
+
+  test("芯片集齐后地雷击杀首领，画面不会卡死", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "仅桌面项目");
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto("/");
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(280);
+    await page.evaluate(() => {
+      type Foe = { boss?: boolean; x: number; y: number; hp: number; armT?: number };
+      const g = (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game as {
+        run: { wave: number; chips: string[]; runT: number };
+        enemies: Foe[];
+        zones: object[];
+        state: string;
+        phase: string;
+        spawnBoss: (n: number) => void;
+        skipBossCutin?: () => void;
+      };
+      const all = ["ram_volley", "ram_breaker", "ram_siphon", "ram_shock", "last_stand", "heavy_shield", "auto_nanobot", "explode_normal", "quick_reboot", "subgun_pierce", "early_fuse", "overclock_amp", "tail_blade", "bounty_magnet", "dash_emp", "apple_surge", "synergy_boost", "ult_refund"];
+      g.run.chips = all;
+      g.run.wave = 4;
+      g.enemies = [];
+      g.spawnBoss(0);
+      g.skipBossCutin?.();
+      g.state = "play";
+      const boss = g.enemies.find((e) => e.boss)!;
+      boss.hp = 1;
+      boss.armT = 0;
+      for (let k = 0; k < 4; k++) g.zones.push({ x: boss.x, y: boss.y, r: 60, t: 5, dps: 0, color: "#fff", kind: "mine:99999" });
+    });
+    const game = (key: "phase" | "time") => page.evaluate((k) => (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game[k], key);
+    await expect.poll(() => game("phase")).toBe("rest");
+    const t0 = (await game("time")) as number;
+    await expect.poll(async () => ((await game("time")) as number) > t0).toBe(true);
+    expect(errors).toEqual([]);
   });
 
   test("R16.1 桌面鼠标点击与键盘 1/2/3 仍可选卡", async ({ page }, info) => {

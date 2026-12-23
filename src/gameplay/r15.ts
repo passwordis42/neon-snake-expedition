@@ -12,11 +12,13 @@ import {
   CONTACT,
   DAILY_STREAM,
   HEAD_MARK,
+  LANE,
   SPAWN_SAFE,
   SUMMONER,
   VISUAL,
 } from "../config/r15";
 import { WEAPONS, type WeaponId } from "../config/weapons";
+import { carveLane } from "./coil";
 import { dist } from "./math";
 import { mulberry32, shopRerollCost } from "./r8";
 import { hashDateSeed } from "./r10";
@@ -233,6 +235,15 @@ export interface AttackPlan {
   originX: number;
   originY: number;
   count: number;
+  /** 安全通道方向 */
+  lane?: number;
+}
+
+/** 给环形弹幕开一条通道；预警线按剩下的弹道画，通道提前就能看见。 */
+export function openLane(plan: AttackPlan, lane: number | undefined): AttackPlan {
+  if (lane === undefined) return plan;
+  const dirs = carveLane(plan.dirs, lane, LANE.half);
+  return { ...plan, dirs, count: dirs.length, lane };
 }
 
 export function furnacePlan(p2: boolean, originX: number, originY: number, startAng: number): AttackPlan {
@@ -458,7 +469,7 @@ export function settlementRecap(log: {
 }): string {
   const bits: string[] = [];
   if (log.downSeg && (log.downT || 0) > 0) bits.push(`第 ${log.downSeg} 节停火了 ${Math.round(log.downT || 0)} 秒`);
-  if (log.lastHit) bits.push(`最后一击来自${log.lastHit}${log.shieldReady ? "，当时护盾可用" : ""}`);
+  if (log.lastHit) bits.push(`最后一击来自${log.lastHit}${log.shieldReady ? "，当时护盾脉冲可用" : ""}`);
   if (log.ramHits > 0) bits.push(`冲刺撞中 ${log.ramHits} 次 · 击破 ${log.ramKills}`);
   return bits.join("。") || "本局没有足够的受击记录，无法判断死因。";
 }

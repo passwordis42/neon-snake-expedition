@@ -371,6 +371,7 @@ export function r12SnakeProtocolReport(): {
 const SHARE_NAMES: Record<string, string> = {
   subgun: "轻型副炮",
   ram: "冲刺撞击",
+  strike: "蓄力出击",
   tail_blade: "等离子尾刃",
   gizmo: "战区机关",
   slam: "击退撞墙",

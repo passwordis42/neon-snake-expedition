@@ -375,6 +375,37 @@ export class AudioBus {
       this.tone(520, 0.08, "square", 0.022, 140);
     });
   }
+  coilUp(): void {
+    this.tone(150, 0.24, "sine", 0.07, 420);
+    this.noise(0.22, 0.03, 500, "bandpass", 2600);
+  }
+  /** 蓄力越高音越高，听得出攒了多少。 */
+  coilBlock(charge: number): void {
+    this.thr("coil-block", 55, () => {
+      this.tone(420 + charge * 620, 0.09, "triangle", 0.05, 700 + charge * 900);
+      this.noise(0.05, 0.035, 4200, "bandpass", 2200);
+    });
+  }
+  coilCharge(level: number): void {
+    this.tone(520 + level * 170, 0.14, "square", 0.028, 780 + level * 260);
+    if (level === 3) this.tone(1560, 0.3, "triangle", 0.04, 2080);
+  }
+  coilLow(): void {
+    this.tone(980, 0.07, "square", 0.03, 720);
+  }
+  coilDenied(): void {
+    this.thr("coil-denied", 260, () => this.tone(170, 0.12, "square", 0.03, 110));
+  }
+  coilBreak(): void {
+    this.thump(150, 26, 0.5, 0.22);
+    this.noise(0.5, 0.13, 5200, "highpass", 1200);
+    this.tone(1500, 0.36, "sawtooth", 0.045, 90);
+  }
+  strike(level: number): void {
+    this.thump(210 - level * 25, 30, 0.26 + level * 0.09, 0.16 + level * 0.03);
+    this.noise(0.2 + level * 0.06, 0.09, 900, "bandpass", 3600);
+    this.tone(260, 0.22, "sawtooth", 0.04, 900 + level * 300);
+  }
   wallBreak(): void {
     this.thr("wall-break", 90, () => {
       this.thump(120, 30, 0.34, 0.2);

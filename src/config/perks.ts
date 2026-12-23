@@ -28,7 +28,7 @@ export const PERKS: Record<string, PerkDef> = {
   pierce: { r: 1, name: "穿甲弹", desc: "所有子弹穿透 +1", max: 3 },
   blast: { r: 1, name: "爆破专家", desc: "爆炸与毒雾范围 +25%", max: 3 },
   vamp: { r: 1, name: "吸血", desc: "击杀时 4% 几率回复蛇头 3 生命", max: 3 },
-  thorns: { r: 1, name: "荆棘", desc: "碰到蛇身的敌人受到 25 点伤害", max: 3 },
+  thorns: { r: 1, name: "荆棘", desc: "碰到蛇身或护盾的敌人受到 25 点伤害", max: 3 },
   ram: { r: 1, name: "铁头", desc: "冲刺撞击伤害 +60%", max: 2 },
   longbody: { r: 1, name: "长身", desc: "每节身体额外 +1% 伤害", max: 3 },
   fasthand: { r: 1, name: "快手", desc: "武器冷却 -8%，经验 +10%", max: 2 },
