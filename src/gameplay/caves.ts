@@ -156,6 +156,23 @@ export function resetCaves(caves: Cave[]): void {
   }
 }
 
+/** 顶盖塌掉时洞壁裂开的位置：洞中段两侧各一处，相邻缺口隔开，剩下的断墙仍能挡弹。 */
+export function breachPoints(c: Pick<Cave, "nodes" | "edges" | "mouths">): { x: number; y: number }[] {
+  const picked: CaveNode[] = [];
+  const out: { x: number; y: number }[] = [];
+  c.nodes.forEach((n, i) => {
+    if (c.mouths.some((m) => Math.hypot(m.x - n.x, m.y - n.y) < CAVE.breachR + n.r)) return;
+    if (picked.some((p) => Math.hypot(p.x - n.x, p.y - n.y) < CAVE.breachGap)) return;
+    picked.push(n);
+    const near = c.edges.filter((e) => e.includes(i)).map(([a, b]) => c.nodes[a === i ? b : a]);
+    const from = near[0];
+    const to = near[1] || n;
+    const a = Math.atan2(to.y - from.y, to.x - from.x) + Math.PI / 2;
+    for (const k of [1, -1]) out.push({ x: n.x + Math.cos(a) * (n.r + ROCK.r) * k, y: n.y + Math.sin(a) * (n.r + ROCK.r) * k });
+  });
+  return out;
+}
+
 // ---- 布局 ----
 
 function chain(pts: readonly (readonly [number, number])[], r: number, group: number): Wall[] {

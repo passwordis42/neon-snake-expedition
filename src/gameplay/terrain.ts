@@ -473,11 +473,7 @@ export function restockTerrain(t: Terrain, wave: number, busy: readonly { x: num
   resetCaves(t.caves);
   for (const w of t.walls) {
     if (w.plug) continue;
-    if (w.indestructible) {
-      w.hp = w.maxHp;
-      continue;
-    }
-    w.maxHp = WALL.hp + WALL.hpPerWave * wave;
+    if (!w.indestructible) w.maxHp = WALL.hp + WALL.hpPerWave * wave;
     if (w.hp > 0 || !near(w.x + w.w / 2, w.y + w.h / 2, 90)) w.hp = w.maxHp;
   }
   for (const b of t.barrels) {

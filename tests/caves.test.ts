@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BRACE, BULKY_ROOM, CAVE, ROCK } from "../src/config/caves";
 import { ARENA, MOVE } from "../src/config/movement";
-import { beyondMouth, caveAt, caveGap, caveStage, heatCaves, layoutRocks, openMouths, pickBombMouth, setPlug, type RockGroup } from "../src/gameplay/caves";
+import { beyondMouth, breachPoints, caveAt, caveGap, caveStage, heatCaves, layoutRocks, openMouths, pickBombMouth, setPlug, type RockGroup } from "../src/gameplay/caves";
 import { NavGrid } from "../src/gameplay/nav";
 import { mulberry32 } from "../src/gameplay/r8";
 import { PathTrail, sampleBody } from "../src/gameplay/path";
@@ -180,6 +180,19 @@ describe("洞内停留", () => {
     restockTerrain(t, 2, []);
     expect(openMouths(b).length).toBe(m.length);
     expect(m[0].plug.every((w) => w.hp === 0)).toBe(true);
+  });
+
+  it("首领震塌的洞壁裂出能掉头的缺口，剩下的断墙仍占四成以上", () => {
+    for (const t of terrains.slice(0, 8)) for (const c of t.caves) {
+      const at = `第 ${t.chapter + 1} 章 洞 ${c.id}`;
+      const walls = t.rocks.find((r) => r.cave === c.id)!.walls;
+      const points = breachPoints(c);
+      const left = walls.filter((w) => points.every((p) => Math.hypot(w.x + w.w / 2 - p.x, w.y + w.h / 2 - p.y) >= CAVE.breachR));
+      expect(points.length, at).toBeGreaterThanOrEqual(2);
+      expect(left.length / walls.length, at).toBeGreaterThan(0.4);
+      const open = { ...t, walls: left };
+      expect(points.some((p) => !wallAt(open, p.x, p.y, 60)), at).toBe(true);
+    }
   });
 
   it("首领战塌掉的洞不再算顶盖", () => {

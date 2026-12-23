@@ -3,7 +3,7 @@
 import { BRACE, BULKY_ROOM, CAVE, GAS, HUNT } from "../config/caves";
 import { ARENA } from "../config/movement";
 import { GRASS } from "../config/terrain";
-import { caveAt, caveGap, caveStage, heatCaves, insideCave, openMouths, pickBombMouth, setPlug, type Cave } from "../gameplay/caves";
+import { breachPoints, caveAt, caveGap, caveStage, heatCaves, insideCave, openMouths, pickBombMouth, setPlug, type Cave } from "../gameplay/caves";
 import { TAU, clamp, dist } from "../gameplay/math";
 import { NavGrid } from "../gameplay/nav";
 import { clearPath, pushOutOfWalls, rockNear, wallBetween, type WallPush } from "../gameplay/terrain";
@@ -52,6 +52,8 @@ export class Tactics {
   private gather = [{ x: 0, y: 0, a: 0 }];
   private refresh = 0;
   private odd = false;
+  /** 首领在场时小怪不绕前包抄，压迫交给首领 */
+  private boss = false;
   private lobGap = 0;
 
   reset(): void {
@@ -66,8 +68,8 @@ export class Tactics {
     const R = g.run!;
     const h = R.segs[0];
     const T = g.terrain;
-    const boss = g.enemies.some((e) => e.boss && !e.dead);
-    for (const c of T.caves) if (boss && !c.ruined) this.collapse(g, c);
+    this.boss = g.enemies.some((e) => e.boss && !e.dead);
+    for (const c of T.caves) if (this.boss && !c.ruined) this.collapse(g, c);
     for (const s of R.segs) {
       s.cover = !!caveAt(T, s.x, s.y);
       s.brace = !s.cover && rockNear(T, s.x, s.y, s.radius + BRACE.gap);
@@ -116,7 +118,7 @@ export class Tactics {
   /** 给出这只敌人此刻该往哪走、目标在哪。能直走就直走，被挡住就沿流场绕。 */
   guide(g: Game, e: Enemy, dt: number): Guide {
     const n = this.nav(e);
-    const flank = FLANKERS.has(e.type) && e.id % HUNT.flankMod === 1;
+    const flank = !this.boss && FLANKERS.has(e.type) && e.id % HUNT.flankMod === 1;
     const m = this.mark!;
     let tx = m.x;
     let ty = m.y;
@@ -302,12 +304,14 @@ export class Tactics {
     return 60 + c.gasT * CAVE.gasSpeed;
   }
 
-  /** 首领登场震塌顶盖，洞壁留下当掩体。 */
+  /** 首领登场震塌顶盖，洞壁裂成几段断墙：能当掩体，但不再是会被两头堵住的走廊。 */
   private collapse(g: Game, c: Cave): void {
     c.ruined = true;
     c.heat = c.gasT = c.plugT = 0;
     c.target = -1;
     for (const m of c.mouths) setPlug(m, false);
+    const walls = g.terrain.rocks.find((r) => r.cave === c.id)?.walls || [];
+    for (const p of breachPoints(c)) for (const w of walls) if (dist(w.x + w.w / 2, w.y + w.h / 2, p.x, p.y) < CAVE.breachR) w.hp = 0;
     for (const n of c.nodes) {
       g.fxs.smoke(n.x, n.y, 0x6b6660, 4, n.r, 0.5, 1);
       g.fxs.shards(n.x, n.y, 0x8a8480, 5, 220, 12);

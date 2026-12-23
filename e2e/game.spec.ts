@@ -2235,7 +2235,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       const rock = g.terrain.rocks.find((r) => r.kind === "cover");
       const w = rock.walls[0];
       const n = g.terrain.walls.filter((q) => q.indestructible).length;
-      put(w.x + w.w / 2 - 150, w.y + w.h / 2, 0);
+      put(w.x - 120, w.y + w.h / 2, 0);
       g.input.dashing = true;
       let deep = 1e9;
       step(1, () => { want = 0; g.run.energy = 100; const q = Math.min(w.round || 0, w.w / 2); deep = Math.min(deep, Math.hypot(h.x - Math.max(w.x + q, Math.min(w.x + w.w - q, h.x)), h.y - Math.max(w.y + q, Math.min(w.y + w.h - q, h.y))) - q); });

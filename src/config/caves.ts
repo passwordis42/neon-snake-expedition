@@ -30,6 +30,9 @@ export const CAVE = {
   /** 堵住洞口的碎石：可以冲刺撞开，也会自己清掉 */
   plugHp: 70,
   plugT: 11,
+  /** 首领震塌顶盖时洞壁缺口的半径与间隔，缺口要容得下蛇掉头 */
+  breachR: 112,
+  breachGap: 250,
   gasSpeed: 120,
   gasTick: 0.5,
   /** 每秒伤害占最大生命的比例，随停留时间递增 */
