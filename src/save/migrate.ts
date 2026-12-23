@@ -96,6 +96,25 @@ function num(v: unknown, d = 0): number {
   return typeof v === "number" && Number.isFinite(v) ? v : d;
 }
 
+function nonNeg(v: unknown, d = 0): number {
+  return Math.max(0, num(v, d));
+}
+
+function safeStats(raw: unknown, fallback = DEFAULT_STATS): SaveStats {
+  const statsRaw = asRecord(raw);
+  return {
+    runs: nonNeg(statsRaw.runs, fallback.runs),
+    wins: nonNeg(statsRaw.wins, fallback.wins),
+    bestWave: nonNeg(statsRaw.bestWave, fallback.bestWave),
+    bosses: nonNeg(statsRaw.bosses, fallback.bosses),
+    kills: nonNeg(statsRaw.kills, fallback.kills),
+    endless: nonNeg(statsRaw.endless, fallback.endless),
+    endlessBest: nonNeg(statsRaw.endlessBest, fallback.endlessBest),
+    bestDps: nonNeg(statsRaw.bestDps, fallback.bestDps),
+    bestHeatClear: nonNeg(statsRaw.bestHeatClear, fallback.bestHeatClear),
+  };
+}
+
 export function migrateV2(raw: unknown): SaveData {
   const s = asRecord(raw);
   const statsRaw = asRecord(s.stats);
@@ -120,17 +139,7 @@ export function migrateV2(raw: unknown): SaveData {
     chars,
     char: chars[char] ? char : "neon",
     sound: s.sound !== false,
-    stats: {
-      runs: num(statsRaw.runs),
-      wins: num(statsRaw.wins),
-      bestWave: num(statsRaw.bestWave),
-      bosses: num(statsRaw.bosses),
-      kills: num(statsRaw.kills),
-      endless: num(statsRaw.endless),
-      endlessBest: num(statsRaw.endlessBest),
-      bestDps: num(statsRaw.bestDps),
-      bestHeatClear: num(statsRaw.bestHeatClear),
-    },
+    stats: safeStats(statsRaw),
     evos,
     heat: 0,
     heatMax: 0,
@@ -164,12 +173,7 @@ export function parseV3(raw: unknown): SaveData {
   return {
     ...base,
     version: 3,
-    stats: {
-      ...base.stats,
-      endlessBest: num(statsRaw.endlessBest, base.stats.endlessBest),
-      bestDps: num(statsRaw.bestDps, base.stats.bestDps),
-      bestHeatClear: num(statsRaw.bestHeatClear, base.stats.bestHeatClear),
-    },
+    stats: safeStats(statsRaw, base.stats),
     heat,
     heatMax,
     heatTest: s.heatTest === true,
@@ -197,20 +201,26 @@ export interface StorageLike {
 export function loadAndMigrate(storage: StorageLike): SaveData {
   try {
     const v3 = storage.getItem(SAVE_KEY_V3);
-    if (v3) return parseV3(JSON.parse(v3));
+    if (v3) {
+      const parsed = JSON.parse(v3);
+      if (parsed && typeof parsed === "object") return parseV3(parsed);
+    }
   } catch {
     /* ignore broken v3 */
   }
   try {
     const v2 = storage.getItem(SAVE_KEY_V2);
     if (v2) {
-      const migrated = migrateV2(JSON.parse(v2));
-      try {
-        storage.setItem(SAVE_KEY_V3, JSON.stringify(migrated));
-      } catch {
-        /* keep playing even if write fails */
+      const parsed = JSON.parse(v2);
+      if (parsed && typeof parsed === "object") {
+        const migrated = migrateV2(parsed);
+        try {
+          storage.setItem(SAVE_KEY_V3, JSON.stringify(migrated));
+        } catch {
+          /* keep playing even if write fails */
+        }
+        return migrated;
       }
-      return migrated;
     }
   } catch {
     /* ignore broken v2 */

@@ -118,6 +118,31 @@ import {
 import { COIL_POLY, DASH_GHOST, FUSION_SHOW, GRAZE, MAGNETIC_FIELD, R11_MUTATORS, type R11MutatorId } from "../config/r11";
 import { PROTOCOLS, PROTOCOL_IDS, WEATHER, type ProtocolId } from "../config/r12";
 import { CTRL_HELP, TURN_FEEL_HINT, V10_RETICLE } from "../config/r13";
+import { PROTOCOL_BRIEF, R14_TOAST } from "../config/r14";
+import {
+  autoPauseOnHide,
+  bossP2Hint,
+  bossWarnText,
+  consumeBossP2Cue,
+  copyPlainText,
+  createActionGate,
+  createFirstToastFlags,
+  createToastQueue,
+  enqueueCombatToast,
+  formatBattleReport,
+  protocolBriefOf,
+  releaseGate,
+  shouldPlayBossAlarm,
+  snakeRoleOf,
+  stayPausedOnShow,
+  takeFirstToast,
+  tickCombatToast,
+  toastTopPx,
+  tryAcquireGate,
+  type ActionGate,
+  type CombatToastQueue,
+  type FirstToastFlags,
+} from "../gameplay/r14";
 import {
   WeatherPool,
   activeProtocol,
@@ -626,6 +651,14 @@ export class Game {
   coilPoly: { pts: { x: number; y: number }[]; t: number } | null = null;
   dashGhosts: { x: number; y: number; t: number; layer: number }[] = [];
   heatVentLatch = new Set<number>();
+  firstToasts: FirstToastFlags = createFirstToastFlags();
+  combatToasts: CombatToastQueue = createToastQueue();
+  actionGate: ActionGate = createActionGate();
+  pausedByHide = false;
+  p2CueShown = false;
+  p2Shock: { x: number; y: number; t: number; max: number } | null = null;
+  copyFlashT = 0;
+  lastReportText = "";
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -657,6 +690,10 @@ export class Game {
     this.app.ticker.add(() => this.frame());
     this.exposeDebug();
     window.addEventListener("resize", () => this.resize());
+    window.addEventListener("orientationchange", () => this.resize());
+    document.addEventListener("visibilitychange", () => this.onVisibilityChange());
+    window.addEventListener("blur", () => this.onWindowBlur());
+    window.addEventListener("focus", () => this.onWindowFocus());
     this.resize();
   }
 
@@ -665,6 +702,74 @@ export class Game {
     this.viewH = window.innerHeight;
     this.zoom = Math.max(0.92, Math.min(1.45, Math.min(this.viewW / 980, this.viewH / 640)));
     document.documentElement.classList.toggle("touch-ui", this.isTouchUi());
+    try {
+      this.app.renderer.resize(this.viewW, this.viewH);
+    } catch {
+      /* renderer may not be ready during boot */
+    }
+    this.renderHud();
+    this.syncCombatToastDom();
+  }
+
+  overlayBlocksCombat(): boolean {
+    const overlay = document.getElementById("overlay");
+    if (!overlay || overlay.classList.contains("hidden")) return false;
+    if (overlay.classList.contains("play")) return false;
+    return true;
+  }
+
+  clearCombatInput(): void {
+    this.input.clearAll();
+    this.dashHeld = false;
+    const stick = document.getElementById("stick");
+    const knob = document.getElementById("stickKnob");
+    stick?.classList.remove("live");
+    if (knob) {
+      knob.style.left = "39px";
+      knob.style.top = "39px";
+    }
+  }
+
+  onVisibilityChange(): void {
+    if (document.hidden) this.autoPauseForBackground();
+    else this.keepPausedAfterShow();
+  }
+
+  onWindowBlur(): void {
+    this.clearCombatInput();
+    this.autoPauseForBackground();
+  }
+
+  onWindowFocus(): void {
+    this.keepPausedAfterShow();
+  }
+
+  autoPauseForBackground(): void {
+    const snap = autoPauseOnHide({
+      state: this.state,
+      overlayOpen: this.overlayBlocksCombat(),
+      pausedByHide: this.pausedByHide,
+    });
+    this.clearCombatInput();
+    if (snap.state === "pause" && this.state === "play" && this.run) {
+      this.pausedByHide = true;
+      this.state = "pause";
+      this.abandonConfirm = resetAbandonConfirm();
+      this.renderPause();
+      this.syncBgm();
+    }
+  }
+
+  keepPausedAfterShow(): void {
+    const snap = stayPausedOnShow({
+      state: this.state,
+      overlayOpen: this.overlayBlocksCombat() || this.state === "pause",
+      pausedByHide: this.pausedByHide,
+    });
+    if (snap.pausedByHide && this.run) {
+      this.state = "pause";
+      this.renderPause();
+    }
   }
 
   bindUi(): void {
@@ -753,7 +858,9 @@ export class Game {
       const action = resolveHotkey(ctx, e.code);
       if (e.code === "Escape" || e.code === "KeyP") {
         e.preventDefault();
+        if (!this.guardAction()) return;
         this.handleEscapeOrPause(e.code);
+        this.releaseAction();
         return;
       }
       if (action.type === "choice") {
@@ -768,7 +875,9 @@ export class Game {
       }
       if (action.type === "shopNext") {
         e.preventDefault();
+        if (!this.guardAction()) return;
         this.beginWaveIntro();
+        this.releaseAction();
         return;
       }
       if (action.type === "settleRetry") {
@@ -845,6 +954,7 @@ export class Game {
     this.renderWorld();
     this.tickGuideBar(dt);
     this.tickToast(dt);
+    this.tickR14(dt);
     this.hudTick += dt;
     if (this.hudTick > 0.08) {
       this.hudTick = 0;
@@ -2279,6 +2389,7 @@ export class Game {
     const cy = hit.loop.reduce((a, p) => a + p.y, 0) / hit.loop.length;
     this.spawnVfx("coil_burst", cx, cy, Math.max(96, Math.sqrt(hit.area / Math.PI) * 1.4), 0.42);
     this.coilFx = { x: cx, y: cy, r: Math.sqrt(hit.area / Math.PI), t: 0.55 };
+    this.noteFirstToast("coil");
     this.playCutin("盘绕绞杀", `COIL ×${Math.max(1, coilKills)}`, SNAKES[R.char].color);
     this.maybeSpeedLines(coilKills);
     this.chargeGizmosFromCoil(hit);
@@ -2695,6 +2806,12 @@ export class Game {
     this.comboGoldPrevTier = 0;
     this.comboGoldPulse = 0;
     this.abandonConfirm = resetAbandonConfirm();
+    this.firstToasts = createFirstToastFlags();
+    this.combatToasts = createToastQueue();
+    this.pausedByHide = false;
+    this.p2CueShown = false;
+    this.p2Shock = null;
+    this.syncCombatToastDom();
   }
 
   buildArena(chapter: number): void {
@@ -2775,6 +2892,7 @@ export class Game {
       this.spawnBoss(bossKindFor(w));
       this.audio.bossWarn();
       this.playBossCutin(bossKindFor(w));
+      this.playBossWarnBar(bossKindFor(w));
       this.spawnVfx("vfx_hi/boss_warning_emblem", this.run.segs[0].x, this.run.segs[0].y - 80, 96, 1.1);
     } else this.showBanner("波次 " + waveLabel(w));
     this.audio.wave();
@@ -3061,7 +3179,9 @@ export class Game {
         <div class="snake-badge">${snakeIcon(id, 22)}</div>
         <img class="snake-portrait" alt="${c.name}" src="${portrait}" width="132" height="176" decoding="async" />
         <canvas class="snake-preview hidden" data-snake="${id}" width="176" height="84"></canvas>
-        <div class="nm">${c.name}</div><div class="ds">${c.passive}</div>
+        <div class="nm">${c.name}</div>
+        <div class="snake-role">${snakeRoleOf(id)}</div>
+        <div class="ds">${c.passive}</div>
         <div class="ev">大招 ${c.ultName}<br>${c.ultDesc}</div>
         <div>${own ? (sel ? "已选择" : "点击选择") : svgIcon("lock") + " " + c.cost + " 蛇魂"}</div>
       </div>`;
@@ -3078,6 +3198,7 @@ export class Game {
       <div class="snake-dots" id="snakeDots">${SNAKE_IDS.map((id) => `<i class="${id === this.save.data.char ? "on" : ""}" data-snake="${id}"></i>`).join("")}</div>
       <div class="snake-summary" id="snakeSummary"><b>当前选中机甲蛇：${cur.name}</b><div>被动：${cur.passive}</div><div>大招 ${cur.ultName}：${cur.ultDesc}</div></div>
       ${this.protocolBarHtml()}
+      <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
       <div class="menu-actions">
         <button data-act="start" data-hot="1">开始远征</button>
         ${this.heatCapsuleHtml()}
@@ -3474,7 +3595,8 @@ export class Game {
           ${this.dpsReportHtml()}
         </div>
       </div>
-      <div class="settle-actions"><button data-act="meta">进化树</button><button class="gold" data-act="retrySame">同蛇再来一局<span class="hotkey-cap inline">Enter</span></button><button class="alt" data-act="menu">返回机库</button></div></div>`;
+      <div class="settle-actions"><button data-act="meta">进化树</button><button class="gold" data-act="retrySame">同蛇再来一局<span class="hotkey-cap inline">Enter</span></button><button class="alt copy-report" data-act="copyReport" id="copyReportBtn">复制战报</button><button class="alt" data-act="menu">返回机库</button></div></div>`;
+    this.lastReportText = this.buildBattleReport();
     this.syncBgm();
   }
 
@@ -3503,6 +3625,8 @@ export class Game {
   }
 
   retrySameSnake(): void {
+    if (!this.guardAction()) return;
+    this.releaseAction();
     if (this.lastDaily) {
       this.startDailyRun();
       return;
@@ -3516,11 +3640,14 @@ export class Game {
   togglePause(): void {
     if (this.state === "play") {
       this.state = "pause";
+      this.pausedByHide = false;
+      this.clearCombatInput();
       this.abandonConfirm = resetAbandonConfirm();
       this.renderPause();
       this.syncBgm();
     } else if (this.state === "pause") {
       this.state = "play";
+      this.pausedByHide = false;
       this.abandonConfirm = resetAbandonConfirm();
       $("overlay").classList.add("hidden");
     }
@@ -3584,6 +3711,16 @@ export class Game {
   }
 
   onAct(act: string, arg: string): void {
+    const gated = act === "buyW" || act === "lv" || act === "chip" || act === "branch" || act === "route" || act === "copyReport" || act === "repair";
+    if (gated && !this.guardAction()) return;
+    try {
+      this.dispatchAct(act, arg);
+    } finally {
+      if (gated) this.releaseAction();
+    }
+  }
+
+  dispatchAct(act: string, arg: string): void {
     if (act === "char") {
       const id = arg as SnakeId;
       const c = SNAKES[id];
@@ -3594,6 +3731,7 @@ export class Game {
       }
       this.save.data.char = id;
       this.save.persist();
+      this.audio.selectSnake(id);
       this.showMenu();
     } else if (act === "start") this.startRun();
     else if (act === "protocol") this.pickProtocol(arg);
@@ -3780,6 +3918,7 @@ export class Game {
       if (next.abandon) this.runEnd(false);
       else this.renderPause();
     } else if (act === "retrySame") this.retrySameSnake();
+    else if (act === "copyReport") void this.copyBattleReport();
     else if (act === "relic") {
       this.addPerk(arg);
       this.buildArena(chapterOf(this.run!.wave));
@@ -3983,6 +4122,7 @@ export class Game {
     if (this.p2Banner > 0) {
       this.fxTop.rect(0, this.viewH * 0.18, this.viewW, 46).fill({ color: 0x1a0810, alpha: 0.72 });
     }
+    this.drawP2Shock();
     this.drawR4World();
     this.drawR11World();
     if (this.coilFx) {
@@ -4564,6 +4704,7 @@ export class Game {
     this.shake = Math.max(this.shake, shakeAmp(this.settings.shake, 12));
     this.p2Banner = 2.2;
     this.showBanner("二阶段形态展开");
+    this.playBossP2Cue(e);
     if ((this.run?.heat || 0) >= 9) {
       this.bullets = this.bullets.filter((b) => !b.enemy || dist(b.x, b.y, e.x, e.y) > HEAT_FAIR.heat9ClearRadius);
       e.p2Hold = HEAT_FAIR.heat9Warn;
@@ -4995,6 +5136,100 @@ export class Game {
     document.getElementById("bossCutin")?.classList.add("hidden");
   }
 
+  playBossWarnBar(kind: number): void {
+    this.pushCombatToast("bossWarn", bossWarnText(kind));
+    if (shouldPlayBossAlarm(!this.save.data.sound, this.settings.reduceMotion)) this.audio.bossAlarm();
+  }
+
+  playBossP2Cue(e: Enemy): void {
+    const cue = consumeBossP2Cue(this.p2CueShown);
+    this.p2CueShown = cue.next;
+    if (!cue.fire) return;
+    this.pushCombatToast("bossP2", bossP2Hint());
+    if (!this.settings.reduceMotion) this.p2Shock = { x: e.x, y: e.y, t: 0.7, max: 0.7 };
+    if (shouldPlayBossAlarm(!this.save.data.sound, this.settings.reduceMotion)) this.audio.bossP2();
+  }
+
+  drawP2Shock(): void {
+    if (!this.p2Shock) return;
+    const k = 1 - this.p2Shock.t / this.p2Shock.max;
+    const r = 36 + k * 220;
+    this.fx.circle(this.p2Shock.x, this.p2Shock.y, r).stroke({ width: 6, color: 0x22d3ee, alpha: 0.75 * (1 - k) });
+    this.fx.circle(this.p2Shock.x, this.p2Shock.y, r * 0.72).stroke({ width: 3, color: 0xff2e63, alpha: 0.7 * (1 - k) });
+  }
+
+  noteFirstToast(kind: "coil" | "graze" | "gizmo"): void {
+    const taken = takeFirstToast(this.firstToasts, kind);
+    this.firstToasts = taken.flags;
+    if (taken.show) this.pushCombatToast(kind, taken.text);
+  }
+
+  pushCombatToast(kind: "coil" | "graze" | "gizmo" | "bossWarn" | "bossP2", text: string): void {
+    this.combatToasts = enqueueCombatToast(this.combatToasts, kind, text);
+    this.syncCombatToastDom();
+  }
+
+  tickR14(dt: number): void {
+    this.combatToasts = tickCombatToast(this.combatToasts, dt);
+    if (this.p2Shock) {
+      this.p2Shock.t -= dt;
+      if (this.p2Shock.t <= 0) this.p2Shock = null;
+    }
+    if (this.copyFlashT > 0) this.copyFlashT = Math.max(0, this.copyFlashT - dt * 1000);
+    this.syncCombatToastDom();
+  }
+
+  syncCombatToastDom(): void {
+    const el = document.getElementById("r14Toast");
+    if (!el) return;
+    const cur = this.combatToasts.current;
+    if (!cur || this.state === "menu") {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    const hasBounty = !!(this.bounty && !this.bounty.failed);
+    const hasBoss = this.enemies.some((e) => e.boss && !e.dead);
+    el.classList.remove("hidden");
+    el.classList.toggle("warn", cur.kind === "bossWarn");
+    el.classList.toggle("p2", cur.kind === "bossP2");
+    el.style.top = `${toastTopPx(hasBounty, hasBoss)}px`;
+    el.textContent = cur.text;
+  }
+
+  buildBattleReport(): string {
+    if (!this.run) return this.lastReportText;
+    const mode = this.run.daily ? "daily" : this.run.endless || this.run.wave >= CAMPAIGN ? "endless" : "normal";
+    return formatBattleReport({
+      mode,
+      seed: this.run.daily ? this.run.dailyDate : undefined,
+      snake: this.run.char,
+      protocol: this.run.protocol,
+      heat: this.run.heat,
+      wave: this.run.wavesCleared,
+      score: this.run.score,
+      rank: this.lastRank,
+      dmgByWeapon: this.run.dmgByWeapon,
+      maxCombo: this.run.maxCombo,
+      graze: this.run.grazeCount,
+      bounty: this.run.bountyWins,
+    });
+  }
+
+  async copyBattleReport(): Promise<void> {
+    const text = this.buildBattleReport() || this.lastReportText;
+    this.lastReportText = text;
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : null;
+    await copyPlainText(text, clip, document);
+    const btn = document.getElementById("copyReportBtn");
+    if (btn) btn.textContent = "已复制";
+    this.copyFlashT = R14_TOAST.copyFlashMs;
+    window.setTimeout(() => {
+      const live = document.getElementById("copyReportBtn");
+      if (live) live.textContent = "复制战报";
+    }, R14_TOAST.copyFlashMs);
+  }
+
   openRouteSelect(): void {
     if (!this.run) return;
     const head = this.run.segs[0];
@@ -5011,7 +5246,7 @@ export class Game {
   }
 
   chooseRoute(id: RouteId): void {
-    if (!this.run) return;
+    if (!this.run || this.state !== "ui") return;
     this.run.route = id;
     this.run.eliteZone = id === "elite_zone";
     this.run.repairZone = id === "repair_zone";
@@ -5070,6 +5305,8 @@ export class Game {
 
   rerollShop(): void {
     if (!this.run) return;
+    if (!this.guardAction()) return;
+    this.releaseAction();
     const cost = shopRerollCost(this.run.heat, this.run.shopRerollN);
     if (this.run.shopFreeRefresh > 0 || this.run.blackMarket) {
       if (this.run.shopFreeRefresh > 0) this.run.shopFreeRefresh--;
@@ -5183,6 +5420,7 @@ export class Game {
     this.audio.setVolume(this.settings.volume);
     this.audio.setBgmOn(this.settings.bgm);
     this.audio.setEnabled(this.save.data.sound && this.settings.volume > 0.001);
+    document.documentElement.classList.toggle("reduce-motion", this.settings.reduceMotion);
   }
 
   spawnDashTrail(x: number, y: number, heading: number): void {
@@ -5939,6 +6177,7 @@ export class Game {
     this.run.ult = Math.min(100, this.run.ult + result.ultGain);
     this.run.energy = Math.min(MOVE.energyMax, this.run.energy + result.dashEnergy);
     this.audio.graze();
+    this.noteFirstToast("graze");
     this.spawnFloat(head.x, head.y - 18, "GRAZE", "#d8fbff", 1.05, 0);
     this.burst(head.x, head.y, 0xd8fbff, 6, 70);
     this.noteBounty("graze_dancer", 1);
@@ -6109,6 +6348,14 @@ export class Game {
     this.showMenu();
   }
 
+  guardAction(now = performance.now()): boolean {
+    return tryAcquireGate(this.actionGate, now, R14_TOAST.gateMs);
+  }
+
+  releaseAction(): void {
+    releaseGate(this.actionGate);
+  }
+
   ctrlHelpHtml(): string {
     return `<div class="ctrl-help desk-help">${CTRL_HELP.desktop}</div><div class="ctrl-help touch-help">${CTRL_HELP.touch}</div>`;
   }
@@ -6120,7 +6367,7 @@ export class Game {
       const p = PROTOCOLS[id];
       return `<button type="button" class="protocol-cap ${cur === id ? "sel" : ""}" data-act="protocol" data-arg="${id}" title="${p.plus}；${p.minus}"><img class="protocol-ico" alt="" src="${assetUrl(`webp/medals/proto_${id}.webp`)}" width="14" height="14" />${p.name}</button>`;
     }).join("");
-    return `<div class="protocol-bar" id="protocolBar"><span class="protocol-kicker">核心协议</span>${caps}<span class="protocol-hint">${def.plus} · ${def.minus}</span></div>`;
+    return `<div class="protocol-bar" id="protocolBar"><span class="protocol-kicker">核心协议</span><span class="protocol-kicker-short">协议</span>${caps}<span class="protocol-hint">${PROTOCOL_BRIEF[cur] || def.plus}</span></div>`;
   }
 
   settleAnalyticsHtml(): string {
@@ -6236,6 +6483,7 @@ export class Game {
 
   noteGizmoTrigger(): void {
     if (this.run) this.run.gizmosTriggered += 1;
+    this.noteFirstToast("gizmo");
   }
 
   syncLowHpWarn(): void {
@@ -6365,6 +6613,23 @@ export class Game {
         }
       },
       forceSettle: () => this.runEnd(false),
+      r14State: () => ({
+        toast: this.combatToasts.current?.text || "",
+        toastKind: this.combatToasts.current?.kind || "",
+        firstToasts: { ...this.firstToasts },
+        pausedByHide: this.pausedByHide,
+        p2CueShown: this.p2CueShown,
+        keys: [...this.input.keys],
+        dashing: this.input.dashing,
+        report: this.buildBattleReport(),
+        viewW: this.viewW,
+        viewH: this.viewH,
+      }),
+      hideForTest: () => this.autoPauseForBackground(),
+      showForTest: () => this.keepPausedAfterShow(),
+      forceGrazeToast: () => this.noteFirstToast("graze"),
+      forceGizmoToast: () => this.noteFirstToast("gizmo"),
+      forceBossWarn: (kind = 0) => this.playBossWarnBar(kind),
       assetSources: () => Object.fromEntries(this.registry.source),
       fileAssets: () => this.registry.fileKeys(),
       assetsReady: () => this.registry.isFullyReady(),

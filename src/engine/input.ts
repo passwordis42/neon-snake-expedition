@@ -48,10 +48,20 @@ export class Input {
     });
     target.addEventListener("contextmenu", (e) => e.preventDefault());
     window.addEventListener("blur", () => {
-      this.keys.clear();
-      this.dashing = false;
-      this.stickActive = false;
+      this.clearAll();
     });
+  }
+
+  clearAll(): void {
+    this.keys.clear();
+    this.dashing = false;
+    this.stickX = 0;
+    this.stickY = 0;
+    this.stickActive = false;
+    this.ultQueued = false;
+    this.qQueued = false;
+    this.eQueued = false;
+    this.pressedAt = { dash: 0, q: 0, e: 0, ult: 0 };
   }
 
   mark(id: SkillId, now = performance.now() / 1000): void {
