@@ -12,6 +12,7 @@ export class Input {
   stickX = 0;
   stickY = 0;
   stickActive = false;
+  lastStickAng: number | null = null;
   pointerWorld = { x: 0, y: 0 };
   pressedAt: Record<SkillId, number> = { dash: 0, q: 0, e: 0, ult: 0 };
   ultQueued = false;
@@ -58,6 +59,7 @@ export class Input {
     this.stickX = 0;
     this.stickY = 0;
     this.stickActive = false;
+    this.lastStickAng = null;
     this.ultQueued = false;
     this.qQueued = false;
     this.eQueued = false;
@@ -84,8 +86,10 @@ export class Input {
 
   desiredHeading(headX: number, headY: number, camX: number, camY: number, viewW: number, viewH: number, zoom = 1): number | null {
     if (this.stickActive && (this.stickX !== 0 || this.stickY !== 0)) {
-      return Math.atan2(this.stickY, this.stickX);
+      this.lastStickAng = Math.atan2(this.stickY, this.stickX);
+      return this.lastStickAng;
     }
+    if (this.stickActive && this.lastStickAng !== null) return this.lastStickAng;
     const key = headingFromKeys(this.keys);
     if (key !== null) return key;
     if (this.mouseAim && this.mouseMoved) {

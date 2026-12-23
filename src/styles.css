@@ -660,9 +660,16 @@ html.reduce-motion .title-emblem { animation: none; }
   .hud-tc { top: 8px; max-width: 34vw; }
   .hud-tr { max-width: min(240px, 42vw); }
   .hud-bc { bottom: 4px; width: fit-content; max-width: min(520px, 62vw); }
-  #stick { bottom: 58px; left: 10px; width: 92px; height: 92px; }
-  #skillArc { bottom: 8px; transform: scale(0.86); transform-origin: bottom right; }
+  #stick { bottom: 12px; left: 12px; width: 108px; height: 108px; }
+  #skillArc { bottom: 12px; transform: none; }
+  .hud-tl { width: 168px; max-height: 92px; overflow: hidden; }
+  .hud-tl .skill-keys, .hud-tl .hud-res, .hud-tl .hud-kicker { display: none; }
+  .chip-tray:empty, .chip-empty { display: none; }
+  .hud-meter { margin-top: 2px; }
 }
+.touch-ui .desk-key, .touch-ui .skill-keys kbd, .touch-ui kbd { display: none !important; }
+.shop-fault { color: #ffb4c4; }
+.shop-evo, .shop-trial, .settle-recap, .hud-evo { margin: 6px 0; font-size: 12px; color: #d7e8f8; }
 
 #microGuide {
   position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%);
