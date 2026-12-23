@@ -115,3 +115,74 @@ export function branchName(id: string | undefined): string {
   if (!id) return "";
   return BRANCH_BY_ID[id]?.name || "";
 }
+
+/** 底栏角标用的两字中文简称，避免把内部 ID 残片展示给玩家。 */
+export const BRANCH_SHORT: Record<string, string> = {
+  blaster_pierce: "穿甲",
+  blaster_split: "裂变",
+  blaster_range: "远距",
+  blaster_crit: "致命",
+  shotgun_pierce: "独头",
+  shotgun_split: "破片",
+  shotgun_rapid: "连发",
+  shotgun_power: "重装",
+  laser_pierce: "棱镜",
+  laser_split: "分光",
+  laser_range: "聚焦",
+  laser_crit: "焦点",
+  missile_aoe: "广爆",
+  missile_burn: "燃烧",
+  missile_rapid: "速装",
+  missile_power: "高爆",
+  tesla_pierce: "高压",
+  tesla_split: "分叉",
+  tesla_range: "线圈",
+  tesla_crit: "电弧",
+  flamer_aoe: "广角",
+  flamer_slow: "黏着",
+  flamer_rapid: "泵压",
+  flamer_power: "富氧",
+  frost_pierce: "冰锥",
+  frost_slow: "深寒",
+  frost_range: "极地",
+  frost_crit: "脆裂",
+  blade_aoe: "扩刃",
+  blade_split: "双刃",
+  blade_rapid: "高速",
+  blade_power: "重刃",
+  mine_aoe: "感应",
+  mine_slow: "雷滞",
+  mine_rapid: "布雷",
+  mine_power: "雷芯",
+  sniper_pierce: "弹芯",
+  sniper_split: "碎甲",
+  sniper_range: "超视",
+  sniper_crit: "处决",
+  boomerang_pierce: "锯齿",
+  boomerang_split: "裂刃",
+  boomerang_range: "远投",
+  boomerang_crit: "折返",
+  poison_aoe: "毒雾",
+  poison_slow: "麻痹",
+  poison_rapid: "速投",
+  poison_power: "浓缩",
+  plasma_aoe: "膨胀",
+  plasma_burn: "熔蚀",
+  plasma_range: "投射",
+  plasma_crit: "临界",
+  shockwave_aoe: "震域",
+  shockwave_slow: "震滞",
+  shockwave_rapid: "连震",
+  shockwave_power: "重锤",
+};
+
+export function branchShortName(id: string | undefined): string {
+  if (!id) return "";
+  if (BRANCH_SHORT[id]) return BRANCH_SHORT[id];
+  const name = branchName(id);
+  return name ? name.slice(0, 2) : "";
+}
+
+export function branchHudLabel(branch3?: string, branch5?: string): string {
+  return branchShortName(branch5 || branch3);
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE_WEAPON_IDS } from "../src/config/weapons";
-import { BRANCHES, branchesFor } from "../src/config/branches";
+import { BRANCHES, BRANCH_SHORT, branchHudLabel, branchShortName, branchesFor } from "../src/config/branches";
 import { applyBranches, branchedCooldown, branchedDamage, needsBranch } from "../src/gameplay/branches";
 
 describe("武器特化分支", () => {
@@ -43,5 +43,14 @@ describe("武器特化分支", () => {
     expect(needsBranch(2, 3, 3, "blaster_pierce")).toBe(false);
     expect(needsBranch(4, 5, 5)).toBe(true);
     expect(needsBranch(3, 4, 5)).toBe(false);
+  });
+
+  it("底栏分支角标使用中文简称，不截取内部 ID", () => {
+    expect(BRANCHES.every((b) => BRANCH_SHORT[b.id] && /^[\u4e00-\u9fff]{2}$/.test(BRANCH_SHORT[b.id]))).toBe(true);
+    expect(branchShortName("blaster_pierce")).toBe("穿甲");
+    expect(branchHudLabel("blaster_pierce")).toBe("穿甲");
+    expect(branchHudLabel("blaster_pierce", "blaster_range")).toBe("远距");
+    expect(branchShortName("blaster_pierce")).not.toBe("ce");
+    expect(branchHudLabel("blaster_pierce")).not.toMatch(/[A-Za-z0-9_]/);
   });
 });

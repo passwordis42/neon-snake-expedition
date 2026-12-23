@@ -18,7 +18,7 @@ import { ENEMY, enemyPool, scaleDmg, scaleHp } from "../config/enemies";
 import { META, META_GROUPS } from "../config/meta";
 import { PERKS, RARITY } from "../config/perks";
 import { CHIP_PRICE, CHIP_RULES, CHIPS, hasChip, isChapterChipShopWave, rollChipChoices, type ChipId } from "../config/chips";
-import { branchName, branchesFor, type BranchSlot } from "../config/branches";
+import { branchHudLabel, branchName, branchesFor, type BranchSlot } from "../config/branches";
 import {
   SEG,
   heavyMaxHp,
@@ -280,12 +280,16 @@ import { bumpAchievement, claimAllAchievements } from "../gameplay/achievements"
 import { mergeFloats, ParticlePool } from "../gameplay/particles";
 import {
   bountyHpMulFor,
+  campaignSpdMul,
+  campaignSpawnRate,
   capEnemySpdMul,
   capShotSpdMul,
   displayedWaveOf,
   dualAffixAllowed,
   endlessBossMode,
   endlessShopPrice,
+  endlessSpdMul,
+  enemyShotInterval,
   isEndlessWave,
   overflowCompensation,
   shakeAmp,
@@ -2005,7 +2009,7 @@ export class Game {
         e.y += uy * dir * sp * dt;
         e.atk -= dt;
         if (e.atk <= 0 && d < 420) {
-          e.atk = (e.type === "sniperE" ? 2.4 : 1.8) / (e.fireMul || 1);
+          e.atk = enemyShotInterval(e.type, this.run.wave, e.fireMul || 1);
           this.spawnEnemyShot(e, Math.atan2(dy, dx), e.type === "sniperE" ? 420 : 240, e.dmg);
         }
       } else if (e.type === "medicDrone") {
@@ -2181,7 +2185,7 @@ export class Game {
       y: p.y,
       hp,
       maxHp: hp,
-      spd: D.spd * capEnemySpdMul((mods ? mods.spd : 1) * (isEndlessWave(w) ? Math.min(1.45, 1 + 0.028 * Math.max(0, displayedWaveOf(w) - 20)) : 1)),
+      spd: D.spd * capEnemySpdMul((mods ? mods.spd : 1) * campaignSpdMul(w) * (isEndlessWave(w) ? endlessSpdMul(w) : 1)),
       dmg: D.dmg * scaleDmg(w) * (mods ? mods.dmg : 1) * heatMods(this.run.heat).enemyDmg,
       r: D.r * (asElite ? ELITE.radiusMul : 1),
       color: D.color,
@@ -2776,7 +2780,7 @@ export class Game {
     this.syncRestNextBtn();
     this.waveT += dt;
     const w = this.run.wave;
-    const rate = (0.8 + w * 0.28) * (isBossWave(w) ? 0.45 : 1) * (this.blood > 0 ? 2 : 1);
+    const rate = campaignSpawnRate(w) * (this.blood > 0 ? 2 : 1);
     this.spawnAcc += rate * dt;
     while (this.spawnAcc >= 1) {
       this.spawnAcc--;
@@ -4875,7 +4879,8 @@ export class Game {
         const tone = i === 0 ? "head" : s.kind;
         const syn = i > 0 ? this.synergyKind(i) : "";
         const lv = s.weaponId ? `<span class="lv">Lv.${s.weaponLv}</span>` : "";
-        const br = s.branch3 || s.branch5 ? `<span class="br">${(s.branch5 || s.branch3 || "").slice(-2)}</span>` : "";
+        const brLabel = branchHudLabel(s.branch3, s.branch5);
+        const br = brLabel ? `<span class="br">${brLabel}</span>` : "";
         const sh = s.kind === "heavy" && (s.shield || 0) > 0 ? `<div class="hp shield"><i style="width:${Math.min(100, ((s.shield || 0) / CHIP_RULES.heavyShield) * 100)}%"></i></div>` : "";
         const lag = Math.max(s.hp, s.hpLag || s.hp);
         return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${ (s.flash || 0) > 0 ? "hit" : ""} ${s.weaponId ? "inspectable" : ""}" data-inspect-seg="${i}" ${s.weaponId ? `data-act="inspectSeg" data-arg="${i}" role="button" tabindex="0" aria-label="武器详情"` : ""}><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${Math.max(0, (lag / s.maxHp) * 100)}%"></b><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
@@ -7543,6 +7548,18 @@ export class Game {
         if (boss && !this.bossParts.length) this.spawnBossParts(boss);
         const part = this.bossParts.find((p) => !p.broken && p.part !== "wreck" && p.part !== "core");
         if (part) this.hurtBossPart(part, 99999);
+        this.renderHud();
+      },
+      stageBranchHud: () => {
+        if (!this.run) this.startRun();
+        this.startWave();
+        const blaster = this.run!.segs.find((s) => s.weaponId === "blaster");
+        if (blaster) {
+          blaster.weaponLv = 3;
+          blaster.branch3 = "blaster_pierce";
+        }
+        this.state = "play";
+        $("overlay").classList.add("hidden");
         this.renderHud();
       },
       stageEmptyBranchFixed: () => {
