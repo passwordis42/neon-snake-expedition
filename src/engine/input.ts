@@ -9,6 +9,9 @@ export class Input {
   mouseAim = false;
   mouseMoved = false;
   dashing = false;
+  /** 盘踞键是否按住，以及由什么按下：决定出击朝指针还是朝移动方向 */
+  coiling = false;
+  coilBy: "pointer" | "key" | "touch" = "key";
   stickX = 0;
   stickY = 0;
   stickActive = false;
@@ -27,6 +30,7 @@ export class Input {
         this.mark("dash");
         e.preventDefault();
       }
+      if (e.code === "KeyF" && !e.repeat) this.coil("key");
       if (e.code === "KeyQ") this.mark("q");
       if (e.code === "KeyE") this.mark("e");
       if (e.code === "KeyR") this.mark("ult");
@@ -34,6 +38,16 @@ export class Input {
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
       if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") this.dashing = false;
+      if (e.code === "KeyF" && this.coilBy === "key") this.coiling = false;
+    });
+    target.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+      this.coil("pointer");
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "mouse" && e.button === 0 && this.coilBy === "pointer") this.coiling = false;
     });
     target.addEventListener("mousemove", (e) => {
       this.mouseX = e.clientX;
@@ -53,9 +67,16 @@ export class Input {
     });
   }
 
+  coil(by: "pointer" | "key" | "touch"): void {
+    if (this.coiling) return;
+    this.coiling = true;
+    this.coilBy = by;
+  }
+
   clearAll(): void {
     this.keys.clear();
     this.dashing = false;
+    this.coiling = false;
     this.stickX = 0;
     this.stickY = 0;
     this.stickActive = false;

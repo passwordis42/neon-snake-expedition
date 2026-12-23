@@ -28,8 +28,8 @@ export const V10_RETICLE = "vfx/boss_weakpoint_reticle";
 export const V10_KEYS = [...V10_PROTO_MEDALS, V10_RETICLE] as const;
 
 export const CTRL_HELP = {
-  desktop: "WASD/鼠标 转向 · Space 冲刺 · Q/E/R 技能 · Esc 暂停",
-  touch: "左摇杆转向 · 按住冲刺撞开敌人 · 右下释放技能",
+  desktop: "WASD/鼠标 转向 · Space 冲刺 · 左键/F 盘踞 · Q/E/R 技能 · Esc 暂停",
+  touch: "左摇杆转向 · 按住冲刺撞开敌人 · 按住盘踞挡弹 · 右下释放技能",
 } as const;
 
 export const TURN_FEEL_HINT = "平滑稳走位 / 敏捷快回转";
