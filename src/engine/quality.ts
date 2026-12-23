@@ -16,12 +16,14 @@ export interface QualityProfile {
   density: number;
   weather: number;
   waterShine: boolean;
+  /** 敌弹柔光、护盾气泡等纯装饰的大面积半透明；轮廓、余量和方向不受影响 */
+  softGlow: boolean;
 }
 
 export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
-  high: { maxRes: 2, resScale: 1, density: 1, weather: 1, waterShine: true },
-  medium: { maxRes: 1.4, resScale: 1, density: 0.7, weather: 0.6, waterShine: true },
-  low: { maxRes: 1, resScale: 0.85, density: 0.45, weather: 0.3, waterShine: false },
+  high: { maxRes: 2, resScale: 1, density: 1, weather: 1, waterShine: true, softGlow: true },
+  medium: { maxRes: 1.4, resScale: 1, density: 0.7, weather: 0.6, waterShine: true, softGlow: true },
+  low: { maxRes: 1, resScale: 0.85, density: 0.45, weather: 0.3, waterShine: false, softGlow: false },
 };
 
 export const GOVERNOR = {

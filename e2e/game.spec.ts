@@ -2122,7 +2122,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     const phase = () => rig((g) => g.coil.s.phase);
     if (touch) await startTouchFight(page);
     else {
-      await page.goto("/");
+      await openGame(page);
       await page.getByRole("button", { name: "开始远征" }).click();
       await page.getByRole("button", { name: "开始" }).click();
       await page.waitForTimeout(280);
@@ -2192,7 +2192,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("/");
+    await openGame(page);
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(280);

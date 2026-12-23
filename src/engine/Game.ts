@@ -925,7 +925,7 @@ export class Game {
     this.weatherFx = penLayer(this.fxs.atlas, webgl);
     this.fx = penLayer(this.fxs.atlas, webgl);
     this.dangerFx = penLayer(this.fxs.atlas, webgl);
-    this.headMark = penLayer(this.fxs.atlas, webgl, 8);
+    this.headMark = penLayer(this.fxs.atlas, webgl, 256);
     this.fxTop = penLayer(this.fxs.atlas, webgl, 64);
     this.world.addChild(this.weatherFx);
     this.world.addChild(this.fx);
@@ -7666,7 +7666,7 @@ export class Game {
       return;
     }
     const tail = 16 + Math.min(70, Math.hypot(b.vx, b.vy) * 0.06);
-    this.fxs.draw("glow", "under", b.x, b.y, 0, b.r * 11, b.r * 11, 0xff2f7a, 0.6);
+    if (this.quality.profile.softGlow) this.fxs.draw("glow", "under", b.x, b.y, 0, b.r * 11, b.r * 11, 0xff2f7a, 0.6);
     this.dangerFx.moveTo(b.x - Math.cos(ang) * tail, b.y - Math.sin(ang) * tail).lineTo(b.x, b.y).stroke({ width: b.r + 3, color: 0xff4d9a, alpha: 0.6 });
     this.dangerFx.circle(b.x, b.y, b.r + 5.5).fill({ color: 0x0a0208, alpha: 0.85 });
     this.dangerFx.circle(b.x, b.y, b.r + 3).fill({ color: 0xff2f7a });

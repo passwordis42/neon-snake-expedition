@@ -50,6 +50,7 @@ describe("自动画质", () => {
       expect(list[i].density).toBeLessThan(list[i - 1].density);
     }
     expect(list.at(-1)!.density).toBeGreaterThan(0.3);
+    expect(list.map((p) => p.softGlow)).toEqual([true, true, false]);
   });
 
   it("设置默认自动，坏数据回退到自动", () => {
