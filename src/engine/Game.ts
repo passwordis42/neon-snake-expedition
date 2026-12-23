@@ -7278,8 +7278,7 @@ export class Game {
     const el = document.getElementById("fusionBanner");
     if (el) {
       el.classList.remove("hidden");
-      const img = el.querySelector(".fusion-banner-art") as HTMLImageElement | null;
-      if (img) img.src = assetUrl("webp/cutins/evo_overdrive_banner.webp");
+      if (!el.querySelector(".fusion-banner-art")) el.insertAdjacentHTML("afterbegin", `<img class="fusion-banner-art" alt="" src="${assetUrl("webp/cutins/evo_overdrive_banner.webp")}" />`);
       const copy = el.querySelector(".fusion-banner-copy");
       if (copy) copy.textContent = "超限融合 · " + name;
     }
