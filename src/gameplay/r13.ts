@@ -249,4 +249,14 @@ export function wallCoilLoop(): { x: number; y: number }[] {
   return body;
 }
 
+/** 桌面端不得仅凭触屏接口判定为手机触屏。粗指针且窄屏，或横屏手机，才显示触屏操作提示。 */
+export function isTouchUiHint(): boolean {
+  if (typeof window === "undefined") return false;
+  const coarse = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+  if (!coarse) return false;
+  const width = window.innerWidth;
+  if (width < 900) return true;
+  return width <= 920 && Boolean(window.matchMedia?.("(hover: none)")?.matches);
+}
+
 export { BOUNTY };
