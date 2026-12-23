@@ -44,6 +44,7 @@ import {
   type WeaponId,
 } from "../config/weapons";
 import { mulberry32 } from "../gameplay/r8";
+import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
 import { drawCoil } from "./coilView";
@@ -338,6 +339,8 @@ type GameState = "menu" | "play" | "pause" | "ui" | "cutin" | "dying";
 export interface Seg {
   /** 在有顶盖的山洞里，敌方弹体打不到 */
   cover?: boolean;
+  /** 正贴着岩体 */
+  brace?: boolean;
   id: number;
   kind: SegKind;
   hp: number;
@@ -2108,7 +2111,7 @@ export class Game {
   hurtSeg(s: Seg, dmg: number, from = "接触"): void {
     if (!this.run || s.invuln > 0) return;
     if (this.dashHeld && this.run.perks.dashInv) return;
-    if (striking(this) || shieldCovers(this, s.x, s.y, dmg, from)) return;
+    if (striking(this) || (from !== GAS && shieldCovers(this, s.x, s.y, dmg, from))) return;
     if (s.kind === "head") {
       this.run.lastHitSrc = from;
       this.run.lastHitFrom = from;
@@ -2116,6 +2119,7 @@ export class Game {
     }
     const armor = this.save.meta("armor") + (this.run.perks.armor || 0) + s.armor + this.run.nanoArmor * ENDLESS_SHOP.nano.armor + (this.hasPact("bulwark") ? 5 : 0);
     let dealt = Math.max(1, dmg - armor);
+    if (s.brace) dealt *= BRACE.mul;
     dealt = absorbShield(s, dealt);
     if (this.run && this.run.pulseT > 0) dealt *= 1 - SKILLS.pulseDr;
     if (dealt <= 0) {
@@ -2191,7 +2195,6 @@ export class Game {
 
   updateEnemies(dt: number): void {
     if (!this.run) return;
-    const h = this.run.segs[0];
     for (const e of this.enemies) {
       if (e.dead) continue;
       e.flash -= dt;
@@ -2249,6 +2252,7 @@ export class Game {
         e.x += ux * sp * dt;
         e.y += uy * sp * dt;
       }
+      this.tactics.keepRoom(this, e);
       this.collideEnemyWalls(e, dt, sp, ux, uy);
       e.x = clamp(e.x, 20, ARENA.width - 20);
       e.y = clamp(e.y, 20, ARENA.height - 20);
@@ -2978,8 +2982,8 @@ export class Game {
   clearRocks(rocks: RockLayout): void {
     const ground = { ...emptyTerrain(), walls: rocks.rocks.flatMap((r) => r.walls), caves: rocks.caves };
     for (const h of this.hazards) {
-      const r = Math.hypot(h.w, h.h) / 2;
-      const p = openGround(ground, h.x + h.w / 2, h.y + h.h / 2, Math.min(64, r + 16));
+      // 喷口会伤人，不能压在贴岩和进洞的路线上
+      const p = openGround(ground, h.x + h.w / 2, h.y + h.h / 2, h.kind === "vent" ? ROCK.ventGap : 64);
       h.x = p.x - h.w / 2;
       h.y = p.y - h.h / 2;
     }
@@ -5778,7 +5782,10 @@ export class Game {
     }
     this.spawnBossParts(e);
     if (e.kind === 1) {
-      for (let i = 0; i < 3; i++) this.hazards.push({ kind: "vent", x: rnd(240, ARENA.width - 240), y: rnd(240, ARENA.height - 240), w: 150, h: 150, t: 0, warn: 1 });
+      for (let i = 0; i < 3; i++) {
+        const p = openGround(this.terrain, rnd(315, ARENA.width - 165), rnd(315, ARENA.height - 165), ROCK.ventGap);
+        this.hazards.push({ kind: "vent", x: p.x - 75, y: p.y - 75, w: 150, h: 150, t: 0, warn: 1 });
+      }
     } else if (e.kind === 2) {
       e.gravT = BOSS_P2.voidNodeEvery;
     } else if (e.kind === 3) {

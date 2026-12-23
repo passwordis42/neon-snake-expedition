@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CAVE, ROCK } from "../src/config/caves";
+import { BRACE, BULKY_ROOM, CAVE, ROCK } from "../src/config/caves";
 import { ARENA, MOVE } from "../src/config/movement";
 import { beyondMouth, caveAt, caveGap, caveStage, heatCaves, layoutRocks, openMouths, pickBombMouth, setPlug, type RockGroup } from "../src/gameplay/caves";
+import { NavGrid } from "../src/gameplay/nav";
 import { mulberry32 } from "../src/gameplay/r8";
 import { PathTrail, sampleBody } from "../src/gameplay/path";
-import { clearPath, emptyTerrain, layoutTerrain, openGround, pushOutOfWalls, restockTerrain, wallAt, wallBetween, wallGap, type Terrain, type Wall } from "../src/gameplay/terrain";
+import { clearPath, emptyTerrain, layoutTerrain, openGround, pushOutOfWalls, restockTerrain, rockNear, wallAt, wallBetween, wallGap, type Terrain, type Wall } from "../src/gameplay/terrain";
 
 const keep = [{ x: 1800, y: 1200, r: 210 }];
 const terrains = Array.from({ length: 16 }, (_, s) => layoutTerrain(s % 4, mulberry32(s * 7 + 1), keep));
@@ -218,5 +219,47 @@ describe("圆角墙与落位", () => {
     const key = (s: number) => JSON.stringify(layoutRocks(2, mulberry32(s)).caves.map((c) => c.mouths.map((m) => [m.x, m.y])));
     expect(key(9)).toBe(key(9));
     expect(new Set(Array.from({ length: 12 }, (_, i) => key(i))).size).toBeGreaterThan(2);
+  });
+});
+
+describe("掩护与寻路", () => {
+  it("贴着岩面算掩护，离开就不算，护墙不算岩体", () => {
+    const t = emptyTerrain();
+    const wall = (x: number, solid: boolean): Wall => ({ id: x, x, y: 1000, w: 60, h: 300, hp: 100, maxHp: 100, shakeT: 0, indestructible: solid });
+    t.walls = [wall(1000, true), wall(2000, false)];
+    const pad = 14 + BRACE.gap;
+    expect(rockNear(t, 1000 - pad + 2, 1150, pad)).toBe(true);
+    expect(rockNear(t, 1000 - pad - 2, 1150, pad)).toBe(false);
+    expect(rockNear(t, 1995, 1150, pad)).toBe(false);
+  });
+
+  it("重甲让出的缝容得下蛇头，最窄通道里也站得住", () => {
+    const tankR = 24;
+    const head = 22;
+    expect(BULKY_ROOM - tankR).toBeGreaterThanOrEqual(head * 2);
+    expect(BULKY_ROOM * 2).toBeLessThan(ROCK.lane);
+  });
+
+  it("从任何空地出发都能沿流场走到目标", () => {
+    for (const t of terrains.slice(0, 4)) {
+      const nav = new NavGrid();
+      nav.sync(t);
+      const f = nav.field();
+      nav.flood(f, 1800, 1200);
+      for (const [sx, sy] of [[120, 120], [3480, 120], [120, 2280], [3480, 2280], [1800, 120], [1800, 2280], [120, 1200], [3480, 1200]]) {
+        const p = openGround(t, sx, sy, 24);
+        let { x, y } = p;
+        let steps = 0;
+        for (; steps < 400 && Math.hypot(x - 1800, y - 1200) > 90; steps++) {
+          const n = nav.next(t, f, x, y, 14);
+          if (!n) break;
+          const d = Math.hypot(n.x - x, n.y - y) || 1;
+          const q = pushOutOfWalls(t, x + ((n.x - x) / d) * Math.min(d, 24), y + ((n.y - y) / d) * Math.min(d, 24), 14);
+          x = q.x;
+          y = q.y;
+        }
+        expect(Math.hypot(x - 1800, y - 1200), `第 ${t.chapter + 1} 章 ${sx},${sy}`).toBeLessThanOrEqual(90);
+      }
+    }
   });
 });

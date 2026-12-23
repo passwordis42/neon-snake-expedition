@@ -1,12 +1,12 @@
 /** 掩体战术：敌人的索敌、绕路、包抄与投弹，以及山洞的停留、封口和放烟。Game 只负责调用。 */
 
-import { CAVE, HUNT } from "../config/caves";
+import { BRACE, BULKY_ROOM, CAVE, GAS, HUNT } from "../config/caves";
 import { ARENA } from "../config/movement";
 import { GRASS } from "../config/terrain";
 import { caveAt, caveGap, caveStage, heatCaves, insideCave, openMouths, pickBombMouth, setPlug, type Cave } from "../gameplay/caves";
 import { TAU, clamp, dist } from "../gameplay/math";
 import { NavGrid } from "../gameplay/nav";
-import { clearPath, wallBetween, type WallPush } from "../gameplay/terrain";
+import { clearPath, pushOutOfWalls, rockNear, wallBetween, type WallPush } from "../gameplay/terrain";
 import { heatMods } from "../gameplay/r4";
 import { scaleDmgR5 } from "../gameplay/r5";
 import { strike } from "./foes";
@@ -34,6 +34,9 @@ export interface Guide {
 }
 
 const PHASING = new Set(["ghost", "worm"]);
+const BULKY = new Set(["tank", "shielder"]);
+/** 会绕到前面包抄的轻型敌人；重甲、举盾卫只从后面追，不堵蛇头 */
+const FLANKERS = new Set(["grunt", "runner", "mini", "splitter"]);
 
 export class Tactics {
   /** 蛇头所在的有顶盖山洞 */
@@ -65,7 +68,10 @@ export class Tactics {
     const T = g.terrain;
     const boss = g.enemies.some((e) => e.boss && !e.dead);
     for (const c of T.caves) if (boss && !c.ruined) this.collapse(g, c);
-    for (const s of R.segs) s.cover = !!caveAt(T, s.x, s.y);
+    for (const s of R.segs) {
+      s.cover = !!caveAt(T, s.x, s.y);
+      s.brace = !s.cover && rockNear(T, s.x, s.y, s.radius + BRACE.gap);
+    }
     this.cave = h.cover ? caveAt(T, h.x, h.y) : null;
     if (g.phase === "fight") this.tickCaves(g, dt);
 
@@ -111,7 +117,7 @@ export class Tactics {
   /** 给出这只敌人此刻该往哪走、目标在哪。能直走就直走，被挡住就沿流场绕。 */
   guide(g: Game, e: Enemy, dt: number): Guide {
     const n = this.nav(e);
-    const flank = !e.boss && e.id % HUNT.flankMod === 1;
+    const flank = FLANKERS.has(e.type) && e.id % HUNT.flankMod === 1;
     const m = this.mark!;
     let tx = m.x;
     let ty = m.y;
@@ -136,6 +142,17 @@ export class Tactics {
     // 到了守候点就停下，别原地抖
     const hold = this.lost && d < 26 ? 0.05 : 1;
     return { ux: ((w.x - e.x) / wd) * hold, uy: ((w.y - e.y) / wd) * hold, d, x: tx, y: ty };
+  }
+
+  /** 大块头挤不进岩体边上，给贴岩走的蛇留一条缝。 */
+  keepRoom(g: Game, e: Enemy): void {
+    if (!BULKY.has(e.type)) return;
+    const p = pushOutOfWalls(g.terrain, e.x, e.y, BULKY_ROOM, true);
+    const d = dist(p.x, p.y, e.x, e.y);
+    if (d < 0.01) return;
+    const k = Math.min(1, 6 / d);
+    e.x += (p.x - e.x) * k;
+    e.y += (p.y - e.y) * k;
   }
 
   /** 去任意一点的下一步方向，给不直奔蛇头的敌人用。 */
@@ -276,7 +293,7 @@ export class Tactics {
     for (const s of R.segs) {
       if (!s.cover || dist(s.x, s.y, c.gasX, c.gasY) > reach || !insideCave(c, s.x, s.y)) continue;
       const rate = s.kind === "head" ? CAVE.gasHead + CAVE.gasHeadRamp * c.gasT : CAVE.gasBody;
-      g.hurtSeg(s, s.maxHp * rate * CAVE.gasTick * amp + s.armor, "毒烟");
+      g.hurtSeg(s, s.maxHp * rate * CAVE.gasTick * amp + s.armor, GAS);
     }
   }
 
@@ -300,6 +317,12 @@ export class Tactics {
   draw(g: Game): void {
     const h = g.run?.segs[0];
     if (!h) return;
+    let braced = false;
+    for (const s of g.run!.segs) if (s.brace) {
+      g.dangerFx.circle(s.x, s.y, s.radius + 3);
+      braced = true;
+    }
+    if (braced) g.dangerFx.stroke({ width: 2.5, color: 0xffe0b0, alpha: 0.6 });
     for (const c of g.terrain.caves) {
       if (c.ruined || c.gasT <= 0) continue;
       const reach = this.gasReach(c);

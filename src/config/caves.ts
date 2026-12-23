@@ -10,6 +10,8 @@ export const ROCK = {
   /** 圆石间距，小于直径才能连成没有缝的墙 */
   step: 27,
   lane: 150,
+  /** 喷口中心离岩面的距离：喷发半径加上贴岩走的一条蛇宽 */
+  ventGap: 130,
   /** 开局补给站和教学地形所在的中央空地 */
   plaza: { hw: 560, hh: 400 },
 } as const;
@@ -35,6 +37,15 @@ export const CAVE = {
   gasHeadRamp: 0.02,
   gasBody: 0.035,
 } as const;
+
+/** 毒烟的伤害来源名；盘踞护盾挡不住它 */
+export const GAS = "毒烟";
+
+/** 贴岩：蛇节离岩面这么近时受伤减半 */
+export const BRACE = { gap: 26, mul: 0.5 } as const;
+
+/** 重甲、举盾卫的中心离岩面至少这么远：贴岩的蛇头总能从旁边过去，两侧相加仍小于最窄通道 */
+export const BULKY_ROOM = 72;
 
 export const HUNT = {
   /** 寻路网格与刷新间隔 */

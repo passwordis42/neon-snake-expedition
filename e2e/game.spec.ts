@@ -2182,6 +2182,77 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(errors).toEqual([]);
   });
 
+  test("山洞挡弹，久留会被炸口放烟，岩体冲不碎", async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    if (info.project.name !== "desktop") await startTouchFight(page);
+    else {
+      await page.goto("/");
+      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.getByRole("button", { name: "开始" }).click();
+      await page.waitForTimeout(280);
+    }
+    const got = (await page.evaluate(`(() => {
+      const g = window.__NS.game;
+      g.app.ticker.stop();
+      g.waveDur = 9999;
+      let want = 0;
+      g.input.desiredHeading = () => want;
+      const step = (sec, each) => {
+        for (let i = 0; i < sec * 60; i++) {
+          g.enemies = [];
+          each?.();
+          g.updatePlay(1 / 60);
+        }
+      };
+      const h = g.run.segs[0];
+      const put = (x, y, a) => {
+        h.x = x;
+        h.y = y;
+        g.run.heading = want = a;
+        g.resetTrail();
+      };
+      const c = g.terrain.caves[0];
+      const room = c.nodes.reduce((a, b) => (b.r > a.r ? b : a));
+      put(room.x, room.y, 0);
+      g.run.segs.forEach((s) => (s.hp = s.maxHp = 9999));
+      const hp = () => g.run.segs.reduce((n, s) => n + s.hp, 0);
+      const circle = () => { want = g.run.heading + 0.6; };
+      const before = hp();
+      step(2, () => {
+        circle();
+        if (g.bullets.length < 20) g.spawnBullet(room.x + 300, room.y, Math.PI, { spd: 300, dmg: 9, r: 6, color: "#f49", alpha: 1, life: 3, enemy: true });
+      });
+      const shot = before - hp();
+      g.bullets = [];
+      step(4.2, circle);
+      const plugged = c.mouths.filter((m) => m.plugged).length;
+      const open = c.mouths.length - plugged;
+      const early = c.gasT;
+      step(2.5, circle);
+      const gas = c.gasT;
+      const inside = !!g.tactics.cave;
+      const rock = g.terrain.rocks.find((r) => r.kind === "cover");
+      const w = rock.walls[0];
+      const n = g.terrain.walls.filter((q) => q.indestructible).length;
+      put(w.x + w.w / 2 - 150, w.y + w.h / 2, 0);
+      g.input.dashing = true;
+      let deep = 1e9;
+      step(1, () => { want = 0; g.run.energy = 100; const q = Math.min(w.round || 0, w.w / 2); deep = Math.min(deep, Math.hypot(h.x - Math.max(w.x + q, Math.min(w.x + w.w - q, h.x)), h.y - Math.max(w.y + q, Math.min(w.y + w.h - q, h.y))) - q); });
+      g.input.dashing = false;
+      return { shot, plugged, open, early, gas, inside, deep, kept: g.terrain.walls.filter((q) => q.indestructible).length === n };
+    })()`)) as { shot: number; plugged: number; open: number; early: number; gas: number; inside: boolean; deep: number; kept: boolean };
+    expect(got.shot).toBe(0);
+    expect(got.plugged).toBe(1);
+    expect(got.open).toBeGreaterThanOrEqual(1);
+    expect(got.early).toBe(0);
+    expect(got.inside).toBe(true);
+    expect(got.gas).toBeGreaterThan(1);
+    expect(got.deep).toBeGreaterThan(15);
+    expect(got.kept).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("芯片集齐后地雷击杀首领，画面不会卡死", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     const errors: string[] = [];

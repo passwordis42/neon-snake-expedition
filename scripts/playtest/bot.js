@@ -98,6 +98,53 @@ window.__bot = (() => {
     return true;
   }
 
+  /** 从目标往外铺一张步数图，让机器人像人一样绕过弧形岩体，而不是顶在上面。 */
+  const CW = 60;
+  const GX = 60;
+  const GY = 40;
+  function route(g, st, goal) {
+    const h = g.run.segs[0];
+    const T = g.terrain;
+    const live = T.walls.reduce((n, w) => n + (w.hp > 0 ? 1 : 0), 0);
+    if (st.walls !== T.walls || st.live !== live) {
+      st.walls = T.walls;
+      st.live = live;
+      st.grid = new Uint8Array(GX * GY);
+      for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) if (blocked(T.walls.filter((w) => w.hp > 0), (i + 0.5) * CW, (j + 0.5) * CW, 26)) st.grid[j * GX + i] = 1;
+    }
+    const cell = (x, y) => Math.max(0, Math.min(GY - 1, Math.floor(y / CW))) * GX + Math.max(0, Math.min(GX - 1, Math.floor(x / CW)));
+    const far = new Int16Array(GX * GY).fill(-1);
+    const from = cell(goal.x, goal.y);
+    const to = cell(h.x, h.y);
+    const q = [from];
+    far[from] = 0;
+    for (let k = 0; k < q.length && far[to] < 0; k++) {
+      const c = q[k];
+      const cx = c % GX;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const y = Math.floor(c / GX) + dy;
+        if (cx + dx < 0 || cx + dx >= GX || y < 0 || y >= GY) continue;
+        const n = y * GX + cx + dx;
+        if (far[n] >= 0 || (st.grid[n] && n !== to)) continue;
+        far[n] = far[c] + 1;
+        q.push(n);
+      }
+    }
+    if (far[to] < 0) return goal;
+    let c = to;
+    let out = goal;
+    for (let k = 0; k < 4 && far[c] > 0; k++) {
+      let next = -1;
+      for (const d of [1, -1, GX, -GX]) if (far[c + d] === far[c] - 1) next = c + d;
+      if (next < 0) break;
+      c = next;
+      const p = { x: ((c % GX) + 0.5) * CW, y: (Math.floor(c / GX) + 0.5) * CW };
+      if (k && sightBlocked(T.walls.filter((w) => w.hp > 0), h.x, h.y, p.x, p.y)) break;
+      out = p;
+    }
+    return out;
+  }
+
   /** 朝 24 个方向各推演一小段，挑代价最低的方向。policy: roam 不找掩体，cover 主动用掩体和山洞。 */
   function steer(g, st, policy) {
     if (leave(g, st)) return;
@@ -108,6 +155,7 @@ window.__bot = (() => {
     const foes = g.enemies.filter((e) => !e.dead && Math.abs(e.x - h.x) < 620 && Math.abs(e.y - h.y) < 620);
     const shots = g.bullets.filter((b) => b.enemy && Math.abs(b.x - h.x) < 320 && Math.abs(b.y - h.y) < 320);
     const danger = g.strikes.filter((s) => s.delay < 0.5);
+    const vents = [...g.zones.filter((z) => z.kind === "vent"), ...g.hazards.filter((z) => z.kind === "vent" && z.warn).map((z) => ({ x: z.x + z.w / 2, y: z.y + z.h / 2, r: 54 }))];
     const guns = foes.filter((e) => RANGED.has(e.type));
     const hurt = h.hp / h.maxHp;
     let goal = null;
@@ -134,6 +182,7 @@ window.__bot = (() => {
       }
     }
     if (!goal || best < -600) goal = { x: 1800 + Math.cos(g.time * 0.18) * 900, y: 1200 + Math.sin(g.time * 0.18) * 620 };
+    if (sightBlocked(near, h.x, h.y, goal.x, goal.y)) goal = route(g, st, goal);
     const ga = Math.atan2(goal.y - h.y, goal.x - h.x);
     let pick = R.heading;
     let low = 1e9;
@@ -155,6 +204,7 @@ window.__bot = (() => {
           const d = Math.hypot(b.x + b.vx * t - x, b.y + b.vy * t - y);
           if (d < 52) cost += (52 - d) * 2.4;
         }
+        for (const z of vents) if (Math.hypot(z.x - x, z.y - y) < z.r + 26) cost += 60;
         for (const s of danger) {
           const d = Math.hypot(s.x - x, s.y - y) - s.r - 24;
           if (d < 0 && s.t < t + 0.6) cost += 120;
@@ -240,6 +290,28 @@ window.__bot = (() => {
     else g.state = "play";
   }
 
+  /** 盘踞操作。wise: 弹幕或落点临近才盘，护盾低或蓄满就放；gas: 只在毒烟里盘；always: 能盘就盘；cave: 只在洞里能盘就盘 */
+  function coilKey(g, st, mode) {
+    const c = g.coil?.s;
+    if (!c || !mode) return;
+    const h = g.run.segs[0];
+    const up = c.phase === "gather" || c.phase === "hold";
+    const cave = g.tactics?.cave;
+    let want = false;
+    if (mode === "always") want = up || c.hp >= 0.3;
+    else if (mode === "cave") want = !!cave && (up || c.hp >= 0.3);
+    else if (mode === "gas") want = !!cave && cave.gasT > 0 && (up ? c.hp > 0.06 : c.hp >= 0.3);
+    else {
+      let n = 0;
+      for (const b of g.bullets) if (b.enemy && !g.run.segs[0].cover && Math.hypot(b.x - h.x, b.y - h.y) < 230 && (h.x - b.x) * b.vx + (h.y - b.y) * b.vy > 0) n++;
+      for (const e of g.enemies) if (!e.dead && Math.hypot(e.x - h.x, e.y - h.y) < 150 + e.r) n += e.boss ? 3 : 0.8;
+      for (const q of g.strikes) if (q.delay < 0.3 && q.t < 0.5 && Math.hypot(q.x - h.x, q.y - h.y) < q.r + 60) n += 1.5;
+      want = up ? c.hp > 0.3 && c.charge < 1 && (n >= 1 || c.heldT < 0.5) && c.heldT < 3 : c.hp > 0.6 && n >= 4;
+    }
+    if (want) g.input.coilBy = "key";
+    g.input.coiling = want && c.phase !== "broken";
+  }
+
   async function play(opt) {
     const g = window.__NS.game;
     seed(opt.seed);
@@ -251,7 +323,7 @@ window.__bot = (() => {
     g.save.data.heat = 0;
     const st = { heading: 0, inCave: false };
     g.input.desiredHeading = () => st.heading;
-    const out = { seed: opt.seed, policy: opt.policy, head: 0, body: 0, hits: { head: 0, body: 0 }, src: {}, lost: 0, down: 0, stuckSnake: 0, stuckFoe: 0, foeSec: 0, caveSec: 0, exposed: 0, maxSegs: 0, waves: [] };
+    const out = { seed: opt.seed, policy: opt.policy, head: 0, body: 0, hits: { head: 0, body: 0 }, src: {}, srcHead: {}, lost: 0, down: 0, stuckSnake: 0, stuckFoe: 0, foeSec: 0, caveSec: 0, braceSec: 0, maxSegs: 0, waves: [] };
     const hurt = g.hurtSeg.bind(g);
     g.hurtSeg = (s, dmg, from) => {
       const before = s.hp;
@@ -262,12 +334,23 @@ window.__bot = (() => {
       const k = s.kind === "head" ? "head" : "body";
       out[k] += d;
       out.hits[k]++;
+      if (k === "head") {
+        const near = g.terrain.walls.some((w) => w.hp > 0 && w.indestructible && wallGap(w, s.x, s.y) < 70);
+        const at = `${from || "接触"}${g.tactics?.cave ? "·洞内" : near ? "·岩边" : ""}`;
+        out.srcHead[at] = (out.srcHead[at] || 0) + d;
+      }
       const key = from || "接触";
       out.src[key] = (out.src[key] || 0) + d;
       if (opt.immortal) {
         // 受控对比：记下伤害后补满，蛇身长度全程不变
         s.hp = s.maxHp;
         s.paralyzed = false;
+        s.worn = (s.worn || 0) + d;
+        if (s.kind !== "head" && s.worn >= s.maxHp) {
+          s.worn = 0;
+          if (s.kind === "normal" || s.kind === "heavy") out.lost++;
+          else out.down++;
+        }
         return;
       }
       if (s.kind !== "head" && s.hp <= 0) {
@@ -300,11 +383,13 @@ window.__bot = (() => {
           out.waves.push([wave, Math.round(sim), g.run.segs.length]);
         }
         if (i % 4 === 0) (opt.policy === "camp" || opt.policy === "hop" ? hide : steer)(g, st, opt.policy);
+        if (i % 4 === 0) coilKey(g, st, opt.coil);
         if (i % 30 === 0) {
           const h = g.run.segs[0];
           out.maxSegs = Math.max(out.maxSegs, g.run.segs.length);
           st.inCave = !!g.tactics?.cave;
           if (st.inCave) out.caveSec += 0.5;
+          out.braceSec += (0.5 * g.run.segs.filter((s) => s.brace).length) / g.run.segs.length;
           if (snake && Math.hypot(h.x - snake.x, h.y - snake.y) < 14) out.stuckSnake += 0.5;
           snake = { x: h.x, y: h.y };
           for (const e of g.enemies) {

@@ -124,7 +124,7 @@ export function wallAlive(w: Wall): boolean {
 
 const WALL_CELL = 128;
 /** 登记时外扩的距离，小于它的查询只看一格 */
-const WALL_SLACK = 64;
+const WALL_SLACK = 80;
 const wallIndex = new WeakMap<Wall[], { n: number; cells: Map<number, Wall[]> }>();
 const NO_WALLS: Wall[] = [];
 
@@ -165,6 +165,12 @@ export function wallAt(t: Terrain, x: number, y: number, pad = 0): Wall | null {
   return null;
 }
 
+/** 点附近有没有打不碎的岩体。 */
+export function rockNear(t: Terrain, x: number, y: number, pad: number): boolean {
+  for (const w of wallsNear(t, x, y, pad)) if (w.indestructible && wallAlive(w) && wallGap(w, x, y) <= pad) return true;
+  return false;
+}
+
 export interface WallPush {
   x: number;
   y: number;
@@ -174,12 +180,12 @@ export interface WallPush {
 }
 
 /** 把圆形单位推出墙体，返回法线供滑行与撞墙判定使用。连成一片的岩体要多推几轮才不会被挤进隔壁。 */
-export function pushOutOfWalls(t: Terrain, x: number, y: number, r: number): WallPush {
+export function pushOutOfWalls(t: Terrain, x: number, y: number, r: number, rocksOnly = false): WallPush {
   const out: WallPush = { x, y, wall: null, nx: 0, ny: 0 };
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
     for (const w of wallsNear(t, out.x, out.y, r)) {
-      if (!wallAlive(w)) continue;
+      if (!wallAlive(w) || (rocksOnly && !w.indestructible)) continue;
       const q = Math.min(w.round || 0, w.w / 2, w.h / 2);
       const px = clamp(out.x, w.x + q, w.x + w.w - q);
       const py = clamp(out.y, w.y + q, w.y + w.h - q);
@@ -262,7 +268,7 @@ export function clearPath(t: Terrain, x1: number, y1: number, x2: number, y2: nu
 /** 离目标最近的空地：不压墙、不在洞里、留在场内。刷怪、道具和机关都用它落位。 */
 export function openGround(t: Terrain, x: number, y: number, r: number, caves = true): { x: number; y: number } {
   const ok = (px: number, py: number) =>
-    px >= 60 && py >= 60 && px <= ARENA.width - 60 && py <= ARENA.height - 60 && !wallAt(t, px, py, Math.min(r, WALL_SLACK)) && !(caves && caveAt(t, px, py));
+    px >= 60 && py >= 60 && px <= ARENA.width - 60 && py <= ARENA.height - 60 && !wallAt(t, px, py, r) && !(caves && caveAt(t, px, py));
   if (ok(x, y)) return { x, y };
   for (let d = 24; d < 900; d += 24) {
     const n = Math.ceil((Math.PI * 2 * d) / 40);

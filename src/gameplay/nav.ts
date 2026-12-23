@@ -131,9 +131,4 @@ export class NavGrid {
     }
     return best;
   }
-
-  distance(f: Field, x: number, y: number): number {
-    const k = this.nearestOpen(col(x), row(y));
-    return k < 0 ? FAR : f[k];
-  }
 }
