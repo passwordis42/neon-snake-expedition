@@ -12,7 +12,7 @@ export const V2_ENEMIES = [
 
 export const V2_PICKUPS = ["apple", "xp", "coin", "crate", "relic", "portal"] as const;
 export const V2_TILES = ["ch1_neon", "ch2_lava", "ch3_void", "ch4_waste"] as const;
-export const V2_HAZARDS = ["barricade", "boost_pad", "lava_vent", "warp_gate", "emp_tower", "supply_station"] as const;
+export const V2_HAZARDS = ["boost_pad", "lava_vent", "warp_gate", "emp_tower", "supply_station"] as const;
 export const V2_SEGMENTS = ["tail_thruster", "seg_joint", "tail_neon", "tail_lava", "tail_thunder", "tail_frost", "tail_gold"] as const;
 export const V3_BOSSES_P2 = ["boss_beetle_p2", "boss_furnace_p2", "boss_void_p2", "boss_mech_python_p2", "boss_abyss_eye_p2"] as const;
 export const V3_PARTS = ["part_turret", "part_core", "part_shield_gen", "part_wreck"] as const;
@@ -79,7 +79,6 @@ const ALIAS: Record<string, string> = {
   "floors/1": "tiles/ch2_lava",
   "floors/2": "tiles/ch3_void",
   "floors/3": "tiles/ch4_waste",
-  "hazards/cover": "hazards/barricade",
   "hazards/boost": "hazards/boost_pad",
   "hazards/vent": "hazards/lava_vent",
   "hazards/gate": "hazards/warp_gate",
@@ -172,11 +171,11 @@ export class LayeredSpriteRegistry {
     for (let i = 0; i < V2_TILES.length; i++) {
       jobs.push(() => this.loadOptional(`tiles/${V2_TILES[i]}`, `${baseUrl}tiles/${V2_TILES[i]}.png`, () => drawFloorTile(i)));
     }
-    for (const kind of ["boost", "cover", "vent", "gate", "tower"] as const) {
+    for (const kind of ["boost", "vent", "gate", "tower"] as const) {
       jobs.push(() => this.loadOrDraw(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(kind)));
     }
     for (const kind of V2_HAZARDS) {
-      const fallback = kind === "barricade" ? "cover" : kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";
+      const fallback = kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";
       jobs.push(() => this.loadOptional(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(fallback)));
     }
     for (const kind of V2_SEGMENTS) {

@@ -43,6 +43,11 @@ import {
   weaponSchool,
   type WeaponId,
 } from "../config/weapons";
+import { mulberry32 } from "../gameplay/r8";
+import type { CombatToastKind, FirstToastKind } from "../config/r14";
+import { TerrainView } from "./terrainView";
+import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
+import { barrelDamage, debrisDamage, emptyTerrain, grassAt, ignite, isCold, isElectric, layoutTerrain, poolAt, pushOutOfWalls, restockTerrain, slamDamage, tickGrass, wallAlive, wallAt, wallBetween, wetMul, type Barrel, type Pool, type Terrain, type Wall } from "../gameplay/terrain";
 import { FxSystem } from "./fx";
 import { HITSTOP, SLOWMO, feelOf, requestHitstop, type WeaponFeel } from "../config/juice";
 import { addKnock, decayKnock, knockResist, ramDamage, ramEnergyCost, ramKnock, ramResultText } from "../gameplay/ram";
@@ -426,6 +431,8 @@ interface Enemy {
   hitAng?: number;
   flashAt?: number;
   hitSrc?: string;
+  /** 潮湿剩余时间 */
+  wetT?: number;
 }
 
 interface HitOpts {
@@ -490,8 +497,14 @@ interface Pickup {
   vy?: number;
 }
 
+interface Footing {
+  pool: Pool | null;
+  ice: boolean;
+  hidden: boolean;
+}
+
 interface Hazard {
-  kind: "boost" | "cover" | "vent" | "gate" | "tower";
+  kind: "boost" | "vent" | "gate" | "tower";
   x: number;
   y: number;
   w: number;
@@ -600,12 +613,20 @@ interface Run {
   shopUndo: { segs: Seg[]; gold: number } | null;
 }
 
+/** 弹道会被护墙挡下的武器：索敌时跳过墙后的目标 */
+const DIRECT_FIRE = new Set<WeaponId>(["blaster", "shotgun", "flamer", "dragon", "frost", "sniper", "stormgun", "missile", "cluster"]);
+
 const $ = (id: string) => document.getElementById(id)!;
 
 export class Game {
   app = new Application();
   world = new Container();
   floor = new TilingSprite({ texture: Texture.WHITE, width: ARENA.width, height: ARENA.height });
+  terrain: Terrain = emptyTerrain();
+  terrainView = new TerrainView();
+  /** 蛇头所在的地形，决定移速、转向和隐蔽 */
+  footing: Footing = { pool: null, ice: false, hidden: false };
+  splashT = 0;
   weatherFx = new Graphics();
   fx = new Graphics();
   dangerFx = new Graphics();
@@ -776,6 +797,7 @@ export class Game {
     });
     $("stage").appendChild(this.app.canvas);
     this.world.addChild(this.floor);
+    this.world.addChild(this.terrainView.root);
     this.world.addChild(this.weatherFx);
     this.world.addChild(this.fx);
     this.fxs.init();
@@ -1167,7 +1189,7 @@ export class Game {
     const feel = turnFeelOf(this.settings.turnFeel);
     if (want !== null) {
       this.aimSmooth = smoothDesiredHeading(this.aimSmooth, want, turnDampOf(feel), dt);
-      const omega = applyTurnFeel(turnOmega(dashing, R.heading, this.aimSmooth), feel);
+      const omega = applyTurnFeel(turnOmega(dashing, R.heading, this.aimSmooth), feel) * (this.footing.ice ? WATER.iceTurnMul : 1);
       R.heading = steerHeading(R.heading, this.aimSmooth, dt, omega);
     } else this.aimSmooth = R.heading;
     this.tickTurnJuice(prevHeading, R.heading, dt, want !== null && Math.abs(want - prevHeading) > MOVE.sharpTurnAngle);
@@ -1206,13 +1228,16 @@ export class Game {
     spd *= this.boostMul(head.x, head.y);
     const inMag = this.magFields.some((f) => inMagneticField(head.x, head.y, f.x, f.y, f.r));
     spd *= magneticSlowMul(inMag, dashing);
+    spd *= this.footingMul(dashing);
     head.x = clamp(head.x + Math.cos(R.heading) * spd * dt, ARENA.margin, ARENA.width - ARENA.margin);
     head.y = clamp(head.y + Math.sin(R.heading) * spd * dt, ARENA.margin, ARENA.height - ARENA.margin);
+    this.collideHeadWalls(dashing);
     this.trail.push(head.x, head.y);
     this.syncBody();
     if (dashing && R.char === "neon") this.ghosts.push({ x: head.x, y: head.y, t: 1.5 });
     if (R.char === "ember") this.lava.push({ x: R.segs[R.segs.length - 1].x, y: R.segs[R.segs.length - 1].y, t: 1.8 });
     this.updateHazards(dt);
+    this.updateTerrain(dt);
     this.updateGizmos(dt);
     this.updateWeapons(dt);
     this.updateBullets(dt);
@@ -1311,7 +1336,7 @@ export class Game {
       if (s.kind !== "normal" && s.kind !== "heavy") continue;
       s.cd -= dt;
       if (s.cd > 0) continue;
-      const t = this.nearest(s.x, s.y, SUBGUN.range);
+      const t = this.nearest(s.x, s.y, SUBGUN.range, true);
       if (!t) {
         s.cd = 0.12;
         continue;
@@ -1382,7 +1407,7 @@ export class Game {
       (R as Run & { droneT?: number }).droneT = ((R as Run & { droneT?: number }).droneT || 0) - dt;
       if (((R as Run & { droneT?: number }).droneT || 0) <= 0) {
         const h = R.segs[0];
-        const t = this.nearest(h.x, h.y, 280);
+        const t = this.nearest(h.x, h.y, 280, true);
         if (t) this.spawnBullet(h.x, h.y, Math.atan2(t.y - h.y, t.x - h.x), { spd: 540, dmg: 12 * this.dmgMul(), r: 4, color: "#7dff9a", alpha: 0.8, life: 0.6 });
         (R as Run & { droneT?: number }).droneT = 0.35;
       }
@@ -1427,7 +1452,7 @@ export class Game {
     const range = def.range * syn.rangeMul * br.rangeMul * (1 + 0.15 * (this.run!.perks.eagle || 0));
     const bond = schoolBond(countSchool(this.run!.segs.map((x) => x.weaponId), weaponSchool(id)));
     const dmg = weaponDamage(id, s.weaponLv) * protocolDmgMul(this.dmgMul(), this.protocolMods()) * syn.dmgMul * br.dmg * bond.dmgMul * rearWeaponMul(index);
-    const t = id === "mine" || id === "shockwave" || id === "plague" ? this.nearest(s.x, s.y, Math.max(range, 140)) : this.nearest(s.x, s.y, range);
+    const t = id === "mine" || id === "shockwave" || id === "plague" ? this.nearest(s.x, s.y, Math.max(range, 140)) : this.nearest(s.x, s.y, range, DIRECT_FIRE.has(id));
     const aim = t ? Math.atan2(t.y - s.y, t.x - s.x) : s.ang;
     s.aim = aim;
     const extra = (this.run!.perks.multi || 0) + br.extraShots;
@@ -1549,6 +1574,9 @@ export class Game {
       if (e.dead || e.broken) continue;
       if (segDist(e.x, e.y, x, y, x2, y2) < e.r + width) this.hurtEnemy(e, dmg, { ...opt, freeze, ang: a });
     }
+    for (const b of this.terrain.barrels) if (!b.dead && segDist(b.x, b.y, x, y, x2, y2) < BARREL.r + width) this.hitBarrel(b, dmg, true);
+    for (const w of this.terrain.walls) if (wallAlive(w) && segDist(w.x + w.w / 2, w.y + w.h / 2, x, y, x2, y2) < WALL.thick / 2 + width) this.damageWall(w, dmg * WALL.shotMul, a);
+    if (freeze) for (const p of this.terrain.pools) if (segDist(p.x, p.y, x, y, x2, y2) < p.reach * 0.5) this.freezePool(p);
   }
 
   shockwaveFx(x: number, y: number, r: number, feel: WeaponFeel, toxic: boolean): void {
@@ -1732,13 +1760,14 @@ export class Game {
           }
         }
         for (const h of this.hazards) {
-          if ((h.kind === "cover" || h.kind === "tower") && (h.hp || 0) > 0 && b.x >= h.x && b.x <= h.x + h.w && b.y >= h.y && b.y <= h.y + h.h) {
+          if (h.kind === "tower" && (h.hp || 0) > 0 && b.x >= h.x && b.x <= h.x + h.w && b.y >= h.y && b.y <= h.y + h.h) {
             h.hp = (h.hp || 0) - b.dmg;
-            if ((h.hp || 0) <= 0 && h.kind === "tower") this.empT = 2;
+            if ((h.hp || 0) <= 0) this.empT = 2;
             dead = true;
           }
         }
       }
+      if (!dead) dead = this.bulletTerrain(b);
       if (dead) this.bullets.splice(i, 1);
     }
     for (let i = this.zones.length - 1; i >= 0; i--) {
@@ -1767,15 +1796,17 @@ export class Game {
     this.addShake(3 + r * 0.05);
     for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, x, y) < r + e.r) this.hurtEnemy(e, dmg, { explosive: true, fromX: x, fromY: y, src });
     for (const p of this.bossParts) if (!p.dead && !p.broken && p.part !== "wreck" && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg);
+    this.blastTerrain(x, y, r, dmg);
   }
 
-  nearest(x: number, y: number, range: number): Enemy | null {
+  /** sight 为真时跳过被护墙挡住的目标，直射武器用它避免对着墙开火。 */
+  nearest(x: number, y: number, range: number, sight = false): Enemy | null {
     let best: Enemy | null = null;
     let bd = range * range;
     for (const e of this.enemies) {
       if (e.dead) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
-      if (d < bd) {
+      if (d < bd && !(sight && wallBetween(this.terrain, x, y, e.x, e.y))) {
         bd = d;
         best = e;
       }
@@ -1811,6 +1842,7 @@ export class Game {
     if (e.boss) dmg *= bossPartVulnMul(!!e.partVuln);
     if (e.vulnT > 0) dmg *= this.run?.char === "frost" ? SNAKE_R6.frostUltVuln : 1.5;
     dmg *= shockVulnMul(e.shockT);
+    dmg *= wetMul((e.wetT || 0) > 0, opt?.src);
     if (e.freezeT > 0 && this.run?.char === "frost") dmg *= SNAKE_R6.frostFreezeVuln;
     if (this.run?.char === "ember" && this.isBurningTarget(e) && opt?.src && opt.src !== "ram") dmg *= 1 + SNAKE_R6.emberBurnBonus;
     if (opt?.syn?.superconduct && e.slowT > 0) dmg *= superconductMul(chips);
@@ -1833,6 +1865,7 @@ export class Game {
     e.hp -= dmg;
     if (opt?.dot) this.dotTick(e, dmg, opt.src);
     else this.hitFeedback(e, dmg, crit, opt);
+    if ((e.wetT || 0) > 0 && opt?.src && !opt.dot) this.wetReaction(e, dmg, opt.src);
     if (opt?.slow) e.slowT = Math.max(e.slowT, opt.slow);
     if (opt?.freeze) e.freezeT = Math.max(e.freezeT, e.boss ? opt.freeze * 0.3 : opt.freeze);
     if (e.boss) this.maybeEnterBossP2(e);
@@ -2081,12 +2114,12 @@ export class Game {
           continue;
         }
       }
+      const pool = e.boss || e.type === "ghost" ? null : poolAt(this.terrain, e.x, e.y);
+      const iced = !!pool && pool.iceT > 0;
+      e.wetT = pool && !iced ? WATER.wetT : Math.max(0, (e.wetT || 0) - dt);
       if (e.kx || e.ky) {
-        e.x = clamp(e.x + (e.kx || 0) * dt, 20, ARENA.width - 20);
-        e.y = clamp(e.y + (e.ky || 0) * dt, 20, ARENA.height - 20);
-        const v = decayKnock({ x: e.kx || 0, y: e.ky || 0 }, dt);
-        e.kx = v.x;
-        e.ky = v.y;
+        this.slideKnocked(e, dt, iced);
+        if (e.dead) continue;
       }
       if (e.freezeT > 0 && !e.boss) continue;
       if ((e.stunT || 0) > 0) {
@@ -2107,16 +2140,17 @@ export class Game {
         continue;
       }
       const rawSpd = e.spd * slowMul * frenzyMul * (this.surgeT > 0 ? EVENT_RULES.surgeEnemySpd : 1) * (this.run.nextWaveBlackMarket ? 1.18 : 1) * this.dailyMods().enemySpdMul;
-      const sp = e.boss ? rawSpd : Math.min(rawSpd, baseSpd * 1.45);
+      const sp = (e.boss ? rawSpd : Math.min(rawSpd, baseSpd * 1.45)) * (pool && !iced ? WATER.enemyMul : 1);
       if (e.boss) this.bossAI(e, dt, ux, uy, d);
       else if (e.type === "charger") this.updateCharger(e, dt, ux, uy, d, sp);
       else if (e.type === "summoner") this.updateSummoner(e, dt, ux, uy, d, sp);
       else if (e.type === "shooter" || e.type === "sniperE") {
-        const dir = d < 180 ? -1 : d > 260 ? 1 : 0;
+        const sees = this.canSee(e, d);
+        const dir = !sees ? 1 : d < 180 ? -1 : d > 260 ? 1 : 0;
         e.x += ux * dir * sp * dt;
         e.y += uy * dir * sp * dt;
-        e.atk -= dt;
-        if (e.atk <= 0 && d < 420) {
+        if (sees || e.atk > 0.4) e.atk -= dt;
+        if (e.atk <= 0 && d < 420 && sees) {
           e.atk = enemyShotInterval(e.type, this.run.wave, e.fireMul || 1);
           this.spawnEnemyShot(e, Math.atan2(dy, dx), e.type === "sniperE" ? 420 : 240, e.dmg);
         }
@@ -2131,6 +2165,7 @@ export class Game {
         e.x += ux * sp * dt;
         e.y += uy * sp * dt;
       }
+      this.collideEnemyWalls(e, dt, sp, ux, uy);
       e.x = clamp(e.x, 20, ARENA.width - 20);
       e.y = clamp(e.y, 20, ARENA.height - 20);
       for (const s of this.run.segs) {
@@ -2277,7 +2312,8 @@ export class Game {
       },
       { headX: h.x, headY: h.y, body: this.run.segs.map((s) => ({ x: s.x, y: s.y, radius: s.radius })), enemyR: D.r },
     );
-    const p = { x: safe.x, y: safe.y };
+    const free = pushOutOfWalls(this.terrain, safe.x, safe.y, D.r + 6);
+    const p = { x: free.x, y: free.y };
     const w = this.run.wave;
     const live = this.enemies.filter((e) => !e.dead).length;
     const comp = overflowCompensation(live, this.run.overflowSkip);
@@ -2792,6 +2828,263 @@ export class Game {
     }
   }
 
+  // ---- 可交互地形 ----
+
+  buildTerrain(chapter: number): void {
+    const keep = [
+      { x: this.station.x, y: this.station.y, r: 210 },
+      ...this.hazards.map((h) => ({ x: h.x + h.w / 2, y: h.y + h.h / 2, r: Math.max(h.w, h.h) / 2 + 40 })),
+      ...this.gizmos.map((g) => ({ x: g.x, y: g.y, r: 110 })),
+    ];
+    const seed = Math.floor((this.run?.daily ? this.runRng() : Math.random()) * 2 ** 31);
+    this.terrain = layoutTerrain(chapter, mulberry32(seed), keep);
+    this.footing = { pool: null, ice: false, hidden: false };
+    this.terrainView.build(this.terrain, CHAPTERS[chapter].accent);
+  }
+
+  /** 不压在护墙上的随机点。 */
+  openSpot(margin: number): { x: number; y: number } {
+    let p = { x: 0, y: 0 };
+    for (let i = 0; i < 12; i++) {
+      p = { x: rnd(margin, ARENA.width - margin), y: rnd(margin, ARENA.height - margin) };
+      if (!wallAt(this.terrain, p.x, p.y, 26)) break;
+    }
+    return p;
+  }
+
+  footingMul(dashing: boolean): number {
+    if (this.footing.ice) return WATER.iceSnakeMul;
+    if (!this.footing.pool) return 1;
+    return dashing ? (1 + WATER.snakeMul) / 2 : WATER.snakeMul;
+  }
+
+  canSee(e: Enemy, d: number): boolean {
+    const h = this.run!.segs[0];
+    if (this.footing.hidden && d > GRASS.sight) return false;
+    return !wallBetween(this.terrain, e.x, e.y, h.x, h.y);
+  }
+
+  collideHeadWalls(dashing: boolean): void {
+    const R = this.run!;
+    const h = R.segs[0];
+    const hit = pushOutOfWalls(this.terrain, h.x, h.y, h.radius);
+    if (!hit.wall) return;
+    if (dashing) {
+      R.energy = Math.max(0, R.energy - WALL.ramEnergy);
+      this.breakWall(hit.wall, R.heading);
+      this.audio.ram();
+      this.kickCamera(R.heading, 10);
+      this.triggerHitstop(0.05);
+      return;
+    }
+    h.x = clamp(hit.x, ARENA.margin, ARENA.width - ARENA.margin);
+    h.y = clamp(hit.y, ARENA.margin, ARENA.height - ARENA.margin);
+    this.noteFirstToast("wall");
+    if (Math.random() < 0.3) this.fxs.sparks(h.x - hit.nx * h.radius, h.y - hit.ny * h.radius, 0xffc76a, 2, 220);
+  }
+
+  damageWall(w: Wall, dmg: number, ang: number): void {
+    if (!wallAlive(w)) return;
+    w.shakeT = Math.max(w.shakeT, 0.12);
+    if (w.hp - dmg <= 0) this.breakWall(w, ang);
+    else w.hp -= dmg;
+  }
+
+  /** 碎片沿受力方向飞出，隔着墙也能打到后面的敌人。 */
+  breakWall(w: Wall, ang: number): void {
+    w.hp = 0;
+    const x = w.x + w.w / 2;
+    const y = w.y + w.h / 2;
+    const dmg = debrisDamage(this.run?.wave || 0) * this.dmgMul();
+    for (let i = 0; i < WALL.debris; i++) {
+      this.spawnBullet(x, y, ang + (i / (WALL.debris - 1) - 0.5) * 1.5 + rnd(-0.08, 0.08), { spd: rnd(420, 660), dmg, r: 6, color: "#a9b8d6", alpha: 0.9, life: rnd(0.28, 0.5), pierce: 1, src: "debris" });
+    }
+    this.fxs.shards(x, y, 0x8a99b8, 16, 420, 11, ang, 1.1);
+    this.fxs.shards(x, y, 0x3a4660, 12, 300, 14, ang, 1.6);
+    this.fxs.smoke(x, y, 0x6b7690, 7, 70, 0.5, 0.8);
+    this.fxs.sparks(x, y, 0xffc76a, 12, 520, ang, 1.2);
+    this.fxs.flash(x, y, 0xffd9a0, 150, 0.14);
+    this.addShake(7);
+    this.audio.wallBreak();
+  }
+
+  hitBarrel(b: Barrel, dmg: number, mine: boolean): void {
+    if (b.dead || b.fuse > 0) return;
+    b.hp -= dmg;
+    if (b.hp > 0) return;
+    b.fuse = mine ? BARREL.chainDelay : BARREL.enemyFuse;
+    b.mine = mine;
+    this.noteFirstToast("barrel");
+  }
+
+  blowBarrel(b: Barrel): void {
+    b.dead = true;
+    b.fuse = 0;
+    ignite(this.terrain, b.x, b.y, BARREL.blast * 0.9);
+    this.explode(b.x, b.y, BARREL.blast, barrelDamage(this.run?.wave || 0) * this.dmgMul(), "barrel");
+    this.triggerHitstop(0.05);
+    if (b.mine || !this.run) return;
+    for (const s of this.run.segs) if (dist(s.x, s.y, b.x, b.y) < BARREL.blast * 0.8 + s.radius) this.hurtSeg(s, BARREL.snakeDmg * heatMods(this.run.heat).enemyDmg, "爆燃罐");
+  }
+
+  blastTerrain(x: number, y: number, r: number, dmg: number): void {
+    for (const b of this.terrain.barrels) if (!b.dead && dist(b.x, b.y, x, y) < r + BARREL.r) this.hitBarrel(b, dmg, true);
+    for (const w of this.terrain.walls) {
+      if (!wallAlive(w)) continue;
+      const px = clamp(x, w.x, w.x + w.w);
+      const py = clamp(y, w.y, w.y + w.h);
+      if (dist(px, py, x, y) < r) this.damageWall(w, dmg, Math.atan2(w.y + w.h / 2 - y, w.x + w.w / 2 - x));
+    }
+  }
+
+  freezePool(p: Pool): void {
+    if (p.iceT < 0.3) {
+      this.fxs.ring(p.x, p.y, 0xcdf5ff, 20, p.reach, 0.4, 0.9, true);
+      for (const e of this.enemies) if (!e.dead && !e.boss && poolAt(this.terrain, e.x, e.y) === p) e.freezeT = Math.max(e.freezeT, 1.1);
+      this.noteFirstToast("ice");
+    }
+    p.iceT = WATER.freezeT;
+  }
+
+  /** 潮湿联动：电击在同一片水里传导，冰霜把水面冻住。 */
+  wetReaction(e: Enemy, dmg: number, src: string): void {
+    const pool = poolAt(this.terrain, e.x, e.y);
+    if (!pool || pool.iceT > 0) return;
+    if (isCold(src)) {
+      this.freezePool(pool);
+      return;
+    }
+    if (!isElectric(src) || pool.shockGate > 0) return;
+    pool.shockGate = WATER.conductGap;
+    pool.shockT = WATER.electricT;
+    this.noteFirstToast("water");
+    for (const o of this.enemies) {
+      if (o === e || o.dead || o.boss || (o.wetT || 0) <= 0 || poolAt(this.terrain, o.x, o.y) !== pool) continue;
+      this.fxs.bolt(e.x, e.y, o.x, o.y, 0xbdf8ff, 2.4);
+      this.hurtEnemy(o, dmg * WATER.conduct, { src: "thunder", fromX: e.x, fromY: e.y });
+      o.stunT = Math.max(o.stunT || 0, 0.25);
+    }
+  }
+
+  /** 返回 true 表示子弹被地形挡下。 */
+  bulletTerrain(b: Bullet): boolean {
+    const ang = Math.atan2(b.vy, b.vx);
+    for (const k of this.terrain.barrels) {
+      if (k.dead || !circlesHit(b.x, b.y, b.r, k.x, k.y, BARREL.r)) continue;
+      this.hitBarrel(k, Math.max(b.dmg, 4), !b.enemy);
+      if (!b.boomer && !b.orb) return true;
+    }
+    if (b.flame && Math.random() < 0.4 && !poolAt(this.terrain, b.x, b.y)) ignite(this.terrain, b.x, b.y, b.r + 22);
+    if (b.boomer || b.orb || b.src === "debris") return false;
+    const w = wallAt(this.terrain, b.x, b.y, b.r * 0.5);
+    if (!w) return false;
+    if (b.aoe) this.explode(b.x, b.y, b.aoe, b.dmg, b.src);
+    else {
+      this.fxs.impact(b.x, b.y, ang, feelOf(b.src), 0.6);
+      this.damageWall(w, b.dmg * WALL.shotMul, ang);
+    }
+    return true;
+  }
+
+  slideKnocked(e: Enemy, dt: number, iced: boolean): void {
+    const speed = Math.hypot(e.kx || 0, e.ky || 0);
+    e.x = clamp(e.x + (e.kx || 0) * dt, 20, ARENA.width - 20);
+    e.y = clamp(e.y + (e.ky || 0) * dt, 20, ARENA.height - 20);
+    const v = decayKnock({ x: e.kx || 0, y: e.ky || 0 }, dt * (iced ? WATER.iceSlide : 1));
+    e.kx = v.x;
+    e.ky = v.y;
+    for (const b of this.terrain.barrels) if (!b.dead && speed > WALL.slamSpeed && circlesHit(e.x, e.y, e.r, b.x, b.y, BARREL.r)) this.hitBarrel(b, BARREL.hp, true);
+    const hit = pushOutOfWalls(this.terrain, e.x, e.y, e.r);
+    if (!hit.wall) return;
+    e.x = hit.x;
+    e.y = hit.y;
+    const into = -((e.kx || 0) * hit.nx + (e.ky || 0) * hit.ny);
+    const dmg = slamDamage(into, e.maxHp, this.run?.wave || 0) * this.dmgMul();
+    e.kx = 0;
+    e.ky = 0;
+    if (dmg <= 0) return;
+    const ang = Math.atan2(-hit.ny, -hit.nx);
+    this.fxs.ring(e.x, e.y, 0xffe2b0, 8, e.r * 3.4, 0.24, 1, true);
+    this.fxs.sparks(e.x - hit.nx * e.r, e.y - hit.ny * e.r, 0xffd08a, 10, 420, ang + Math.PI, 1.4);
+    e.stunT = Math.max(e.stunT || 0, WALL.slamStun);
+    this.damageWall(hit.wall, WALL.hp * 0.4, ang);
+    this.hurtEnemy(e, dmg, { src: "slam", ignoreShield: true });
+  }
+
+  /** 首领直接撞碎护墙；幽灵和蠕虫穿墙；其余敌人贴墙绕行。 */
+  collideEnemyWalls(e: Enemy, dt: number, sp: number, ux: number, uy: number): void {
+    if (e.type === "ghost" || e.type === "worm") return;
+    const hit = pushOutOfWalls(this.terrain, e.x, e.y, e.r);
+    if (!hit.wall) return;
+    if (e.boss) {
+      this.breakWall(hit.wall, Math.atan2(-hit.ny, -hit.nx));
+      return;
+    }
+    e.x = hit.x;
+    e.y = hit.y;
+    const w = hit.wall;
+    const h = this.run!.segs[0];
+    const tx = -hit.ny;
+    const ty = hit.nx;
+    const along = ux * tx + uy * ty;
+    const side = Math.abs(along) > 0.25 ? Math.sign(along) : Math.sign((h.x - w.x - w.w / 2) * tx + (h.y - w.y - w.h / 2) * ty) || (e.id % 2 ? 1 : -1);
+    e.x += tx * side * sp * dt * (1 - Math.abs(along));
+    e.y += ty * side * sp * dt * (1 - Math.abs(along));
+  }
+
+  updateTerrain(dt: number): void {
+    const R = this.run!;
+    const h = R.segs[0];
+    const T = this.terrain;
+    const pool = poolAt(T, h.x, h.y);
+    const wasWet = !!this.footing.pool && !this.footing.ice;
+    this.footing = { pool, ice: !!pool && pool.iceT > 0, hidden: !this.dashHeld && !!grassAt(T, h.x, h.y, 34) };
+    const wet = !!pool && !this.footing.ice;
+    this.splashT -= dt;
+    if (wet !== wasWet || (wet && this.splashT <= 0)) {
+      this.splashT = this.dashHeld ? 0.09 : 0.24;
+      this.fxs.ring(h.x, h.y, 0xa8ecff, 6, wet !== wasWet ? 74 : 46, 0.5, 0.65);
+      if (wet !== wasWet || this.dashHeld) {
+        this.fxs.sparks(h.x, h.y, 0xbdf2ff, wet !== wasWet ? 12 : 4, 300);
+        this.audio.splash();
+      }
+    }
+    if (wet) this.noteFirstToast("water");
+    else if (this.footing.ice) this.noteFirstToast("ice");
+    else if (this.footing.hidden) this.noteFirstToast("grass");
+
+    for (const p of T.pools) {
+      p.iceT = Math.max(0, p.iceT - dt);
+      p.shockT = Math.max(0, p.shockT - dt);
+      p.shockGate = Math.max(0, p.shockGate - dt);
+    }
+    for (const w of T.walls) w.shakeT = Math.max(0, w.shakeT - dt);
+    for (const b of T.barrels) {
+      if (b.dead) continue;
+      if (this.dashHeld && circlesHit(h.x, h.y, h.radius + 6, b.x, b.y, BARREL.r)) this.hitBarrel(b, BARREL.hp, true);
+      if (b.fuse > 0 && (b.fuse -= dt) <= 0) this.blowBarrel(b);
+    }
+    tickGrass(T, dt);
+    const dps = GRASS.burnDps + GRASS.burnDpsPerWave * R.wave;
+    for (const e of this.enemies) {
+      if (e.dead || e.boss || (e.wetT || 0) > 0) continue;
+      if (grassAt(T, e.x, e.y, 32)?.state === "burning") this.hurtEnemy(e, dps * dt, { dot: true, src: "fire" });
+    }
+    for (const s of R.segs) if (s.invuln <= 0 && grassAt(T, s.x, s.y, 26)?.state === "burning") this.hurtSeg(s, GRASS.snakeDps * heatMods(R.heat).enemyDmg, "燃烧的草");
+  }
+
+  drawTerrain(): void {
+    const hw = this.viewW / (2 * this.zoom);
+    const hh = this.viewH / (2 * this.zoom);
+    const actors = [...(this.run?.segs || []).map((s) => ({ x: s.x, y: s.y, r: s.radius })), ...this.enemies.filter((e) => !e.dead)];
+    this.terrainView.sync(this.terrain, this.time, 1 / 60, { x0: this.cam.x - hw, y0: this.cam.y - hh, x1: this.cam.x + hw, y1: this.cam.y + hh }, actors, this.fxs);
+    for (const b of this.terrain.barrels) {
+      if (b.dead || b.fuse <= 0 || b.mine) continue;
+      const k = 1 - b.fuse / BARREL.enemyFuse;
+      this.dangerFx.circle(b.x, b.y, BARREL.blast * 0.8).fill({ color: 0xff3355, alpha: 0.1 + k * 0.16 }).stroke({ width: 3, color: 0xff5d78, alpha: 0.9 });
+    }
+  }
+
   updateHazards(dt: number): void {
     const ch = chapterOf(this.run?.wave || 0);
     if (ch === 1) {
@@ -2848,7 +3141,8 @@ export class Game {
     this.crateT -= dt;
     if (this.crateT <= 0) {
       this.crateT = rnd(14, 20);
-      this.dropCrate(rnd(200, ARENA.width - 200), rnd(200, ARENA.height - 200));
+      const at = this.openSpot(200);
+      this.dropCrate(at.x, at.y);
     }
     this.eventT -= dt;
     this.updateR4Events(dt);
@@ -2864,10 +3158,10 @@ export class Game {
       this.run.appleDropT -= dt;
       if (this.run.appleDropT <= 0) {
         this.run.appleDropT = DAILY_RULES.appleDropInterval;
-        this.pickups.push({ x: rnd(80, ARENA.width - 80), y: rnd(80, ARENA.height - 80), kind: "apple", v: 1 });
+        this.pickups.push({ ...this.openSpot(80), kind: "apple", v: 1 });
       }
     } else if (this.pickups.filter((p) => p.kind === "apple").length < 10 + 2 * (this.run.perks.harvest || 0) && Math.random() < (dt * 0.5) / heatMods(this.run.heat).appleInterval) {
-      this.pickups.push({ x: rnd(80, ARENA.width - 80), y: rnd(80, ARENA.height - 80), kind: "apple", v: 1 });
+      this.pickups.push({ ...this.openSpot(80), kind: "apple", v: 1 });
     }
     if (!isBossWave(w) && this.waveT >= this.waveDur) this.endWave(false);
   }
@@ -2886,7 +3180,7 @@ export class Game {
     const r = Math.random();
     if (r < 0.28) {
       const type = pick(Object.keys(POCKETS) as PocketId[]);
-      this.portals.push({ x: rnd(200, ARENA.width - 200), y: rnd(200, ARENA.height - 200), type, life: 28 });
+      this.portals.push({ ...this.openSpot(200), type, life: 28 });
       this.showBanner("异世界入口 " + POCKETS[type].name);
     } else if (r < 0.52) {
       this.spawnEnemy("goldbug");
@@ -2895,7 +3189,7 @@ export class Game {
       this.blood = 16;
       this.showBanner("血月降临");
     } else {
-      this.altars.push({ x: rnd(200, ARENA.width - 200), y: rnd(200, ARENA.height - 200), life: 30 });
+      this.altars.push({ ...this.openSpot(200), life: 30 });
       this.showBanner("神秘祭坛出现");
     }
   }
@@ -2932,10 +3226,10 @@ export class Game {
     this.bullets = [];
     this.portals = [];
     if (type === "treasure") {
-      for (let i = 0; i < 30; i++) this.pickups.push({ x: rnd(200, ARENA.width - 200), y: rnd(200, ARENA.height - 200), kind: "coin", v: 3 });
+      for (let i = 0; i < 30; i++) this.pickups.push({ ...this.openSpot(200), kind: "coin", v: 3 });
       for (let i = 0; i < 3; i++) this.spawnEnemy("tank", true);
     } else if (type === "orchard") {
-      for (let i = 0; i < 28; i++) this.pickups.push({ x: rnd(200, ARENA.width - 200), y: rnd(200, ARENA.height - 200), kind: "apple", v: 1 });
+      for (let i = 0; i < 28; i++) this.pickups.push({ ...this.openSpot(200), kind: "apple", v: 1 });
     } else if (type === "cursed") this.spawnBoss(Math.min(4, chapterOf(this.run!.wave)));
     this.showBanner("进入 " + POCKETS[type].name);
   }
@@ -3223,29 +3517,23 @@ export class Game {
     this.pickups = [];
     this.enemies = [];
     this.bullets = [];
-    const addCover = (n: number) => {
-      for (let i = 0; i < n; i++) this.hazards.push({ kind: "cover", x: rnd(180, ARENA.width - 260), y: rnd(180, ARENA.height - 260), w: 70, h: 46, hp: 80 });
-    };
     if (chapter === 0) {
       for (let i = 0; i < 5; i++) this.hazards.push({ kind: "boost", x: 400 + i * 520, y: 500 + (i % 2) * 700, w: 168, h: 70, dir: 0 });
-      addCover(10);
     } else if (chapter === 1) {
       for (let i = 0; i < 8; i++) this.hazards.push({ kind: "vent", x: rnd(240, ARENA.width - 240), y: rnd(240, ARENA.height - 240), w: 70, h: 70, t: rnd(0, 3) });
-      addCover(6);
     } else if (chapter === 2) {
       this.hazards.push({ kind: "gate", x: 420, y: 420, w: 40, h: 40, pair: 1, cd: 0 });
       this.hazards.push({ kind: "gate", x: 3100, y: 1900, w: 40, h: 40, pair: 1, cd: 0 });
       this.hazards.push({ kind: "gate", x: 480, y: 1900, w: 40, h: 40, pair: 2, cd: 0 });
       this.hazards.push({ kind: "gate", x: 3000, y: 480, w: 40, h: 40, pair: 2, cd: 0 });
-      addCover(6);
     } else {
       for (let i = 0; i < 6; i++) this.hazards.push({ kind: "tower", x: rnd(260, ARENA.width - 260), y: rnd(260, ARENA.height - 260), w: 36, h: 70, hp: 90 });
-      addCover(6);
-    }
-    if (!this.dailyMods().appleDrop) {
-      for (let i = 0; i < 12; i++) this.pickups.push({ x: rnd(100, ARENA.width - 100), y: rnd(100, ARENA.height - 100), kind: "apple", v: 1 });
     }
     this.gizmos = placeChapterGizmos(chapter, this.run?.daily ? this.runRng : () => 0.62);
+    this.buildTerrain(chapter);
+    if (!this.dailyMods().appleDrop) {
+      for (let i = 0; i < 12; i++) this.pickups.push({ ...this.openSpot(100), kind: "apple", v: 1 });
+    }
     this.resetWeather(chapter);
   }
 
@@ -3267,6 +3555,7 @@ export class Game {
     if (!this.run) return;
     const w = this.run.wave;
     this.phase = "fight";
+    restockTerrain(this.terrain, w, this.run.segs);
     this.waveT = 0;
     this.waveDur = waveDuration(w);
     this.spawnAcc = 0;
@@ -3582,7 +3871,7 @@ export class Game {
     );
     const rows = extra
       .map(({ id, dmg }) => {
-        const name = id === "subgun" ? "轻型副炮" : id === "ram" ? "冲刺撞击" : id === "tail_blade" ? "等离子尾刃" : WEAPONS[id as WeaponId]?.name || id;
+        const name = weaponShareName(id, (k) => WEAPONS[k as WeaponId]?.name);
         const pct = Math.round((dmg / total) * 100);
         return `<div class="dps-row"><span>${name}</span><span>${Math.round(dmg)} · ${Math.round(dmg / t)} DPS</span><i style="width:${pct}%"></i></div>`;
       })
@@ -4548,6 +4837,7 @@ export class Game {
     const ch = CHAPTERS[chapter];
     this.fx.rect(0, 0, ARENA.width, ARENA.height).fill({ color: ch.bg, alpha: 0.18 });
     this.drawArenaWalls(ch.accent);
+    this.drawTerrain();
     for (const h of this.hazards) this.drawHazard(h);
     for (const g of this.gizmos) this.drawGizmo(g);
     if (this.phase === "rest") {
@@ -4650,7 +4940,6 @@ export class Game {
   }
 
   drawHazard(h: Hazard): void {
-    if (h.kind === "cover" && (h.hp || 0) <= 0) return;
     if (h.kind === "tower" && (h.hp || 0) <= 0) return;
     if (h.kind === "boost") {
       if (!this.registry.hasFile("hazards/boost") && !this.registry.hasFile("hazards/boost_pad")) {
@@ -4663,10 +4952,6 @@ export class Game {
           this.fx.moveTo(x, h.y + h.h / 2).lineTo(x + 12, h.y + 12).lineTo(x + 12, h.y + h.h - 12).closePath().fill({ color: 0x7dffe8, alpha: 0.28 });
         }
       }
-    } else if (h.kind === "cover") {
-      this.fx.rect(h.x, h.y, h.w, h.h).fill({ color: 0x243044 });
-      this.fx.rect(h.x, h.y, h.w, h.h).stroke({ width: 2, color: 0x8aa0b8 });
-      for (let i = 0; i < 5; i++) this.fx.rect(h.x + 6 + i * 12, h.y + 4, 6, h.h - 8).fill({ color: 0xc9a227, alpha: 0.35 });
     } else if (h.kind === "vent") {
       const warn = !!h.warn;
       const vc = ventCenter(h);
@@ -4795,7 +5080,7 @@ export class Game {
       sp.alpha = alpha;
     };
     for (const h of this.hazards) {
-      if ((h.kind === "cover" || h.kind === "tower") && (h.hp || 0) <= 0) continue;
+      if (h.kind === "tower" && (h.hp || 0) <= 0) continue;
       const hx = h.x + h.w / 2;
       const hy = h.y + h.h / 2;
       if (h.kind === "boost") {
@@ -4804,8 +5089,7 @@ export class Game {
         const pulse = 0.88 + 0.08 * Math.sin(this.time * 4);
         put("hzboost" + h.x.toFixed(0) + h.y.toFixed(0), "hazards/boost", hx, hy, Math.atan2(dirY, dirX), h.w, pulse, true, h.h);
       } else {
-        const sc = h.kind === "cover" ? 0.72 : 0.7;
-        put("hz" + h.kind + h.x.toFixed(0) + h.y.toFixed(0), `hazards/${h.kind}`, hx, hy, h.kind === "gate" ? this.time * 0.8 : 0, sc, 0.95);
+        put("hz" + h.kind + h.x.toFixed(0) + h.y.toFixed(0), `hazards/${h.kind}`, hx, hy, h.kind === "gate" ? this.time * 0.8 : 0, 0.7, 0.95);
       }
     }
     for (const g of this.gizmos) {
@@ -4818,7 +5102,7 @@ export class Game {
       for (let i = this.run.segs.length - 1; i >= 0; i--) {
         const s = this.run.segs[i];
         if (s.kind === "head") {
-          put("head", `heads/${this.run.char}`, s.x, s.y, s.ang, 58, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : 1, true);
+          put("head", `heads/${this.run.char}`, s.x, s.y, s.ang, 58, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : this.footing.hidden ? 0.62 : 1, true);
           if (this.dashVis > 0.04) {
             this.fx.circle(s.x, s.y, 30 + this.dashVis * 6).stroke({ width: 2.4, color: 0x7dffe8, alpha: 0.28 + this.dashVis * 0.45 });
           }
@@ -5086,6 +5370,12 @@ export class Game {
     ctx.fillRect(0, 0, c.width, c.height);
     const kx = c.width / ARENA.width;
     const ky = c.height / ARENA.height;
+    ctx.fillStyle = "#17506b";
+    for (const p of this.terrain.pools) for (const b of p.blobs) ctx.fillRect((b.x - b.r * 0.9) * kx, (b.y - b.r * 0.9) * ky, b.r * 1.8 * kx, b.r * 1.8 * ky);
+    ctx.fillStyle = "#1c4a3c";
+    for (const g of this.terrain.tufts) if (g.state !== "ash") ctx.fillRect(g.x * kx, g.y * ky, 1.4, 1.4);
+    ctx.fillStyle = "#7f8db0";
+    for (const w of this.terrain.walls) if (wallAlive(w)) ctx.fillRect(w.x * kx, w.y * ky, Math.max(1, w.w * kx), Math.max(1, w.h * ky));
     ctx.fillStyle = "#ff4d6d";
     for (const e of this.enemies) ctx.fillRect(e.x * kx, e.y * ky, 2, 2);
     ctx.fillStyle = "#3dffd0";
@@ -5670,13 +5960,13 @@ export class Game {
     this.fx.circle(this.p2Shock.x, this.p2Shock.y, r * 0.72).stroke({ width: 3, color: 0xff2e63, alpha: 0.7 * (1 - k) });
   }
 
-  noteFirstToast(kind: "ram" | "graze" | "gizmo"): void {
+  noteFirstToast(kind: FirstToastKind): void {
     const taken = takeFirstToast(this.firstToasts, kind);
     this.firstToasts = taken.flags;
     if (taken.show) this.pushCombatToast(kind, taken.text);
   }
 
-  pushCombatToast(kind: "ram" | "graze" | "gizmo" | "bossWarn" | "bossP2", text: string): void {
+  pushCombatToast(kind: CombatToastKind, text: string): void {
     this.combatToasts = enqueueCombatToast(this.combatToasts, kind, text);
     this.syncCombatToastDom();
   }

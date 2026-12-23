@@ -11,7 +11,7 @@ describe("R13 性能基准与音频淡入淡出", () => {
   it("V10 五枚协议勋章与弱点准星进入手绘清单", () => {
     expect(V10_KEYS).toHaveLength(5);
     expect(REQUIRED_HANDDRAWN).toEqual(expect.arrayContaining([...V10_KEYS]));
-    expect(REQUIRED_HANDDRAWN.length).toBeGreaterThanOrEqual(114);
+    expect(REQUIRED_HANDDRAWN.length).toBeGreaterThanOrEqual(113);
   });
 
   it("BGM 淡入淡出落在 180–260ms，混音总线声明一致", () => {

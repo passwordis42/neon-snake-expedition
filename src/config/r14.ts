@@ -30,6 +30,11 @@ export const FIRST_TOAST_COPY = {
   ram: "冲刺撞击！撞击无视护盾",
   graze: "极限擦弹！冲刺冷却缩短",
   gizmo: "地形机关已激活！",
+  water: "水面减速；敌人湿身后电击加伤并互相传导",
+  ice: "水面冻住：移动更快，转向变钝",
+  grass: "藏进草丛，远处的射手看不见你；小心着火",
+  wall: "按住冲刺撞碎护墙，碎片会打穿后面的敌人",
+  barrel: "爆燃罐引爆！会点燃草丛并连锁",
 } as const;
 
 export const BOSS_P2_HINT = "二阶段过载！优先击破弱点";

@@ -15,11 +15,7 @@ import { SNAKES, type SnakeId } from "../config/snakes";
 import { topWeaponShares, weaponShareName } from "./r12";
 import { WEAPONS } from "../config/weapons";
 
-export interface FirstToastFlags {
-  ram: boolean;
-  graze: boolean;
-  gizmo: boolean;
-}
+export type FirstToastFlags = Record<FirstToastKind, boolean>;
 
 export interface CombatToast {
   kind: CombatToastKind;
@@ -71,7 +67,7 @@ export function protocolBriefOf(id: ProtocolId | string | null | undefined): str
 }
 
 export function createFirstToastFlags(): FirstToastFlags {
-  return { ram: false, graze: false, gizmo: false };
+  return Object.fromEntries(Object.keys(FIRST_TOAST_COPY).map((k) => [k, false])) as FirstToastFlags;
 }
 
 export function takeFirstToast(flags: FirstToastFlags, kind: FirstToastKind): { show: boolean; flags: FirstToastFlags; text: string } {

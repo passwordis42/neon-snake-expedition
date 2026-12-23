@@ -60,9 +60,16 @@ export const WEAPON_FEEL: Record<WeaponId, WeaponFeel> = {
 export const DEFAULT_FEEL: WeaponFeel = f(0x9ab8b0, 0xffffff, "spark", "none", 18, 0, 0, 0, 0);
 export const RAM_FEEL: WeaponFeel = f(0x7dffe8, 0xffffff, "crush", "none", 0, 0.045, 5, 0, 0);
 
+/** 非武器来源：撞击与地形伤害 */
+const TERRAIN_FEEL: Record<string, WeaponFeel> = {
+  ram: RAM_FEEL,
+  slam: f(0xffd08a, 0xffffff, "crush", "none", 0, 0.05, 5, 0, 0),
+  debris: f(0xc4d2ee, 0xffffff, "crush", "none", 260, 0.02, 1.5, 0, 0),
+  barrel: f(0xff8a2c, 0xfff0c0, "burst", "none", 640, 0.05, 6, 0, 0),
+};
+
 export function feelOf(src: string | undefined): WeaponFeel {
-  if (src === "ram") return RAM_FEEL;
-  return (src && WEAPON_FEEL[src as WeaponId]) || DEFAULT_FEEL;
+  return (src && (WEAPON_FEEL[src as WeaponId] || TERRAIN_FEEL[src])) || DEFAULT_FEEL;
 }
 
 export const HITSTOP = {

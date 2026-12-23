@@ -834,20 +834,6 @@
       "png": "png/pickups/portal.png",
       "webp_bytes": 17248
     },
-    "hazards/barricade": {
-      "size": [
-        256,
-        256
-      ],
-      "facing_deg": 0,
-      "pivot": [
-        0.5,
-        0.5
-      ],
-      "webp": "webp/hazards/barricade.webp",
-      "png": "png/hazards/barricade.png",
-      "webp_bytes": 9288
-    },
     "hazards/boost_pad": {
       "size": [
         256,

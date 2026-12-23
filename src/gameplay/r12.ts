@@ -368,10 +368,19 @@ export function r12SnakeProtocolReport(): {
   };
 }
 
+const SHARE_NAMES: Record<string, string> = {
+  subgun: "轻型副炮",
+  ram: "冲刺撞击",
+  tail_blade: "等离子尾刃",
+  gizmo: "战区机关",
+  slam: "击退撞墙",
+  debris: "护墙碎片",
+  barrel: "爆燃罐",
+  thunder: "雷击传导",
+  fire: "燃烧",
+  lava: "熔岩轨迹",
+};
+
 export function weaponShareName(id: string, lookup: (id: string) => string | undefined): string {
-  if (id === "subgun") return "轻型副炮";
-  if (id === "ram") return "冲刺撞击";
-  if (id === "tail_blade") return "等离子尾刃";
-  if (id === "gizmo") return "战区机关";
-  return lookup(id) || id;
+  return SHARE_NAMES[id] || lookup(id) || id;
 }

@@ -21,7 +21,7 @@ const v2Slots = [
   "enemies/sniperE", "enemies/worm", "enemies/goldbug", "enemies/shielder", "enemies/medicDrone",
   "pickups/apple", "pickups/xp", "pickups/coin", "pickups/crate", "pickups/relic", "pickups/portal",
   "tiles/ch1_neon", "tiles/ch2_lava", "tiles/ch3_void", "tiles/ch4_waste",
-  "hazards/barricade", "hazards/boost_pad", "hazards/lava_vent", "hazards/warp_gate",
+  "hazards/boost_pad", "hazards/lava_vent", "hazards/warp_gate",
   "hazards/emp_tower", "hazards/supply_station",
   "segments/tail_thruster", "segments/seg_joint", "segments/tail_neon", "segments/tail_lava",
   "segments/tail_thunder", "segments/tail_frost", "segments/tail_gold",
