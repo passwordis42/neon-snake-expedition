@@ -31,11 +31,13 @@ describe("R3 战术敌兵与精英", () => {
     expect(Math.hypot(far.x, far.y)).toBeCloseTo(260, 5);
   });
 
-  it("精英率从第 3 波开始并封顶 28%", () => {
+  it("精英率从第 3 波开始，第 1 章封顶 28%，第 2 章起封顶 36%", () => {
     expect(eliteChance(0)).toBe(0);
     expect(eliteChance(1)).toBe(0);
     expect(eliteChance(2)).toBeCloseTo(0.08 + 0.015 * 3, 5);
-    expect(eliteChance(19)).toBe(ELITE.cap);
+    expect(eliteChance(4)).toBeCloseTo(0.155, 5);
+    expect(eliteChance(5)).toBeCloseTo(0.21, 5);
+    expect(eliteChance(19)).toBe(ELITE.capFromCh2);
     expect(["elite_frenzy", "elite_split", "elite_shield", "elite_gravity"]).toContain(pickEliteAffix(() => 0.1));
   });
 

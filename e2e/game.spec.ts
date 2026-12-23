@@ -2124,6 +2124,53 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(after.heading === "升级" && !after.overlayHidden).toBeFalsy();
   });
 
+  test("竖屏结算页滑到底后构筑速览最后一行不被吸底按钮遮挡", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile-portrait", "仅竖屏 390×844");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window as unknown as { __NS: { stageDefeatSettle: () => void } }).__NS.stageDefeatSettle());
+    await expect(page.getByRole("heading", { name: "远征结束" })).toBeVisible();
+    await expect(page.locator(".settle-build")).toContainText("本局构筑速览");
+    await page.locator(".settle-panel").evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.waitForTimeout(80);
+    const comboRow = page.locator(".settle-build-row").filter({ hasText: "最高 Combo" });
+    const lastRow = page.locator(".settle-build-row").last();
+    await expect(comboRow).toBeVisible();
+    await expect(lastRow).toBeVisible();
+    await expect(lastRow).toContainText("赏金合约");
+    const comboBox = await comboRow.boundingBox();
+    const lastBox = await lastRow.boundingBox();
+    const actionsBox = await page.locator(".settle-actions").boundingBox();
+    expect(comboBox).toBeTruthy();
+    expect(lastBox).toBeTruthy();
+    expect(actionsBox).toBeTruthy();
+    expect(comboBox!.y + comboBox!.height).toBeLessThanOrEqual(actionsBox!.y + 1);
+    expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(actionsBox!.y + 1);
+    await shot(page, "p2_portrait_settle_build_bottom.png");
+  });
+
+  test("战斗底栏分支角标显示中文简称而不是内部 ID 残片", async ({ page }, info) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.getByRole("button", { name: "开始" }).click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window as unknown as { __NS: { stageBranchHud: () => void } }).__NS.stageBranchHud());
+    const badge = page.locator(".segchip .br").first();
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText("穿甲");
+    await expect(page.locator(".segstrip")).not.toContainText("Lv.3ce");
+    await expect(badge).not.toHaveText(/[A-Za-z]/);
+    if (info.project.name === "mobile-portrait") await shot(page, "p2_portrait_branch_hud_zh.png");
+    if (info.project.name === "desktop") await shot(page, "p2_desktop_branch_hud_zh.png");
+  });
+
   test("标题页操作提示：桌面键鼠与手机摇杆分流", async ({ page }, info) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();

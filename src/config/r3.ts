@@ -9,11 +9,26 @@ export const ELITE = {
   baseRate: 0.08,
   perWave: 0.015,
   cap: 0.28,
+  capFromCh2: 0.36,
   goldMul: 2.5,
   xpMul: 3,
   crateChance: 0.25,
   radiusMul: 1.22,
 } as const;
+
+/** 第 2 章起精英率章节加成，用来对齐策划表；仅抬上限时 2-1 只有 17%。第 3 章表内停在 34%，第 4 章落到 36%。 */
+export function eliteChapterAdd(waveIndex: number): number {
+  if (waveIndex < 5) return 0;
+  if (waveIndex < 10) return 0.04;
+  if (waveIndex < 15) return 0.06;
+  return 0.08;
+}
+
+export function eliteCapFor(waveIndex: number): number {
+  if (waveIndex < 5) return ELITE.cap;
+  if (waveIndex < 15) return waveIndex < 10 ? ELITE.capFromCh2 : 0.34;
+  return ELITE.capFromCh2;
+}
 
 export const ELITE_MODS: Record<
   EliteAffix,
@@ -102,7 +117,7 @@ export function eliteChance(waveIndex: number, heat = 0): number {
   const start = heat >= 4 ? 2 : ELITE.startWave;
   if (wave < start) return 0;
   const extra = heat >= 4 ? 0.1 : 0;
-  return Math.min(ELITE.cap + extra, ELITE.baseRate + extra + ELITE.perWave * wave);
+  return Math.min(eliteCapFor(waveIndex) + extra, ELITE.baseRate + extra + ELITE.perWave * wave + eliteChapterAdd(waveIndex));
 }
 
 export function pickEliteAffix(rng = Math.random): EliteAffix {

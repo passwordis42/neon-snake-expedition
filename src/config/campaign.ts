@@ -33,10 +33,10 @@ export const CHAPTERS = [
 ] as const;
 
 export const BOSSES = [
-  { name: "巨像甲虫", color: "#ff3d8a", hp: 2800, radius: 54, speed: 70, dmg: 18 },
-  { name: "熔炉之心", color: "#ff7a22", hp: 7200, radius: 60, speed: 62, dmg: 22 },
-  { name: "虚空吞噬者", color: "#9b6bff", hp: 15000, radius: 66, speed: 78, dmg: 26 },
-  { name: "机械巨蟒", color: "#2dffd2", hp: 26000, radius: 42, speed: 110, dmg: 28 },
+  { name: "巨像甲虫", color: "#ff3d8a", hp: 3500, radius: 54, speed: 70, dmg: 18 },
+  { name: "熔炉之心", color: "#ff7a22", hp: 9720, radius: 60, speed: 62, dmg: 22 },
+  { name: "虚空吞噬者", color: "#9b6bff", hp: 21750, radius: 66, speed: 78, dmg: 26 },
+  { name: "机械巨蟒", color: "#2dffd2", hp: 40300, radius: 42, speed: 110, dmg: 28 },
   { name: "深渊之眼", color: "#ff4d9a", hp: 40000, radius: 64, speed: 48, dmg: 30 },
 ] as const;
 

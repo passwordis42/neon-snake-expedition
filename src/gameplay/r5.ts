@@ -1,6 +1,49 @@
-import { CAMPAIGN } from "../config/campaign";
+import { CAMPAIGN, isBossWave } from "../config/campaign";
 import { ENDLESS_SCALE, ENDLESS_SHOP, ENDLESS_START, HEAT_FAIR, PERF_CAPS } from "../config/r5";
 import type { EliteAffix } from "../config/r3";
+
+/** 标准难度章节倍率。1-1（waveIndex 0）全部为 1，保持教学关原曲线。 */
+export const CHAPTER_CURVE = [
+  { hp: 1.2, dmg: 1.12, spawn: 1.12, spd: 1.03, shotInterval: 0.95, bossHp: 1.25, eliteCap: 0.28, eliteAdd: 0 },
+  { hp: 1.35, dmg: 1.25, spawn: 1.18, spd: 1.06, shotInterval: 0.9, bossHp: 1.35, eliteCap: 0.36, eliteAdd: 0.04 },
+  { hp: 1.45, dmg: 1.35, spawn: 1.2, spd: 1.09, shotInterval: 0.86, bossHp: 1.45, eliteCap: 0.36, eliteAdd: 0.06 },
+  { hp: 1.55, dmg: 1.45, spawn: 1.2, spd: 1.12, shotInterval: 0.82, bossHp: 1.55, eliteCap: 0.36, eliteAdd: 0.08 },
+] as const;
+
+export const TUTORIAL_CURVE = {
+  hp: 1,
+  dmg: 1,
+  spawn: 1,
+  spd: 1,
+  shotInterval: 1,
+  bossHp: 1,
+  eliteCap: 0.28,
+  eliteAdd: 0,
+} as const;
+
+export function chapterCurveOf(waveIndex: number): (typeof CHAPTER_CURVE)[number] | typeof TUTORIAL_CURVE {
+  if (waveIndex <= 0) return TUTORIAL_CURVE;
+  const chapter = waveIndex >= CAMPAIGN ? 3 : Math.min(3, Math.floor(waveIndex / 5));
+  return CHAPTER_CURVE[chapter];
+}
+
+export function campaignSpawnRate(waveIndex: number): number {
+  const base = (0.8 + waveIndex * 0.28) * (isBossWave(waveIndex) ? 0.45 : 1);
+  return base * chapterCurveOf(waveIndex).spawn;
+}
+
+export function campaignSpdMul(waveIndex: number): number {
+  return chapterCurveOf(waveIndex).spd;
+}
+
+export function campaignShotIntervalMul(waveIndex: number): number {
+  return chapterCurveOf(waveIndex).shotInterval;
+}
+
+export function enemyShotInterval(type: string, waveIndex: number, fireMul = 1): number {
+  const base = type === "sniperE" ? 2.4 : 1.8;
+  return (base * campaignShotIntervalMul(waveIndex)) / Math.max(0.001, fireMul);
+}
 
 export function displayedWaveOf(waveIndex: number): number {
   return waveIndex + 1;
@@ -53,12 +96,15 @@ export function campaignDmgScale(waveIndex: number): number {
 }
 
 export function scaleHpR5(waveIndex: number): number {
-  if (waveIndex < CAMPAIGN) return campaignHpScale(waveIndex);
-  return campaignHpScale(CAMPAIGN - 1) * endlessHpMul(waveIndex);
+  if (waveIndex < CAMPAIGN) return campaignHpScale(waveIndex) * chapterCurveOf(waveIndex).hp;
+  return campaignHpScale(CAMPAIGN - 1) * chapterCurveOf(CAMPAIGN - 1).hp * endlessHpMul(waveIndex);
 }
 
 export function scaleDmgR5(waveIndex: number): number {
-  const raw = waveIndex < CAMPAIGN ? campaignDmgScale(waveIndex) : campaignDmgScale(CAMPAIGN - 1) * (1 + 0.07 * endlessK(waveIndex));
+  const raw =
+    waveIndex < CAMPAIGN
+      ? campaignDmgScale(waveIndex) * chapterCurveOf(waveIndex).dmg
+      : campaignDmgScale(CAMPAIGN - 1) * chapterCurveOf(CAMPAIGN - 1).dmg * (1 + 0.07 * endlessK(waveIndex));
   return capEnemyDmgMul(raw);
 }
 

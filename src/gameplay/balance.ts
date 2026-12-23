@@ -3,7 +3,7 @@ import { ENEMY, enemyPool, scaleHp } from "../config/enemies";
 import { APPLE } from "../config/movement";
 import { eliteChance } from "../config/r3";
 import { heatMods } from "./r4";
-import { endlessHpMul, endlessShotMul, endlessSpdMul, scaleDmgR5 } from "./r5";
+import { campaignSpawnRate, endlessHpMul, endlessShotMul, endlessSpdMul, scaleDmgR5 } from "./r5";
 import { PERF_CAPS, ENDLESS_SCALE } from "../config/r5";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, weaponDps, type WeaponId } from "../config/weapons";
 
@@ -61,7 +61,7 @@ export function estimatePlayerDps(waveIndex: number): number {
 export function simulateWave(waveIndex: number): WaveSim {
   const duration = waveDuration(waveIndex);
   const boss = isBossWave(waveIndex);
-  const spawnRate = (0.8 + waveIndex * 0.28) * (boss ? 0.45 : 1);
+  const spawnRate = campaignSpawnRate(waveIndex);
   const spawned = Math.min(90, spawnRate * duration);
   const elite = eliteChance(waveIndex);
   const avgHp = avgEnemyHp(waveIndex) * (1 + elite * 1.4);
