@@ -1654,6 +1654,7 @@ export class Game {
   updateBullets(dt: number): void {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
+      if (!b) continue;
       if (b.homing) {
         const t = this.nearest(b.x, b.y, 420);
         if (t) {
@@ -1768,7 +1769,10 @@ export class Game {
         }
       }
       if (!dead) dead = this.bulletTerrain(b);
-      if (dead) this.bullets.splice(i, 1);
+      if (!dead) continue;
+      // 爆炸、碎墙会在遍历途中增删弹体，下标可能已经错位
+      const at = this.bullets[i] === b ? i : this.bullets.indexOf(b);
+      if (at >= 0) this.bullets.splice(at, 1);
     }
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
