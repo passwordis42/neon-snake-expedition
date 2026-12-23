@@ -118,6 +118,7 @@ import {
 import { COIL_POLY, DASH_GHOST, FUSION_SHOW, GRAZE, MAGNETIC_FIELD, R11_MUTATORS, type R11MutatorId } from "../config/r11";
 import { PROTOCOLS, PROTOCOL_IDS, WEATHER, type ProtocolId } from "../config/r12";
 import { CTRL_HELP, TURN_FEEL_HINT, V10_RETICLE } from "../config/r13";
+import { isTouchUiHint } from "../gameplay/r13";
 import { PROTOCOL_BRIEF, R14_TOAST } from "../config/r14";
 import {
   autoPauseOnHide,
@@ -3148,7 +3149,7 @@ export class Game {
     $("hud").classList.toggle("hidden", !on);
     $("pauseBtn").classList.toggle("hidden", !on);
     $("soundBtn").classList.toggle("hidden", !on);
-    const coarse = window.matchMedia("(pointer:coarse)").matches || window.innerWidth < 900;
+    const coarse = this.isTouchUi();
     $("touch").classList.toggle("hidden", !on || !coarse);
     if (on) this.dockHudChrome();
     else this.undockHudChrome();
@@ -5043,7 +5044,7 @@ export class Game {
   }
 
   isTouchUi(): boolean {
-    return window.matchMedia("(pointer:coarse)").matches || window.innerWidth < 900;
+    return isTouchUiHint();
   }
 
   syncBgm(): void {
@@ -5697,7 +5698,7 @@ export class Game {
       el.classList.add("hidden");
       return;
     }
-    const coarse = window.matchMedia("(pointer:coarse)").matches || window.innerWidth < 900;
+    const coarse = this.isTouchUi();
     el.textContent = guideCopy(coarse);
     el.style.opacity = String(this.guide.fade);
     el.classList.remove("hidden");

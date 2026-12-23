@@ -936,7 +936,7 @@ button.copy-report { padding: 8px 12px; font-size: 12px; }
   outline: 1px solid rgba(56,189,248,0.9);
   filter: brightness(1.18);
 }
-@media (hover: none), (pointer: coarse), (max-width: 899px) {
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (hover: none) and (max-width: 920px) {
   .kbd-hint, .hotkey-cap, .desk-help, .skill-keys { display: none !important; }
   .touch-help { display: block; }
 }

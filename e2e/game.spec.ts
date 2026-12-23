@@ -1835,5 +1835,20 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await assertClean(page, errors, notFound);
   });
+
+  test("标题页操作提示：桌面键鼠与手机摇杆分流", async ({ page }, info) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
+    const help = page.locator(".menu-help").filter({ visible: true });
+    if (info.project.name === "desktop") {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await expect(help).toContainText("WASD");
+      await expect(help).not.toContainText("摇杆");
+    } else if (info.project.name === "mobile-portrait") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(help).toContainText("摇杆");
+      await expect(help).not.toContainText("WASD");
+    }
+  });
 });
 
