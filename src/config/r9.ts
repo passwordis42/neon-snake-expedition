@@ -21,7 +21,7 @@ export const ABANDON_CONFIRM = {
 } as const;
 
 export const EMP_SURVIVE = {
-  gold: 65,
+  gold: 10,
   healRatio: 0.15,
 } as const;
 

@@ -19,14 +19,14 @@ export const ROUTES: Record<
     id: "elite_zone",
     name: "高危精英区",
     risk: "下波精英怪数量 x2，并附带随机词条",
-    reward: "通关双倍金币，并必掉 1 次机甲芯片 3 选 1",
+    reward: "通关奖金翻倍，并必掉 1 次机甲芯片 3 选 1",
     icon: "route_elite",
   },
   repair_zone: {
     id: "repair_zone",
     name: "维修空投区",
     risk: "波次内额外空投 4 颗强化苹果与 1 座临时修复站",
-    reward: "通关后全蛇免费恢复 50% 血量，并重启全部瘫痪武器节",
+    reward: "通关后蛇头免费恢复 50% 血量",
     icon: "route_repair",
   },
   black_market_zone: {
@@ -51,10 +51,10 @@ export const EVENTS: Record<
   EventId,
   { id: EventId; name: string; desc: string; icon: "event_airdrop" | "event_overload" | "event_bounty" | "event_emp_storm" | "event_repair_swarm"; dur: number }
 > = {
-  orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，开启免费武器箱与 35 金币", icon: "event_airdrop", dur: 26 },
+  orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，开启免费武器箱与 6 金币", icon: "event_airdrop", dur: 26 },
   energy_surge: { id: "energy_surge", name: "能源过载", desc: "持续 12 秒，全蛇射速 +40%，敌移速 +20%", icon: "event_overload", dur: 12 },
-  bounty_hunter: { id: "bounty_hunter", name: "赏金猎手", desc: "限时击杀高速逃逸精英，掉落 120 金币与芯片 3 选 1", icon: "event_bounty", dur: 25 },
-  emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒扣 6 血，存活奖励 65 金币并全蛇恢复 15% 生命值", icon: "event_emp_storm", dur: 18 },
+  bounty_hunter: { id: "bounty_hunter", name: "赏金猎手", desc: "限时击杀高速逃逸精英，掉落 12 金币与芯片 3 选 1", icon: "event_bounty", dur: 25 },
+  emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒扣 6 血，存活后获得 10 金币，蛇头恢复 15% 生命值", icon: "event_emp_storm", dur: 18 },
   medic_convoy: { id: "medic_convoy", name: "修复无人机群", desc: "8 架医疗机横穿战场，每击落 1 架必掉 1 颗能源苹果", icon: "event_repair_swarm", dur: 20 },
 };
 
@@ -69,18 +69,18 @@ export const EVENT_RULES = {
   windowMax: 28,
   dropRadius: 130,
   dropHold: 4,
-  dropGold: 35,
+  dropGold: 6,
   surgeDur: 12,
   surgeFire: 1.4,
   surgeEnemySpd: 1.2,
   bountyDur: 25,
   bountyHpMul: 4.5,
-  bountyGold: 120,
+  bountyGold: 12,
   empDur: 18,
   empSafeW: 1600,
   empSafeH: 1100,
   empDps: 6,
-  empGold: 65,
+  empGold: 10,
   empHeal: 0.15,
   medicCount: 8,
   medicDur: 20,
@@ -108,8 +108,8 @@ export const HEAT_LEVELS: {
 
 export const PRESETS: Record<PresetId, { id: PresetId; name: string; desc: string; icon: "preset_vanguard" | "preset_balanced" | "preset_sniper" }> = {
   vanguard: { id: "vanguard", name: "前锋突击", desc: "近战、散射、护体武器与重甲护卫节优先排第 1-3 节，元素放中段，远程放尾段", icon: "preset_vanguard" },
-  balanced: { id: "balanced", name: "均衡推进", desc: "重甲节间隔护卫核心武器，自动将冰+雷、火+毒、同流派武器相邻配对", icon: "preset_balanced" },
-  sniper: { id: "sniper", name: "远程炮阵", desc: "重甲节全压前 1-2 节当肉盾，狙击、导弹、激光、地雷压尾段", icon: "preset_sniper" },
+  balanced: { id: "balanced", name: "均衡推进", desc: "重甲节与核心武器交错布置，优先配对能触发邻接共鸣的武器", icon: "preset_balanced" },
+  sniper: { id: "sniper", name: "远程炮阵", desc: "前两节优先布置重甲副炮，远程武器移至尾段", icon: "preset_sniper" },
 };
 
 export const PRESET_IDS: PresetId[] = ["vanguard", "balanced", "sniper"];

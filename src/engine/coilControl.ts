@@ -284,7 +284,7 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   // 折跃门之类的瞬移：放弃盘踞，身体沿轨迹跟过去
   if (c.laid && dist(h.x, h.y, c.at.x, c.at.y) > 60) resetCoil(g, false);
   const wasLow = c.s.hp < COIL.low;
-  const ev = tickCoil(c.s, g.input.coiling, dt, R.segs.length - 1, g.input.coilPressed);
+  const ev = tickCoil(c.s, g.input.coiling, dt, R.segs, g.input.coilPressed);
   g.input.coilPressed = false;
   if (ev === "start") startCoil(g);
   else if (ev === "denied") {
@@ -404,7 +404,7 @@ export function coilReach(g: Game): number {
   const h = R.segs[0];
   const dx = Math.cos(g.coil.aim);
   const dy = Math.sin(g.coil.aim);
-  const reach = Math.min(strikeDistance(g.coil.s.charge, R.segs.length - 1), toEdge(h.x, h.y, dx, dy));
+  const reach = Math.min(strikeDistance(g.coil.s.charge, R.segs), toEdge(h.x, h.y, dx, dy));
   // 护墙能撞碎，不截断预览；岩体按蛇头半径截断。
   const blocked = (d: number) => rockNear(g.terrain, h.x + dx * d, h.y + dy * d, h.radius);
   for (let d = 0; d < reach; d += 12) {

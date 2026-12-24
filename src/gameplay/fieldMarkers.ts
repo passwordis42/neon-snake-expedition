@@ -50,7 +50,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
     items.push({ x: p.x, y: p.y, kind, text: title, distance });
   }
   for (const p of g.pickups) if (p.kind === "crate" || p.kind === "relic") add(p.kind, p);
-  if (g.phase === "rest") add("supply", g.station);
+  if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.phase === "return" ? "到站选区" : "补给站");
   if (g.repairPad) add("repair", g.repairPad);
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);
   for (const portal of g.portals) if (portal.life > 0) add("portal", portal, POCKETS[portal.type].name + "入口");

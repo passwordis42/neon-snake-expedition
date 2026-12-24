@@ -54,20 +54,10 @@ export function mindOf(e: Enemy): FoeMind {
   return (e.mind ||= { phase: "chase", t: 0, cd: rnd(0.2, 1.2), a: 0, n: 0 });
 }
 
-function nearestSeg(g: Game, e: Enemy): { s: Seg; d: number } {
-  let s = g.run!.segs[0];
-  // 藏在洞里的蛇节只有同样进了洞的敌人才够得着
-  const inside = !!caveAt(g.terrain, e.x, e.y);
-  let d = s.cover && !inside ? 1e9 : dist(e.x, e.y, s.x, s.y);
-  for (const o of g.run!.segs) {
-    if ((o.paralyzed && o.kind !== "head") || (o.cover && !inside)) continue;
-    const k = dist(e.x, e.y, o.x, o.y);
-    if (k < d) {
-      d = k;
-      s = o;
-    }
-  }
-  return { s, d };
+function targetHead(g: Game, e: Enemy): { s: Seg; d: number } {
+  const s = g.run!.segs[0];
+  const hidden = s.cover && !caveAt(g.terrain, e.x, e.y);
+  return { s, d: hidden ? Infinity : dist(e.x, e.y, s.x, s.y) };
 }
 
 function step(e: Enemy, a: number, v: number, dt: number): void {
@@ -123,7 +113,7 @@ function lunge(g: Game, e: Enemy, dt: number, spec: { range: number; aim: number
     }
     return;
   }
-  const { s, d } = nearestSeg(g, e);
+  const { s, d } = targetHead(g, e);
   if (m.cd <= 0 && d < spec.range && !g.tactics.waits(e) && !wallBetween(g.terrain, e.x, e.y, s.x, s.y)) {
     m.phase = "aim";
     m.t = spec.aim;
@@ -139,10 +129,10 @@ function runnerMove(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: n
     step(e, Math.atan2(uy, ux), sp * Math.hypot(ux, uy), dt);
     return;
   }
-  const tail = R.segs[Math.max(0, R.segs.length - 1 - (e.id % 4))];
+  const head = R.segs[0];
   const side = e.id % 2 ? 1 : -1;
-  const d = dist(e.x, e.y, tail.x, tail.y);
-  const a = g.tactics.heading(g, e, tail.x, tail.y);
+  const d = dist(e.x, e.y, head.x, head.y);
+  const a = g.tactics.heading(g, e, head.x, head.y);
   step(e, d < FOE.runner.orbit * 1.6 ? a + side * 0.75 : a, sp, dt);
 }
 
@@ -162,18 +152,18 @@ function bomber(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   const v = sp * (hunting(g) ? COIL.huntBomber : 1);
   e.x += ux * v * dt;
   e.y += uy * v * dt;
-  if (nearestSeg(g, e).d < FOE.bomber.range) {
+  if (targetHead(g, e).d < FOE.bomber.range) {
     m.phase = "fuse";
     m.t = FOE.bomber.fuse;
   }
 }
 
-/** 敌方爆炸：伤蛇身，也会误伤同伴、炸墙和引燃罐子。 */
+/** 敌方爆炸：伤蛇头，也会误伤同伴、炸墙和引燃罐子。 */
 export function detonate(g: Game, x: number, y: number, r: number, dmg: number, from: string, color = 0xff7a2c): void {
   g.fxs.explosion(x, y, r, color, 0xffe0c0);
   g.audio.explode(r);
   g.addShake(4 + r * 0.03);
-  g.blastSnake(x, y, r, 0.6, dmg, 0.7, from);
+  g.blastSnake(x, y, r, 0.6, dmg, from);
   for (const b of g.terrain.barrels) if (!b.dead && dist(b.x, b.y, x, y) < r + BARREL.r) g.hitBarrel(b, BARREL.hp, false);
   for (const w of g.terrain.walls) if (wallAlive(w) && dist(w.x + w.w / 2, w.y + w.h / 2, x, y) < r + 20) g.damageWall(w, 60, Math.atan2(w.y + w.h / 2 - y, w.x + w.w / 2 - x));
 }
@@ -253,7 +243,7 @@ function tank(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number)
   e.y += uy * sp * dt;
   const wall = wallAt(g.terrain, e.x + ux * (e.r + 6), e.y + uy * (e.r + 6), 2);
   if (wall) g.breakWall(wall, Math.atan2(uy, ux));
-  if (m.cd <= 0 && nearestSeg(g, e).d < FOE.tank.range && !g.tactics.waits(e)) {
+  if (m.cd <= 0 && targetHead(g, e).d < FOE.tank.range && !g.tactics.waits(e)) {
     m.phase = "aim";
     m.t = FOE.tank.warn + 0.25;
     strike(g, e.x, e.y, FOE.tank.r, FOE.tank.warn, e.dmg * 1.15, 0xb57bff, "重甲践踏");
@@ -291,8 +281,8 @@ function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
   const m = mindOf(e);
   const R = g.run!;
   if (m.phase === "latched") {
-    const s = R.segs.find((x) => x.id === m.seg);
-    if (!s || s.paralyzed) {
+    const s = R.segs[0];
+    if (m.seg !== s.id) {
       m.phase = "chase";
       m.seg = undefined;
       return;
@@ -301,9 +291,11 @@ function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
     e.x = s.x + Math.cos(a) * 15;
     e.y = s.y + Math.sin(a) * 15;
     e.ang = a + Math.PI;
-    s.jamT = 0.15;
     if (shieldUp(g.coil.s)) shieldDrain(g, dt);
-    else s.hp = Math.max(1, s.hp - FOE.leech.drain * dt * (1 + R.wave * 0.06));
+    else if ((m.cd -= dt) <= 0) {
+      m.cd = 1;
+      g.hurtSeg(s, FOE.leech.drain * (1 + R.wave * 0.06), "电子水蛭");
+    }
     m.t = g.dashHeld ? m.t + dt : 0;
     if (m.t < FOE.leech.shake) return;
     m.phase = "chase";
@@ -313,21 +305,13 @@ function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
     g.hurtEnemy(e, e.maxHp * FOE.leech.dmg, { src: "ram", ang: a });
     return;
   }
-  const taken = new Set(g.enemies.map((o) => o.mind?.seg));
-  let best: Seg | null = null;
-  let bd = 1e9;
-  for (const s of R.segs) {
-    if (!s.weaponId || s.paralyzed || s.cover || taken.has(s.id)) continue;
-    const d = dist(e.x, e.y, s.x, s.y);
-    if (d < bd) {
-      bd = d;
-      best = s;
-    }
-  }
-  step(e, best ? g.tactics.heading(g, e, best.x, best.y) : Math.atan2(uy, ux), sp, dt);
-  if (best && bd < best.radius + e.r) {
+  const head = R.segs[0];
+  step(e, Math.atan2(uy, ux), sp, dt);
+  if (!head.cover && !g.dashHeld && dist(e.x, e.y, head.x, head.y) < head.radius + e.r &&
+      !g.enemies.some(o => !o.dead && o.mind?.seg === head.id)) {
+    m.cd = 0.75;
     m.phase = "latched";
-    m.seg = best.id;
+    m.seg = head.id;
     m.t = 0;
     g.showBanner("水蛭附体：冲刺或出击甩掉它");
   }
@@ -355,7 +339,8 @@ function jammer(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   const s = e.id % 2 ? 0.5 : -0.5;
   e.x += (ux * dir - uy * s) * sp * dt;
   e.y += (uy * dir + ux * s) * sp * dt;
-  for (const x of g.run!.segs) if (x.weaponId && dist(x.x, x.y, e.x, e.y) < FOE.jammer.r) x.slowFireT = 0.12;
+  const head = g.run!.segs[0];
+  if (!head.cover && dist(head.x, head.y, e.x, e.y) < FOE.jammer.r) head.slowFireT = 0.12;
 }
 
 function commander(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number, d: number): void {

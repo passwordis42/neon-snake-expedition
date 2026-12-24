@@ -1,0 +1,188 @@
+import { expect, test } from "@playwright/test";
+import type { Game } from "../src/engine/Game";
+
+declare global {
+  interface Window {
+    __NS: { game: Game; skipToShop(): void };
+  }
+}
+
+type Playback = {
+  effects?: AudioBuffer;
+  music?: { current?: { source: AudioBufferSourceNode } };
+  sfxVoices: number;
+  ctx?: AudioContext;
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(() => window.__NS.game.app.ticker.stop());
+});
+
+test("首波回站后可安装修复无人机、撤销和重新装配，下一波按时修复蛇头", async ({ page, isMobile }) => {
+  const press = (act: string) => {
+    const button = page.locator(`[data-act="${act}"]`);
+    return isMobile ? button.tap() : button.click();
+  };
+  const gold = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.startRun();
+    g.startWave();
+    g.enemies = [];
+    g.updateWave(g.waveDur);
+    Object.assign(g.run!.segs[0], g.station);
+    g.updateWave(0.01);
+    g.chooseRoute("repair_zone");
+    return g.run!.gold;
+  });
+  expect(gold).toBeGreaterThanOrEqual(26);
+  await press("openBench");
+  await expect(page.locator(".unit-offer")).toHaveCount(1);
+  await expect(page.locator(".unit-offer")).toContainText("修复无人机");
+  await expect(page.locator(".station-slot").first()).toBeDisabled();
+  await press("installUnit");
+  await expect(page.locator(".station-slot.sel")).toContainText("修复无人机");
+  await expect(page.locator('[data-act="installUnit"]')).toBeDisabled();
+  await press("undoShop");
+  await expect(page.locator(".station-grid")).not.toContainText("修复无人机");
+  expect(await page.evaluate(() => window.__NS.game.run!.gold)).toBe(gold);
+  await press("installUnit");
+  await expect(page.locator(".station-slot.sel")).toBeInViewport();
+  await press("closeBench");
+  const stats = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.startWave();
+    const h = g.run!.segs[0];
+    h.hp -= 10;
+    const hp = h.hp;
+    g.updateSupport(1);
+    const first = h.hp - hp;
+    g.updateSupport(1);
+    return [g.run!.gold, first, h.hp - hp, g.run!.segs.filter(s => s.support === "medic").length];
+  });
+  expect(stats).toEqual([gold - 26, 0, 3, 1]);
+});
+
+test("把火控加速器放在两把超级武器中间，换位和撤销同步改变实战冷却", async ({ page }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave = 3;
+    g.startRun();
+    g.startWave();
+    const r = g.run!;
+    r.gold = 150;
+    r.wave = 3;
+    while (r.segs.length < 6) g.addNormal();
+    Object.assign(r.segs[1], { kind: "ultimate", weaponId: "stormgun" });
+    Object.assign(r.segs[3], { kind: "ultimate", weaponId: "zero" });
+    Object.assign(r.segs[2], { kind: "normal", weaponId: null });
+    window.__NS.skipToShop();
+  });
+  const slot = (i: number) => page.locator(`.station-slot[data-idx="${i}"]`);
+  const rates = () => page.evaluate(() => {
+    const g = window.__NS.game;
+    const guns = [g.run!.segs[1], g.run!.segs[3]];
+    guns.forEach(s => { s.cd = 1; });
+    g.updateWeapons(0.1);
+    return guns.map(s => 1 - s.cd);
+  });
+  await page.locator('[data-act="openBench"]').click();
+  await slot(2).click();
+  await page.locator('[data-act="installUnit"][data-arg="relay"]').click();
+  await expect(page.locator(".boosted")).toHaveCount(2);
+  await expect(page.locator(".relay-links")).toContainText("风暴加特林");
+  await expect(page.locator(".relay-links")).toContainText("绝对零度");
+  const boosted = await rates();
+  await slot(5).click();
+  await expect(page.locator(".boosted")).toHaveCount(0);
+  const base = await rates();
+  for (let i = 0; i < 2; i++) expect(boosted[i] / base[i]).toBeCloseTo(1.3);
+  await page.locator('[data-act="undoShop"]').click();
+  await expect(slot(2)).toContainText("火控加速器");
+  await expect(page.locator(".boosted")).toHaveCount(2);
+  expect(await rates()).toEqual(boosted);
+  expect(await page.evaluate(() => window.__NS.game.run!.gold)).toBe(116);
+});
+
+test("机库、战斗和首领配乐解码并切换，关闭音乐保留开火和冲刺音效", async ({ page, isMobile }) => {
+  if (isMobile) await page.touchscreen.tap(2,2);
+  else await page.mouse.click(2,2);
+  const playing = (seconds: number) => page.waitForFunction(target => {
+    const a = window.__NS.game.audio as unknown as Playback;
+    const source = a.music?.current?.source;
+    return a.ctx?.state === "running" && (a.effects?.duration ?? 0) > 19.56 &&
+      source?.loop && Math.abs((source.buffer?.duration ?? 0) - target) < 0.1;
+  }, seconds, { timeout: 12000 });
+  await playing(24);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.startRun();
+    g.startWave();
+  });
+  await playing(40);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.wave = 4;
+    g.syncBgm();
+  });
+  await playing(32);
+  const result = await page.evaluate(() => {
+    const audio = window.__NS.game.audio;
+    const a = audio as unknown as Playback;
+    audio.setBgmOn(false);
+    const was = a.sfxVoices;
+    audio.shoot("blaster");
+    audio.dash();
+    return [!!a.music?.current, a.sfxVoices - was];
+  });
+  expect(result).toEqual([false,2]);
+  await page.evaluate(() => window.__NS.game.audio.setBgmOn(true));
+  await playing(32);
+});
+
+test("三种辅助装备能同时上场，迟滞力场随所在蛇节移动，离开后速度恢复", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave = 3;
+    g.startRun();
+    g.startWave();
+    g.run!.wave = 3;
+    g.run!.gold = 100;
+    window.__NS.skipToShop();
+    g.dispatchAct("openBench", "");
+    for (const id of ["medic", "relay", "field"]) g.installUnit(id);
+    g.dispatchAct("closeBench", "");
+    g.startWave();
+    g.terrain = { chapter: 0, walls: [], pools: [], tufts: [], caves: [], rocks: [], barrels: [], grid: new Map() };
+    g.enemies = [];
+    const r = g.run!;
+    const h = r.segs[0];
+    h.hp -= 10;
+    const field = r.segs.find(s => s.support === "field")!;
+    const x = h.x - 360, y = h.y;
+    const e = g.spawnEnemy("grunt", false, { x, y })!;
+    g.tactics.update(g, 1 / 60);
+    const distance = (offset: number) => {
+      Object.assign(e, { x, y, armT: 0 });
+      Object.assign(field, { x: x + offset, y });
+      g.updateEnemies(1 / 60);
+      return Math.hypot(e.x - x, e.y - y);
+    };
+    const before = distance(260), inside = distance(40), after = distance(220);
+    e.type = "medicDrone";
+    const medicOutside = distance(260), medicInside = distance(40);
+    g.renderWorld();
+    g.renderHud();
+    g.app.render();
+    const drawn = ["field", "medic", "relay"].every(id => g.registry.textures.has("support/" + id));
+    return { drawn, gold: r.gold, before, inside, after, medicOutside, medicInside };
+  });
+  expect(result.drawn).toBe(true);
+  expect(result.gold).toBe(2);
+  expect(result.before).toBeGreaterThan(0);
+  expect(result.inside / result.before).toBeCloseTo(0.65);
+  expect(result.after).toBeCloseTo(result.before);
+  expect(result.medicInside / result.medicOutside).toBeCloseTo(0.65);
+  await expect(page.locator(".segchip.support")).toHaveCount(3);
+});

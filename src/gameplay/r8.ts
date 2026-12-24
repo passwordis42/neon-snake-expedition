@@ -2,7 +2,7 @@
 
 import { PERKS } from "../config/perks";
 import { WEAPONS, type WeaponId } from "../config/weapons";
-import { weaponPool } from "./arsenal";
+import { STARTERS, weaponPool } from "./arsenal";
 import { CHAPTER_FIRST_SHOP_WAVES, COMBO, PART_BREAK, SHOP_REROLL } from "../config/r8";
 import { DRAFT, PACTS, PACT_IDS, type PactId } from "../config/threat";
 import { heatMods } from "./r4";
@@ -92,7 +92,7 @@ export function rollPact(owned: readonly PactId[], level: number, dry: number, r
 export function rollLevelDraft(input: {
   n: number;
   segs: DraftSeg[];
-  wave?: number;
+  unlocked?: readonly WeaponId[];
   perks?: Record<string, number>;
   rng?: () => number;
   /** 本轮固定占用最后一格的契约 */
@@ -112,7 +112,8 @@ export function rollLevelDraft(input: {
     return true;
   };
 
-  const weapons = input.segs.filter((s) => s.weaponId && !s.trial && !s.evo && !WEAPONS[s.weaponId]?.evo && s.weaponLv < 5);
+  const pool = weaponPool(input.unlocked ?? STARTERS, input.segs);
+  const weapons = input.segs.filter((s) => s.weaponId && !s.evo && pool.includes(s.weaponId));
   const upgrades = input.slotsFull ? 2 : 1;
   for (let i = 0; i < upgrades && weapons.length; i++) {
     const seg = takeRandom(weapons, rng)!;
@@ -127,7 +128,7 @@ export function rollLevelDraft(input: {
     });
   }
 
-  const newWeapons = input.slotsFull ? [] : weaponPool(input.wave ?? 0, input.segs).filter((id) => !input.segs.some((s) => s.weaponId === id));
+  const newWeapons = input.slotsFull ? [] : pool.filter((id) => !input.segs.some((s) => s.weaponId === id));
   const perkPool = Object.keys(PERKS).filter((id) => {
     const max = PERKS[id].max;
     if (max != null && (input.perks?.[id] || 0) >= max) return false;

@@ -10,7 +10,7 @@ export const ELITE = {
   perWave: 0.015,
   cap: 0.28,
   capFromCh2: 0.36,
-  goldMul: 2.5,
+  goldMul: 1.8,
   xpMul: 3,
   crateChance: 0.25,
   radiusMul: 1.22,

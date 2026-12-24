@@ -15,7 +15,8 @@ test.beforeEach(async ({ page }) => {
     g.app.ticker.stop();
     g.startRun();
     g.startWave();
-    g.endWave(false);
+    g.updateWave(g.waveDur);
+    g.updateWave(10);
   });
 });
 
@@ -94,7 +95,10 @@ test("每波重新计时，手动按钮和 N 可提前开战，旧按钮与重�
     g.updateWave(1);
     document.getElementById("nextBtn")!.click();
     const elapsed = g.waveT;
-    g.endWave(false);
+    g.updateWave(g.waveDur);
+    for (const foe of g.enemies) g.killEnemy(foe);
+    g.updateWave(0.05);
+    g.updateWave(10);
     g.chooseRoute("black_market_zone");
     g.renderHud();
     return [elapsed, g.restLeft];
@@ -130,7 +134,8 @@ test("异界、加载和首领奖励不被跳过，重新远征仍由玩家开�
     g.updateWave(0.02);
     const boss = [g.phase, g.enemies.some((e) => e.boss)];
     g.skipBossCutin();
-    g.endWave(true);
+    for (const foe of g.enemies) g.killEnemy(foe);
+    g.updateWave(0.05);
     const chip = !!document.querySelector(".chip-panel");
     g.finishChipSelect("rest");
     const next = [g.phase, g.restLeft];

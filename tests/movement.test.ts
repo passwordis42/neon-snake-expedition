@@ -18,10 +18,10 @@ describe("自由移动", () => {
   });
 
   it("冲刺角速度提升且最小转弯半径保持稳定", () => {
-    expect(MOVE.dashTurnRate).toBeCloseTo(7.9, 5);
+    expect(MOVE.dashTurnRate).toBeCloseTo(9.1, 5);
     expect(minTurnRadius(MOVE.dashSpeed, MOVE.dashTurnRate)).toBeGreaterThan(45);
     expect(minTurnRadius(MOVE.dashSpeed, MOVE.dashTurnRate)).toBeLessThan(52);
-    expect(turnOmega(true, 0, 0.2)).toBeCloseTo(7.9, 5);
+    expect(turnOmega(true, 0, 0.2)).toBeCloseTo(9.1, 5);
   });
 
   it("夹角大于 90 度时给予 1.25 倍急转加成", () => {
@@ -45,7 +45,7 @@ describe("自由移动", () => {
 
   it("冲刺速度与耗能恢复符合策划案", () => {
     expect(currentSpeed(false, 100)).toBe(240);
-    expect(currentSpeed(true, 50)).toBe(390);
+    expect(currentSpeed(true, 50)).toBe(450);
     expect(applyDashEnergy(100, true, 1)).toBe(68);
     expect(applyDashEnergy(50, false, 1)).toBe(68);
   });

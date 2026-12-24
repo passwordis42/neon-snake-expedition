@@ -84,10 +84,10 @@ export class Tactics {
       s.brace = !s.cover && rockNear(T, s.x, s.y, s.radius + BRACE.gap);
     }
     this.cave = h.cover ? caveAt(T, h.x, h.y) : null;
-    if (g.phase === "fight") this.tickCaves(g, dt);
+    if (g.phase === "fight" || g.phase === "cleanup") this.tickCaves(g, dt);
 
     const covered = !!this.cave;
-    const bare = covered ? R.segs.find((s) => !s.cover && !s.paralyzed) || null : h;
+    const bare = covered ? null : h;
     if (this.lost !== !bare) this.refresh = 0;
     this.lost = !bare;
     this.mark = bare || h;
@@ -326,11 +326,10 @@ export class Tactics {
     c.gasTick = CAVE.gasTick;
     const reach = this.gasReach(c);
     const amp = heatMods(R.heat).enemyDmg;
-    for (const s of R.segs) {
-      if (!s.cover || dist(s.x, s.y, c.gasX, c.gasY) > reach || !insideCave(c, s.x, s.y)) continue;
-      const rate = s.kind === "head" ? CAVE.gasHead + CAVE.gasHeadRamp * c.gasT : CAVE.gasBody;
-      g.hurtSeg(s, s.maxHp * rate * CAVE.gasTick * amp + s.armor, GAS);
-    }
+    const head = R.segs[0];
+    if (!head.cover || dist(head.x, head.y, c.gasX, c.gasY) > reach || !insideCave(c, head.x, head.y)) return;
+    const rate = CAVE.gasHead + CAVE.gasHeadRamp * c.gasT;
+    g.hurtSeg(head, head.maxHp * rate * CAVE.gasTick * amp + head.armor, GAS);
   }
 
   gasReach(c: Cave): number {

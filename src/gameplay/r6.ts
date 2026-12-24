@@ -5,7 +5,8 @@ import { JUICE, SNAKE_R6, type RankGrade } from "../config/r6";
 import { PERF_CAPS } from "../config/r5";
 import { ParticlePool } from "./particles";
 import { angDiff } from "./math";
-import { simulateWave } from "./balance";
+import { shopPrice, simulateWave } from "./balance";
+import { clearReward, startingGold } from "./economy";
 
 export interface RankInput {
   wavesCleared: number;
@@ -102,7 +103,8 @@ export function simulateSnakeWave(id: SnakeId, waveIndex: number): SnakeWaveSim 
   const dps = snakeWaveDps(id, waveIndex);
   const hpMul = SNAKES[id].hp / 180;
   const ttk = base.totalHp / Math.max(1, dps) / Math.max(0.82, hpMul * 0.92 + 0.08);
-  const gold = base.gold * (id === "midas" ? 1.3 : 1) + SNAKES[id].startGold * (waveIndex === 0 ? 1 : 0);
+  const reward = clearReward(waveIndex, base.boss, false);
+  const gold = reward + (base.gold - reward) * (id === "midas" ? 1.3 : 1) + (waveIndex === 0 ? startingGold(0, SNAKES[id].startGold) : 0);
   const fused = waveIndex >= 4 && (9 + waveIndex >= FUSION.normalThreshold);
   return { id, name: SNAKES[id].name, wave: waveIndex + 1, ttk, gold, fused, hp: SNAKES[id].hp };
 }
@@ -115,8 +117,9 @@ export function snakeClearPower(id: SnakeId): number {
   const waves = simulateSnakeCampaign(id);
   const end = waves[19];
   const early = waves.slice(0, 3).reduce((a, w) => a + 14 / Math.max(3.5, w.ttk), 0) / 3;
-  const midGold = waves.slice(5, 12).reduce((a, w) => a + w.gold, 0);
-  return (1 / Math.max(4, end.ttk)) * 80 + early * 6 + midGold * 0.012 + SNAKES[id].hp * 0.01;
+  // 第 6–12 波按结算后商店购买力估计成长。每次购入或升级计 2 分，与原经济项约 16 分的量级一致。
+  const midBuys = waves.slice(5, 12).reduce((a, w) => a + w.gold / shopPrice(w.wave), 0);
+  return (1 / Math.max(4, end.ttk)) * 80 + early * 6 + midBuys * 2 + SNAKES[id].hp * 0.01;
 }
 
 export function snakeBalanceReport(): {

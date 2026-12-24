@@ -47,11 +47,12 @@ export const COIL = {
 } as const;
 
 export const STRIKE = {
-  /** 出击全程均速，先快后慢。8 节身体时射程 162～450，24 节后封顶。 */
-  meanSpeed: 900,
-  minTime: 0.18,
-  maxTime: 0.5,
-  lengthCap: 1.4,
+  /** 完整展开后，尾端越过起点的最短距离。蓄力额外增加固定距离和身长加成。 */
+  clearance: 100,
+  chargeDistance: 320,
+  chargeLength: 0.24,
+  meanSpeed: 1180,
+  cameraLerp: 20,
   damage: 46,
   damagePerWave: 9,
   chargeMul: 2.6,
@@ -66,6 +67,3 @@ export const STRIKE = {
   burst: 128,
   burstDamage: 0.6,
 } as const;
-
-/** 一次爆炸最多伤到的身体节数，离爆心最近的先受伤 */
-export const BLAST_SEG_CAP = 4;

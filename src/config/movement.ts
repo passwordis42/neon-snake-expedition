@@ -8,13 +8,13 @@ export const ARENA = {
 
 export const MOVE = {
   baseSpeed: 240,
-  dashSpeed: 390,
+  dashSpeed: 450,
   dashCost: 32,
   dashRegen: 18,
   energyMax: 100,
   dashHysteresis: 8,
   turnRate: 6.2,
-  dashTurnRate: 7.9,
+  dashTurnRate: 9.1, // 提速后维持约 49 像素的冲刺转弯半径
   sharpTurnMul: 1.25,
   sharpTurnAngle: Math.PI / 2,
   mouseDeadzone: 28,
