@@ -1,5 +1,6 @@
 /* 战斗 HUD：信息贴边、无整块底板，靠描影保证在亮特效上可读 */
-#hud { position: absolute; inset: 0; z-index: var(--z-hud); pointer-events: none; font-family: var(--font-num); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+#hud, #touch { position: absolute; inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+#hud { z-index: var(--z-hud); pointer-events: none; font-family: var(--font-num); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
 .hud-tl, .hud-tr, .hud-tc, .hud-bc { position: absolute; pointer-events: none; }
 .hud-bc, .hud-bc .segstrip, .hud-tr { pointer-events: auto; }
 
@@ -67,7 +68,21 @@
 .wave-track i { display: block; height: 100%; background: var(--acid); }
 .banner-line { font: 400 28px/1.1 var(--font-display); letter-spacing: 2px; color: var(--acid); padding: 4px 34px; background: linear-gradient(90deg, transparent, rgba(7, 8, 14, 0.82) 18% 82%, transparent); }
 .combo-toast { font: 400 24px/1 var(--font-display); color: var(--cyan-soft); }
-.hud-tc #nextBtn { position: static; transform: none; pointer-events: auto; margin: 0; }
+.hud-tc #nextBtn { position: static; transform: none; pointer-events: auto; margin: 0; white-space: nowrap; }
+.hud-tc .rest-timer {
+  color: var(--cyan-soft); white-space: nowrap; font: 700 24px/1.15 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.resting .wave-track i { background: var(--cyan); }
+.hud-tc .rest-timer.soon { color: var(--acid); }
+.rest-timer.soon + .wave-track i { background: var(--acid); }
+@media (max-width: 720px), (max-height: 480px) {
+  .hud-tc .rest-timer { font-size: 16px; }
+  .hud-tc #nextBtn { padding: 9px 10px; min-height: 38px; }
+  .hud-tc.resting { gap: 3px; }
+  .resting .wave-track { width: 90px; }
+  .resting .rest-hint { padding-inline: 2px; letter-spacing: 0; font-size: 14px; }
+}
 
 .boss-hud { width: min(560px, 44vw); display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 5px 12px; }
 .boss-hud .bar.boss-main { grid-column: 1 / -1; height: 14px; }
@@ -181,7 +196,7 @@
 .fusion-banner-copy { position: relative; font: 400 52px/1 var(--font-display); letter-spacing: 6px; text-shadow: 0 0 8px #000, 0 2px 0 #000; }
 
 /* 触屏 */
-#touch { position: absolute; inset: 0; z-index: var(--z-touch); pointer-events: none; }
+#touch { z-index: var(--z-touch); pointer-events: none; }
 #stick { pointer-events: auto; position: absolute; left: 18px; bottom: 92px; width: 118px; height: 118px; border-radius: 50%; border: 2px solid rgba(243, 244, 251, 0.4); background: rgba(9, 10, 18, 0.35); touch-action: none; }
 #stick.live { border-color: var(--acid); }
 #stickDead { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border: 1px dashed rgba(243, 244, 251, 0.35); }
@@ -242,18 +257,21 @@
   #eventBar { top: 110px; font-size: 12px; }
   #bossCutin { height: 150px; }
 }
+@media (orientation: portrait) and (max-width: 720px) {
+  .hud-tl { width: min(168px, 50% - 66px); grid-template-columns: minmax(0, 1fr); }
+  .hud-bc { bottom: 156px; max-width: 56vw; }
+  #stick { left: clamp(6px, 100% - 314px, 16px); bottom: 16px; }
+}
 @media (orientation: portrait) and (max-width: 430px) {
-  .hud-tl { width: 128px; }
+  .hud-tl { width: min(128px, 50% - 66px); }
   .hud-tc { max-width: 108px; }
   .wave-pill { white-space: normal; }
   .hud-tc:has(.boss-hud) { top: 150px; max-width: min(260px, 78vw); }
   .hud-tc:has(.boss-hud) .boss-hud { width: 78vw; max-width: 260px; }
   .hud-tr { max-width: min(148px, 38vw); }
   .hud-tr-main { flex-direction: column; align-items: flex-end; gap: 6px; }
-  .hud-bc { bottom: 156px; max-width: 56vw; }
   .segchip { flex-basis: 38px; width: 38px; min-height: 44px; }
   .bounty-hud { font-size: 11px; }
-  #stick { left: 16px; bottom: 16px; }
   #microGuide { bottom: 236px; }
   #r14Toast { bottom: 280px; }
 }
@@ -267,7 +285,7 @@
   .bar { height: 5px; }
   .hud-hp .bar { height: 8px; }
   .hud-tr { right: 8px; top: 8px; }
-  .minimap { width: 100px; height: 67px; }
+  .minimap { width: auto; height: clamp(38px, var(--safe-height) - 212px, 67px); }
   .hud-tc { top: 6px; max-width: 34vw; }
   .wave-time { font-size: 24px; }
   .wave-time.named { font-size: 20px; }
@@ -275,15 +293,22 @@
   .hud-bc { bottom: 6px; max-width: 46vw; }
   .segchip { min-height: 42px; flex-basis: 38px; width: 38px; }
   #stick { bottom: 12px; left: 12px; width: 108px; height: 108px; }
+  #microGuide { bottom: 60px; font-size: 12px; }
+  #r14Toast { left: 12px; top: 86px; bottom: auto; transform: none; max-width: 250px; font-size: 12px; text-align: left; }
+  #bossCutin { height: 130px; }
+}
+/* 横屏也可能小于 720px 宽。技能键只用一套定位，避免对网格单元再次偏移。 */
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 721px) {
   #skillArc { right: 10px; bottom: 10px; width: 236px; height: 236px; }
   #boostBtn { right: 6px; bottom: 12px; }
   #coilBtn { right: 6px; bottom: 84px; }
   #skillQBtn { right: 80px; bottom: 18px; }
-  #skillEBtn { right: 142px; bottom: 86px; }
-  #ultBtn { right: 74px; bottom: 160px; }
-  #microGuide { bottom: 60px; font-size: 12px; }
-  #r14Toast { left: 12px; top: 86px; bottom: auto; transform: none; max-width: 250px; font-size: 12px; text-align: left; }
-  #bossCutin { height: 130px; }
+  #skillEBtn { right: 150px; bottom: 86px; }
+  /* 工具栏伸出时压低大招，横向也避开展开小地图后的暂停键。 */
+  #ultBtn { right: 82px; bottom: clamp(94px, var(--safe-height) - 162px, 160px); }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 720px) {
+  .hud-bc { left: calc(50% - 40px); max-width: calc(100% - 344px); }
 }
 .touch-ui .desk-key, .touch-ui kbd { display: none !important; }
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (hover: none) and (max-width: 920px) {

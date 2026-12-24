@@ -7,6 +7,7 @@ import {
   CHAPTERS,
   POCKETS,
   WAVES_PER_CH,
+  REST_SECONDS,
   bossKindFor,
   chapterOf,
   isBossWave,
@@ -752,6 +753,8 @@ export class Game {
   readonly fieldMarkers = new FieldMarkers();
   time = 0;
   waveT = 0;
+  restLeft = REST_SECONDS;
+  private stationDismissed = false;
   waveDur = 40;
   phase: "fight" | "rest" | "pocket" = "fight";
   blood = 0;
@@ -882,8 +885,8 @@ export class Game {
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
     this.applySettings();
-    this.viewW = window.innerWidth;
-    this.viewH = window.innerHeight;
+    this.viewW = $("app").clientWidth;
+    this.viewH = $("app").clientHeight;
     document.documentElement.classList.toggle("touch-ui", this.isTouchUi());
     document.documentElement.style.setProperty("--hangar", `url("${new URL(assetUrl("bg/hangar_hero.webp"), document.baseURI).href}")`);
     this.bindUi();
@@ -943,7 +946,7 @@ export class Game {
 
   async bootRenderer(): Promise<void> {
     await this.app.init({
-      resizeTo: window,
+      resizeTo: $("app"),
       background: 0x07060d,
       // 矢量特效自己做边缘柔化，精灵贴图自带透明边，不需要多重采样
       antialias: false,
@@ -989,8 +992,8 @@ export class Game {
   }
 
   resize(): void {
-    this.viewW = window.innerWidth;
-    this.viewH = window.innerHeight;
+    this.viewW = $("app").clientWidth;
+    this.viewH = $("app").clientHeight;
     this.zoom = Math.max(0.92, Math.min(1.45, Math.min(this.viewW / 980, this.viewH / 640)));
     document.documentElement.classList.toggle("touch-ui", this.isTouchUi());
     this.camPadStale = true;
@@ -1075,7 +1078,7 @@ export class Game {
       this.syncBgm();
     };
     this.syncChromeIcons();
-    $("nextBtn").onclick = () => this.beginWaveIntro();
+    $("nextBtn").onclick = () => this.advanceRest(REST_SECONDS);
     $("boostBtn").addEventListener("pointerdown", (e) => {
       e.preventDefault();
       this.input.dashing = true;
@@ -1198,7 +1201,7 @@ export class Game {
       if (e.code === "KeyQ" && this.state === "play") this.tryOverclock();
       if (e.code === "KeyE" && this.state === "play") this.tryPulse();
       if (e.code === "KeyR" && this.state === "play") this.tryUlt();
-      if (e.code === "KeyN" && this.phase === "rest" && overlayHidden()) this.beginWaveIntro();
+      if (e.code === "KeyN" && !e.repeat) this.advanceRest(REST_SECONDS);
       if (!overlayHidden() && /^Digit[1-9]$/.test(e.code) && ctx !== "choice") {
         const el = document.querySelector(`[data-hot="${e.code.slice(5)}"]`) as HTMLElement | null;
         el?.click();
@@ -1293,7 +1296,9 @@ export class Game {
 
   frame(): void {
     const now = performance.now();
-    const real = Math.min(0.05, (now - this.last) / 1000);
+    // 低帧率下，休整按前台实际耗时计，物理步长仍限制在 50ms。
+    const elapsed = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
+    const real = Math.min(0.05, elapsed);
     if (this.state === "play" && this.quality.sample(now - this.last)) this.applyQuality();
     this.last = now;
     this.hitstop.gate = Math.max(0, this.hitstop.gate - real);
@@ -1330,7 +1335,7 @@ export class Game {
     }
     this.tickAbandonTimer(dt);
     if (this.state === "play" && this.run) {
-      this.updatePlay(dt);
+      this.updatePlay(dt, elapsed);
       const h = this.run.segs[0];
       this.audio.setIntensity(0.3 + Math.min(0.5, this.enemies.length / 50) + (h.hp < h.maxHp * 0.35 ? 0.25 : 0) + (this.enemies.some((e) => e.boss) ? 0.4 : 0), dt);
     } else {
@@ -1352,7 +1357,7 @@ export class Game {
     this.syncTouchChrome();
   }
 
-  updatePlay(dt: number): void {
+  updatePlay(dt: number, elapsed = dt): void {
     const R = this.run!;
     const head = R.segs[0];
     const want = this.input.desiredHeading(head.x, head.y, this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom);
@@ -1446,7 +1451,7 @@ export class Game {
     this.tickR11(dt);
     this.tickR12(dt);
     if (this.pocket) this.updatePocket(dt);
-    else this.updateWave(dt);
+    else this.updateWave(dt, elapsed);
     const turning = want !== null && Math.abs((want || 0) - prevHeading) > 0.08;
     this.camLead += ((turning ? 0 : 1) - this.camLead) * Math.min(1, dt * 3.2);
     const lead = (this.viewW / Math.max(0.2, this.zoom)) * CAMERA_LEAD * this.camLead;
@@ -2726,7 +2731,11 @@ export class Game {
       this.repairPad = null;
       this.showBanner("临时修复站已启用");
     }
-    if (this.phase === "rest" && dist(h.x, h.y, this.station.x, this.station.y) < 70) this.showShop();
+    if (this.phase === "rest") {
+      // 从补给站返回时蛇头通常还在圈内，离开后再允许触发下一次进店。
+      if (dist(h.x, h.y, this.station.x, this.station.y) >= 70) this.stationDismissed = false;
+      else if (!this.stationDismissed && this.state === "play" && overlayHidden()) this.showShop();
+    }
   }
 
   collect(p: Pickup): void {
@@ -3478,9 +3487,22 @@ export class Game {
     }
   }
 
-  updateWave(dt: number): void {
+  /** 购物、选卡等可以在本帧拾取时打开，在开始战斗前再检查一次。 */
+  private advanceRest(elapsed: number): void {
+    if (!this.run || this.phase !== "rest" || this.state !== "play" || this.pocket ||
+      document.hidden || !overlayHidden() || this.inspectHtml) return;
+    if (this.restLeft === REST_SECONDS) this.waveGateUntil = performance.now() + WAVE_GATE_MS;
+    this.restLeft = Math.max(0, this.restLeft - elapsed);
+    if (this.restLeft > 1e-6) return;
+    this.restLeft = 0;
+    if (!this.waveReady()) return;
+    this.startWave();
+  }
+
+  updateWave(dt: number, elapsed = dt): void {
     if (!this.run) return;
     if (this.phase === "rest") {
+      this.advanceRest(elapsed);
       this.syncRestNextBtn();
       return;
     }
@@ -3668,7 +3690,7 @@ export class Game {
     }
     if (plan.phase === "rest") {
       this.phase = "rest";
-      this.state = "play";
+      // 试炼奖励和武器特化可能仍在等待选择，保留对应的界面状态。
       this.showBanner("返回主世界，前往中央补给站");
       return;
     }
@@ -3686,6 +3708,8 @@ export class Game {
   endWave(boss: boolean): void {
     if (!this.run) return;
     this.run.wavesCleared++;
+    this.restLeft = REST_SECONDS;
+    this.stationDismissed = false;
     this.save.data.stats.bestWave = Math.max(this.save.data.stats.bestWave, this.run.wave + 1);
     if (this.run.endless || this.run.wave + 1 >= 21) {
       this.save.data.stats.endlessBest = Math.max(this.save.data.stats.endlessBest, this.run.wave + 1);
@@ -3735,6 +3759,11 @@ export class Game {
   }
 
   startRun(): void {
+    this.phase = "fight";
+    this.pocket = null;
+    this.afterChip = null;
+    this.stationDismissed = false;
+    this.restLeft = REST_SECONDS;
     const daily = this.dailyPending;
     this.dailyPending = null;
     const prevChar = this.save.data.char;
@@ -3994,7 +4023,9 @@ export class Game {
     if (!this.run) return;
     this.terrainView.finish();
     const w = this.run.wave;
+    this.run.shopUndo = null;
     this.phase = "fight";
+    this.syncRestNextBtn();
     restockTerrain(this.terrain, w, this.run.segs);
     this.waveT = 0;
     this.director = createDirector();
@@ -4029,7 +4060,10 @@ export class Game {
       this.playBossCutin(bossKindFor(w));
       this.playBossWarnBar(bossKindFor(w));
       this.spawnVfx("vfx_hi/boss_warning_emblem", this.run.segs[0].x, this.run.segs[0].y - 80, 96, 1.1);
-    } else this.showBanner("波次 " + waveLabel(w));
+    } else {
+      const unlock = w > 0 && ARSENAL.find((stage) => stage.wave === w);
+      this.showBanner(unlock ? "解锁 " + unlock.ids.map((id) => WEAPONS[id].name).join("、") : "波次 " + waveLabel(w));
+    }
     this.audio.wave();
     this.syncBgm();
     grantHeavyShields(this.run.segs, this.run.chips);
@@ -4258,6 +4292,7 @@ export class Game {
 
   finishChipSelect(after: "rest" | "fight" | "shop"): void {
     if (!this.run) return;
+    this.afterChip = null;
     if (after === "rest") {
       this.buildArena(chapterOf(this.run.wave));
       this.ensureFloor(chapterOf(this.run.wave));
@@ -5185,6 +5220,7 @@ export class Game {
     else if (act === "repairRule") this.showRepairRule();
     else if (act === "leaveShop") {
       if (this.run) this.run.shopUndo = null;
+      this.stationDismissed = true;
       this.state = "play";
       $("overlay").classList.add("hidden");
     } else if (act === "resume") {
@@ -5793,10 +5829,17 @@ export class Game {
         <div class="chip-tray">${R.pacts.map((id) => `<span class="pact-slot" title="${PACTS[id].gain}；${PACTS[id].cost}">${PACTS[id].name}</span>`).join("")}${tray}</div>
         ${triadHud(R.triads)}
         ${tip}`);
-    hud.tc.classList.toggle("resting", this.phase === "rest");
+    const resting = this.phase === "rest";
+    const seconds = Math.ceil(this.restLeft);
+    const restTime = seconds ? `${seconds} 秒后开战` : "布置战场";
+    const progress = resting ? this.restLeft / REST_SECONDS : Math.min(1, this.waveT / Math.max(1, this.waveDur));
+    const clock = resting
+      ? `<div class="wave-time rest-timer${seconds <= 3 ? " soon" : ""}" role="timer">${restTime}</div>`
+      : `<div class="wave-time ${boss ? "named" : ""}">${boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT))}</div>`;
+    hud.tc.classList.toggle("resting", resting);
     patchHtml(hud.tc, `<div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
-        <div class="wave-time ${this.phase === "rest" || boss ? "named" : ""}">${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT))}</div>
-        ${this.phase !== "rest" && !boss ? `<div class="wave-track"><i style="width:${barPct(Math.min(100, (this.waveT / Math.max(1, this.waveDur)) * 100))}%"></i></div>` : ""}
+        ${clock}
+        ${!boss ? `<div class="wave-track"><i style="width:${barPct(progress * 100)}%"></i></div>` : ""}
         ${boss ? this.bossHudHtml(boss) : ""}
         ${this.bountyHudHtml()}
         ${this.bannerT > 0 ? `<div class="banner-line rest-hint">${this.banner}</div>` : ""}
@@ -5862,7 +5905,7 @@ export class Game {
     const btn = document.getElementById("nextBtn");
     const tc = document.querySelector(".hud-tc");
     if (!btn || !tc) return;
-    if (this.phase === "rest" && this.state === "play") {
+    if (this.phase === "rest" && this.state === "play" && overlayHidden()) {
       btn.classList.remove("hidden");
       if (btn.parentElement !== tc) tc.appendChild(btn);
     } else {
@@ -6966,6 +7009,7 @@ export class Game {
   }
 
   hotkeyContext(): HotkeyContext {
+    if (this.state === "play" && overlayHidden()) return "play";
     if (document.querySelector(".settings-panel")) return "settings";
     if (document.querySelector(".settle-panel")) return "settle";
     if (document.querySelector(".shop-panel")) return "shop";
@@ -7005,7 +7049,9 @@ export class Game {
       this.showMenu();
       return;
     }
-    if (ctx === "shop" || ctx === "choice" || ctx === "wave") {
+    // 选路线、领芯片时已经停表，暂停菜单不能覆盖尚未完成的选择。
+    if (ctx === "choice") return;
+    if (ctx === "shop" || ctx === "wave") {
       if (code === "KeyP" && this.run) {
         this.state = "play";
         this.togglePause();
