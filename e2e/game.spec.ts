@@ -2329,6 +2329,106 @@ test.describe("霓虹蛇武装远征 v3", () => {
     }
   });
 
+  test("操作提示和短提示让开蛇和护盾，互不重叠，也不盖住控件", async ({ page }, info) => {
+    const touch = info.project.name !== "desktop";
+    if (touch) await startTouchFight(page);
+    else {
+      await openGame(page);
+      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.getByRole("button", { name: "开始" }).click();
+      await page.waitForTimeout(280);
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __NS: { game: { camPadStale: boolean } } }).__NS.game.camPadStale)).toBe(false);
+    const spots = [48, 1800, 3552].flatMap((x) => [48, 1200, 2352].flatMap((y) => [false, true].map((coil) => ({ x, y, coil }))));
+    for (const spot of spots) {
+      const seen = await page.evaluate(({ x, y, coil }) => {
+        type Seg = { x: number; y: number; radius: number };
+        type Box = { left: number; right: number; top: number; bottom: number };
+        const g = (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game as unknown as {
+          run: { segs: Seg[]; heading: number };
+          trail: { reset: (x: number, y: number) => void };
+          terrain: { walls: object[]; caves: object[] };
+          hazards: object[];
+          enemies: object[];
+          bullets: object[];
+          cam: { x: number; y: number };
+          coil: { r: number; s: { phase: string; hp: number; cd: number } };
+          input: { coiling: boolean; coilBy: string };
+          combatToasts: object;
+          minimapOpen: boolean;
+          viewW: number;
+          viewH: number;
+          zoom: number;
+          addNormal: () => void;
+          syncBody: () => void;
+          updatePlay: (dt: number) => void;
+          tickGuideBar: () => void;
+          tickR14: () => void;
+          syncMicroGuide: () => void;
+          syncCombatToastDom: () => void;
+          pushCombatToast: (kind: string, text: string) => void;
+          showBanner: (text: string) => void;
+          renderHud: () => void;
+        };
+        g.tickGuideBar = () => g.syncMicroGuide();
+        g.tickR14 = () => g.syncCombatToastDom();
+        g.minimapOpen = true;
+        while (g.run.segs.length < 28) g.addNormal();
+        g.terrain.walls = [];
+        g.terrain.caves = [];
+        const step = (n: number) => {
+          for (let i = 0; i < n; i++) {
+            g.enemies = [];
+            g.bullets = [];
+            g.hazards = [];
+            g.updatePlay(1 / 60);
+          }
+        };
+        const h = g.run.segs[0];
+        h.x = x;
+        h.y = y;
+        g.run.heading = y < 1200 ? -Math.PI / 2 : Math.PI / 2;
+        g.trail.reset(h.x, h.y);
+        g.syncBody();
+        g.coil.s.hp = 1;
+        g.coil.s.cd = 0;
+        g.input.coilBy = "key";
+        g.input.coiling = coil;
+        step(coil ? 100 : 30);
+        g.combatToasts = { current: null, pending: [] };
+        g.syncCombatToastDom();
+        g.pushCombatToast("cave", "洞里打不着；圈满之前从另一头出去，待久了洞口会被炸");
+        g.showBanner("毒烟灌进来了，从另一头出去");
+        g.renderHud();
+        const cx = (h.x - g.cam.x) * g.zoom + g.viewW / 2;
+        const cy = (h.y - g.cam.y) * g.zoom + g.viewH / 2;
+        const r = (coil ? g.coil.r : h.radius) * g.zoom;
+        const rect = (el: Element): Box => el.getBoundingClientRect();
+        const hints = ["microGuide", "r14Toast"].map((id) => document.getElementById(id)!);
+        const [a, b] = hints.map(rect);
+        const hit = (p: Box, q: Box) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+        const chrome = [...document.querySelectorAll(".hud-tl, .hud-tc, .banner-line, .minimap, .hud-tr, .segstrip, #stick, #skillArc button")];
+        const out = {
+          phase: g.coil.s.phase,
+          shown: hints.every((el) => !el.classList.contains("hidden")),
+          inView: [a, b].every((q) => q.left >= 0 && q.top >= 0 && q.right <= g.viewW && q.bottom <= g.viewH),
+          stacked: hit(a, b),
+          onSnake: [a, b].map((q) => Math.hypot(Math.max(q.left - cx, 0, cx - q.right), Math.max(q.top - cy, 0, cy - q.bottom)) < r),
+          onChrome: chrome.filter((el) => rect(el).right > rect(el).left && [a, b].some((q) => hit(q, rect(el)))).map((el) => el.id || el.className),
+          inline: hints.map((el) => el.style.left + el.style.top + el.style.bottom + el.style.transform + el.style.width + el.style.maxWidth),
+        };
+        g.input.coiling = false;
+        step(60);
+        return out;
+      }, spot);
+      const at = JSON.stringify(spot);
+      expect(seen.shown, at).toBe(true);
+      if (spot.coil) expect(seen.phase, at).toBe("hold");
+      if (touch) expect(seen, at).toMatchObject({ inView: true, stacked: false, onSnake: [false, false], onChrome: [] });
+      else expect(seen.inline, at).toEqual(["", ""]);
+    }
+  });
+
   test("芯片集齐后地雷击杀首领，画面不会卡死", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     const errors: string[] = [];

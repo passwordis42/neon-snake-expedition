@@ -20,10 +20,6 @@ export const ABANDON_CONFIRM = {
   armedLabel: "再次点击确认放弃本局",
 } as const;
 
-export const GUIDE_CLEARANCE = {
-  stripGap: 12,
-} as const;
-
 export const EMP_SURVIVE = {
   gold: 65,
   healRatio: 0.15,
