@@ -2,7 +2,7 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const ART = "/opt/cursor/artifacts";
+const ART = process.env.PLAYWRIGHT_ARTIFACTS || path.resolve("test-results", "artifacts");
 const EMOJI = /\p{Extended_Pictographic}/u;
 const KEY_WEBP = [
   "assets/heads/neon.webp",
@@ -1442,7 +1442,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await page.locator(".shop-offer .inspect-btn").first().click();
     await expect(page.locator("#inspectLayer .inspect-card")).toBeVisible();
-    await expect(page.locator("#inspectLayer .inspect-card")).toContainText("真实 DPS");
+    await expect(page.locator("#inspectLayer .inspect-card")).toContainText("预估 DPS");
     if (info.project.name === "desktop") await shot(page, "r10_inspect_shop.png");
     if (info.project.name === "mobile-portrait") await shot(page, "r10_inspect_shop_mobile.png");
     await page.keyboard.press("Escape");

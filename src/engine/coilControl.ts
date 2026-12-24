@@ -3,14 +3,14 @@
 import { COIL, STRIKE } from "../config/coil";
 import { ARENA } from "../config/movement";
 import { FOE, threatDmg } from "../config/threat";
-import { absorb, buildSpiral, cancelCoil, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, strikeDamage, strikeDistance, tickCoil, type CoilState, type Pose } from "../gameplay/coil";
+import { absorb, buildSpiral, cancelCoil, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, stopStrike, strikeDamage, strikeDistance, strikeStep, tickCoil, type CoilState, type Pose } from "../gameplay/coil";
 import { angDiff, clamp, dist, segDist } from "../gameplay/math";
 import { followOffsets, type PathTrail } from "../gameplay/path";
 import { protocolDmgMul } from "../gameplay/r12";
 import { contactDue } from "../gameplay/r15";
 import { heatMods } from "../gameplay/r4";
 import { scaleDmgR5 } from "../gameplay/r5";
-import { pushOutOfWalls } from "../gameplay/terrain";
+import { pushOutOfWalls, rockNear } from "../gameplay/terrain";
 import type { Enemy, Game } from "./Game";
 
 export interface CoilRig {
@@ -284,7 +284,8 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   // 折跃门之类的瞬移：放弃盘踞，身体沿轨迹跟过去
   if (c.laid && dist(h.x, h.y, c.at.x, c.at.y) > 60) resetCoil(g, false);
   const wasLow = c.s.hp < COIL.low;
-  const ev = tickCoil(c.s, g.input.coiling, dt);
+  const ev = tickCoil(c.s, g.input.coiling, dt, R.segs.length - 1, g.input.coilPressed);
+  g.input.coilPressed = false;
   if (ev === "start") startCoil(g);
   else if (ev === "denied") {
     g.showBanner("护盾未恢复");
@@ -293,13 +294,13 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   else if (ev === "strike") {
     c.laid = false;
     launch(g);
-  } else if (ev === "land") land(g);
-  else if (ev === "break") broken(g);
+  } else if (ev === "break") broken(g);
   for (const p of c.pings) p.t -= dt;
   if (c.pings.length && c.pings[0].t <= 0) c.pings.shift();
   if (c.s.phase !== "hold") c.laid = false;
   if (c.s.amt <= 0 && !shieldUp(c.s)) c.spiral = null;
-  if (striking(g)) return "strike";
+  // 最后一帧仍需扫过剩余路程，爆震在真正抵达落点之后结算。
+  if (striking(g) || ev === "land") return "strike";
   if (!shieldUp(c.s)) return "free";
   c.aim = coilAim(g, want);
   R.heading += angDiff(R.heading, c.aim) * Math.min(1, dt * 16);
@@ -329,28 +330,44 @@ export function moveCoil(g: Game, spd: number, dt: number): void {
   else g.trail.push(h.x, h.y);
 }
 
-/** 出击位移：分段推进并扫掠命中敌人；打得坏的障碍撞碎，打不坏的当场停下。 */
-export function moveStrike(g: Game, dt: number): void {
+/** 斜着冲到场边时沿瞄准线停住，不顺着边界滑向预览以外的位置。 */
+function toEdge(x: number, y: number, dx: number, dy: number): number {
+  const axis = (p: number, v: number, size: number) =>
+    Math.abs(v) < 1e-9 ? Infinity : ((v > 0 ? size - ARENA.margin : ARENA.margin) - p) / v;
+  return Math.max(0, Math.min(axis(x, dx, ARENA.width), axis(y, dy, ARENA.height)));
+}
+
+/** 出击位移：分段扫掠，打得坏的障碍撞碎，打不坏的停下。返回落地后的普通移动时间。 */
+export function moveStrike(g: Game, dt: number, speed: number): number {
   const c = g.coil;
   const h = g.run!.segs[0];
-  const go = STRIKE.speed * Math.min(dt, Math.max(0, c.s.strikeT) + dt * 0.5);
-  const steps = Math.max(1, Math.ceil(go / 24));
+  const dx = Math.cos(c.aim);
+  const dy = Math.sin(c.aim);
+  const edge = toEdge(h.x, h.y, dx, dy);
+  const go = Math.min(edge, strikeStep(c.s, dt, speed));
+  c.s.strikeLeft -= go;
+  const steps = Math.max(1, Math.ceil(go / 12));
   for (let i = 0; i < steps; i++) {
     const x0 = h.x;
     const y0 = h.y;
-    h.x = clamp(h.x + (Math.cos(c.aim) * go) / steps, ARENA.margin, ARENA.width - ARENA.margin);
-    h.y = clamp(h.y + (Math.sin(c.aim) * go) / steps, ARENA.margin, ARENA.height - ARENA.margin);
+    h.x += (dx * go) / steps;
+    h.y += (dy * go) / steps;
     const stopped = g.collideHeadWalls(false, true);
     g.trail.push(h.x, h.y);
     for (const e of [...g.enemies, ...g.bossParts]) {
       if (e.dead || e.broken || e.part === "wreck" || (e.armT || 0) > 0 || c.hits.has(e.id)) continue;
       if (segDist(e.x, e.y, x0, y0, h.x, h.y) < h.radius + STRIKE.reach + e.r) strikeHit(g, e);
     }
-    if (stopped) {
+    if (stopped || (go === edge && i === steps - 1)) {
       c.s.strikeT = 0;
-      return;
+      c.s.strikeLeft = 0;
+      stopStrike(c.s);
+      break;
     }
   }
+  if (c.s.strikeT > 0) return 0;
+  land(g);
+  return -c.s.strikeT;
 }
 
 /** 收拢或散开途中的身体姿态；其余时候交给常规跟随。 */
@@ -383,5 +400,23 @@ export function resetCoil(g: Game, refill: boolean): void {
 }
 
 export function coilReach(g: Game): number {
-  return strikeDistance(g.coil.s.charge);
+  const R = g.run!;
+  const h = R.segs[0];
+  const dx = Math.cos(g.coil.aim);
+  const dy = Math.sin(g.coil.aim);
+  const reach = Math.min(strikeDistance(g.coil.s.charge, R.segs.length - 1), toEdge(h.x, h.y, dx, dy));
+  // 护墙能撞碎，不截断预览；岩体按蛇头半径截断。
+  const blocked = (d: number) => rockNear(g.terrain, h.x + dx * d, h.y + dy * d, h.radius);
+  for (let d = 0; d < reach; d += 12) {
+    let hi = Math.min(d + 12, reach);
+    if (!blocked(hi)) continue;
+    let lo = d;
+    for (let i = 0; i < 5; i++) {
+      const mid = (lo + hi) / 2;
+      if (blocked(mid)) hi = mid;
+      else lo = mid;
+    }
+    return lo;
+  }
+  return reach;
 }

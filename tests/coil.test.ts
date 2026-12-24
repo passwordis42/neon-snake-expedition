@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { COIL, STRIKE } from "../src/config/coil";
+import { ARENA, MOVE } from "../src/config/movement";
 import type { SegKind } from "../src/config/segments";
-import { absorb, blocksCharge, buildSpiral, cancelCoil, carveLane, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, strikeDamage, strikeDistance, tickCoil, type CoilEvent, type CoilState } from "../src/gameplay/coil";
+import { coilReach, createRig, moveStrike } from "../src/engine/coilControl";
+import type { Game } from "../src/engine/Game";
+import { absorb, blocksCharge, buildSpiral, cancelCoil, carveLane, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, strikeDamage, strikeDistance, strikeStep, tickCoil, type CoilEvent, type CoilState } from "../src/gameplay/coil";
 import { followOffsets, PathTrail, sampleBody } from "../src/gameplay/path";
+import { emptyTerrain, pushOutOfWalls } from "../src/gameplay/terrain";
 
 const DT = 1 / 60;
 function run(c: CoilState, held: boolean, sec: number): CoilEvent[] {
@@ -61,6 +65,15 @@ describe("盘踞护盾", () => {
     expect(c.hp).toBeGreaterThan(COIL.startMin);
     run(c, false, 0.05);
     expect(tickCoil(c, true, DT)).toBe("start");
+  });
+
+  it("破盾恢复后同一帧内松开再按，也能重新盘踞", () => {
+    const c = createCoil();
+    run(c, true, 0.4);
+    absorb(c, 2);
+    run(c, true, COIL.breakT + COIL.startMin / COIL.regen + 3);
+    expect(tickCoil(c, true, DT)).toBeNull();
+    expect(tickCoil(c, true, DT, 3, true)).toBe("start");
   });
 
   it("挡弹越多蓄力越高，只靠等待攒不满", () => {
@@ -137,7 +150,82 @@ describe("盘踞几何", () => {
   });
 });
 
-describe("出击撞上障碍", () => {
+describe("蓄力出击", () => {
+  it("相同蓄力下长蛇冲得更远，按不含蛇头的节数计算，超长蛇封顶", () => {
+    for (const charge of [0, 0.2, 1]) {
+      expect(strikeDistance(charge, 3)).toBeLessThan(strikeDistance(charge, 8));
+      expect(strikeDistance(charge, 8)).toBeLessThan(strikeDistance(charge, 24));
+      expect(strikeDistance(charge, 24)).toBeCloseTo(strikeDistance(charge, 99));
+    }
+    expect(strikeDistance(1, 8)).toBeCloseTo(450);
+  });
+
+  it.each([30, 60, 120])("%i 帧下同一落点，速度逐帧下降并衔接常速", (fps) => {
+    const c = createCoil();
+    run(c, true, 0.5);
+    c.charge = 0.61;
+    const expected = strikeDistance(c.charge, 13);
+    const dt = 1 / fps;
+    let distance = 0;
+    let speed = Infinity;
+    for (let i = 0; i < fps; i++) {
+      // 起跳后失去身体节，已瞄准的落点不变。
+      const event = tickCoil(c, false, dt, i === 0 ? 13 : 3);
+      const go = strikeStep(c, dt, MOVE.baseSpeed);
+      c.strikeLeft -= go;
+      distance += go;
+      const frameSpeed = (go + Math.max(0, -c.strikeT) * MOVE.baseSpeed) / dt;
+      expect(frameSpeed).toBeLessThan(speed);
+      expect(frameSpeed).toBeGreaterThanOrEqual(MOVE.baseSpeed - 1e-6);
+      speed = frameSpeed;
+      if (event === "land") break;
+    }
+    expect(c.phase).toBe("idle");
+    expect(speed - MOVE.baseSpeed).toBeLessThan(10);
+    expect(distance).toBeCloseTo(expected, 7);
+  });
+
+  it("满蓄力爆震对齐预览，跨地形、护墙、岩体和场边都只结算一次", () => {
+    for (const mode of ["open", "rock", "edge"]) {
+      const h = { x: mode === "edge" ? ARENA.width - ARENA.margin - 100 : 500, y: 500, radius: 22 };
+      const terrain = emptyTerrain();
+      const wall = { id: 1, x: 700, y: 450, w: 42, h: 120, hp: 100, maxHp: 100, shakeT: 0, indestructible: mode === "rock" };
+      terrain.walls.push(wall);
+      const coil = createRig();
+      run(coil.s, true, 0.5);
+      coil.s.charge = 1;
+      if (mode === "edge") coil.aim = Math.PI / 4;
+      const bursts: number[] = [];
+      const g = {
+        coil, terrain, run: { segs: [h, ...Array(8)], wave: 1 },
+        enemies: [], bossParts: [], trail: new PathTrail(),
+        fxs: { ring() {} }, dmgMul: () => 1, protocolMods: () => ({ dmgAdd: 0 }),
+        explode: (x: number) => bursts.push(x),
+        collideHeadWalls: () => {
+          const hit = pushOutOfWalls(terrain, h.x, h.y, h.radius);
+          if (!hit.wall) return false;
+          if (!hit.wall.indestructible) {
+            hit.wall.hp = 0;
+            return false;
+          }
+          h.x = hit.x;
+          return true;
+        },
+      } as unknown as Game;
+      const expected = h.x + coilReach(g) * Math.cos(coil.aim);
+      for (let i = 0; i < 100; i++) {
+        const dt = i % 2 ? 0.031 : 0.011;
+        tickCoil(coil.s, false, dt, 8);
+        moveStrike(g, dt, i < 7 ? 240 : 175);
+        if (coil.s.phase === "idle") break;
+      }
+      expect(coil.s.phase).toBe("idle");
+      expect(bursts).toHaveLength(1);
+      expect(Math.abs(bursts[0] - expected)).toBeLessThan(0.5);
+      expect(h.x).toBeCloseTo(mode === "edge" ? ARENA.width - ARENA.margin : mode === "rock" ? wall.x - h.radius : 950, 6);
+    }
+  });
+
   it("没有标记的墙默认可以撞碎，indestructible 的墙会挡停", () => {
     const plain = { id: 1, x: 0, y: 0, w: 88, h: 42, hp: 150, maxHp: 150, shakeT: 0 };
     expect(blocksCharge(plain)).toBe(false);

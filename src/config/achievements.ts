@@ -32,7 +32,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "ram_master", name: "撞击大师", desc: "单局用冲刺撞击击破 30 名敌兵", goal: 30, souls: 50, evo: 1 },
   { id: "full_fire", name: "火力全开", desc: "激活任意流派 6 件套羁绊", goal: 1, souls: 45, evo: 1 },
   { id: "armor_break", name: "破甲专家", desc: "累计摧毁 5 个 Boss 部位", goal: 5, souls: 55, evo: 1 },
-  { id: "fusion_master", name: "融合大师", desc: "合成究极双联炮风暴加特林", goal: 1, souls: 60, evo: 2 },
+  { id: "fusion_master", name: "融合大师", desc: "合成超级武器风暴加特林", goal: 1, souls: 60, evo: 2 },
   { id: "chip_collector", name: "芯片收藏家", desc: "累计收集全部 18 枚机甲芯片", goal: 18, souls: 70, evo: 2 },
   { id: "event_ace", name: "突发事件达人", desc: "累计完成 8 次战场突发事件", goal: 8, souls: 45, evo: 1 },
   { id: "heat_1", name: "热力征服者 I", desc: "以 Heat 1 及以上通关远征", goal: 1, souls: 30, evo: 1 },

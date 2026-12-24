@@ -1,7 +1,8 @@
 /** R8：升级去重、连击状态机、部位破甲易伤与章节首刷经济 */
 
 import { PERKS } from "../config/perks";
-import { BASE_WEAPON_IDS, WEAPONS, type WeaponId } from "../config/weapons";
+import { WEAPONS, type WeaponId } from "../config/weapons";
+import { weaponPool } from "./arsenal";
 import { CHAPTER_FIRST_SHOP_WAVES, COMBO, PART_BREAK, SHOP_REROLL } from "../config/r8";
 import { DRAFT, PACTS, PACT_IDS, type PactId } from "../config/threat";
 import { heatMods } from "./r4";
@@ -13,6 +14,7 @@ export interface DraftSeg {
   weaponId: WeaponId | null;
   weaponLv: number;
   evo?: boolean;
+  trial?: boolean;
 }
 
 export interface LevelDraftCard {
@@ -90,6 +92,7 @@ export function rollPact(owned: readonly PactId[], level: number, dry: number, r
 export function rollLevelDraft(input: {
   n: number;
   segs: DraftSeg[];
+  wave?: number;
   perks?: Record<string, number>;
   rng?: () => number;
   /** 本轮固定占用最后一格的契约 */
@@ -109,7 +112,7 @@ export function rollLevelDraft(input: {
     return true;
   };
 
-  const weapons = input.segs.filter((s) => s.weaponId && !s.evo && !WEAPONS[s.weaponId]?.evo && s.weaponLv < 5);
+  const weapons = input.segs.filter((s) => s.weaponId && !s.trial && !s.evo && !WEAPONS[s.weaponId]?.evo && s.weaponLv < 5);
   const upgrades = input.slotsFull ? 2 : 1;
   for (let i = 0; i < upgrades && weapons.length; i++) {
     const seg = takeRandom(weapons, rng)!;
@@ -124,17 +127,17 @@ export function rollLevelDraft(input: {
     });
   }
 
-  const weaponPool = input.slotsFull ? [] : BASE_WEAPON_IDS.filter((id) => !used.has(`weapon:${id}`));
+  const newWeapons = input.slotsFull ? [] : weaponPool(input.wave ?? 0, input.segs).filter((id) => !input.segs.some((s) => s.weaponId === id));
   const perkPool = Object.keys(PERKS).filter((id) => {
     const max = PERKS[id].max;
     if (max != null && (input.perks?.[id] || 0) >= max) return false;
     return !used.has(`perk:${id}`);
   });
 
-  while (out.length < n && (weaponPool.length || perkPool.length)) {
-    const wantWeapon = weaponPool.length > 0 && (perkPool.length === 0 || rng() < 0.45);
+  while (out.length < n && (newWeapons.length || perkPool.length)) {
+    const wantWeapon = newWeapons.length > 0 && (perkPool.length === 0 || rng() < 0.45);
     if (wantWeapon) {
-      const id = takeRandom(weaponPool, rng);
+      const id = takeRandom(newWeapons, rng);
       if (!id) continue;
       push({ k: "wnew", id, weaponId: id, name: WEAPONS[id].name, desc: WEAPONS[id].desc, key: `weapon:${id}` });
     } else {
@@ -144,8 +147,8 @@ export function rollLevelDraft(input: {
     }
   }
 
-  while (out.length < n && weaponPool.length) {
-    const id = takeRandom(weaponPool, rng)!;
+  while (out.length < n && newWeapons.length) {
+    const id = takeRandom(newWeapons, rng)!;
     push({ k: "wnew", id, weaponId: id, name: WEAPONS[id].name, desc: WEAPONS[id].desc, key: `weapon:${id}` });
   }
   while (out.length < n && perkPool.length) {

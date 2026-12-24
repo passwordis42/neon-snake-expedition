@@ -20,8 +20,10 @@ export interface CoilState {
   cd: number;
   regenT: number;
   breakT: number;
+  /** 本帧末的剩余时间，负值是抵达落点后可用于普通移动的时间。 */
   strikeT: number;
   strikeDur: number;
+  strikeLeft: number;
   power: number;
   grace: number;
   wasHeld: boolean;
@@ -30,7 +32,7 @@ export interface CoilState {
 }
 
 export function createCoil(): CoilState {
-  return { phase: "idle", amt: 0, hp: 1, charge: 0, heldT: 0, blocked: 0, cd: 0, regenT: 0, breakT: 0, strikeT: 0, strikeDur: 0, power: 0, grace: 0, wasHeld: false, spent: false };
+  return { phase: "idle", amt: 0, hp: 1, charge: 0, heldT: 0, blocked: 0, cd: 0, regenT: 0, breakT: 0, strikeT: 0, strikeDur: 0, strikeLeft: 0, power: 0, grace: 0, wasHeld: false, spent: false };
 }
 
 export function shieldUp(c: CoilState): boolean {
@@ -44,12 +46,21 @@ export function chargeLevel(charge: number): 0 | 1 | 2 | 3 {
   return charge >= 1 / 3 ? 1 : 0;
 }
 
-export function strikeTime(charge: number): number {
-  return STRIKE.minTime + (STRIKE.maxTime - STRIKE.minTime) * clamp(charge, 0, 1);
+export function strikeTime(charge: number, segs = 8): number {
+  const base = STRIKE.minTime + (STRIKE.maxTime - STRIKE.minTime) * clamp(charge, 0, 1);
+  return base * Math.min(lengthMul(segs), STRIKE.lengthCap);
 }
 
-export function strikeDistance(charge: number): number {
-  return strikeTime(charge) * STRIKE.speed;
+export function strikeDistance(charge: number, segs = 8): number {
+  return strikeTime(charge, segs) * STRIKE.meanSpeed;
+}
+
+/** 余弦减速到普通移速。积分求本帧占剩余路程的比例，变帧率、跨水面也不漂移落点。 */
+export function strikeStep(c: CoilState, dt: number, speed: number): number {
+  if (c.strikeT <= 0) return c.strikeLeft;
+  const scale = c.strikeDur / Math.PI;
+  const remaining = (t: number) => STRIKE.meanSpeed * t - (STRIKE.meanSpeed - speed) * scale * Math.sin(t / scale);
+  return c.strikeLeft * (1 - remaining(c.strikeT) / remaining(c.strikeT + dt));
 }
 
 export function strikeDamage(wave: number, charge: number, dmgMul: number): number {
@@ -86,10 +97,16 @@ export function absorb(c: CoilState, amount: number, charge = 0): boolean {
   return false;
 }
 
-export function tickCoil(c: CoilState, pressed: boolean, dt: number): CoilEvent | null {
-  const fresh = pressed && !c.wasHeld;
+export function stopStrike(c: CoilState): void {
+  c.phase = "idle";
+  c.cd = COIL.cooldown;
+  c.regenT = COIL.regenDelay;
+}
+
+export function tickCoil(c: CoilState, pressed: boolean, dt: number, segs = 8, pressedAgain = false): CoilEvent | null {
+  const fresh = pressed && (!c.wasHeld || pressedAgain);
   c.wasHeld = pressed;
-  if (!pressed) c.spent = false;
+  if (!pressed || fresh) c.spent = false;
   c.cd = Math.max(0, c.cd - dt);
   if (pressed) c.grace = 0;
   else if (c.grace > 0) c.grace = Math.max(0, c.grace - dt);
@@ -97,10 +114,9 @@ export function tickCoil(c: CoilState, pressed: boolean, dt: number): CoilEvent 
 
   if (c.phase === "strike") {
     c.strikeT -= dt;
-    if (c.strikeT > 0) return null;
-    c.phase = "idle";
-    c.cd = COIL.cooldown;
-    c.regenT = COIL.regenDelay;
+    if (c.strikeT > 1e-9) return null;
+    c.strikeT = Math.min(0, c.strikeT);
+    stopStrike(c);
     return "land";
   }
   if (c.phase === "broken") {
@@ -147,13 +163,16 @@ export function tickCoil(c: CoilState, pressed: boolean, dt: number): CoilEvent 
     c.phase = "hold";
     return "coiled";
   }
-  if (c.charge < COIL.holdMax) c.charge = Math.min(COIL.holdMax, c.charge + (COIL.holdMax / COIL.holdTime) * dt);
-  if (held) return null;
+  if (held) {
+    if (c.charge < COIL.holdMax) c.charge = Math.min(COIL.holdMax, c.charge + (COIL.holdMax / COIL.holdTime) * dt);
+    return null;
+  }
   c.phase = "strike";
   c.amt = 0;
   c.power = c.charge;
-  c.strikeDur = strikeTime(c.charge);
-  c.strikeT = c.strikeDur;
+  c.strikeDur = strikeTime(c.charge, segs);
+  c.strikeLeft = strikeDistance(c.charge, segs);
+  c.strikeT = c.strikeDur - dt;
   c.charge = 0;
   return "strike";
 }
@@ -165,6 +184,8 @@ export function cancelCoil(c: CoilState): void {
   c.charge = 0;
   c.heldT = 0;
   c.grace = 0;
+  c.strikeT = 0;
+  c.strikeLeft = 0;
 }
 
 /** 以蛇头为原点的螺旋轨迹，弧长与身体间距一致，写回轨迹后能直接被跟随算法展开。 */

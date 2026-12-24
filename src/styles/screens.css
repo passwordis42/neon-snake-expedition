@@ -3,6 +3,9 @@
 .wave-kicker { color: var(--text-2); font-size: 16px; font-weight: 600; }
 .wave-title { font-size: clamp(52px, 10vw, 118px); line-height: 1; letter-spacing: 4px; margin: 8px 0 10px; color: var(--acid); }
 .wave-copy { font-size: 16px; }
+.arsenal-notice { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.arsenal-notice b { color: var(--acid); }
+.wave-intro .arsenal-notice { justify-content: center; }
 .wave-go { --cut: 16px; min-width: 240px; min-height: 60px; font: 400 32px/1 var(--font-display); letter-spacing: 6px; }
 
 /* 抽卡：升级、芯片、分支、战区 */
@@ -25,10 +28,10 @@
 .lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 15px; color: var(--text); }
 .lv-card .hotkey-cap, .chip-card .hotkey-cap, .branch-card .hotkey-cap, .route-card .hotkey-cap { position: absolute; top: 0; left: 0; z-index: 2; width: 34px; height: 34px; font-size: 18px; background: var(--tier, var(--text)); }
 .lv-cat { position: absolute; top: 9px; right: 24px; font-size: 14px; font-weight: 700; color: var(--tier); }
-.lv-thumb, .lv-ico-frame { width: 108px; height: 108px; display: flex; align-items: center; justify-content: center; color: var(--tier); }
+.lv-card .lv-thumb, .lv-ico-frame { width: 108px; height: 108px; display: flex; align-items: center; justify-content: center; color: var(--tier); }
 .lv-ico-frame { background: radial-gradient(circle, color-mix(in srgb, var(--tier) 34%, transparent), transparent 68%); }
 .lv-ico-frame svg { width: 72px; height: 72px; }
-.lv-thumb { filter: drop-shadow(0 0 14px var(--tier)); transform: scale(1.45); }
+.lv-card .lv-thumb { margin: 0; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--tier) 38%, transparent)); }
 .rarity-1 { --tier: #2de2e6; }
 .rarity-2 { --tier: #c07bff; }
 .rarity-3 { --tier: #fcee0a; }
@@ -68,11 +71,10 @@
 .shop-offer { --edge: var(--line); width: auto; min-height: 0; padding: 12px; gap: 5px; align-items: stretch; text-align: left; }
 .shop-offer .nm { font-size: 24px; color: currentColor; }
 .shop-offer .ds { font-size: 13px; line-height: 1.35; min-height: 2.7em; }
-.shop-art { position: absolute; top: 34px; right: 10px; width: 56px; height: 56px; }
-.shop-school { position: absolute; bottom: -4px; right: -2px; }
-.shop-offer .shop-ico { width: 56px; height: 56px; margin: 0; }
-.shop-offer .nm, .shop-offer .ds, .shop-offer .lock-keep { padding-right: 62px; }
-.shop-offer .goldt { font-size: 20px; }
+.shop-art { position: absolute; top: 34px; right: 10px; width: 50px; height: 50px; }
+.shop-offer .shop-ico { width: 100%; height: 100%; margin: 0; }
+.shop-offer .nm, .shop-offer .ds, .shop-offer .lock-keep { padding-right: 54px; }
+.shop-offer .goldt { font-size: 20px; margin-top: auto; }
 .shop-offer .inspect-btn { position: absolute; top: 8px; right: 16px; margin: 0; }
 .shop-offer.locked { --edge: var(--amber); }
 .lock-keep { font-size: 12px; font-weight: 600; color: var(--amber); }
@@ -237,9 +239,8 @@
   .lv-card, .chip-card, .branch-card { width: 100%; min-height: 128px; padding: 14px 16px 14px 104px; align-items: flex-start; text-align: left; gap: 5px; justify-content: center; --cut: 14px; }
   .lv-card .nm, .chip-card .nm, .branch-card .nm { font-size: 26px; }
   .lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 14px; }
-  .lv-thumb, .lv-ico-frame, .branch-thumb { position: absolute; left: 12px; top: 50%; margin-top: -40px; width: 80px !important; height: 80px !important; }
+  .lv-card .lv-thumb, .lv-ico-frame, .branch-thumb { position: absolute; left: 12px; top: 50%; margin-top: -40px; width: 80px !important; height: 80px !important; }
   .lv-ico-frame svg { width: 50px; height: 50px; }
-  .lv-thumb { transform: none; }
   .lv-cat { position: static; order: -1; font-size: 12px; }
   .pact-card .pact-cost { padding-top: 5px; }
   .route-panel .cards { gap: 10px; }
@@ -249,8 +250,8 @@
   .shop-panel { padding: 12px 12px 0; overflow-x: hidden; max-width: 100%; }
   .shop-offers { grid-template-columns: 1fr 1fr; gap: 8px; }
   .shop-art { width: 40px; height: 40px; }
-  .shop-offer .shop-ico { width: 40px; height: 40px; }
-  .shop-offer .nm { font-size: 20px; padding-right: 46px; }
+  .shop-offer .nm { font-size: 20px; }
+  .shop-offer .nm, .shop-offer .ds, .shop-offer .lock-keep { padding-right: 42px; }
   .shop-footer { margin: 0 -12px; padding: 10px 12px 12px; justify-content: center; }
   .preset-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
   .preset-btn { padding: 8px 4px; font-size: 12px; }

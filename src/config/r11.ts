@@ -89,7 +89,7 @@ export const GRAZE = {
 } as const;
 
 export const FUSION_SHOW = {
-  duration: 0.65,
+  duration: 1.35,
   vignette: 0.42,
 } as const;
 

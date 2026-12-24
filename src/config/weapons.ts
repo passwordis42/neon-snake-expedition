@@ -1,4 +1,4 @@
-/** 策划案 v1.0：14 基础武器、7 究极合体、站位与邻接共鸣 */
+/** 14 种基础武器，7 组三件同协与超级武器。站位和邻接独立结算。 */
 
 export type WeaponSchool = "kinetic" | "melee" | "pierce" | "element" | "blast";
 
@@ -52,6 +52,7 @@ export interface WeaponDef {
   dmg: number;
   cd: number;
   range: number;
+  orbitRadius?: number;
   desc: string;
   evo?: boolean;
   color: string;
@@ -76,13 +77,13 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   poison: { id: "poison", name: "剧毒瓶", tag: "element", school: "element", fx: "poison", dmg: 18, cd: 1.55, range: 310, desc: "投掷后留持续毒区", color: "#9dff4a" },
   plasma: { id: "plasma", name: "等离子球", tag: "kinetic", school: "kinetic", fx: "plasma", dmg: 34, cd: 1.75, range: 400, desc: "慢速巨型能量球持续碾压", color: "#e070ff" },
   shockwave: { id: "shockwave", name: "震荡波", tag: "blast", school: "blast", fx: "shock", dmg: 34, cd: 1.9, range: 115, desc: "环形击退，保护武器节", color: "#ffe27a", melee: true },
-  stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 13, cd: 0.14, range: 420, desc: "超高速双管旋转扫射，每发触发连锁电弧", color: "#c8fbff", evo: true },
-  dragon: { id: "dragon", name: "龙息炮", tag: "melee", school: "melee", fx: "fire", dmg: 18, cd: 0.72, range: 280, desc: "喷射爆裂火弹并留下燃烧焦土", color: "#ff8a2a", evo: true, melee: true },
-  zero: { id: "zero", name: "绝对零度", tag: "element", school: "element", fx: "frost", dmg: 96, cd: 1.3, range: 560, desc: "三道宽幅冷冻光束，冻结普通怪 1.5 秒", color: "#d8fbff", evo: true },
-  cluster: { id: "cluster", name: "天罚集束", tag: "blast", school: "blast", fx: "blast", dmg: 78, cd: 1.45, range: 520, desc: "重型导弹命中后分裂 5 枚集束炸弹", color: "#ffe14a", evo: true, rear: true },
-  thousand: { id: "thousand", name: "千刃风暴", tag: "melee", school: "melee", fx: "orbit", dmg: 28, cd: 0.88, range: 120, desc: "6 把等离子巨刃护体并周期外射回收", color: "#e4c4ff", evo: true, melee: true },
-  starbreaker: { id: "starbreaker", name: "歼星炮", tag: "pierce", school: "pierce", fx: "sniper", dmg: 248, cd: 2.45, range: 1800, desc: "蓄能后发射贯穿全屏的毁灭光柱", color: "#ffffff", evo: true, rear: true },
-  plague: { id: "plague", name: "瘟疫新星", tag: "element", school: "element", fx: "poison", dmg: 58, cd: 1.15, range: 180, desc: "环形毒爆击退，中毒死亡扩散毒雾", color: "#b6ff62", evo: true },
+  stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 36, cd: 0.12, range: 480, desc: "双管高速齐射，穿透弹命中后连锁电击 2 个目标", color: "#c8fbff", evo: true },
+  dragon: { id: "dragon", name: "龙息炮", tag: "melee", school: "melee", fx: "fire", dmg: 76, cd: 0.68, range: 330, desc: "扇形喷出 6 枚爆裂火球，落点留下燃烧带", color: "#ff8a2a", evo: true, melee: true },
+  zero: { id: "zero", name: "绝对零度", tag: "element", school: "element", fx: "frost", dmg: 320, cd: 0.94, range: 600, desc: "三道冰晶光束贯穿，冻结普通敌人 1.5 秒", color: "#d8fbff", evo: true },
+  cluster: { id: "cluster", name: "天罚集束", tag: "blast", school: "blast", fx: "blast", dmg: 285, cd: 1.2, range: 600, desc: "重型追踪弹命中后，向周围撒出 5 枚延时子弹药", color: "#ffe14a", evo: true, rear: true },
+  thousand: { id: "thousand", name: "千刃风暴", tag: "melee", school: "melee", fx: "orbit", dmg: 122, cd: 0.86, range: 270, orbitRadius: 132, desc: "6 把巨刃护身，向四周发射 6 枚可折返飞刃", color: "#e4c4ff", evo: true, melee: true },
+  starbreaker: { id: "starbreaker", name: "歼星炮", tag: "pierce", school: "pierce", fx: "sniper", dmg: 790, cd: 1.95, range: 1800, desc: "贯穿全场的光柱引发目标点爆破", color: "#ffffff", evo: true, rear: true },
+  plague: { id: "plague", name: "瘟疫新星", tag: "element", school: "element", fx: "poison", dmg: 275, cd: 0.86, range: 255, desc: "毒环击退并侵蚀敌人，受感染者死亡时留下毒雾", color: "#b6ff62", evo: true },
 };
 
 export function weaponSchool(id: WeaponId): WeaponSchool {
@@ -94,15 +95,53 @@ export const BASE_WEAPON_IDS: WeaponId[] = [
   "blade", "mine", "sniper", "boomerang", "poison", "plasma", "shockwave",
 ];
 
-export const EVOS: { a: WeaponId; b: WeaponId; to: WeaponId }[] = [
-  { a: "blaster", b: "tesla", to: "stormgun" },
-  { a: "shotgun", b: "flamer", to: "dragon" },
-  { a: "laser", b: "frost", to: "zero" },
-  { a: "missile", b: "mine", to: "cluster" },
-  { a: "blade", b: "boomerang", to: "thousand" },
-  { a: "sniper", b: "plasma", to: "starbreaker" },
-  { a: "poison", b: "shockwave", to: "plague" },
+/** a 为获得同协改造的主武器，也是合体后保留的位置。 */
+export interface Evolution {
+  a: WeaponId;
+  b: WeaponId;
+  c: WeaponId;
+  to: WeaponId;
+  name: string;
+  effect: string;
+}
+
+export const EVOS: Evolution[] = [
+  { a: "blaster", b: "tesla", c: "shotgun", to: "stormgun", name: "电弧脉冲", effect: "脉冲弹带电，命中后跳向附近另一名敌人" },
+  { a: "laser", b: "frost", c: "tesla", to: "zero", name: "冰棱折射", effect: "激光变为冰光，冻结普通敌人 0.6 秒" },
+  { a: "shotgun", b: "flamer", c: "missile", to: "dragon", name: "熔火霰弹", effect: "霰弹变成燃烧弹，命中后持续灼烧 2 秒" },
+  { a: "missile", b: "mine", c: "blaster", to: "cluster", name: "双联追猎", effect: "追踪导弹每轮加射一枚威力为 60% 的副弹" },
+  { a: "boomerang", b: "blade", c: "frost", to: "thousand", name: "霜刃双飞", effect: "双镖交叉折返，命中后减速 1.6 秒" },
+  { a: "sniper", b: "plasma", c: "laser", to: "starbreaker", name: "磁轨伴星", effect: "狙击弹后方跟随一颗贯穿等离子球" },
+  { a: "shockwave", b: "poison", c: "mine", to: "plague", name: "腐蚀震波", effect: "震荡波变成毒环，命中后持续侵蚀 3 秒" },
 ];
+
+export function ingredients(ev: Evolution): WeaponId[] {
+  return [ev.a, ev.b, ev.c];
+}
+
+export interface EquippedWeapon {
+  id: WeaponId;
+  lv: number;
+  trial?: boolean;
+}
+
+/** 只看同一时刻正式装备的三种武器，不要求相邻。选择合体时重新核对，防止卖出、撤销或共享材料导致误吞。 */
+export function triadProgress(owned: readonly EquippedWeapon[]) {
+  const levels = new Map<WeaponId, number>();
+  for (const w of owned) if (!w.trial) levels.set(w.id, Math.max(w.lv, levels.get(w.id) || 0));
+  return EVOS.map((ev) => {
+    const parts = ingredients(ev).map((id) => ({ id, lv: levels.get(id) || 0 }));
+    const count = parts.filter((w) => w.lv > 0).length;
+    const fused = levels.has(ev.to);
+    return { ev, parts, count, fused, active: count === 3, ready: !fused && parts.every((w) => w.lv >= 5) };
+  });
+}
+
+export type TriadProgress = ReturnType<typeof triadProgress>[number];
+
+export function findEvolution(owned: readonly EquippedWeapon[], to?: WeaponId): Evolution | null {
+  return triadProgress(owned).find((p) => p.ready && (!to || p.ev.to === to))?.ev ?? null;
+}
 
 export const LEVEL_DMG = 0.28;
 export const LEVEL_CD = 0.06;
@@ -150,19 +189,19 @@ export function weaponDps(id: WeaponId, lv = 1): number {
     case "shockwave":
       return (dmg * 1.55) / cd;
     case "stormgun":
-      return (dmg * 1.18) / cd;
+      return (dmg * 2) / cd;
     case "dragon":
       return (dmg * 4.15) / cd;
     case "zero":
-      return (dmg * 1.22) / cd;
+      return (dmg * 1.35) / cd;
     case "cluster":
-      return (dmg * 1.85) / cd;
+      return (dmg * 2.05) / cd;
     case "thousand":
-      return dmg * 3.35;
+      return (dmg * 3.65) / cd;
     case "starbreaker":
-      return dmg / cd;
+      return (dmg * 1.35) / cd;
     case "plague":
-      return (dmg * 1.82) / cd;
+      return (dmg * 1.45) / cd;
     default:
       return dmg / cd;
   }
@@ -252,14 +291,4 @@ export function computeSynergy(
   overload = Math.min(0.24, overload);
   cdMul *= 1 / (1 + overload);
   return { dmgMul, cdMul, rangeMul, armor, superconduct, detonate, overload };
-}
-
-export function findEvolution(owned: { id: WeaponId; lv: number }[]): { a: WeaponId; b: WeaponId; to: WeaponId } | null {
-  for (const ev of EVOS) {
-    const main = owned.find((w) => w.id === ev.a && w.lv >= 5);
-    const partner = owned.find((w) => w.id === ev.b);
-    const already = owned.some((w) => w.id === ev.to);
-    if (main && partner && !already) return ev;
-  }
-  return null;
 }

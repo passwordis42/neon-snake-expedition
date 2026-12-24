@@ -47,9 +47,11 @@ export const COIL = {
 } as const;
 
 export const STRIKE = {
-  speed: 1150,
-  minTime: 0.14,
-  maxTime: 0.4,
+  /** 出击全程均速，先快后慢。8 节身体时射程 162～450，24 节后封顶。 */
+  meanSpeed: 900,
+  minTime: 0.18,
+  maxTime: 0.5,
+  lengthCap: 1.4,
   damage: 46,
   damagePerWave: 9,
   chargeMul: 2.6,
