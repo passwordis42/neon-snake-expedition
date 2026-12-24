@@ -1,5 +1,5 @@
 /* 主菜单：全屏城市夜景，左侧标题与入口，中央立绘，右侧机体档案，底部选人 */
-#overlay.menu-hangar { padding: 0; overflow: hidden; background-color: var(--void); background-size: cover; background-position: center 60%; }
+#overlay.menu-hangar { --gap: 0px; background-color: var(--void); background-size: cover; background-position: center 60%; }
 .menu-panel {
   position: relative; width: 100%; height: 100%; max-width: none; margin: 0; padding: 40px 56px 22px;
   border: 0; clip-path: none; background: none; overflow: hidden;
@@ -92,19 +92,21 @@
   .menu-foot { flex-wrap: wrap; }
   .menu-foot .stats { flex-wrap: wrap; }
 }
-@media (orientation: portrait) and (max-width: 430px) {
+@media (orientation: portrait) and (max-width: 720px) {
   .menu-panel {
-    padding: 14px 14px 10px; display: flex; flex-direction: column; overflow: hidden;
+    --hero-space: clamp(18px, var(--safe-height) - 730px, 128px);
+    padding: 14px 14px 10px; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto;
   }
+  .menu-panel > * { flex-shrink: 0; }
   .title-row { display: flex; align-items: center; gap: 10px; }
   .title-emblem-wrap { margin: 0; }
   .title-emblem { height: 44px; }
   .menu-panel h1 { font-size: 50px; }
   .menu-panel h1 small { font-size: 22px; letter-spacing: 7px; }
   .menu-lead, .menu-foot .stats, .menu-foot .glory-bar, .menu-help.desk-help { display: none; }
-  .menu-hero { position: absolute; right: -36px; top: 60px; height: 330px; z-index: 0; }
-  .menu-file { align-self: stretch; margin-top: 128px; padding-left: 12px; }
-  .menu-file .snake-summary { font-size: 12px; line-height: 1.45; max-width: 74%; text-shadow: 0 1px 3px #000; }
+  .menu-hero { position: absolute; right: -36px; top: 60px; height: calc(202px + var(--hero-space)); z-index: 0; }
+  .menu-file { align-self: stretch; margin-top: var(--hero-space); padding-left: 12px; }
+  .menu-file .snake-summary { font-size: 12px; line-height: 1.45; max-width: max(74%, 248px); text-shadow: 0 1px 3px #000; }
   .menu-file .snake-summary b { font-size: 28px; }
   .menu-file .snake-summary .file-role { margin-bottom: 4px; }
   .protocol-bar { height: 32px; margin-top: 8px; }
@@ -114,6 +116,7 @@
   .protocol-brief { font-size: 12px; margin-top: 4px; }
   .snake-cards { flex: 0 0 auto; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin-top: auto; }
   .snake-card { flex: 0 0 104px; }
+  .snake-card .snake-portrait { height: clamp(96px, var(--safe-height) - 460px, 136px); }
   .snake-dots { display: flex; justify-content: center; gap: 6px; margin: 8px 0; }
   .snake-dots i { width: 14px; height: 3px; background: var(--ink-3); }
   .snake-dots i.on { background: var(--acid); }
@@ -124,10 +127,9 @@
   .menu-help.touch-help { display: block; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
-  #overlay.menu-hangar { overflow: auto; }
-  .menu-panel {
-    height: auto; min-height: 100%; padding: 12px 18px; overflow: visible; gap: 6px 16px;
-    grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: auto auto auto;
+  .panel.menu-panel {
+    padding: 8px 14px; overflow-x: hidden; overflow-y: auto; gap: 6px 16px;
+    grid-template-columns: min(40%, 250px) minmax(0, 1fr); grid-template-rows: auto auto auto;
     grid-template-areas: "title file" "nav file" "nav pick" "help help";
   }
   .title-row { display: flex; align-items: center; gap: 8px; }
@@ -136,12 +138,21 @@
   .menu-panel h1 { font-size: 40px; }
   .menu-panel h1 small { font-size: 18px; letter-spacing: 6px; }
   .menu-lead, .menu-foot .stats, .menu-foot .glory-bar { display: none; }
-  .menu-hero { grid-area: 1 / 2 / 4 / 3; height: 300px; align-self: start; justify-self: end; opacity: 0.55; }
+  .menu-hero { grid-area: 1 / 2 / 4 / 3; height: clamp(210px, var(--safe-height) - 40px, 300px); align-self: start; justify-self: end; opacity: 0.55; }
   .menu-file .snake-summary { font-size: 12px; line-height: 1.4; }
   .menu-file .snake-summary b { font-size: 24px; }
   .menu-file .snake-summary .file-role { margin-bottom: 2px; }
-  .protocol-bar { margin-top: 6px; }
+  .protocol-bar { margin-top: 6px; overflow-x: auto; scrollbar-width: none; }
+  .menu-actions { gap: 4px; padding-bottom: 0; }
   .menu-actions button { padding: 8px 10px; font-size: 12px; }
   .menu-actions .start-btn { padding: 12px 14px; font-size: 24px; }
-  .snake-cards { justify-content: flex-start; margin: 0; }
+  .snake-cards { justify-content: flex-start; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  .snake-card { flex: 0 0 104px; }
+  .snake-card .snake-portrait { height: clamp(96px, var(--safe-height) - 194px, 136px); }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 720px) {
+  .menu-file { padding-left: 10px; }
+  .protocol-kicker { display: none; }
+  .protocol-kicker-short { display: inline; }
+  .protocol-cap { padding: 0 6px; }
 }

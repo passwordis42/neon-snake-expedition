@@ -60,7 +60,7 @@
 .route-reward { color: var(--green) !important; }
 
 /* 补给站 */
-.shop-panel { --cut: 22px; width: min(1220px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; overflow: hidden; padding: 20px 26px 0; }
+.shop-panel { --cut: 22px; width: min(1220px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 20px 26px 0; }
 .shop-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; }
 .shop-title-row h2 { margin: 0; }
 .shop-head { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; font-weight: 600; color: var(--text-2); }
@@ -212,12 +212,12 @@
 .settle-build-row .sub { margin: 0; font-size: 13px; }
 .settle-snake { font-weight: 700; color: var(--text); }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.settle-actions { position: sticky; bottom: -22px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 12px -28px -22px; padding: 12px 28px calc(16px + env(safe-area-inset-bottom, 0px)); background: #0b0d16; border-top: 1px solid var(--line); }
+.settle-actions { position: sticky; bottom: -22px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 12px -28px -22px; padding: 12px 28px 16px; background: #0b0d16; border-top: 1px solid var(--line); }
 .settle-actions button { margin: 0; background: var(--ink-3); color: var(--text); }
 .settle-actions button.gold { background: var(--acid); color: #0a0a05; font-size: 16px; padding: 13px 24px; }
 
 @media (min-width: 1100px) and (min-height: 680px) {
-  .settle-panel { max-height: calc(100dvh - 24px); overflow: hidden; }
+  .settle-panel { max-height: 100%; overflow: hidden; }
   .settle-grid { grid-template-columns: minmax(280px, 0.92fr) minmax(320px, 1.08fr); align-items: start; overflow-y: auto; flex: 1 1 auto; scrollbar-width: thin; }
   .settle-panel .dps-report { max-height: 170px; overflow: auto; }
   .settle-banner { height: 190px; }
@@ -257,23 +257,26 @@
   .preset-btn { padding: 8px 4px; font-size: 12px; }
   .ach-list { grid-template-columns: 1fr; }
   .settle-panel .evo-sticky h2 { font-size: 44px; }
-  .settle-actions { margin: 10px -14px -16px; bottom: -16px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .settle-actions { margin: 10px -14px -16px; bottom: -16px; padding: 10px 14px 12px; }
   .settle-actions button { padding: 9px 12px; font-size: 13px; }
   .settle-actions button.gold { padding: 11px 16px; font-size: 14px; }
 }
 @media (orientation: portrait) and (max-width: 430px) {
-  #overlay { padding: 8px; }
+  #overlay { --gap: 8px; }
   .settle-banner { height: 110px; }
-  .settle-grid { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
-  .settle-panel { scroll-padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+  .settle-grid { padding-bottom: 112px; }
+  .settle-panel { scroll-padding-bottom: 112px; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
-  #overlay { padding: 8px; }
+  #overlay { --gap: 8px; }
+  .wave-intro { padding-block: 8px; margin-inline: 0; }
+  .wave-title { font-size: clamp(40px, var(--safe-height) - 220px, 64px); margin: 4px 0 6px; }
+  .wave-intro .sub { font-size: 14px; margin-bottom: 6px; }
   .settle-banner { height: 80px; }
   .rank-medal, .glory-medal { width: 48px; height: 48px; }
   .settle-panel .evo-sticky h2 { font-size: 36px; }
   .settle-panel .souls { font-size: 26px !important; }
-  .settle-panel { max-height: calc(100dvh - 16px); }
+  .settle-panel { max-height: 100%; }
   .lv-panel h2, .chip-panel h2, .branch-panel h2, .route-panel h2 { font-size: 30px; }
   .lv-panel .sub, .chip-panel .sub { margin-bottom: 4px; }
   .lv-panel, .chip-panel, .branch-panel, .route-panel { padding: 4px 0; }

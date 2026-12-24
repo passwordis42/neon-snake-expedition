@@ -215,7 +215,7 @@ export function isTouchUiHint(): boolean {
   if (!coarse) return false;
   const width = window.innerWidth;
   if (width < 900) return true;
-  return width <= 920 && Boolean(window.matchMedia?.("(hover: none)")?.matches);
+  return (width <= 920 || window.innerHeight <= 480) && Boolean(window.matchMedia?.("(hover: none)")?.matches);
 }
 
 export { BOUNTY };
