@@ -153,6 +153,8 @@ export class WeatherPool {
   chapter = 0;
   kind: WeatherKind = "rain";
   budget: number = WEATHER.cap;
+  /** 画质档位允许的粒子比例 */
+  share = 1;
 
   constructor(cap: number = WEATHER.cap) {
     this.cap = Math.max(1, cap);
@@ -236,7 +238,7 @@ export class WeatherPool {
     this.view.y = camY;
     this.view.hw = viewW / (2 * Math.max(0.2, zoom)) + 36;
     this.view.hh = viewH / (2 * Math.max(0.2, zoom)) + 36;
-    const live = Math.min(this.budget, this.slots.length);
+    const live = Math.ceil(Math.min(this.budget, this.slots.length) * this.share);
     for (let i = 0; i < this.slots.length; i++) {
       const p = this.slots[i];
       if (i >= live) {
@@ -259,7 +261,7 @@ export class WeatherPool {
   }
 
   forEachAlive(fn: (p: WeatherSlot, i: number) => void): void {
-    const live = Math.min(this.budget, this.slots.length);
+    const live = Math.ceil(Math.min(this.budget, this.slots.length) * this.share);
     for (let i = 0; i < live; i++) if (this.slots[i].alive) fn(this.slots[i], i);
   }
 }

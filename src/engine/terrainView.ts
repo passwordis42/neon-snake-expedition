@@ -1,11 +1,12 @@
-/** 地形渲染：水面、草丛、护墙、爆燃罐都在进场时烘焙成贴图，每帧只更新可见精灵。 */
+/** 地形渲染：水面、草丛、护墙、爆燃罐都烘焙成贴图；水面按像素计算，分摊到多帧完成。 */
 
-import { Container, Sprite, Texture } from "pixi.js";
+import { Container, Rectangle, Sprite, Texture } from "pixi.js";
 import { TERRAIN_BY_CHAPTER, WALL, type TerrainPlan } from "../config/terrain";
-import { poolField, wallAlive, type Barrel, type Pool, type Terrain, type Tuft, type Wall } from "../gameplay/terrain";
+import { wallAlive, type Barrel, type Pool, type Terrain, type Tuft, type Wall } from "../gameplay/terrain";
 import type { Cave } from "../gameplay/caves";
 import type { FxSystem } from "./fx";
 import { RockView } from "./rockView";
+import { ShapeLayer } from "./shapes";
 
 const POOL_RES = 0.5;
 const TUFT = 84;
@@ -23,10 +24,11 @@ export interface TerrainWindow {
   y1: number;
 }
 
-export interface TerrainActor {
-  x: number;
-  y: number;
-  r: number;
+/** 会压弯草丛的东西：蛇节用 radius，敌人用 r */
+export type TerrainActor = { x: number; y: number } & ({ r: number } | { radius: number });
+
+function seen(win: TerrainWindow, x: number, y: number, r: number): boolean {
+  return x + r > win.x0 && x - r < win.x1 && y + r > win.y0 && y - r < win.y1;
 }
 
 interface PoolSprites {
@@ -35,7 +37,11 @@ interface PoolSprites {
   shineA: Sprite;
   shineB: Sprite;
   ice: Sprite;
+  iceReady: boolean;
 }
+
+/** 可分段执行的烘焙：每次 next 算一行 */
+type Bake = Generator<void, void, void>;
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
@@ -44,79 +50,159 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   return [c, c.getContext("2d")!];
 }
 
+const SINE = 4096;
+const SINE_K = SINE / (Math.PI * 2);
+const SIN = Float32Array.from({ length: SINE }, (_, i) => Math.sin(i / SINE_K));
+const sin = (a: number) => SIN[(a * SINE_K) & (SINE - 1)];
+
 function noise(x: number, y: number): number {
-  return Math.sin(x * 0.041 + Math.sin(y * 0.033) * 2.1) * 0.5 + Math.sin(y * 0.052 + Math.sin(x * 0.027 + 1.7) * 1.8) * 0.5;
+  return sin(x * 0.041 + sin(y * 0.033) * 2.1) * 0.5 + sin(y * 0.052 + sin(x * 0.027 + 1.7) * 1.8) * 0.5;
 }
 
-function bakePool(p: Pool, plan: TerrainPlan): Record<"water" | "shineA" | "shineB" | "ice", HTMLCanvasElement> {
+/** noise(x * kx + ox, y * ky + oy) 逐行求值：只随列变的部分预先算好 */
+function rowNoise(n: number, left: number, kx: number, ox: number, ky: number, oy: number): (wy: number) => (k: number) => number {
+  const ax = new Float32Array(n);
+  const bx = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const x = (left + k / POOL_RES) * kx + ox;
+    ax[k] = x * 0.041;
+    bx[k] = sin(x * 0.027 + 1.7) * 1.8;
+  }
+  return (wy) => {
+    const y = wy * ky + oy;
+    const r = sin(y * 0.033) * 2.1;
+    const q = y * 0.052;
+    return (k) => sin(ax[k] + r) * 0.5 + sin(q + bx[k]) * 0.5;
+  };
+}
+
+/** 与 gameplay/terrain 的 poolField 同式，逐行求值 */
+function rowField(p: Pool, n: number): (wy: number, out: Float32Array) => void {
+  const xs = Float32Array.from({ length: n }, (_, k) => p.x - p.reach + k / POOL_RES);
+  const sx = xs.map((x) => Math.sin(x * 0.029) * 1.7);
+  return (wy, out) => {
+    const r = Math.sin(wy * 0.021) * 2;
+    for (let k = 0; k < n; k++) {
+      const x = xs[k];
+      let f = 0;
+      for (const b of p.blobs) {
+        const dx = x - b.x;
+        const dy = wy - b.y;
+        f += (b.r * b.r) / (dx * dx + dy * dy + 1);
+      }
+      out[k] = f * (1 + 0.17 * sin(x * 0.034 + r) + 0.13 * sin(wy * 0.041 + sx[k]));
+    }
+  };
+}
+
+/** 透明度曲线 (1 - |v| * 7) ** 1.6 的查表 */
+const LINE = Float32Array.from({ length: 257 }, (_, i) => (1 - i / 256) ** 1.6);
+const shineLine = (v: number) => LINE[Math.min(256, Math.abs(v) * 1792) | 0];
+
+function* bakeWater(p: Pool, plan: TerrainPlan, done: (c: Record<"water" | "shineA" | "shineB", HTMLCanvasElement>) => void): Bake {
   const n = Math.ceil(p.reach * 2 * POOL_RES);
   const [water, gw] = canvas(n, n);
   const [shineA, ga] = canvas(n, n);
   const [shineB, gb] = canvas(n, n);
-  const [ice, gi] = canvas(n, n);
   const dw = gw.createImageData(n, n);
   const da = ga.createImageData(n, n);
   const db = gb.createImageData(n, n);
-  const di = gi.createImageData(n, n);
   const [dr, dg, dbl] = plan.waterDeep;
   const rr = (plan.waterRim >> 16) & 255;
   const rg = (plan.waterRim >> 8) & 255;
   const rb = plan.waterRim & 255;
-  const plates = Array.from({ length: 24 }, (_, i) => {
-    const a = i * 2.4;
-    const d = Math.sqrt((i + 0.5) / 24) * p.reach * 0.8;
-    return { x: p.x + Math.cos(a) * d + noise(i * 71, p.x) * 22, y: p.y + Math.sin(a) * d + noise(p.y, i * 53) * 22 };
-  });
   const put = (d: ImageData, i: number, r: number, g: number, b: number, a: number) => {
     d.data[i] = r;
     d.data[i + 1] = g;
     d.data[i + 2] = b;
     d.data[i + 3] = a;
   };
+  const left = p.x - p.reach;
+  const field = rowField(p, n);
+  const body = rowNoise(n, left, 1, 0, 1, 0);
+  const waveA = rowNoise(n, left, 1.6, 0, 1.9, 0);
+  const waveB = rowNoise(n, left, 1.9, 90, 1.5, -40);
+  const row = new Float32Array(n);
   for (let j = 0; j < n; j++) {
+    const wy = p.y - p.reach + j / POOL_RES;
+    field(wy, row);
+    const nb = body(wy);
+    const na = waveA(wy);
+    const nc = waveB(wy);
     for (let k = 0; k < n; k++) {
-      const wx = p.x - p.reach + k / POOL_RES;
-      const wy = p.y - p.reach + j / POOL_RES;
-      const f = poolField(p, wx, wy);
-      const i = (j * n + k) * 4;
+      const f = row[k];
       if (f < 0.72) continue;
+      const i = (j * n + k) * 4;
       if (f < 1) {
-        const a = (f - 0.72) / 0.28;
-        put(dw, i, 2, 4, 9, a * 165);
+        put(dw, i, 2, 4, 9, ((f - 0.72) / 0.28) * 165);
         continue;
       }
       const rim = Math.max(0, 1 - (f - 1) / 0.11);
       const depth = Math.min(1, (f - 1) / 1.5);
-      const body = 1.5 - depth * 0.85 + noise(wx, wy) * 0.16;
+      const lit = 1.5 - depth * 0.85 + nb(k) * 0.16;
       const glow = rim * rim * 0.9 + Math.max(0, 1 - (f - 1) / 0.5) * 0.16;
-      put(dw, i, dr * body + rr * glow, dg * body + rg * glow, dbl * body + rb * glow, 236);
+      put(dw, i, dr * lit + rr * glow, dg * lit + rg * glow, dbl * lit + rb * glow, 236);
       if (f > 1.1) {
-        const line = (v: number) => Math.max(0, 1 - Math.abs(v) * 7) ** 1.6;
         const edge = Math.min(1, (f - 1.1) / 0.3);
-        put(da, i, rr, rg, rb, 150 * edge * line(noise(wx * 1.6, wy * 1.9)));
-        put(db, i, 210, 245, 255, 120 * edge * line(noise(wx * 1.9 + 90, wy * 1.5 - 40)));
+        put(da, i, rr, rg, rb, 150 * edge * shineLine(na(k)));
+        put(db, i, 210, 245, 255, 120 * edge * shineLine(nc(k)));
       }
-      let d1 = 1e9;
-      let d2 = 1e9;
-      let id = 0;
-      plates.forEach((q, qi) => {
-        const d = Math.hypot(wx - q.x, wy - q.y);
-        if (d < d1) {
-          d2 = d1;
-          d1 = d;
-          id = qi;
-        } else if (d < d2) d2 = d;
-      });
-      const seam = Math.max(0, 1 - (d2 - d1) / 5);
-      const v = 0.24 + ((id * 37) % 11) * 0.022 + seam * 0.5 + rim * 0.5 + noise(wx * 2, wy * 2) * 0.03;
-      put(di, i, 70 + 130 * v, 128 + 125 * v, 178 + 90 * v, 238);
     }
+    yield;
   }
   gw.putImageData(dw, 0, 0);
   ga.putImageData(da, 0, 0);
   gb.putImageData(db, 0, 0);
+  done({ water, shineA, shineB });
+}
+
+function* bakeIce(p: Pool, done: (c: HTMLCanvasElement) => void): Bake {
+  const n = Math.ceil(p.reach * 2 * POOL_RES);
+  const [ice, gi] = canvas(n, n);
+  const di = gi.createImageData(n, n);
+  const plates = Array.from({ length: 24 }, (_, i) => {
+    const a = i * 2.4;
+    const d = Math.sqrt((i + 0.5) / 24) * p.reach * 0.8;
+    return { x: p.x + Math.cos(a) * d + noise(i * 71, p.x) * 22, y: p.y + Math.sin(a) * d + noise(p.y, i * 53) * 22 };
+  });
+  const left = p.x - p.reach;
+  const field = rowField(p, n);
+  const grain = rowNoise(n, left, 2, 0, 2, 0);
+  const row = new Float32Array(n);
+  for (let j = 0; j < n; j++) {
+    const wy = p.y - p.reach + j / POOL_RES;
+    field(wy, row);
+    const ng = grain(wy);
+    for (let k = 0; k < n; k++) {
+      const f = row[k];
+      if (f < 1) continue;
+      const wx = left + k / POOL_RES;
+      let d1 = 1e9;
+      let d2 = 1e9;
+      let id = 0;
+      for (let q = 0; q < plates.length; q++) {
+        const dx = wx - plates[q].x;
+        const dy = wy - plates[q].y;
+        const d = dx * dx + dy * dy;
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+          id = q;
+        } else if (d < d2) d2 = d;
+      }
+      const rim = Math.max(0, 1 - (f - 1) / 0.11);
+      const seam = Math.max(0, 1 - (Math.sqrt(d2) - Math.sqrt(d1)) / 5);
+      const v = 0.24 + ((id * 37) % 11) * 0.022 + seam * 0.5 + rim * 0.5 + ng(k) * 0.03;
+      const i = (j * n + k) * 4;
+      di.data[i] = 70 + 130 * v;
+      di.data[i + 1] = 128 + 125 * v;
+      di.data[i + 2] = 178 + 90 * v;
+      di.data[i + 3] = 238;
+    }
+    yield;
+  }
   gi.putImageData(di, 0, 0);
-  return { water, shineA, shineB, ice };
+  done(ice);
 }
 
 function bakeTuft(kind: number, plan: TerrainPlan, ash: boolean): HTMLCanvasElement {
@@ -340,7 +426,12 @@ export class TerrainView {
   private rocks = new RockView();
   /** 山洞顶盖，要盖在角色上面，由外部挂到更高的层 */
   readonly roof = this.rocks.roof;
+  /** 水面流光，低画质关闭 */
+  shine = true;
   private pools: PoolSprites[] = [];
+  private water: Bake[] = [];
+  private ice = new Map<PoolSprites, Bake>();
+  private grass: ShapeLayer | null = null;
   private tufts: Sprite[] = [];
   private walls: (Sprite | null)[] = [];
   private barrels: Sprite[] = [];
@@ -348,14 +439,41 @@ export class TerrainView {
   private live: Texture[] = [];
   private ash: Texture[] = [];
   private wallTex = new Map<string, Texture>();
-  private bend = new Map<Tuft, number>();
+  private bend = new Float32Array(0);
 
-  build(t: Terrain, accent: string): void {
+  /** 水面全部画完；冰面在此之后继续慢慢补 */
+  get ready(): boolean {
+    return !this.water.length;
+  }
+
+  /** 推进烘焙，最多占用 budget 毫秒 */
+  step(budget: number): void {
+    if (!this.water.length && !this.ice.size) return;
+    const until = performance.now() + budget;
+    while (performance.now() < until) {
+      if (this.water.length) {
+        if (this.water[0].next().done) this.water.shift();
+        continue;
+      }
+      const next = this.ice.entries().next().value;
+      if (!next) return;
+      if (next[1].next().done) this.ice.delete(next[0]);
+    }
+  }
+
+  finish(): void {
+    for (const job of this.water) while (!job.next().done);
+    this.water = [];
+  }
+
+  build(t: Terrain, accent: string, webgl: boolean): void {
     this.root.removeChild(this.rocks.ground);
     for (const c of this.root.removeChildren()) c.destroy();
     for (const x of this.baked) x.destroy(true);
     this.baked = [];
-    this.bend.clear();
+    this.bend = new Float32Array(t.tufts.length);
+    this.water = [];
+    this.ice.clear();
     const plan = TERRAIN_BY_CHAPTER[t.chapter] || TERRAIN_BY_CHAPTER[0];
     const tex = (c: HTMLCanvasElement) => {
       const x = Texture.from(c);
@@ -369,16 +487,29 @@ export class TerrainView {
       return s;
     };
     this.pools = t.pools.map((pool) => {
-      const b = bakePool(pool, plan);
-      const mk = (c: HTMLCanvasElement) => {
-        const s = sprite(tex(c));
+      const mk = () => {
+        const s = sprite(Texture.EMPTY);
         s.position.set(pool.x, pool.y);
         s.scale.set(1 / POOL_RES);
         return s;
       };
-      const out = { pool, water: mk(b.water), shineA: mk(b.shineA), shineB: mk(b.shineB), ice: mk(b.ice) };
+      const out: PoolSprites = { pool, water: mk(), shineA: mk(), shineB: mk(), ice: mk(), iceReady: false };
       out.shineA.blendMode = "add";
       out.shineB.blendMode = "add";
+      this.water.push(
+        bakeWater(pool, plan, (c) => {
+          out.water.texture = tex(c.water);
+          out.shineA.texture = tex(c.shineA);
+          out.shineB.texture = tex(c.shineB);
+        })
+      );
+      this.ice.set(
+        out,
+        bakeIce(pool, (c) => {
+          out.ice.texture = tex(c);
+          out.iceReady = true;
+        })
+      );
       return out;
     });
     this.rocks.build(t);
@@ -388,14 +519,8 @@ export class TerrainView {
       for (let s = 0; s < CRACKS; s++) this.wallTex.set(`${w}:${s}`, tex(bakeWall(w, h, s, accent)));
       this.wallTex.set(`${w}:rubble`, tex(bakeRubble(w, h)));
     }
-    this.live = Array.from({ length: TUFT_KINDS }, (_, i) => tex(bakeTuft(i, plan, false)));
-    this.ash = Array.from({ length: TUFT_KINDS }, (_, i) => tex(bakeTuft(i, plan, true)));
-    this.tufts = t.tufts.map((g) => {
-      const s = sprite(this.live[Math.floor(g.seed * TUFT_KINDS)], 0.5, 0.8);
-      s.position.set(g.x, g.y + 14);
-      return s;
-    });
     const plug = tex(bakePlug());
+    this.buildGrass(t, plan, tex, sprite, webgl);
     this.walls = t.walls.map((w) => {
       if (w.indestructible) return null;
       if (w.plug) {
@@ -418,21 +543,41 @@ export class TerrainView {
     });
   }
 
-  sync(t: Terrain, time: number, dt: number, win: TerrainWindow, actors: readonly TerrainActor[], fxs: FxSystem, roofAlpha: (c: Cave) => number): void {
-    this.rocks.sync(time, dt, win, roofAlpha);
-    const seen = (x: number, y: number, r: number) => x + r > win.x0 && x - r < win.x1 && y + r > win.y0 && y - r < win.y1;
-    for (const p of this.pools) this.syncPool(p, time, seen, fxs);
-    t.tufts.forEach((g, i) => this.syncTuft(g, this.tufts[i], time, dt, seen, actors, fxs));
-    t.walls.forEach((w, i) => this.syncWall(w, this.walls[i], seen));
-    t.barrels.forEach((b, i) => this.syncBarrel(b, this.barrels[i], time, seen, fxs));
+  /** 八张草丛图拼成一张，整片草一次绘制 */
+  private buildGrass(t: Terrain, plan: TerrainPlan, tex: (c: HTMLCanvasElement) => Texture, sprite: (x: Texture, ax?: number, ay?: number) => Sprite, webgl: boolean): void {
+    const cells = [...Array(TUFT_KINDS * 2)].map((_, i) => bakeTuft(i % TUFT_KINDS, plan, i >= TUFT_KINDS));
+    const size = cells[0].width;
+    const [sheet, g] = canvas(size * TUFT_KINDS, size * 2);
+    cells.forEach((c, i) => g.drawImage(c, (i % TUFT_KINDS) * size, Math.floor(i / TUFT_KINDS) * size));
+    const base = tex(sheet);
+    const frames = cells.map((_, i) => new Texture({ source: base.source, frame: new Rectangle((i % TUFT_KINDS) * size, Math.floor(i / TUFT_KINDS) * size, size, size) }));
+    this.live = frames.slice(0, TUFT_KINDS);
+    this.ash = frames.slice(TUFT_KINDS);
+    this.grass = webgl ? new ShapeLayer(base, 128) : null;
+    if (this.grass) this.root.addChild(this.grass);
+    this.tufts = webgl ? [] : t.tufts.map(() => sprite(this.live[0], 0.5, 0.8));
   }
 
-  private syncPool(p: PoolSprites, time: number, seen: (x: number, y: number, r: number) => boolean, fxs: FxSystem): void {
-    const on = seen(p.pool.x, p.pool.y, p.pool.reach);
+  sync(t: Terrain, time: number, dt: number, win: TerrainWindow, actors: readonly TerrainActor[], fxs: FxSystem, roofAlpha: (c: Cave) => number): void {
+    this.rocks.sync(time, dt, win, roofAlpha);
+    for (const p of this.pools) this.syncPool(p, time, seen(win, p.pool.x, p.pool.y, p.pool.reach), fxs);
+    this.grass?.clear();
+    for (let i = 0; i < t.tufts.length; i++) this.syncTuft(i, t.tufts[i], this.tufts[i], time, dt, seen(win, t.tufts[i].x, t.tufts[i].y, TUFT), actors, fxs);
+    this.grass?.commit();
+    for (let i = 0; i < t.walls.length; i++) this.syncWall(t.walls[i], this.walls[i], win);
+    for (let i = 0; i < t.barrels.length; i++) this.syncBarrel(t.barrels[i], this.barrels[i], time, win, fxs);
+  }
+
+  private syncPool(p: PoolSprites, time: number, on: boolean, fxs: FxSystem): void {
     const frozen = Math.min(1, p.pool.iceT * 2.5);
+    if (on && frozen > 0 && !p.iceReady) {
+      const job = this.ice.get(p);
+      while (job && !job.next().done);
+      this.ice.delete(p);
+    }
     p.water.visible = on && frozen < 1;
     p.ice.visible = on && frozen > 0;
-    p.shineA.visible = p.shineB.visible = on && frozen < 1;
+    p.shineA.visible = p.shineB.visible = this.shine && on && frozen < 1;
     if (!on) return;
     p.ice.alpha = frozen;
     const live = 1 - frozen;
@@ -452,46 +597,51 @@ export class TerrainView {
     }
   }
 
-  private syncTuft(g: Tuft, s: Sprite, time: number, dt: number, seen: (x: number, y: number, r: number) => boolean, actors: readonly TerrainActor[], fxs: FxSystem): void {
-    s.visible = seen(g.x, g.y, TUFT);
-    if (!s.visible) return;
+  private syncTuft(i: number, g: Tuft, s: Sprite | undefined, time: number, dt: number, on: boolean, actors: readonly TerrainActor[], fxs: FxSystem): void {
+    if (s) s.visible = on;
+    if (!on) return;
     const kind = Math.floor(g.seed * TUFT_KINDS);
-    const tex = g.state === "ash" ? this.ash[kind] : this.live[kind];
-    if (s.texture !== tex) s.texture = tex;
     let push = 0;
     if (g.state !== "ash") {
       for (const a of actors) {
         const dx = g.x - a.x;
         const dy = g.y - a.y;
-        const reach = a.r + 26;
+        const reach = ("radius" in a ? a.radius : a.r) + 26;
         if (dx * dx + dy * dy > reach * reach) continue;
         push = (dx >= 0 ? 1 : -1) * (1.05 - Math.hypot(dx, dy) / reach) * 1.2;
         break;
       }
     }
-    const cur = this.bend.get(g) || 0;
+    const cur = this.bend[i];
     const next = cur + (push - cur) * Math.min(1, dt * (push ? 16 : 3.4));
-    if (Math.abs(next) > 0.002) this.bend.set(g, next);
-    else this.bend.delete(g);
-    s.skew.x = -(Math.sin(time * 1.5 + g.x * 0.012 + g.y * 0.006) * 0.09 + next);
-    const size = (TUFT / (TUFT * 1.5)) * (0.86 + g.seed * 0.3);
-    s.scale.set(size, size * (1 - Math.min(0.5, Math.abs(next) * 0.42)));
-    if (g.state === "burning") {
-      s.tint = 0xff8a3c;
-      const f = 0.75 + 0.25 * Math.sin(time * 23 + g.seed * 40);
-      fxs.draw("glow", "over", g.x, g.y - 4, 0, 92 * f, 92 * f, 0xff6a1f, 0.5);
-      fxs.draw("spark", "over", g.x + Math.sin(time * 11 + g.seed * 9) * 4, g.y - 12, -Math.PI / 2, 46 * f, 20, 0xffc65a, 0.9);
-      if (Math.random() < 0.05) fxs.embers(g.x, g.y - 8, 0xffa040, 1, 20);
-    } else s.tint = 0xffffff;
+    this.bend[i] = Math.abs(next) > 0.002 ? next : 0;
+    const tex = (g.state === "ash" ? this.ash : this.live)[kind];
+    const skew = -(Math.sin(time * 1.5 + g.x * 0.012 + g.y * 0.006) * 0.09 + next);
+    const w = TUFT * (0.86 + g.seed * 0.3);
+    const h = w * (1 - Math.min(0.5, Math.abs(next) * 0.42));
+    const tint = g.state === "burning" ? 0xff8a3c : 0xffffff;
+    if (this.grass) this.grass.quad(tex, g.x, g.y + 14, 0, w, h, tint, 1, 0.5, 0.8, skew);
+    else if (s) {
+      s.texture = tex;
+      s.position.set(g.x, g.y + 14);
+      s.skew.x = skew;
+      s.scale.set(w / tex.frame.width, h / tex.frame.height);
+      s.tint = tint;
+    }
+    if (g.state !== "burning") return;
+    const f = 0.75 + 0.25 * Math.sin(time * 23 + g.seed * 40);
+    fxs.draw("glow", "over", g.x, g.y - 4, 0, 92 * f, 92 * f, 0xff6a1f, 0.5);
+    fxs.draw("spark", "over", g.x + Math.sin(time * 11 + g.seed * 9) * 4, g.y - 12, -Math.PI / 2, 46 * f, 20, 0xffc65a, 0.9);
+    if (Math.random() < 0.05) fxs.embers(g.x, g.y - 8, 0xffa040, 1, 20);
   }
 
-  private syncWall(w: Wall, s: Sprite | null, seen: (x: number, y: number, r: number) => boolean): void {
+  private syncWall(w: Wall, s: Sprite | null, win: TerrainWindow): void {
     if (!s) return;
     if (w.plug) {
       s.visible = wallAlive(w);
       return;
     }
-    s.visible = seen(w.x + w.w / 2, w.y + w.h / 2, 80);
+    s.visible = seen(win, w.x + w.w / 2, w.y + w.h / 2, 80);
     if (!s.visible) return;
     const alive = wallAlive(w);
     const stage = alive ? Math.min(CRACKS - 1, Math.floor((1 - w.hp / w.maxHp) * CRACKS)) : 0;
@@ -501,8 +651,8 @@ export class TerrainView {
     s.position.set(w.x - WALL_PAD + (Math.random() - 0.5) * j, w.y - WALL_PAD - WALL_RISE * 0.5 + (Math.random() - 0.5) * j);
   }
 
-  private syncBarrel(b: Barrel, s: Sprite, time: number, seen: (x: number, y: number, r: number) => boolean, fxs: FxSystem): void {
-    s.visible = !b.dead && seen(b.x, b.y, BARREL_SIZE);
+  private syncBarrel(b: Barrel, s: Sprite, time: number, win: TerrainWindow, fxs: FxSystem): void {
+    s.visible = !b.dead && seen(win, b.x, b.y, BARREL_SIZE);
     if (!s.visible) return;
     const lit = b.fuse > 0;
     const pulse = lit ? 0.6 + 0.4 * Math.sin(time * 46) : 0.24 + 0.08 * Math.sin(time * 3 + b.id);

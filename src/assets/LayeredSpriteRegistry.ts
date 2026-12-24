@@ -1,9 +1,12 @@
 import { Texture } from "pixi.js";
 import { SNAKE_IDS, type SnakeId } from "../config/snakes";
-import { BASE_WEAPON_IDS, EVOS, type WeaponId } from "../config/weapons";
+import { BASE_WEAPON_IDS, EVOS } from "../config/weapons";
 import { drawBoss, drawCutin, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
 import { drawEnemy, drawFloorTile, drawHazardSprite, drawPickup, drawSegmentPart, ENEMY_TYPES } from "./proceduralWorld";
 import { assetBase } from "./assetUrl";
+
+/** 构建时写入的原画清单，省掉一次启动请求 */
+const PRESENT: ReadonlySet<string> = new Set(__PRESENT_ASSETS__);
 
 export const V2_ENEMIES = [
   "grunt", "runner", "shooter", "splitter", "mini", "tank", "bomber", "ghost",
@@ -65,14 +68,6 @@ export const REQUIRED_HANDDRAWN = [
   ...V10_VFX.map((id) => `vfx/${id}`),
 ] as const;
 
-export const CRITICAL_HOME_KEYS = [
-  "bg/title_emblem",
-  "bg/hangar_hero",
-  ...V5_PORTRAITS.map((id) => `portraits/${id}`),
-  "medals/medal_daily",
-  ...V10_PROTO_MEDALS.map((id) => `medals/${id}`),
-] as const;
-
 const ALIAS: Record<string, string> = {
   "pickups/gem": "pickups/xp",
   "floors/0": "tiles/ch1_neon",
@@ -86,167 +81,128 @@ const ALIAS: Record<string, string> = {
   "hazards/supply": "hazards/supply_station",
 };
 
+const ALIAS_OF = new Map<string, string[]>();
+for (const [from, to] of Object.entries(ALIAS)) ALIAS_OF.set(to, [...(ALIAS_OF.get(to) || []), from]);
+
+/** combat：第一波会用到；later：后续章节与首领；page：只给页面元素用，进不了 WebGL。 */
+export type AssetTier = "combat" | "later" | "page";
+
+export interface AssetSpec {
+  key: string;
+  tier: AssetTier;
+  draw: () => HTMLCanvasElement;
+  /** 原画不在清单里时直接跳过，不画占位图 */
+  optional: boolean;
+}
+
+/** 同一档内按数组顺序下载，越靠前越早用到。 */
+export function assetPlan(): AssetSpec[] {
+  const list: AssetSpec[] = [];
+  const add = (tier: AssetTier, key: string, draw: () => HTMLCanvasElement, optional = true) => list.push({ key, tier, draw, optional });
+  const relic = () => drawPickup("relic");
+  const crate = () => drawPickup("crate");
+
+  for (const id of SNAKE_IDS) add("combat", `heads/${id}`, () => drawHead(id), false);
+  for (const kind of ["normal", "weapon", "heavy", "ultimate"] as const) add("combat", `hulls/${kind}`, () => drawHull(kind), false);
+  V2_TILES.forEach((id, i) => add(i === 0 ? "combat" : "later", `tiles/${id}`, () => drawFloorTile(i), false));
+  for (const id of BASE_WEAPON_IDS) add("combat", `turrets/${id}`, () => drawTurret(id), false);
+  for (const type of ENEMY_TYPES) add("combat", `enemies/${type}`, () => drawEnemy(type), false);
+  for (const kind of V2_PICKUPS) add("combat", `pickups/${kind}`, () => drawPickup(kind), false);
+  for (const kind of V2_SEGMENTS) add("combat", `segments/${kind}`, () => drawSegmentPart(kind === "seg_joint" ? "seg_joint" : "tail_thruster"));
+  for (const kind of ["damage", "paralyzed"] as const) add("combat", `overlays/${kind}`, () => drawOverlay(kind), false);
+  for (const kind of V4_PROJECTILES) add("combat", `projectiles/${kind}`, crate);
+  V2_HAZARDS.forEach((kind) => {
+    const art = kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";
+    add(kind === "boost_pad" || kind === "supply_station" ? "combat" : "later", `hazards/${kind}`, () => drawHazardSprite(art), false);
+  });
+  V4_DECALS.forEach((kind, i) => add(i === 0 ? "combat" : "later", `decals/${kind}`, () => drawFloorTile(0)));
+  V8_PROPS.forEach((kind, i) => add(i === 0 ? "combat" : "later", `props/${kind}`, crate));
+  for (const kind of V3_VFX) add("combat", `vfx/${kind}`, relic);
+  for (const kind of V5_VFX_HI) add(kind === "boss_warning_emblem" ? "later" : "combat", `vfx_hi/${kind}`, relic);
+
+  for (const kind of V4_AURAS) add("later", `auras/${kind}`, relic);
+  for (const kind of V9_VFX) add("later", `vfx/${kind}`, relic);
+  for (const kind of V3_PROPS) add("later", `props/${kind}`, crate);
+  ["beetle", "furnace", "void", "python", "abyss"].forEach((id, i) => add("later", `bosses/${id}`, () => drawBoss(i), false));
+  for (const kind of V3_PARTS) add("later", `boss_parts/${kind}`, crate);
+  for (const kind of V10_VFX) add("later", `vfx/${kind}`, relic);
+  V3_BOSSES_P2.forEach((kind, i) => add("later", `bosses_p2/${kind}`, () => drawBoss(i)));
+  for (const e of EVOS) add("later", `turrets/${e.to}`, () => drawTurret(e.to), false);
+
+  for (const kind of V5_PORTRAITS) add("page", `portraits/${kind}`, () => drawHead("neon"));
+  add("page", "bg/title_emblem", () => drawFloorTile(0));
+  for (const kind of [...V10_PROTO_MEDALS, ...V8_MEDALS, ...V9_MEDALS]) add("page", `medals/${kind}`, relic);
+  for (const id of SNAKE_IDS) add("page", `cutins/${id}`, () => drawCutin(id), false);
+  add("page", "bg/hangar_hero", () => drawFloorTile(0));
+  for (const kind of V7_ZONES) add("page", `zones/${kind}`, () => drawFloorTile(0));
+  for (const kind of V9_CUTINS) add("page", `cutins/${kind}`, () => drawCutin("neon"));
+  for (const kind of V4_CUTINS) add("page", `boss_cutins/${kind}`, () => drawCutin("neon"));
+  for (const kind of V6_MEDALS) add("page", `medals/${kind}`, relic);
+  for (const kind of V7_BANNERS) add("page", `bg/${kind}`, () => drawFloorTile(0));
+  return list;
+}
+
+const LANES: Record<AssetTier, number> = { combat: 12, later: 6, page: 4 };
+
 export class LayeredSpriteRegistry {
   textures = new Map<string, Texture>();
   source = new Map<string, "file" | "procedural">();
   images = new Map<string, CanvasImageSource>();
-  private present = new Set<string>();
-  private baseUrl = assetBase();
-  criticalReady = false;
-  deferredReady = false;
-  private deferredPromise: Promise<void> | null = null;
+  /** 每张战斗贴图就绪时回调，用来提前上传显存 */
+  onTexture: ((key: string, tex: Texture) => void) | null = null;
+  private readonly plan = assetPlan();
+  private readonly specs = new Map(this.plan.map((s) => [s.key, s]));
+  private readonly left: Record<AssetTier, number> = { combat: 0, later: 0, page: 0 };
+  private readonly stubs = new Map<string, Texture>();
+  private readonly pages: HTMLImageElement[] = [];
+  private loading: Promise<void> | null = null;
+  private worldDone!: () => void;
+  /** 战场贴图全部就绪 */
+  readonly worldReady = new Promise<void>((resolve) => (this.worldDone = resolve));
 
-  async load(baseUrl = assetBase()): Promise<void> {
-    await this.loadCritical(baseUrl);
-    await this.loadDeferred();
+  constructor(private readonly present: ReadonlySet<string> = PRESENT, private readonly baseUrl = assetBase()) {
+    for (const s of this.plan) this.left[s.tier]++;
   }
 
-  async loadCritical(baseUrl = assetBase()): Promise<void> {
-    this.baseUrl = baseUrl;
-    this.present = await loadPresent(`${baseUrl}present.json`);
-    const jobs: Promise<void>[] = [];
-    jobs.push(this.loadOptional("bg/hangar_hero", `${baseUrl}bg/hangar_hero.png`, () => drawFloorTile(0)));
-    jobs.push(this.loadOptional("bg/title_emblem", `${baseUrl}bg/title_emblem.png`, () => drawFloorTile(0)));
-    for (const kind of V5_PORTRAITS) {
-      jobs.push(this.loadOptional(`portraits/${kind}`, `${baseUrl}portraits/${kind}.png`, () => drawHead("neon")));
-    }
-    jobs.push(this.loadOptional("medals/medal_daily", `${baseUrl}medals/medal_daily.png`, () => drawPickup("relic")));
-    for (const kind of V10_PROTO_MEDALS) {
-      jobs.push(this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const id of SNAKE_IDS) {
-      jobs.push(this.loadOrDraw(`heads/${id}`, `${baseUrl}heads/${id}.png`, () => drawHead(id)));
-    }
-    await Promise.all(jobs);
-    this.applyAliases();
-    this.criticalReady = true;
-  }
-
-  async loadDeferred(): Promise<void> {
-    if (this.deferredReady) return;
-    if (this.deferredPromise) return this.deferredPromise;
-    this.deferredPromise = this.loadDeferredNow();
-    return this.deferredPromise;
+  /** 按 combat → later → page 依次下载；重复调用返回同一个 Promise。 */
+  load(): Promise<void> {
+    this.loading ??= (async () => {
+      for (const tier of ["combat", "later", "page"] as const) {
+        const queue = this.plan.filter((s) => s.tier === tier);
+        const lane = async () => {
+          for (let spec = queue.shift(); spec; spec = queue.shift()) {
+            await this.fetchOne(spec);
+            this.left[tier]--;
+          }
+        };
+        await Promise.all(Array.from({ length: LANES[tier] }, lane));
+        if (tier === "later") this.worldDone();
+      }
+    })();
+    return this.loading;
   }
 
   isCombatReady(): boolean {
-    return this.deferredReady;
+    return this.left.combat === 0;
+  }
+
+  /** 所有会画进战场的贴图都齐了 */
+  isWorldReady(): boolean {
+    return this.left.combat + this.left.later === 0;
   }
 
   isFullyReady(): boolean {
-    return this.criticalReady && this.deferredReady;
+    return this.isWorldReady() && this.left.page === 0;
   }
 
-  private async loadDeferredNow(): Promise<void> {
-    const baseUrl = this.baseUrl;
-    const jobs: Array<() => Promise<void>> = [];
-    for (const id of SNAKE_IDS) {
-      jobs.push(() => this.loadOrDraw(`cutins/${id}`, `${baseUrl}cutins/${id}.png`, () => drawCutin(id)));
-    }
-    for (const kind of ["normal", "heavy", "weapon", "ultimate"] as const) {
-      jobs.push(() => this.loadOrDraw(`hulls/${kind}`, `${baseUrl}hulls/${kind}.png`, () => drawHull(kind)));
-    }
-    jobs.push(() => this.loadOrDraw("overlays/damage", `${baseUrl}overlays/damage.png`, () => drawOverlay("damage")));
-    jobs.push(() => this.loadOrDraw("overlays/paralyzed", `${baseUrl}overlays/paralyzed.png`, () => drawOverlay("paralyzed")));
-    const turrets: WeaponId[] = [...BASE_WEAPON_IDS, ...EVOS.map((e) => e.to)];
-    for (const id of turrets) {
-      jobs.push(() => this.loadOrDraw(`turrets/${id}`, `${baseUrl}turrets/${id}.png`, () => drawTurret(id)));
-    }
-    const bosses = ["beetle", "furnace", "void", "python", "abyss"];
-    for (let i = 0; i < 5; i++) {
-      jobs.push(() => this.loadOrDraw(`bosses/${bosses[i]}`, `${baseUrl}bosses/${bosses[i]}.png`, () => drawBoss(i)));
-    }
-    for (const type of ENEMY_TYPES) {
-      jobs.push(() => this.loadOrDraw(`enemies/${type}`, `${baseUrl}enemies/${type}.png`, () => drawEnemy(type)));
-    }
-    for (const kind of ["gem", "coin", "apple", "crate"] as const) {
-      jobs.push(() => this.loadOrDraw(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind)));
-    }
-    for (const kind of V2_PICKUPS) {
-      jobs.push(() => this.loadOptional(`pickups/${kind}`, `${baseUrl}pickups/${kind}.png`, () => drawPickup(kind === "xp" ? "gem" : kind)));
-    }
-    for (let i = 0; i < 4; i++) {
-      jobs.push(() => this.loadOrDraw(`floors/${i}`, `${baseUrl}floors/${i}.png`, () => drawFloorTile(i)));
-    }
-    for (let i = 0; i < V2_TILES.length; i++) {
-      jobs.push(() => this.loadOptional(`tiles/${V2_TILES[i]}`, `${baseUrl}tiles/${V2_TILES[i]}.png`, () => drawFloorTile(i)));
-    }
-    for (const kind of ["boost", "vent", "gate", "tower"] as const) {
-      jobs.push(() => this.loadOrDraw(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(kind)));
-    }
-    for (const kind of V2_HAZARDS) {
-      const fallback = kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";
-      jobs.push(() => this.loadOptional(`hazards/${kind}`, `${baseUrl}hazards/${kind}.png`, () => drawHazardSprite(fallback)));
-    }
-    for (const kind of V2_SEGMENTS) {
-      jobs.push(() => this.loadOptional(`segments/${kind}`, `${baseUrl}segments/${kind}.png`, () => drawSegmentPart(kind === "seg_joint" ? "seg_joint" : "tail_thruster")));
-    }
-    for (const kind of V3_BOSSES_P2) {
-      jobs.push(() => this.loadOptional(`bosses_p2/${kind}`, `${baseUrl}bosses_p2/${kind}.png`, () => drawBoss(V3_BOSSES_P2.indexOf(kind))));
-    }
-    for (const kind of V3_PARTS) {
-      jobs.push(() => this.loadOptional(`boss_parts/${kind}`, `${baseUrl}boss_parts/${kind}.png`, () => drawPickup("crate")));
-    }
-    for (const kind of V3_VFX) {
-      jobs.push(() => this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V3_PROPS) {
-      jobs.push(() => this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
-    }
-    for (const kind of V4_CUTINS) {
-      jobs.push(() => this.loadOptional(`boss_cutins/${kind}`, `${baseUrl}boss_cutins/${kind}.png`, () => drawCutin("neon")));
-    }
-    for (const kind of V4_AURAS) {
-      jobs.push(() => this.loadOptional(`auras/${kind}`, `${baseUrl}auras/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V4_DECALS) {
-      jobs.push(() => this.loadOptional(`decals/${kind}`, `${baseUrl}decals/${kind}.png`, () => drawFloorTile(0)));
-    }
-    for (const kind of V4_PROJECTILES) {
-      jobs.push(() => this.loadOptional(`projectiles/${kind}`, `${baseUrl}projectiles/${kind}.png`, () => drawPickup("crate")));
-    }
-    for (const kind of V5_VFX_HI) {
-      jobs.push(() => this.loadOptional(`vfx_hi/${kind}`, `${baseUrl}vfx_hi/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V6_MEDALS) {
-      jobs.push(() => this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V7_ZONES) {
-      jobs.push(() => this.loadOptional(`zones/${kind}`, `${baseUrl}zones/${kind}.png`, () => drawFloorTile(0)));
-    }
-    for (const kind of V7_BANNERS) {
-      jobs.push(() => this.loadOptional(`bg/${kind}`, `${baseUrl}bg/${kind}.png`, () => drawFloorTile(0)));
-    }
-    for (const kind of V8_PROPS) {
-      jobs.push(() => this.loadOptional(`props/${kind}`, `${baseUrl}props/${kind}.png`, () => drawPickup("crate")));
-    }
-    for (const kind of V8_MEDALS) {
-      if (kind === "medal_daily") continue;
-      jobs.push(() => this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V9_VFX) {
-      jobs.push(() => this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V9_MEDALS) {
-      jobs.push(() => this.loadOptional(`medals/${kind}`, `${baseUrl}medals/${kind}.png`, () => drawPickup("relic")));
-    }
-    for (const kind of V9_CUTINS) {
-      jobs.push(() => this.loadOptional(`cutins/${kind}`, `${baseUrl}cutins/${kind}.png`, () => drawCutin("neon")));
-    }
-    for (const kind of V10_VFX) {
-      jobs.push(() => this.loadOptional(`vfx/${kind}`, `${baseUrl}vfx/${kind}.png`, () => drawPickup("relic")));
-    }
-    const batch = 8;
-    for (let i = 0; i < jobs.length; i += batch) {
-      await Promise.all(jobs.slice(i, i + batch).map((job) => job()));
-      await idleYield();
-    }
-    this.applyAliases();
-    this.deferredReady = true;
+  progress(tiers: readonly AssetTier[]): number {
+    const total = this.plan.filter((s) => tiers.includes(s.tier)).length;
+    return total ? 1 - tiers.reduce((n, t) => n + this.left[t], 0) / total : 1;
   }
 
+  /** 还没下载完时先给手绘占位图，绝不返回白块。 */
   get(key: string): Texture {
-    return this.textures.get(key) || Texture.WHITE;
+    return this.textures.get(key) || this.stub(key);
   }
 
   image(key: string): CanvasImageSource | null {
@@ -261,90 +217,57 @@ export class LayeredSpriteRegistry {
     return this.source.get(key) === "file";
   }
 
-  private applyAliases(): void {
-    for (const [from, to] of Object.entries(ALIAS)) {
-      if (this.source.get(to) === "file") {
-        const tex = this.textures.get(to);
-        const img = this.images.get(to);
-        if (tex && img) {
-          this.textures.set(from, tex);
-          this.images.set(from, img);
-          this.source.set(from, "file");
-        }
-      }
-    }
+  private stub(key: string): Texture {
+    const hit = this.stubs.get(key);
+    if (hit) return hit;
+    const spec = this.specs.get(ALIAS[key] || key);
+    const tex = spec ? Texture.from(spec.draw()) : Texture.EMPTY;
+    this.stubs.set(key, tex);
+    return tex;
   }
 
-  private presentHas(rel: string): boolean {
-    return this.present.has(rel) || this.present.has(`webp/${rel}`);
+  private urlOf(key: string): string | null {
+    for (const rel of [`${key}.webp`, `webp/${key}.webp`, `${key}.png`, `webp/${key}.png`]) if (this.present.has(rel)) return this.baseUrl + rel;
+    return null;
   }
 
-  private fileUrl(baseUrl: string, rel: string): string {
-    if (this.present.has(rel)) return `${baseUrl}${rel}`;
-    if (this.present.has(`webp/${rel}`)) return `${baseUrl}webp/${rel}`;
-    return `${baseUrl}${rel}`;
-  }
-
-  private async loadOptional(key: string, url: string, draw: () => HTMLCanvasElement): Promise<void> {
-    const relPng = key + ".png";
-    const relWebp = key + ".webp";
-    if (!this.presentHas(relWebp) && !this.presentHas(relPng)) return;
-    await this.loadOrDraw(key, url, draw);
-  }
-
-  private async loadOrDraw(key: string, url: string, draw: () => HTMLCanvasElement): Promise<void> {
-    const relPng = key + ".png";
-    const relWebp = key + ".webp";
-    const alias = ALIAS[key];
-    const baseUrl = url.slice(0, url.lastIndexOf(key));
-    let file: { tex: Texture; image: CanvasImageSource } | null = null;
-    if (this.presentHas(relWebp)) file = await tryLoad(this.fileUrl(baseUrl, relWebp));
-    else if (this.presentHas(relPng)) file = await tryLoad(this.fileUrl(baseUrl, relPng));
-    else if (alias) {
-      if (this.presentHas(alias + ".webp")) file = await tryLoad(this.fileUrl(baseUrl, alias + ".webp"));
-      else if (this.presentHas(alias + ".png")) file = await tryLoad(this.fileUrl(baseUrl, alias + ".png"));
-    }
-    if (file) {
-      this.textures.set(key, file.tex);
-      this.images.set(key, file.image);
-      this.source.set(key, "file");
+  private async fetchOne(spec: AssetSpec): Promise<void> {
+    const url = this.urlOf(spec.key);
+    if (!url && spec.optional) return;
+    if (spec.tier === "page") {
+      if (url && (await this.fetchPage(url))) this.source.set(spec.key, "file");
       return;
     }
-    const canvas = draw();
-    const tex = Texture.from(canvas);
-    this.textures.set(key, tex);
-    this.images.set(key, canvas);
-    this.source.set(key, "procedural");
+    const image = url ? (await tryLoad(url)) || (await tryLoad(url)) : null;
+    const art = image || spec.draw();
+    const tex = Texture.from(art);
+    for (const key of [spec.key, ...(ALIAS_OF.get(spec.key) || [])]) {
+      this.textures.set(key, tex);
+      this.images.set(key, art);
+      this.source.set(key, image ? "file" : "procedural");
+    }
+    this.onTexture?.(spec.key, tex);
+  }
+
+  private fetchPage(url: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.fetchPriority = "low";
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = url;
+      this.pages.push(img);
+    });
   }
 }
 
-async function idleYield(): Promise<void> {
-  await new Promise<void>((resolve) => {
-    const ric = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
-    if (typeof ric === "function") ric(() => resolve(), { timeout: 48 });
-    else setTimeout(resolve, 0);
-  });
-}
-
-async function loadPresent(url: string): Promise<Set<string>> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return new Set();
-    const list = (await res.json()) as string[];
-    return new Set(list);
-  } catch {
-    return new Set();
-  }
-}
-
-async function tryLoad(url: string): Promise<{ tex: Texture; image: CanvasImageSource } | null> {
+async function tryLoad(url: string): Promise<ImageBitmap | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
     const blob = await res.blob();
     if (blob.type && !blob.type.startsWith("image/") && blob.type !== "application/octet-stream") return null;
-    const bmp = await createImageBitmap(blob);
-    return { tex: Texture.from(bmp), image: bmp };
+    return await createImageBitmap(blob);
   } catch {
     return null;
   }

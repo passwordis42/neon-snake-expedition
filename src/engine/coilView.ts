@@ -37,7 +37,7 @@ export function drawCoil(g: Game): void {
   const blink = low && Math.sin(g.time * 24) > 0;
   const color = low ? (blink ? 0xffffff : RED) : c.s.hp < 0.6 ? AMBER : CYAN;
   const R = c.r;
-  g.fxs.draw("bubble", "over", h.x, h.y, 0, R * 2.3, R * 2.3, low ? RED : CYAN, low ? 0.34 + (blink ? 0.2 : 0) : 0.36);
+  if (g.quality.profile.softGlow) g.fxs.draw("bubble", "over", h.x, h.y, 0, R * 2.3, R * 2.3, low ? RED : CYAN, low ? 0.34 + (blink ? 0.2 : 0) : 0.36);
   d.circle(h.x, h.y, R).stroke({ width: 8, color: 0x05060c, alpha: 0.6 });
   g.strokeArc(d, h.x, h.y, R, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.01, c.s.hp), { width: 6, color, alpha: 1 });
   if (low) {
@@ -73,8 +73,8 @@ export function drawCoil(g: Game): void {
   const tip = Math.max(from + 26, reach);
   const w = 9 + level * 3;
   d.moveTo(h.x + cs * from, h.y + sn * from).lineTo(h.x + cs * tip, h.y + sn * tip).stroke({ width: w + 5, color: 0x05060c, alpha: 0.4 });
-  const flow = (g.time * 2.4) % 1;
-  for (let r = from + flow * 30; r < tip; r += 30) {
+  // 起点最多退到 tip，保证箭头至少有一个
+  for (let r = Math.min(tip, from + ((g.time * 2.4) % 1) * 30); r <= tip; r += 30) {
     const bx = h.x + cs * r;
     const by = h.y + sn * r;
     d.moveTo(bx - cs * w - sn * w, by - sn * w + cs * w).lineTo(bx, by).lineTo(bx - cs * w + sn * w, by - sn * w - cs * w);

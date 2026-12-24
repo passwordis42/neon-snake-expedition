@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite } from "pixi.js";
+import { Application, Container, RendererType, Sprite } from "pixi.js";
 import { LayeredSpriteRegistry } from "../assets/LayeredSpriteRegistry";
 import { APPLE, ARENA, MOVE, RAM, SUBGUN } from "../config/movement";
 import {
@@ -45,7 +45,7 @@ import {
 } from "../config/weapons";
 import { mulberry32 } from "../gameplay/r8";
 import { BRACE, GAS, ROCK } from "../config/caves";
-import { caveAt, layoutRocks, type RockLayout } from "../gameplay/caves";
+import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
 import { drawCoil } from "./coilView";
 import { bossExtra, drawFoeTells, separateFoes, updateFoe, updateStrikes, type FoeMind, type Spiral, type Strike } from "./foes";
@@ -54,7 +54,7 @@ import { ARMORY, BOSS_EXTRA, DIRECTOR, FOE, DRAFT, PACTS, THREAT, threatDmg, thr
 import type { CombatToastKind, FirstToastKind } from "../config/r14";
 import { Tactics, type FoeNav } from "./tactics";
 import { TerrainMap } from "./terrainMap";
-import { TerrainView } from "./terrainView";
+import { TerrainView, type TerrainActor } from "./terrainView";
 import { ArenaView } from "./arenaView";
 import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
@@ -330,6 +330,10 @@ import { angDiff, circlesHit, clamp, dist, pick, rnd, segDist } from "../gamepla
 import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
 import { Input } from "./input";
+import { beginPen, commitPen, penLayer, type Pen, type PenLayer } from "./shapes";
+import { SpriteBook } from "./spriteBook";
+import { patchHtml } from "./htmlPatch";
+import { Quality, QUALITY_NAME, type QualitySetting } from "./quality";
 import { segIcon, snakeIcon, svgIcon, synergyIcon, weaponIcon } from "../ui/icons";
 import { chipIcon } from "../ui/chipIcons";
 import { drawHead, drawHull, drawTurret } from "../assets/procedural";
@@ -651,6 +655,21 @@ const FOE_SKIN: Record<string, { tex: string; tint: number }> = {
 /** 弹道会被护墙挡下的武器：索敌时跳过墙后的目标 */
 const DIRECT_FIRE = new Set<WeaponId>(["blaster", "shotgun", "flamer", "dragon", "frost", "sniper", "stormgun", "missile", "cluster"]);
 
+/** 要用到渲染器的操作，渲染器就绪前先记下，就绪后补做 */
+const ENGINE_ACTS = new Set(["start", "dailyStart", "endlessHome"]);
+const WAVE_GATE_MS = 15000;
+
+/** 条形宽度保留一位小数，看不出的变化不去碰 DOM */
+const barPct = (v: number) => Math.round(v * 10) / 10;
+
+/** 等到浏览器真正画完一帧；后台标签页不触发 rAF，用定时器兜底。 */
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 120);
+    requestAnimationFrame(() => setTimeout(resolve));
+  });
+}
+
 const $ = (id: string) => document.getElementById(id)!;
 
 export class Game {
@@ -666,15 +685,17 @@ export class Game {
   terrainView = new TerrainView();
   tactics = new Tactics();
   terrainMap = new TerrainMap();
+  private grassActors: TerrainActor[] = [];
+  private roofAlpha = (c: Cave) => this.tactics.roofAlpha(this, c);
   /** 蛇头所在的地形，决定移速、转向和隐蔽 */
   footing: Footing = { pool: null, ice: false, hidden: false };
   splashT = 0;
-  weatherFx = new Graphics();
-  fx = new Graphics();
-  dangerFx = new Graphics();
-  headMark = new Graphics();
+  weatherFx!: PenLayer;
+  fx!: PenLayer;
+  dangerFx!: PenLayer;
+  headMark!: PenLayer;
   actorLayer = new Container();
-  fxTop = new Graphics();
+  fxTop!: PenLayer;
   reticleLayer = new Container();
   reticleSprites = new Map<string, Sprite>();
   weather = new WeatherPool(WEATHER.cap);
@@ -741,7 +762,7 @@ export class Game {
   banner = "";
   bannerT = 0;
   cutin: { title: string; sub: string; color: string; t: number; snake: SnakeId } | null = null;
-  sprites = new Map<string, Sprite>();
+  sprites = new SpriteBook(this.actorLayer, (key) => this.registry.get(key));
   hudTick = 0;
   shopSel = -1;
   dragFrom = -1;
@@ -791,6 +812,14 @@ export class Game {
   evoOpen = false;
   codexTab: "weapons" | "chips" | "enemies" | "bosses" | "snakes" = "weapons";
   settings: GameSettings = loadSettings();
+  quality = new Quality();
+  engineReady = false;
+  waveGateUntil = 0;
+  goLocked = false;
+  hudEls: Record<"tl" | "tc" | "combo" | "map" | "bc", HTMLElement> | null = null;
+  /** 待预热的贴图和敌人外观，趁空闲逐个上传显存 */
+  warmJobs: (() => void)[] = [];
+  queuedAct: { act: string; arg: string } | null = null;
   achToast: { text: string; html?: string; t: number } | null = null;
   achFilter: "all" | "done" | "todo" = "all";
   pendingHyper = false;
@@ -833,19 +862,88 @@ export class Game {
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
     this.applySettings();
+    this.viewW = window.innerWidth;
+    this.viewH = window.innerHeight;
+    document.documentElement.classList.toggle("touch-ui", this.isTouchUi());
+    document.documentElement.style.setProperty("--hangar", `url("${new URL(assetUrl("bg/hangar_hero.webp"), document.baseURI).href}")`);
+    this.bindUi();
+    this.audio.bindUnlock();
+    this.showMenu();
+    this.audio.playBgm("menu");
+    this.hideSplash();
+    this.registry.onTexture = (key, tex) => {
+      this.warmJobs.push(() => this.app.renderer.texture.initSource(tex.source));
+      if (key.startsWith("tiles/")) this.arenaView.invalidate();
+      this.syncAssetBar();
+    };
+    const assets = this.registry.load();
+    void this.registry.worldReady.then(() => this.queueFoeSkins());
+    // 菜单先画出来再建渲染器，建渲染器会占住主线程几百毫秒
+    await nextPaint();
+    await this.bootRenderer();
+    this.exposeDebug();
+    const queued = this.queuedAct;
+    this.queuedAct = null;
+    this.engineReady = true;
+    this.applyQuality();
+    if (queued) this.onAct(queued.act, queued.arg);
+    void assets.then(() => import("../styles/font-full.css"));
+  }
+
+  /** 敌人的描边外观和受击白影原本在第一次出场时才画，提前画好并上传 */
+  queueFoeSkins(): void {
+    const warm = (e: Pick<Enemy, "type" | "kind" | "boss" | "color" | "p2">) => {
+      const foe = e as Enemy;
+      this.warmJobs.push(() => {
+        const tex = this.enemyTexKey(foe);
+        const up = (key: string) => this.registry.textures.has(key) && this.app.renderer.texture.initSource(this.registry.textures.get(key)!.source);
+        up(this.foeSkin(foe, tex).key);
+        up(this.whiteOf(tex));
+      });
+    };
+    for (const [type, d] of Object.entries(ENEMY)) warm({ type: type as Enemy["type"], kind: 0, boss: false, color: d.color, p2: false });
+    BOSSES.forEach((b, kind) => {
+      for (const p2 of [false, true]) warm({ type: "boss" as Enemy["type"], kind, boss: true, color: b.color, p2 });
+    });
+  }
+
+  /** 战斗中一帧只做一件，菜单和过场里多做一些 */
+  tickWarm(): void {
+    const until = performance.now() + (this.state === "play" ? 0 : 5);
+    do this.warmJobs.shift()?.();
+    while (this.warmJobs.length && performance.now() < until);
+  }
+
+  hideSplash(): void {
+    const el = document.getElementById("splash");
+    if (!el) return;
+    el.classList.add("gone");
+    setTimeout(() => el.remove(), 220);
+  }
+
+  async bootRenderer(): Promise<void> {
     await this.app.init({
       resizeTo: window,
       background: 0x07060d,
-      antialias: true,
+      // 矢量特效自己做边缘柔化，精灵贴图自带透明边，不需要多重采样
+      antialias: false,
       autoDensity: true,
-      resolution: Math.min(2, window.devicePixelRatio || 1),
+      resolution: this.quality.resolution(window.devicePixelRatio || 1),
+      // 默认闲置一分钟就卸载显存，首领和章节贴图会在战斗中途重新上传
+      gcMaxUnusedTime: 30 * 60 * 1000,
     });
     $("stage").appendChild(this.app.canvas);
     this.world.addChild(this.arenaView.root);
     this.world.addChild(this.terrainView.root);
+    const webgl = this.app.renderer.type === RendererType.WEBGL;
+    this.fxs.init(webgl);
+    this.weatherFx = penLayer(this.fxs.atlas, webgl);
+    this.fx = penLayer(this.fxs.atlas, webgl);
+    this.dangerFx = penLayer(this.fxs.atlas, webgl);
+    this.headMark = penLayer(this.fxs.atlas, webgl, 256);
+    this.fxTop = penLayer(this.fxs.atlas, webgl, 64);
     this.world.addChild(this.weatherFx);
     this.world.addChild(this.fx);
-    this.fxs.init();
     this.world.addChild(this.fxs.under);
     this.world.addChild(this.actorLayer);
     this.world.addChild(this.terrainView.roof);
@@ -855,20 +953,11 @@ export class Game {
     this.app.stage.addChild(this.world);
     this.app.stage.addChild(this.fxTop);
     this.app.stage.addChild(this.reticleLayer);
-    await this.registry.loadCritical();
-    this.ensureFloor(0);
     this.app.canvas.addEventListener("webglcontextrestored", () => this.arenaView.invalidate());
-    document.documentElement.style.setProperty("--hangar", `url("${new URL(assetUrl("bg/hangar_hero.webp"), document.baseURI).href}")`);
     this.input.attach(this.app.canvas);
-    this.bindUi();
-    this.audio.bindUnlock();
-    this.showMenu();
-    this.audio.playBgm("menu");
-    this.scheduleAssetWarmup();
     this.last = performance.now();
     document.getElementById("bossCutin")?.addEventListener("click", () => this.skipBossCutin());
     this.app.ticker.add(() => this.frame());
-    this.exposeDebug();
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => this.resize());
     document.addEventListener("visibilitychange", () => this.onVisibilityChange());
@@ -954,6 +1043,7 @@ export class Game {
   }
 
   bindUi(): void {
+    this.bindInspect();
     $("pauseBtn").onclick = () => this.togglePause();
     $("soundBtn").onclick = () => {
       this.save.data.sound = !this.save.data.sound;
@@ -1182,8 +1272,13 @@ export class Game {
   frame(): void {
     const now = performance.now();
     const real = Math.min(0.05, (now - this.last) / 1000);
+    if (this.state === "play" && this.quality.sample(now - this.last)) this.applyQuality();
     this.last = now;
     this.hitstop.gate = Math.max(0, this.hitstop.gate - real);
+    // 开战后只留很小的预算补冰面，开战前尽快把水面画完
+    this.terrainView.step(this.state === "play" ? 1.5 : 7);
+    if (this.goLocked) this.syncAssetBar();
+    if (this.warmJobs.length) this.tickWarm();
     if (this.hitstop.left > 0) {
       this.hitstop.left = Math.max(0, this.hitstop.left - real);
       this.fxs.tick(real * 0.2);
@@ -2976,7 +3071,7 @@ export class Game {
     this.terrain = layoutTerrain(chapter, rng, keep, rocks);
     this.tactics.reset();
     this.footing = { pool: null, ice: false, hidden: false };
-    this.terrainView.build(this.terrain, CHAPTERS[chapter].accent);
+    this.terrainView.build(this.terrain, CHAPTERS[chapter].accent, this.app.renderer.type === RendererType.WEBGL);
   }
 
   /** 机关和危险区避开岩体与山洞，挪到最近的空地。 */
@@ -3262,8 +3357,11 @@ export class Game {
   drawTerrain(): void {
     const hw = this.viewW / (2 * this.zoom);
     const hh = this.viewH / (2 * this.zoom);
-    const actors = [...(this.run?.segs || []).map((s) => ({ x: s.x, y: s.y, r: s.radius })), ...this.enemies.filter((e) => !e.dead)];
-    this.terrainView.sync(this.terrain, this.time, 1 / 60, { x0: this.cam.x - hw, y0: this.cam.y - hh, x1: this.cam.x + hw, y1: this.cam.y + hh }, actors, this.fxs, (c) => this.tactics.roofAlpha(this, c));
+    const actors = this.grassActors;
+    actors.length = 0;
+    if (this.run) for (const s of this.run.segs) actors.push(s);
+    for (const e of this.enemies) if (!e.dead) actors.push(e);
+    this.terrainView.sync(this.terrain, this.time, 1 / 60, { x0: this.cam.x - hw, y0: this.cam.y - hh, x1: this.cam.x + hw, y1: this.cam.y + hh }, actors, this.fxs, this.roofAlpha);
     this.tactics.draw(this);
     for (const b of this.terrain.barrels) {
       if (b.dead || b.fuse <= 0 || b.mine) continue;
@@ -3560,21 +3658,7 @@ export class Game {
     this.openRouteSelect();
   }
 
-  scheduleAssetWarmup(): void {
-    const kick = () => {
-      void this.registry.loadDeferred().then(() => {
-        this.arenaView.invalidate();
-        this.skins.clear();
-        this.ensureFloor(chapterOf(this.run?.wave || 0));
-      });
-    };
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
-    if (typeof ric === "function") ric(kick, { timeout: 420 });
-    else setTimeout(kick, 0);
-  }
-
   startRun(): void {
-    if (!this.registry.isCombatReady()) this.scheduleAssetWarmup();
     const daily = this.dailyPending;
     this.dailyPending = null;
     const prevChar = this.save.data.char;
@@ -3778,6 +3862,27 @@ export class Game {
     this.resetWeather(chapter);
   }
 
+  /** 第一波只等战斗贴图，之后的波次等全部战场贴图；超时就放行，缺的用手绘占位图顶上。 */
+  waveReady(): boolean {
+    const art = (this.run?.wave || 0) < 1 ? this.registry.isCombatReady() : this.registry.isWorldReady();
+    return (art && this.terrainView.ready) || performance.now() > this.waveGateUntil;
+  }
+
+  /** 菜单和开战按钮上的加载进度；开战按钮没就绪前不可点。 */
+  syncAssetBar(): void {
+    const go = document.querySelector<HTMLButtonElement>(".wave-go");
+    const first = !!go && (this.run?.wave || 0) < 1;
+    const done = go ? this.waveReady() : this.registry.isWorldReady();
+    this.goLocked = !!go && !done;
+    if (go) go.disabled = !done;
+    const k = this.registry.progress(first ? ["combat"] : ["combat", "later"]);
+    document.querySelectorAll<HTMLElement>(".asset-bar").forEach((el) => {
+      el.classList.toggle("hidden", done);
+      (el.firstElementChild as HTMLElement).style.width = `${(k * 100).toFixed(0)}%`;
+      el.lastElementChild!.textContent = k < 1 ? `载入 ${(k * 100).toFixed(0)}%` : "布置战场";
+    });
+  }
+
   beginWaveIntro(): void {
     if (!this.run) return;
     this.state = "ui";
@@ -3788,12 +3893,15 @@ export class Game {
       <div class="wave-kicker">${this.run.daily ? "今日挑战 · " : ""}${w >= CAMPAIGN ? "无尽模式" : "第 " + (Math.floor(w / WAVES_PER_CH) + 1) + " 章"} · ${CHAPTERS[chapterOf(w)].name}</div>
       <h2 class="wave-title">${boss ? "首领战 " + BOSSES[bossKindFor(w)].name : "波次 " + waveLabel(w)}</h2>
       <div class="sub wave-copy">${boss ? "击败首领即可过关。" : "坚持 " + waveDuration(w) + " 秒。"} 自由移动，按住冲刺撞开敌群；弹幕太密就盘踞，挡满再弹射出去。</div>
-      <button class="wave-go" data-act="go" data-hot="1">开始</button>
+      <button class="wave-go" data-act="go" data-hot="1">开始<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
     </div>`;
+    this.waveGateUntil = performance.now() + WAVE_GATE_MS;
+    this.syncAssetBar();
   }
 
   startWave(): void {
     if (!this.run) return;
+    this.terrainView.finish();
     const w = this.run.wave;
     this.phase = "fight";
     restockTerrain(this.terrain, w, this.run.segs);
@@ -4227,7 +4335,7 @@ export class Game {
       <div class="cards snake-cards" id="snakeCards">${cards}</div>
       <div class="snake-dots" id="snakeDots">${SNAKE_IDS.map((id) => `<i class="${id === this.save.data.char ? "on" : ""}" data-snake="${id}"></i>`).join("")}</div>
       <div class="menu-actions">
-        <button class="start-btn" data-act="start" data-hot="1">开始远征</button>
+        <button class="start-btn" data-act="start" data-hot="1">开始远征<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
         ${endlessOpen ? `<button class="gold endless-btn" data-act="endlessHome">无尽远征</button>` : ""}
         ${this.heatCapsuleHtml()}
         <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
@@ -4244,6 +4352,7 @@ export class Game {
       </div>
     </div>`;
     this.bindSnakePager();
+    this.syncAssetBar();
   }
 
   bindSnakePager(): void {
@@ -4494,7 +4603,6 @@ export class Game {
     </div>`;
     this.bindShopDrag();
     this.paintShopIcons();
-    this.bindInspect();
   }
 
   synergyKind(i: number): "superconduct" | "detonate" | "overload" | "" {
@@ -4706,7 +4814,6 @@ export class Game {
       <button class="abandon-btn ${this.abandonConfirm.armed ? "armed" : ""}" data-act="abandon">${abandonButtonLabel(this.abandonConfirm.armed)}</button>
       ${this.ctrlHelpHtml()}
     </div>`;
-    this.bindInspect();
   }
 
   tickAbandonTimer(dt: number): void {
@@ -4754,6 +4861,10 @@ export class Game {
   }
 
   onAct(act: string, arg: string): void {
+    if (!this.engineReady && ENGINE_ACTS.has(act)) {
+      this.queuedAct = { act, arg };
+      return;
+    }
     const gated = act === "buyW" || act === "lv" || act === "lvReroll" || act === "lvSkip" || act === "chip" || act === "branch" || act === "route" || act === "copyReport" || act === "repair";
     if (gated && !this.guardAction()) return;
     try {
@@ -4817,6 +4928,10 @@ export class Game {
       this.settings.turnFeel = arg === "agile" ? "agile" : "standard";
       this.applySettings();
       this.showSettings(this.settingsFrom);
+    } else if (act === "setQuality") {
+      this.settings.quality = arg as QualitySetting;
+      this.applySettings();
+      this.showSettings(this.settingsFrom);
     } else if (act === "setMotion") {
       this.settings.reduceMotion = !this.settings.reduceMotion;
       this.applySettings();
@@ -4843,8 +4958,9 @@ export class Game {
       this.save.data.meta[arg] = lv + 1;
       this.save.persist();
       this.showMeta();
-    } else if (act === "go") this.startWave();
-    else if (act === "lvReroll") {
+    } else if (act === "go") {
+      if (this.waveReady()) this.startWave();
+    } else if (act === "lvReroll") {
       if (!this.run || this.run.rerolls <= 0) return;
       this.run.rerolls--;
       this.lvOpts = this.rollLevelOpts(this.lvOpts.length);
@@ -5050,8 +5166,7 @@ export class Game {
 
   updateFx(dt: number): void {
     this.decayShake(dt);
-    this.fxs.density = this.settings.reduceMotion ? 0.45 : 1;
-    document.documentElement.classList.toggle("reduce-motion", this.settings.reduceMotion);
+    this.fxs.density = Math.min(this.quality.profile.density, this.settings.reduceMotion ? 0.45 : 1);
     this.fxs.tick(dt);
     this.edgeFlash = Math.max(0, this.edgeFlash - dt);
     if (this.edgeFlash <= 0) document.getElementById("edgeFlash")?.classList.add("hidden");
@@ -5099,12 +5214,10 @@ export class Game {
     this.world.scale.set(this.zoom);
     this.world.x = this.viewW / 2 - this.cam.x * this.zoom + shakeX;
     this.world.y = this.viewH / 2 - this.cam.y * this.zoom + shakeY;
-    this.weatherFx.clear();
-    this.fx.clear();
-    this.dangerFx.clear();
-    this.headMark.clear();
-    this.fxTop.clear();
-    this.fxs.begin();
+    const px = 1 / (this.zoom * this.app.renderer.resolution);
+    for (const pen of [this.weatherFx, this.fx, this.dangerFx, this.headMark]) beginPen(pen, px);
+    beginPen(this.fxTop, 1 / this.app.renderer.resolution);
+    this.fxs.begin(px);
     this.drawWeather();
     this.drawTerrain();
     for (const h of this.hazards) this.drawHazard(h);
@@ -5190,6 +5303,7 @@ export class Game {
     const hw = this.viewW / (2 * this.zoom);
     const hh = this.viewH / (2 * this.zoom);
     this.fxs.flush(this.cam.x - hw, this.cam.y - hh, this.cam.x + hw, this.cam.y + hh);
+    for (const pen of [this.weatherFx, this.fx, this.dangerFx, this.headMark, this.fxTop]) commitPen(pen);
   }
 
   drawHazard(h: Hazard): void {
@@ -5308,30 +5422,8 @@ export class Game {
   }
 
   syncSprites(): void {
-    const keep = new Set<string>();
-    const put = (key: string, tex: string, x: number, y: number, rot: number, size = 0.55, alpha = 1, pixels = false, sizeH?: number) => {
-      keep.add(key);
-      let sp = this.sprites.get(key);
-      if (!sp) {
-        sp = new Sprite(this.registry.get(tex));
-        sp.anchor.set(0.5);
-        this.actorLayer.addChild(sp);
-        this.sprites.set(key, sp);
-      }
-      sp.texture = this.registry.get(tex);
-      sp.anchor.set(0.5);
-      sp.x = x;
-      sp.y = y;
-      sp.rotation = rot;
-      if (pixels) {
-        sp.scale.set(1);
-        sp.width = size;
-        sp.height = sizeH ?? size;
-      } else {
-        sp.scale.set(size);
-      }
-      sp.alpha = alpha;
-    };
+    this.sprites.begin();
+    const put = this.sprites.put;
     for (const h of this.hazards) {
       if (h.kind === "tower" && (h.hp || 0) <= 0) continue;
       const hx = h.x + h.w / 2;
@@ -5395,7 +5487,7 @@ export class Game {
       }
       for (const p of this.pickups) {
         const bob = Math.sin(this.time * 4 + p.x * 0.01) * 2;
-        put("pk" + p.kind + p.x.toFixed(0) + p.y.toFixed(0), `pickups/${p.kind}`, p.x, p.y + bob, this.time * (p.kind === "crate" ? 0.8 : 0.2), pickupDisplayWidth(p.kind), 1, true);
+        put("pk" + this.sprites.idOf(p), `pickups/${p.kind}`, p.x, p.y + bob, this.time * (p.kind === "crate" ? 0.8 : 0.2), pickupDisplayWidth(p.kind), 1, true);
         if (p.pull) this.fx.circle(p.x, p.y, 14).stroke({ width: 2, color: 0x7dffcf, alpha: 0.5 });
         this.fx.circle(p.x, p.y, 16 + Math.sin(this.time * 5) * 2).stroke({ width: 1.6, color: 0x7dffe8, alpha: 0.28 });
       }
@@ -5456,7 +5548,7 @@ export class Game {
       }
       for (const fx of this.vfx) {
         const tex = fx.key.includes("/") ? fx.key : `vfx/${fx.key}`;
-        put("fx" + fx.x.toFixed(0) + fx.y.toFixed(0) + fx.key, tex, fx.x, fx.y, fx.rot + (fx.key.includes("overclock") || fx.key.includes("emp") ? this.time * 2.4 : 0), fx.size, Math.max(0.15, fx.t / fx.max), true);
+        put("fx" + this.sprites.idOf(fx), tex, fx.x, fx.y, fx.rot + (fx.key.includes("overclock") || fx.key.includes("emp") ? this.time * 2.4 : 0), fx.size, Math.max(0.15, fx.t / fx.max), true);
       }
       this.bullets.forEach((b, i) => {
         if (b.enemy) return;
@@ -5474,12 +5566,7 @@ export class Game {
         }
       }
     }
-    for (const [k, sp] of this.sprites) {
-      if (!keep.has(k)) {
-        sp.destroy();
-        this.sprites.delete(k);
-      }
-    }
+    this.sprites.end();
   }
 
   enemyTexKey(e: Enemy): string {
@@ -5502,19 +5589,23 @@ export class Game {
   }
 
   putFlash(key: string, tex: string, x: number, y: number, rot: number, size: number, k: number, put: (key: string, tex: string, x: number, y: number, rot: number, size?: number, alpha?: number, pixels?: boolean) => void): void {
+    const white = this.whiteOf(tex);
+    if (this.registry.textures.has(white)) put(key, white, x, y, rot, size, clamp(k, 0, 1) * 0.92, true);
+  }
+
+  whiteOf(tex: string): string {
     const white = "white/" + tex;
     if (!this.registry.textures.has(white)) {
       const made = this.fxs.white(tex, this.registry.image(tex));
-      if (!made) return;
-      this.registry.textures.set(white, made);
+      if (made) this.registry.textures.set(white, made);
     }
-    put(key, white, x, y, rot, size, clamp(k, 0, 1) * 0.92, true);
+    return white;
   }
 
   skillKeyHtml(id: "dash" | "coil" | "q" | "e" | "ult", key: string, name: string, icon: string, ready: boolean, fill: number, state: string): string {
     const pop = id !== "dash" && id !== "coil" && this.skillFlash[id] > 0 ? "pop" : "";
     const pulse = id === "coil" ? 0 : this.skillReadyPulse[id];
-    return `<span class="skill-key ${id} ${ready ? "ready" : ""} ${pop} ${pulse > 0 ? "ready-pulse" : ""}" style="${pulse > 0 ? `animation-delay:-${(SKILL_READY.pulseSec - pulse).toFixed(3)}s` : ""}"><i style="height:${ready ? 0 : clamp(fill, 0, 1) * 100}%"></i>${icon}<kbd class="desk-key">${key}</kbd><b>${name}</b><em>${state}</em></span>`;
+    return `<span class="skill-key ${id} ${ready ? "ready" : ""} ${pop} ${pulse > 0 ? "ready-pulse" : ""}"><i style="height:${ready ? 0 : barPct(clamp(fill, 0, 1) * 100)}%"></i>${icon}<kbd class="desk-key">${key}</kbd><b>${name}</b><em>${state}</em></span>`;
   }
 
   renderHud(): void {
@@ -5530,9 +5621,9 @@ export class Game {
         const lv = s.weaponId ? `<span class="lv">Lv.${s.weaponLv}</span>` : "";
         const brLabel = branchHudLabel(s.branch3, s.branch5);
         const br = brLabel ? `<span class="br">${brLabel}</span>` : "";
-        const sh = s.kind === "heavy" && (s.shield || 0) > 0 ? `<div class="hp shield"><i style="width:${Math.min(100, ((s.shield || 0) / CHIP_RULES.heavyShield) * 100)}%"></i></div>` : "";
+        const sh = s.kind === "heavy" && (s.shield || 0) > 0 ? `<div class="hp shield"><i style="width:${barPct(Math.min(100, ((s.shield || 0) / CHIP_RULES.heavyShield) * 100))}%"></i></div>` : "";
         const lag = Math.max(s.hp, s.hpLag || s.hp);
-        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${(s.jamT || 0) > 0 || (s.slowFireT || 0) > 0 ? "jam" : ""} ${(s.flash || 0) > 0 ? "hit" : ""} ${s.weaponId ? "inspectable" : ""}" data-inspect-seg="${i}" ${s.weaponId ? `data-act="inspectSeg" data-arg="${i}" role="button" tabindex="0" aria-label="武器详情"` : ""}><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${Math.max(0, (lag / s.maxHp) * 100)}%"></b><i style="width:${Math.max(0, (s.hp / s.maxHp) * 100)}%"></i></div>${sh}</div>`;
+        return `${syn ? `<span class="syn-dot ${syn}"></span>` : ""}<div class="segchip ${tone} ${s.paralyzed ? "para" : ""} ${(s.jamT || 0) > 0 || (s.slowFireT || 0) > 0 ? "jam" : ""} ${(s.flash || 0) > 0 ? "hit" : ""} ${s.weaponId ? "inspectable" : ""}" data-inspect-seg="${i}" ${s.weaponId ? `data-act="inspectSeg" data-arg="${i}" role="button" tabindex="0" aria-label="武器详情"` : ""}><span class="chip-ico">${segIcon(s.kind, s.weaponId, 18)}</span>${lv}${br}${s.paralyzed ? `<span class="para-ico">${svgIcon("paralyzed", 12)}</span>` : ""}<div class="hp"><b style="width:${barPct(Math.max(0, (lag / s.maxHp) * 100))}%"></b><i style="width:${barPct(Math.max(0, (s.hp / s.maxHp) * 100))}%"></i></div>${sh}</div>`;
       })
       .join("") + (normals ? `<div class="segchip normal-count">${svgIcon("seg-normal", 16)}<span>普通节 ×${normals}</span></div>` : "");
     const boss = this.enemies.find((e) => e.boss);
@@ -5542,23 +5633,19 @@ export class Game {
     this.syncCrisisHud();
     this.syncLowHpWarn();
     const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${CHIPS[this.chipTip].name}：${CHIPS[this.chipTip].desc}</div>` : "";
-    const nextBtn = document.getElementById("nextBtn");
-    if (nextBtn && nextBtn.parentElement !== $("app")) $("app").appendChild(nextBtn);
-    this.undockHudChrome();
-    $("hud").innerHTML = `
-      <div class="hud-tl">
-        <div class="hud-kicker">${snakeIcon(R.char, 38)}</div>
+    const hud = this.hudParts();
+    patchHtml(hud.tl, `<div class="hud-kicker">${snakeIcon(R.char, 38)}</div>
         <div class="hud-meter hud-hp ${head.hp < head.maxHp * 0.35 ? "low" : ""}">
           <div class="hud-label"><b>${Math.ceil(Math.max(0, head.hp))}</b> / ${head.maxHp} 蛇头</div>
-          <div class="bar"><b style="width:${(Math.max(head.hp, head.hpLag || 0) / head.maxHp) * 100}%"></b><i style="width:${(head.hp / head.maxHp) * 100}%"></i></div>
+          <div class="bar"><b style="width:${barPct((Math.max(head.hp, head.hpLag || 0) / head.maxHp) * 100)}%"></b><i style="width:${barPct((head.hp / head.maxHp) * 100)}%"></i></div>
         </div>
         <div class="hud-meter hud-dash ${R.dashLocked ? "locked" : ""}">
           <div class="hud-label">冲刺能量 ${Math.floor(R.energy)}</div>
-          <div class="bar energy"><i style="width:${R.energy}%"></i></div>
+          <div class="bar energy"><i style="width:${barPct(R.energy)}%"></i></div>
         </div>
         <div class="hud-meter hud-ult ${R.ult >= 100 ? "full" : ""}">
           <div class="hud-label">大招 ${SNAKES[R.char].ultName} ${Math.floor(R.ult)}%</div>
-          <div class="bar ult"><i style="width:${R.ult}%"></i></div>
+          <div class="bar ult"><i style="width:${barPct(R.ult)}%"></i></div>
         </div>
         <div class="skill-keys">
           ${this.skillKeyHtml("dash", "Space", "冲刺", svgIcon("dash", 24), R.energy >= MOVE.energyMax - 1e-6 && !R.dashLocked, R.energy / MOVE.energyMax, `${Math.floor(R.energy)}%`)}
@@ -5574,32 +5661,39 @@ export class Game {
         </div>
         <div class="chip-tray">${R.pacts.map((id) => `<span class="pact-slot" title="${PACTS[id].gain}；${PACTS[id].cost}">${PACTS[id].name}</span>`).join("")}${tray}</div>
         ${R.pendingEvo ? `<div class="hud-evo">可合体</div>` : ""}
-        ${tip}
-      </div>
-      <div class="hud-tc ${this.phase === "rest" ? "resting" : ""}">
-        <div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
+        ${tip}`);
+    hud.tc.classList.toggle("resting", this.phase === "rest");
+    patchHtml(hud.tc, `<div class="wave-pill">${this.pocket ? POCKETS[this.pocket.type].name : waveLabel(R.wave)} · ${CHAPTERS[chapterOf(R.wave)].name}</div>
         <div class="wave-time ${this.phase === "rest" || boss ? "named" : ""}">${this.phase === "rest" ? "休整中" : boss ? bossName(boss) : Math.max(0, Math.ceil(this.waveDur - this.waveT))}</div>
-        ${this.phase !== "rest" && !boss ? `<div class="wave-track"><i style="width:${Math.min(100, (this.waveT / Math.max(1, this.waveDur)) * 100)}%"></i></div>` : ""}
+        ${this.phase !== "rest" && !boss ? `<div class="wave-track"><i style="width:${barPct(Math.min(100, (this.waveT / Math.max(1, this.waveDur)) * 100))}%"></i></div>` : ""}
         ${boss ? this.bossHudHtml(boss) : ""}
         ${this.bountyHudHtml()}
         ${this.bannerT > 0 ? `<div class="banner-line rest-hint">${this.banner}</div>` : ""}
         ${this.highlightT > 0 ? `<div class="combo-toast">${this.highlight}</div>` : ""}
-        ${this.cutin ? `<div class="banner-line">${this.cutin.title} ${this.cutin.sub}</div>` : ""}
-      </div>
-      <div class="hud-tr">
-        <div class="hud-tr-main">
-          ${R.combo >= 2 ? `<div class="combo-hud combo-${comboTier(R.combo)} ${this.comboGoldPulse > 0 ? "gold-pulse" : ""}">×${R.combo}<small>COMBO</small>${comboGoldBonusPct(R.combo) > 0 ? `<span class="combo-gold">${comboGoldLabel(R.combo)}</span>` : ""}</div>` : ""}
-          ${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="180" height="120"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}
-        </div>
-        <div class="hud-tr-actions" id="hudTrActions"></div>
-      </div>
-      <div class="hud-bc"><div class="segstrip formation-minibar">${chips}</div></div>`;
+        ${this.cutin ? `<div class="banner-line">${this.cutin.title} ${this.cutin.sub}</div>` : ""}`, () => this.undockNextBtn());
+    patchHtml(hud.combo, `${R.combo >= 2 ? `<div class="combo-hud combo-${comboTier(R.combo)} ${this.comboGoldPulse > 0 ? "gold-pulse" : ""}">×${R.combo}<small>COMBO</small>${comboGoldBonusPct(R.combo) > 0 ? `<span class="combo-gold">${comboGoldLabel(R.combo)}</span>` : ""}</div>` : ""}`);
+    patchHtml(hud.map, `${this.isTouchUi() && !this.minimapOpen ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="小地图">${svgIcon("portal", 18)}</button>` : `<canvas class="minimap" id="minimap" width="180" height="120"></canvas>${this.isTouchUi() ? `<button type="button" class="map-toggle" data-act="toggleMap" aria-label="收起小地图">${svgIcon("portal", 18)}</button>` : ""}`}`);
+    patchHtml(hud.bc, `<div class="segstrip formation-minibar">${chips}</div>`);
     this.drawMinimap();
     this.syncRestNextBtn();
     this.syncTouchSkillReady();
     this.dockHudChrome();
-    this.bindInspect();
     this.syncCameraPad();
+  }
+
+  /** HUD 骨架只建一次，之后各区块单独更新 */
+  hudParts(): Record<"tl" | "tc" | "combo" | "map" | "bc", HTMLElement> {
+    if (this.hudEls) return this.hudEls;
+    const root = $("hud");
+    root.innerHTML = `<div class="hud-tl"></div><div class="hud-tc"></div><div class="hud-tr"><div class="hud-tr-main"><div class="hud-slot"></div><div class="hud-slot"></div></div><div class="hud-tr-actions" id="hudTrActions"></div></div><div class="hud-bc"></div>`;
+    const [combo, map] = root.querySelectorAll<HTMLElement>(".hud-slot");
+    const at = (cls: string) => root.querySelector<HTMLElement>(cls)!;
+    return (this.hudEls = { tl: at(".hud-tl"), tc: at(".hud-tc"), combo, map, bc: at(".hud-bc") });
+  }
+
+  undockNextBtn(): void {
+    const btn = $("nextBtn");
+    if (btn.parentElement !== $("app")) $("app").appendChild(btn);
   }
 
   undockHudChrome(): void {
@@ -5613,8 +5707,7 @@ export class Game {
   dockHudChrome(): void {
     const slot = document.getElementById("hudTrActions");
     if (!slot) return;
-    slot.appendChild($("pauseBtn"));
-    slot.appendChild($("soundBtn"));
+    for (const id of ["pauseBtn", "soundBtn"]) if ($(id).parentElement !== slot) slot.appendChild($(id));
   }
 
   bossHudHtml(boss: Enemy): string {
@@ -5626,10 +5719,10 @@ export class Game {
         const pr = broken ? 0 : Math.max(0, p.hp / Math.max(1, p.maxHp));
         const wreckName = p.kind === 3 ? "炮塔" : p.kind === 1 ? "散热阀" : p.kind === 0 ? "甲壳" : p.kind === 4 ? "复眼" : "部位";
         const name = p.part === "wreck" ? wreckName : BOSS_PART_NAME[p.part || ""] || "部位";
-        return `<div class="boss-part ${broken ? "broken" : ""}"><span>${name}</span><div class="bar part"><i style="width:${pr * 100}%"></i></div><em>${partBrokenLabel(broken)}</em></div>`;
+        return `<div class="boss-part ${broken ? "broken" : ""}"><span>${name}</span><div class="bar part"><i style="width:${barPct(pr * 100)}%"></i></div><em>${partBrokenLabel(broken)}</em></div>`;
       })
       .join("");
-    return `<div class="boss-hud"><div class="bar boss-main"><i style="width:${ratio * 100}%"></i></div>${rows}</div>`;
+    return `<div class="boss-hud"><div class="bar boss-main"><i style="width:${barPct(ratio * 100)}%"></i></div>${rows}</div>`;
   }
 
   syncRestNextBtn(): void {
@@ -5641,7 +5734,7 @@ export class Game {
       if (btn.parentElement !== tc) tc.appendChild(btn);
     } else {
       btn.classList.add("hidden");
-      if (btn.parentElement !== $("app")) $("app").appendChild(btn);
+      this.undockNextBtn();
     }
   }
 
@@ -6526,6 +6619,19 @@ export class Game {
     this.audio.setBgmOn(this.settings.bgm);
     this.audio.setEnabled(this.save.data.sound && this.settings.volume > 0.001);
     document.documentElement.classList.toggle("reduce-motion", this.settings.reduceMotion);
+    this.quality.set(this.settings.quality);
+    this.applyQuality();
+  }
+
+  applyQuality(): void {
+    if (!this.engineReady) return;
+    const res = this.quality.resolution(window.devicePixelRatio || 1);
+    if (Math.abs(this.app.renderer.resolution - res) > 0.01) {
+      this.app.renderer.resolution = res;
+      this.app.renderer.resize(this.viewW, this.viewH);
+    }
+    this.weather.share = this.quality.profile.weather;
+    this.terrainView.shine = this.quality.profile.waterShine;
   }
 
   spawnDashTrail(x: number, y: number, heading: number): void {
@@ -6638,6 +6744,7 @@ export class Game {
     $("overlay").innerHTML = `<div class="panel evo-panel settings-panel"><div class="evo-sticky"><h2>设置</h2><button class="alt evo-back" data-act="settingsBack">返回<span class="kbd-hint">（Esc）</span></button></div>
       <div class="set-row"><span>音量 ${Math.round(this.settings.volume * 100)}</span><button class="${vol === 40 ? "set-on" : "set-off"}" data-act="setVol" data-arg="40">低</button><button class="${vol === 85 ? "set-on" : "set-off"}" data-act="setVol" data-arg="85">标准</button><button class="${vol === 100 ? "set-on" : "set-off"}" data-act="setVol" data-arg="100">高</button></div>
       <div class="set-row"><span>背景音乐</span><button class="${this.settings.bgm ? "set-on" : "set-off"}" data-act="setBgm">${this.settings.bgm ? "开启" : "关闭"}</button></div>
+      <div class="set-row"><span>画质${this.settings.quality === "auto" ? `（当前${QUALITY_NAME[this.quality.level]}）` : ""}</span>${(["auto", "high", "medium", "low"] as const).map((q) => `<button class="${this.settings.quality === q ? "set-on" : "set-off"}" data-act="setQuality" data-arg="${q}">${QUALITY_NAME[q]}</button>`).join("")}</div>
       <div class="set-row"><span>屏幕震动</span><button class="${this.settings.shake === "off" ? "set-on" : "set-off"}" data-act="setShake" data-arg="off">关闭</button><button class="${this.settings.shake === "gentle" ? "set-on" : "set-off"}" data-act="setShake" data-arg="gentle">轻柔</button><button class="${this.settings.shake === "standard" ? "set-on" : "set-off"}" data-act="setShake" data-arg="standard">标准</button></div>
       <div class="set-row"><span>顿帧 Hitstop</span><button class="${this.settings.hitstop ? "set-on" : "set-off"}" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
@@ -7133,22 +7240,21 @@ export class Game {
     }
   }
 
+  /** 悬停详情统一挂在文档上，页面和 HUD 重画后不用再逐个绑定 */
   bindInspect(): void {
-    const hover = !this.isTouchUi();
-    document.querySelectorAll<HTMLElement>("[data-inspect-w]").forEach((el) => {
-      if (!hover) return;
-      el.addEventListener("mouseenter", () => this.showInspect("weapon", el.dataset.inspectW || "", true));
-      el.addEventListener("mouseleave", () => this.scheduleInspectHide());
+    const HOT = "[data-inspect-w],[data-inspect-c],[data-inspect-seg]";
+    const hit = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>(HOT) : null);
+    document.addEventListener("mouseover", (e) => {
+      const el = hit(e.target);
+      if (!el || el === hit(e.relatedTarget) || this.isTouchUi()) return;
+      const { inspectW, inspectC, inspectSeg } = el.dataset;
+      if (inspectW !== undefined) this.showInspect("weapon", inspectW, true);
+      else if (inspectC !== undefined) this.showInspect("chip", inspectC, true);
+      else this.showInspect("seg", inspectSeg || "", true);
     });
-    document.querySelectorAll<HTMLElement>("[data-inspect-c]").forEach((el) => {
-      if (!hover) return;
-      el.addEventListener("mouseenter", () => this.showInspect("chip", el.dataset.inspectC || "", true));
-      el.addEventListener("mouseleave", () => this.scheduleInspectHide());
-    });
-    document.querySelectorAll<HTMLElement>("[data-inspect-seg]").forEach((el) => {
-      if (!hover) return;
-      el.addEventListener("mouseenter", () => this.showInspect("seg", el.dataset.inspectSeg || "", true));
-      el.addEventListener("mouseleave", () => this.scheduleInspectHide());
+    document.addEventListener("mouseout", (e) => {
+      const el = hit(e.target);
+      if (el && el !== hit(e.relatedTarget) && !this.isTouchUi()) this.scheduleInspectHide();
     });
   }
 
@@ -7305,8 +7411,7 @@ export class Game {
     const el = document.getElementById("fusionBanner");
     if (el) {
       el.classList.remove("hidden");
-      const img = el.querySelector(".fusion-banner-art") as HTMLImageElement | null;
-      if (img) img.src = assetUrl("webp/cutins/evo_overdrive_banner.webp");
+      if (!el.querySelector(".fusion-banner-art")) el.insertAdjacentHTML("afterbegin", `<img class="fusion-banner-art" alt="" src="${assetUrl("webp/cutins/evo_overdrive_banner.webp")}" />`);
       const copy = el.querySelector(".fusion-banner-copy");
       if (copy) copy.textContent = "超限融合 · " + name;
     }
@@ -7595,7 +7700,7 @@ export class Game {
     this.renderHud();
   }
 
-  strokeArc(g: Graphics, x: number, y: number, r: number, a0: number, a1: number, style: { width: number; color: number; alpha: number }): void {
+  strokeArc(g: Pen, x: number, y: number, r: number, a0: number, a1: number, style: { width: number; color: number; alpha: number }): void {
     g.moveTo(x + Math.cos(a0) * r, y + Math.sin(a0) * r);
     g.arc(x, y, r, a0, a1);
     g.stroke(style);
@@ -7619,7 +7724,7 @@ export class Game {
       return;
     }
     const tail = 16 + Math.min(70, Math.hypot(b.vx, b.vy) * 0.06);
-    this.fxs.draw("glow", "under", b.x, b.y, 0, b.r * 11, b.r * 11, 0xff2f7a, 0.6);
+    if (this.quality.profile.softGlow) this.fxs.draw("glow", "under", b.x, b.y, 0, b.r * 11, b.r * 11, 0xff2f7a, 0.6);
     this.dangerFx.moveTo(b.x - Math.cos(ang) * tail, b.y - Math.sin(ang) * tail).lineTo(b.x, b.y).stroke({ width: b.r + 3, color: 0xff4d9a, alpha: 0.6 });
     this.dangerFx.circle(b.x, b.y, b.r + 5.5).fill({ color: 0x0a0208, alpha: 0.85 });
     this.dangerFx.circle(b.x, b.y, b.r + 3).fill({ color: 0xff2f7a });
