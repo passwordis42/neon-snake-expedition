@@ -1,5 +1,7 @@
-import { CHIPS } from "../config/chips";
-import { META_IDS } from "../config/meta";
+import { CHIP_IDS, type ChipId } from "../config/chips";
+import { socketsAt, type ChipBag, type Grade } from "../gameplay/chipKit";
+import { SUPPORT_IDS, type SupportId } from "../gameplay/support";
+import { META } from "../config/meta";
 import type { SnakeId } from "../config/snakes";
 import { defaultAchievements, parseAchievements, type AchievementMap } from "../gameplay/achievements";
 import { defaultDailySave, parseDailySave, type DailySave } from "../gameplay/r10";
@@ -37,6 +39,11 @@ export interface SaveData {
   achievements: AchievementMap;
   evoPoints: number;
   chipsOwned: Record<string, boolean>;
+  chipVault: ChipBag;
+  chipLoadout: ChipId[];
+  chipUnread: ChipId[];
+  supportLevels: Partial<Record<SupportId, number>>;
+  scrap: number;
   eventsDone: number;
   partsBroken: number;
   gloryHeat10: boolean;
@@ -77,6 +84,11 @@ export function defaultSave(): SaveData {
     achievements: defaultAchievements(),
     evoPoints: 0,
     chipsOwned: {},
+    chipVault: {},
+    chipLoadout: [],
+    chipUnread: [],
+    supportLevels: {},
+    scrap: 0,
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -123,7 +135,8 @@ export function migrateV2(raw: unknown): SaveData {
   const charsRaw = asRecord(s.chars);
   const evosRaw = asRecord(s.evos);
   const meta: Record<string, number> = {};
-  for (const id of META_IDS) meta[id] = Math.max(0, Math.floor(num(metaRaw[id], 0)));
+  for (const { id, max } of META) meta[id] = Math.min(max, Math.floor(nonNeg(metaRaw[id])));
+  if (!meta.bag) meta.sockets = 0;
   const chars: Record<string, boolean> = { neon: true };
   for (const id of ["neon", "ember", "volt", "frost", "midas"]) {
     if (charsRaw[id]) chars[id] = true;
@@ -148,6 +161,11 @@ export function migrateV2(raw: unknown): SaveData {
     achievements: defaultAchievements(),
     evoPoints: 0,
     chipsOwned: {},
+    chipVault: {},
+    chipLoadout: [],
+    chipUnread: [],
+    supportLevels: {},
+    scrap: 0,
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -170,7 +188,25 @@ export function parseV3(raw: unknown): SaveData {
   const statsRaw = asRecord(s.stats);
   const chipsRaw = asRecord(s.chipsOwned);
   const chipsOwned: Record<string, boolean> = {};
-  for (const [k, v] of Object.entries(chipsRaw)) if (v && k in CHIPS) chipsOwned[k] = true;
+  const vaultRaw = asRecord(s.chipVault);
+  const chipVault: ChipBag = {};
+  for (const id of CHIP_IDS) {
+    const tier = num(vaultRaw[id], -1);
+    if (Number.isInteger(tier) && tier >= 0 && tier <= 3) chipVault[id] = tier as Grade;
+    else if (chipsRaw[id] === true) chipVault[id] = 0; // 旧版图鉴未保存品质
+    if (chipVault[id] !== undefined) chipsOwned[id] = true;
+  }
+  const validList = (v: unknown): ChipId[] => Array.isArray(v)
+    ? [...new Set<ChipId>(v.filter(id => CHIP_IDS.includes(id) && chipVault[id as ChipId] !== undefined))]
+    : [];
+  const chipLoadout = base.meta.bag ? validList(s.chipLoadout).slice(0, socketsAt(base.meta.sockets)) : [];
+  const chipUnread = validList(s.chipUnread).filter(id => !chipLoadout.includes(id));
+  const levels = asRecord(s.supportLevels);
+  const supportLevels: SaveData["supportLevels"] = {};
+  for (const id of SUPPORT_IDS) {
+    const lv = Math.floor(nonNeg(levels[id]));
+    if (lv > 1) supportLevels[id] = Math.min(5, lv);
+  }
   return {
     ...base,
     version: 3,
@@ -181,6 +217,11 @@ export function parseV3(raw: unknown): SaveData {
     achievements: parseAchievements(s.achievements),
     evoPoints: Math.max(0, Math.floor(num(s.evoPoints, 0))),
     chipsOwned,
+    chipVault,
+    chipLoadout,
+    chipUnread,
+    supportLevels,
+    scrap: Math.floor(nonNeg(s.scrap)),
     eventsDone: Math.max(0, Math.floor(num(s.eventsDone, 0))),
     partsBroken: Math.max(0, Math.floor(num(s.partsBroken, 0))),
     gloryHeat10: s.gloryHeat10 === true,

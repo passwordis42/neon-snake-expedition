@@ -6,7 +6,7 @@ import type { Enemy, Game } from "./Game";
 
 export function dropChip(g: Game, enemy: Enemy): void {
   if (!g.run || enemy.clone || enemy.noLoot || enemy.splitChild || enemy.part) return;
-  if (!enemy.boss && g.lootRng() >= (enemy.elite ? 0.035 : 0.0035) * g.dailyMods().chipDropMul) return;
+  if (!enemy.boss && g.lootRng() >= (enemy.elite ? 0.01 : 0.001) * g.dailyMods().chipDropMul) return;
   const pending = g.pickups.flatMap(p => p.chip ? [p.chip.id] : []);
   const chip = chooseDrop(g.run, pending, !!enemy.boss, () => g.lootRng());
   g.pickups.push({ x: enemy.x, y: enemy.y, kind: "relic", v: 1, chip });
@@ -20,14 +20,17 @@ export function collectChip(g: Game, { id, grade }: ChipDrop): void {
     bag[id] = grade;
     r.chipFinds = [id, ...(r.chipFinds || []).filter(i => i !== id)];
   }
-  if (!g.save.data.chipsOwned[id]) {
-    g.save.data.chipsOwned[id] = true;
+  const d = g.save.data;
+  if ((d.chipVault[id] ?? -1) < grade) {
+    d.chipVault[id] = grade;
+    d.chipsOwned[id] = true;
+    d.chipUnread = [id, ...d.chipUnread.filter(i => i !== id)];
     g.save.persist();
   }
   g.audio.chip();
   const quality = RARITY[grade];
   const text = `${quality.name} · ${CHIPS[id].name}`;
-  const note = duplicate ? "已保留最高品质" : "已入包 · 回站装配";
+  const note = duplicate ? "已保留最高品质" : r.bagUnlocked ? "已入包 · 回站装配" : "已暂存 · 回机库解锁背包";
   if (g.achToast) g.showBanner(text + " · " + note);
   else {
     const html = `${chipIcon(id,32)}<span><b style="color:${quality.color}">${text}</b><br>${CHIP_HINT[id]}<br>${note}</span>`;

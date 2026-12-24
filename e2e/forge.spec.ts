@@ -15,7 +15,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("单把武器三选一、连续升级、变种进阶、金币重抽和合体重置", async ({ page, isMobile }) => {
-  const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
+  const press = async (selector: string) => {
+    await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
+    return isMobile ? page.locator(selector).tap() : page.locator(selector).click();
+  };
   await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
@@ -118,4 +121,78 @@ test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({
   expect(result.laser).toBeGreaterThan(70);
   expect(result.tesla).toBeGreaterThan(30);
   expect(result.shockwave).toBeGreaterThan(60);
+});
+
+test("开局自选一张高概率改装卡，续档无重复奖励，教学不再投放经验箱", async ({ page }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.startRun();
+    g.waveGateUntil = 0;
+    g.syncAssetBar();
+  });
+  await expect(page.locator(".opening-draft")).toContainText("40%");
+  await expect(page.locator(".opening-options button")).toHaveCount(3);
+  await page.locator(".opening-options button").last().click();
+  await expect(page.locator(".opening-options button").last()).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".wave-go").click();
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const level = g.run!.segs.find(s => s.weaponId)!.weaponLv;
+    const crates = g.pickups.filter(p => p.kind === "crate").length;
+    const saved = g.save.resume()!;
+    g.startRun(saved);
+    return [level, crates, saved.run.segs.find(s => s.weaponId)!.weaponLv];
+  });
+  expect(result).toEqual([2, 0, 2]);
+  await expect(page.locator(".opening-draft")).toHaveCount(0);
+});
+
+test("切换升级目标不重抽，满十级可拒绝或拼装，连升不会吃掉下一次选择", async ({ page }) => {
+  for (const assemble of [false, true]) {
+    const id = await page.evaluate(() => {
+      const g = window.__NS.game;
+      g.startRun();
+      g.startWave();
+      const main = g.run!.segs.find(s => s.weaponId)!;
+      main.weaponLv = 10;
+      main.twin = true;
+      g.giveWeapon("tesla", 10);
+      g.giveWeapon("shotgun", 9);
+      g.run!.pendingLv = 2;
+      g.openLevelUp();
+      return g.run!.segs.find(s => s.weaponId === "shotgun")!.id;
+    });
+    const target = page.locator(`[data-act=lvTarget][data-arg="${id}"]`);
+    const cards = page.locator(".lv-card");
+    await target.click();
+    const first = await cards.allInnerTexts();
+    await page.locator("[data-act=lvTarget]").first().click();
+    await target.click();
+    expect(await cards.allInnerTexts()).toEqual(first);
+    await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
+    await cards.first().click();
+    await expect(page.getByRole("dialog")).toContainText("合体为超级武器");
+    const background = async () => page.evaluate(() => {
+      const g = window.__NS.game;
+      g.autoPauseForBackground();
+      g.assembly.step(10);
+      g.keepPausedAfterShow();
+      return [g.assembly.active, g.run!.segs.find(s => s.weaponId === "shotgun")?.weaponLv, g.run!.pendingLv];
+    });
+    expect(await background()).toEqual([true, 10, 2]);
+    if (assemble) {
+      await page.locator('[data-fuse="stormgun"]').click();
+      await expect(page.locator(".assembling canvas")).toBeInViewport();
+      expect(await background()).toEqual([true, 10, 2]);
+      await page.getByRole("button", { name: /跳过动画/ }).click();
+    } else await page.getByRole("button", { name: "暂不合体" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(cards).toHaveCount(3);
+    const result = await page.evaluate(() => {
+      const r = window.__NS.game.run!;
+      return [r.pendingLv, ...r.segs.filter(s => s.weaponId).map(s => [s.weaponId, s.weaponLv, !!s.twin])];
+    });
+    expect(result).toEqual(assemble ? [1, ["stormgun", 1, false]] :
+      [1, ["blaster", 10, true], ["tesla", 10, false], ["shotgun", 10, false]]);
+  }
 });

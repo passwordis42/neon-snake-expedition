@@ -125,12 +125,8 @@
 }
 
 .stock-limit { margin: 0 0 8px; color: var(--text-2); font: 600 13px/1.2 var(--font-sans); }
-.shop-offers:has(>article:only-child) { grid-template-columns: minmax(0, 1fr); }
 .empty-rack { padding: clamp(12px, 4vh, 35px) 16px; background: #101928; border-left: 3px solid var(--cyan); }
 .empty-rack b { color: var(--cyan-soft); font: 400 22px/1.2 var(--font-display); }
 .empty-rack p { margin: 6px 0 0; color: var(--text-2); font-size: 14px; }
-@media (min-width: 761px) {
-  .shop-offers:has(>article:nth-child(2):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); }
-}
 
 .shop-footer button:disabled { color: var(--text-3); opacity: .62; cursor: default; }

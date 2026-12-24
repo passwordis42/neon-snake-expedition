@@ -1,5 +1,5 @@
 import type { Game } from "../engine/Game";
-import { socketsAt } from "../gameplay/chipKit";
+import { openSockets } from "../gameplay/chipKit";
 import { ROUTES, SCHOOL_NAME } from "../config/r4";
 import { FUSION } from "../config/segments";
 import { WEAPONS, weaponSchool } from "../config/weapons";
@@ -22,8 +22,8 @@ function stationLinks(g: Game): string {
   const ready = r.triads.filter(p => p.ready).length;
   const offline = r.segs.filter(s => s.paralyzed).length;
   const damage = r.segs.filter(s => s.hp < s.maxHp).length;
-  const service = r.chipFinds?.length ? "新芯片 × " + r.chipFinds.length
-    : offline ? offline + " 节离线" : damage ? damage + " 处受损" : `已装芯片 ${r.chips.length}/${socketsAt(r.level)}`;
+  const service = r.bagUnlocked === false && r.chipFinds?.length ? "新芯片暂存 · 机库解锁" : r.chipFinds?.length ? "新芯片 × " + r.chipFinds.length
+    : offline ? offline + " 节离线" : damage ? damage + " 处受损" : `已装芯片 ${r.chips.length}/${openSockets(r)}`;
   return `<nav class="station-links" aria-label="补给服务">
     <button class="bench-open" data-act="openBench" ${r.wave < 1 ? "disabled" : ""}>
       <canvas class="shop-ico" data-kind="head" width="96" height="96"></canvas>
@@ -46,11 +46,12 @@ function stockHtml(g: Game): string {
   const purchased = r.purchaseWave === r.wave;
   const offers = purchased ? "" : r.shopOffers.map((id,i) => {
     const w = WEAPONS[id];
-    const full = g.armoryFull();
+    const owned = r.segs.find(s => s.weaponId === id && !s.trial);
+    const full = !owned && g.armoryFull();
     const locked = r.shopLocked[i];
     const dmg = Math.max(8, Math.round(100 * w.dmg / Math.max(average, w.dmg)));
     const rate = Math.max(8, Math.min(100, Math.round(63 / Math.max(0.12, w.cd || 0.9))));
-    const preview = full ? "" : shopPreviewHtml(previewShopPurchase(r.segs, id));
+    const preview = owned ? `<span>已装备 Lv${owned.weaponLv}${owned.twin ? " · 双挂" : ""} · 不占新位</span>` : full ? "" : shopPreviewHtml(previewShopPurchase(r.segs, id));
     return `<article class="card shop-offer${locked ? " locked" : ""}" data-arg="${id}" style="--tone:${w.color}">
       <div class="shop-art" title="${SCHOOL_NAME[weaponSchool(id)]}"><canvas class="shop-ico" data-weapon="${id}" width="96" height="96"></canvas></div>
       <div class="offer-info">
@@ -59,18 +60,18 @@ function stockHtml(g: Game): string {
       </div>
       <div class="stat-bars"><span>伤害</span><i style="width:${dmg}%"></i><span>射速</span><i class="rate" style="width:${rate}%"></i></div>
       <div class="offer-notes">${locked ? '<span class="lock-keep">锁定商品保留至下波</span>' : ""}
-        ${triadHint(r.triads,id)}${full ? '<span class="slot-full">主武器位已满</span>' : preview}
+        ${owned ? "" : triadHint(r.triads,id)}${full ? '<span class="slot-full">主武器位已满</span>' : preview}
       </div>
       <div class="shop-offer-actions">
         <button class="buy-btn${full || price > r.gold ? " unavailable" : ""}" data-act="buyW" data-hot="${i+1}" data-arg="${id}">
-          购买 <span>${svgIcon("gold",15)} ${price}</span>
+          ${owned ? owned.twin ? "强化" : "双挂 / 强化" : "购买"} <span>${svgIcon("gold",15)} ${price}</span>
         </button>
         <button class="alt lock-btn" data-act="lockOffer" data-arg="${i}" aria-pressed="${locked}">${svgIcon("lock",13)}${locked ? "已锁定" : "锁定"}</button>
       </div>
     </article>`;
   }).join("");
   return `<section class="station-stock" aria-label="武器货架">
-    ${offers ? `<div class="stock-limit">新武器 · 每波限购 1 把</div><div class="shop-offers">${offers}</div>` :
+    ${offers ? `<div class="stock-limit">每波限购 1 把 · 同型号可双挂或强化</div><div class="shop-offers">${offers}</div>` :
       `<div class="empty-rack"><b>${purchased ? "本波武器已购入" : "已装备所有已解锁型号"}</b><p>${purchased ? "下一波结束后可再次购入武器。" : "达到下一目标后，补给站将开放新型号。"}升级时选择改装卡强化已有武器。</p></div>`}
     ${g.arsenalNotice()}
   </section>`;
@@ -115,7 +116,7 @@ export function stationHtml(g: Game, view: StationView): string {
   const body = home ? stationLinks(g) + stockHtml(g)
     : view === "service" ? serviceHtml(g)
     : view === "fusion" ? fusionHtml(g)
-    : workshopHtml(r.segs, g.shopSel, g.save.data.stats.bestWave, r.gold, limit > 0 && r.shopBuys >= limit, r.chips);
+    : workshopHtml(r.segs, g.shopSel, g.save.data.stats.bestWave, r.gold, limit > 0 && r.shopBuys >= limit, r.chips, g.save.data.supportLevels);
   return `<div class="panel shop-panel ${view === "bench" ? "workbench" : "station-" + view}">
     <div class="shop-title-row">
       <h2>${titles[view]}</h2>

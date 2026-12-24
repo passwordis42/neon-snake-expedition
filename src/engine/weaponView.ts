@@ -27,6 +27,10 @@ export const MOUNTS: Record<WeaponId, Mount> = {
   boomerang:   { size: 36, forward: 2, muzzle: 15 },
   poison:      { size: 37, forward: 3, muzzle: 21 },
   plasma:      { size: 35, forward: 1, muzzle: 15 },
+  kestrel:     { size: 52, forward: 0, muzzle: 22 },
+  harrier:     { size: 53, forward: 0, muzzle: 18 },
+  kite:        { size: 50, forward: 0, muzzle: 17 },
+  carrier:     { size: 67, forward: 0, muzzle: 28 },
   shockwave:   { size: 39, forward: 0, muzzle: 0, fixed: true },
   stormgun:    { size: 49, forward: 6, muzzle: 30 },
   dragon:      { size: 48, forward: 5, muzzle: 28 },
@@ -50,6 +54,15 @@ export function drawMount(g: Game, s: Seg, id: WeaponId): void {
   const reduced = g.settings.reduceMotion;
   const time = reduced ? 0 : g.run!.runT;
   const p = mountPose(id, s, time, reduced);
+  if (s.twin) {
+    const dx = Math.cos(p.rotation), dy = Math.sin(p.rotation);
+    for (const side of [-10, 10]) {
+      const x = p.x - dy * side, y = p.y + dx * side;
+      g.sprites.put(`t${s.id}:${side}`, `turrets/${id}`, x, y, p.rotation, p.size * 0.7, s.paralyzed ? 0.38 : 1, true);
+      if (!s.paralyzed) g.fxs.draw("glow", "over", x + dx * 8, y + dy * 8, 0, 11, 11, WEAPON_FEEL[id].color, 0.72);
+    }
+    return;
+  }
   g.sprites.put("t" + s.id, `turrets/${id}`, p.x, p.y, p.rotation, p.size, s.paralyzed ? 0.38 : 1, true);
   if (s.paralyzed) return;
 
@@ -62,6 +75,9 @@ export function drawMount(g: Game, s: Seg, id: WeaponId): void {
     g.fxs.draw("glow", "over", p.x + dx * along - dy * side, p.y + dy * along + dx * side, 0, size, size, color, pulse);
   if (WEAPONS[id].evo) g.fxs.draw("glow", "under", s.x, s.y, 0, 85, 85, tone, 0.45);
   switch (id) {
+    case "carrier": case "kestrel": case "harrier": case "kite":
+      for (const side of [-1, 1]) light(-p.size * 0.4, side * p.size * 0.08, 15 + pulse * 7, 0x49fff1);
+      break;
     case "stormgun":
       for (const y of [-8, 8]) light(muzzle - 3, y, 16, 0x48eaff);
       break;

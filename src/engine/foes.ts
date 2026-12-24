@@ -1,5 +1,6 @@
 /** 敌人招式：每种敌人一套可读的前摇和破绽，外加通用落点预警与首领第二技能。 */
 
+import { isAirborne } from "../config/weapons";
 import { encounter } from "../config/encounters";
 import { BOSS_EXTRA, FOE } from "../config/threat";
 import { COIL } from "../config/coil";
@@ -283,7 +284,7 @@ function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
   const R = g.run!;
   if (m.phase === "latched") {
     const s = R.segs.find(part => part.id === m.seg);
-    if (!s || s.paralyzed) {
+    if (!s || s.paralyzed || isAirborne(s.weaponId)) {
       m.phase = "chase";
       m.seg = undefined;
       return;
@@ -307,7 +308,7 @@ function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
     return;
   }
   step(e, Math.atan2(uy, ux), sp, dt);
-  const target = R.segs.find(s => !s.cover && !s.paralyzed && dist(e.x, e.y, s.x, s.y) < s.radius + e.r);
+  const target = R.segs.find(s => !s.cover && !s.paralyzed && !isAirborne(s.weaponId) && dist(e.x, e.y, s.x, s.y) < s.radius + e.r);
   if (target && !g.dashHeld && !g.enemies.some(o => !o.dead && o.mind?.seg === target.id)) {
     m.cd = 0.75;
     m.phase = "latched";
@@ -340,7 +341,7 @@ function jammer(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   e.x += (ux * dir - uy * s) * sp * dt;
   e.y += (uy * dir + ux * s) * sp * dt;
   for (const seg of g.run!.segs) {
-    if (!seg.cover && !seg.paralyzed && dist(seg.x, seg.y, e.x, e.y) < FOE.jammer.r) seg.slowFireT = 0.12;
+    if (!seg.cover && !seg.paralyzed && !isAirborne(seg.weaponId) && dist(seg.x, seg.y, e.x, e.y) < FOE.jammer.r) seg.slowFireT = 0.12;
   }
 }
 

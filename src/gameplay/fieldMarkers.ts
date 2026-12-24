@@ -1,3 +1,4 @@
+import { bayLabel } from "./repairBay";
 import { CHIPS } from "../config/chips";
 import { RARITY } from "../config/perks";
 import { POCKETS } from "../config/campaign";
@@ -8,7 +9,7 @@ import type { ScreenBox } from "./camera";
 
 const labels = {
   crate: ["经验箱", "#ffda36", VISUAL.crateWidth / 2],
-  drop: [`空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
+  drop: [`装备空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
   supply: ["补给站", "#7dff9a", 61],
   repair: ["修复站", "#7dff9a", 36],
   relic: ["芯片", "#e4b3ff", VISUAL.relicWidth / 2],
@@ -58,7 +59,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
     }
   }
   if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.phase === "return" ? "到站选区" : "补给站");
-  if (g.repairPad) add("repair", g.repairPad);
+  if (g.repairPad && g.run) add("repair", g.repairPad, bayLabel(g.run, g.repairPad));
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);
   for (const portal of g.portals) if (portal.life > 0) add("portal", portal, POCKETS[portal.type].name + "入口");
   for (const altar of g.altars) if (altar.life > 0) add("altar", altar);

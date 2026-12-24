@@ -63,8 +63,9 @@ describe("盘踞护盾", () => {
   it("暂停时放开短按不会在恢复缓冲期自动攒满", () => {
     const c = createCoil();
     run(c, true, 0.25);
+    expect(c.phase).toBe("gather");
     c.grace = COIL.resumeGrace;
-    expect(run(c, false, COIL.resumeGrace + 0.1)).toEqual(["scatter"]);
+    expect(run(c, false, COIL.resumeGrace + 0.1)).toEqual(["coiled", "scatter"]);
   });
 
   it("什么都不挡也会自己耗尽并破裂，不能一直缩着", () => {

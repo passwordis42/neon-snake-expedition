@@ -28,7 +28,7 @@
 .menu-actions { grid-area: nav; align-self: end; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-bottom: 6px; }
 .menu-actions button { margin: 0; text-align: left; padding: 12px 14px; white-space: nowrap; }
 .menu-actions .start-btn { grid-column: 1 / -1; --cut: 18px; padding: 18px 22px; font: 400 32px/1 var(--font-display); letter-spacing: 3px; }
-.menu-actions .heat-capsule, .menu-actions .endless-btn, .menu-actions button:last-child { grid-column: 1 / -1; }
+.menu-actions .heat-capsule, .menu-actions .endless-btn { grid-column: 1 / -1; }
 .menu-actions .heat-capsule { color: var(--amber); background: rgba(255, 171, 46, 0.14); }
 .menu-actions .heat-capsule:hover { background: var(--amber); color: #1c1000; }
 .daily-entry { display: inline-flex; align-items: center; gap: 6px; }

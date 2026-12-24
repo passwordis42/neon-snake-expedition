@@ -1,7 +1,7 @@
 import { Texture } from "pixi.js";
 import { SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { BASE_WEAPON_IDS, EVOS } from "../config/weapons";
-import { drawBoss, drawCutin, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
+import { drawBoss, drawCutin, drawDeployedMine, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
 import { drawEnemy, drawFloorTile, drawHazardSprite, drawPickup, drawSegmentPart, ENEMY_TYPES } from "./proceduralWorld";
 import { assetBase } from "./assetUrl";
 
@@ -110,6 +110,7 @@ export function assetPlan(): AssetSpec[] {
   for (const kind of V2_PICKUPS) add("combat", `pickups/${kind}`, () => drawPickup(kind), false);
   for (const kind of V2_SEGMENTS) add("combat", `segments/${kind}`, () => drawSegmentPart(kind === "seg_joint" ? "seg_joint" : "tail_thruster"));
   for (const kind of ["damage", "paralyzed"] as const) add("combat", `overlays/${kind}`, () => drawOverlay(kind), false);
+  add("combat", "projectiles/mine_deployed", drawDeployedMine, false);
   for (const kind of V4_PROJECTILES) add("combat", `projectiles/${kind}`, crate);
   V2_HAZARDS.forEach((kind) => {
     const art = kind === "boost_pad" ? "boost" : kind === "lava_vent" ? "vent" : kind === "warp_gate" ? "gate" : kind === "emp_tower" ? "tower" : "supply";

@@ -85,13 +85,12 @@ export const FOE = {
 
 /** 武器位：数量有限，满了以后只能升级、改装或出售，构筑才有取舍。 */
 export const ARMORY = {
-  base: 7,
-  perBoss: 1,
+  base: 3,
   cap: 13,
 } as const;
 
-export function weaponSlots(wave: number, slotPerk = 0): number {
-  return Math.min(ARMORY.cap, ARMORY.base + Math.floor(Math.max(0, wave) / 5) * ARMORY.perBoss + slotPerk);
+export function weaponSlots(upgrades = 0): number {
+  return Math.min(ARMORY.cap, ARMORY.base + Math.max(0, Math.floor(upgrades)));
 }
 
 export const BOSS_EXTRA = {

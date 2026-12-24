@@ -1,4 +1,4 @@
-/** R2：14 种基础武器 Lv3 / Lv5 双流派特化 */
+/** R2：17 种基础武器 Lv3 / Lv5 双流派特化 */
 
 import type { WeaponId } from "./weapons";
 

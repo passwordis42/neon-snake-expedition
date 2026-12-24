@@ -23,13 +23,13 @@ export function bodyCell(capacity: number, heavy = false) {
   return { shield: max, shieldMax: max };
 }
 
-export function recharge(s: ShieldCell, dt: number) {
+export function recharge(s: ShieldCell, dt: number, rate = 1) {
   s.shieldFlash = Math.max(0, (s.shieldFlash || 0) - dt);
   const delay = s.shieldDelay || 0;
   s.shieldDelay = Math.max(0, delay - dt);
   const max = s.shieldMax || 0;
   if (!max || s.paralyzed || dt <= delay || s.shield === max) return;
-  s.shield = Math.min(max, (s.shield || 0) + max * (dt - delay) / SHIELD_REFILL);
+  s.shield = Math.min(max, (s.shield || 0) + max * rate * (dt - delay) / SHIELD_REFILL);
 }
 
 export function fullyCharge(segs: ShieldCell[]) {

@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("新档只展示三种武器和一套可达成配方，换蛇、试用、货架锁定和旧箱子均无法越过进度", async ({ page }) => {
-  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/14");
+  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/17 + 0/8");
   await page.locator('.menu-actions [data-act="codex"]').click();
   await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("击败第 1 章首领");
   await page.locator(".arsenal-goals summary").click();
@@ -61,13 +61,13 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
   expect(result.gold).toBe(500);
   expect(result.xp).toBeGreaterThan(0);
   expect(result.details).toBe("");
-  expect(result.offers).toEqual(["shotgun", "tesla"]);
+  expect(result.offers).toEqual(["blaster", "shotgun", "tesla"]);
   expect(result.weapons).toEqual(result.start);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
   await expect(page.locator(".shop-panel")).not.toContainText("激光炮");
 });
 
-test("首章无伤、累计击杀不越级，首领清场开放第一件新武器，重载后保留", async ({ page }) => {
+test("首章无伤、累计击杀不越级，过首领后当局货架与断点不变，结算后下一局才解锁", async ({ page }) => {
   const roster = await page.evaluate(() => {
     const g = window.__NS.game;
     g.save.data.stats.kills = 250;
@@ -86,10 +86,16 @@ test("首章无伤、累计击杀不越级，首领清场开放第一件新武�
     window.__NS.skipToShop();
     return waves;
   });
-  for (const pool of roster.slice(0,4)) expect(pool).toEqual(["blaster","shotgun","tesla"]);
-  expect(roster[4]).toEqual(["blaster","shotgun","tesla","frost"]);
-  await page.locator('.shop-offer[data-arg="frost"] .buy-btn').click();
-  expect(await page.evaluate(() => window.__NS.game.run!.segs.some((s) => s.weaponId === "frost"))).toBe(true);
+  for (const pool of roster) expect(pool).toEqual(["blaster","shotgun","tesla"]);
+  await expect(page.locator('.shop-offer[data-arg="frost"]')).toHaveCount(0);
+  const checkpoint = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const point = g.save.resume()!;
+    g.startRun(point);
+    g.giveWeapon("frost", 1);
+    return [g.unlockedWeapons(), g.run!.segs.map(s=>s.weaponId),g.run!.shopOffers];
+  });
+  checkpoint.forEach(items=>expect(items).not.toContain("frost"));
   await page.evaluate(() => window.__NS.game.runEnd(false));
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady);
@@ -99,7 +105,7 @@ test("首章无伤、累计击杀不越级，首领清场开放第一件新武�
     return { wave: g.run!.wave, kills: g.save.data.stats.kills, unlocked: g.unlockedWeapons() };
   });
   expect(persisted).toMatchObject({ wave: 0, kills: 250 });
-  expect(persisted.unlocked).toEqual(roster[4]);
+  expect(persisted.unlocked).toEqual([...roster[4],"frost","kestrel"]);
 });
 
 test("旧存档曾合成的武器仍受图鉴规则约束，陨石伤害不能提前展示配方名称", async ({page}) => {

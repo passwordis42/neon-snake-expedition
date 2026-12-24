@@ -1,3 +1,4 @@
+import { ROUTES, type RouteId } from "../config/r4";
 import { V2_TILES } from "../assets/LayeredSpriteRegistry";
 import { CAMPAIGN, chapterOf, CHAPTERS, POCKETS, type PocketId } from "../config/campaign";
 import { snakeArt, type Pose, type SnakeArt } from "./snakeArt";
@@ -23,12 +24,12 @@ export class MapFlight {
   step(elapsed: number) { this.paint?.(elapsed); }
   skip() { this.close?.(); }
 
-  play(g: Game, rift?: { id: PocketId; returning: boolean }) {
+  play(g: Game, rift?: { id: PocketId; returning: boolean }, zone?: RouteId) {
     if (!g.run) return;
     const wave = g.run.wave;
     const next = chapterOf(wave);
     const last = chapterOf(Math.max(0, wave-1));
-    if (!rift && last === next) return;
+    const local = !rift && !!zone;
     this.skip();
     const dialog = document.createElement("dialog");
     dialog.className = "map-flight";
@@ -39,10 +40,13 @@ export class MapFlight {
       return { name: CHAPTERS[i].name, color: CHAPTERS[i].accent, tile: tile && ctx.createPattern(tile,"repeat") };
     };
     const from = rift ? (rift.returning ? POCKETS[rift.id] : world(next)) : world(last);
-    const to = rift && !rift.returning ? POCKETS[rift.id] : world(next);
-    const route = rift ? (rift.returning ? "返回主世界" : "异界跃迁") : wave >= CAMPAIGN ? "无尽远征" : `第 ${next+1} 章`;
+    const to = rift && !rift.returning ? POCKETS[rift.id] : local ? {
+      ...world(next), name: ROUTES[zone].name,
+      color: zone === "elite_zone" ? "#ff8056" : zone === "repair_zone" ? "#65ffb6" : "#f8c74c"
+    } : world(next);
+    const route = rift ? (rift.returning ? "返回主世界" : "异界跃迁") : local ? `战区 ${wave+1}` : wave >= CAMPAIGN ? "无尽远征" : `第 ${next+1} 章`;
     const reduced = g.settings.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = reduced ? 0.48 : rift ? 1.22 : 1.72;
+    const duration = reduced ? 0.48 : rift ? 1.22 : local ? 0.96 : 1.72;
     const art = snakeArt(g);
     dialog.style.setProperty("--arrival", to.color);
     dialog.setAttribute("aria-label", route + " · " + to.name);

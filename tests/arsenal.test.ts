@@ -19,9 +19,9 @@ describe("武器永久解锁", () => {
     save.achievements.flawless_wave.unlocked = true;
     expect(arsenalFor(save)).toEqual(STARTERS);
     save.stats.bestWave = 5;
-    expect(arsenalFor(save)).toEqual([...STARTERS, "frost"]);
+    expect(arsenalFor(save)).toEqual([...STARTERS, "frost", "kestrel"]);
     save.stats.bestWave = 7;
-    expect(arsenalFor(save)).toEqual([...STARTERS, "frost", "mine", "flamer"]);
+    expect(arsenalFor(save)).toEqual([...STARTERS, "frost", "mine", "flamer", "kestrel"]);
     save.stats.bestWave = 8;
     expect(arsenalFor(save)).toContain("blade");
     expect(arsenalFor(save)).not.toContain("laser");
@@ -29,7 +29,7 @@ describe("武器永久解锁", () => {
     expect(arsenalFor(save)).toContain("laser");
     expect(arsenalFor(save)).not.toContain("missile");
     save.stats.bestWave = 19;
-    expect(arsenalFor(save)).toHaveLength(12);
+    expect(arsenalFor(save)).toHaveLength(15);
     save.achievements.armor_break.unlocked = true;
     save.stats.bestWave++;
     expect(arsenalFor(parseV3(save)).sort()).toEqual([...BASE_WEAPON_IDS].sort());
@@ -46,7 +46,7 @@ describe("武器永久解锁", () => {
     expect(startingWeapons(["flamer"], [...STARTERS, "flamer"])).toEqual(["flamer"]);
     const progress = triadProgress([{ id: "blaster", lv: 1 }, { id: "tesla", lv: 1 }]);
     const html = arsenalNoticeHtml(save, []) + arsenalGoalsHtml(save) + triadPanel(progress, STARTERS);
-    expect(html).toContain("3/14");
+    expect(html).toContain("3/17");
     expect(html).toContain("击败第 1 章首领");
     expect(html).toContain("破甲专家");
     expect(html).toContain("风暴加特林");
@@ -54,7 +54,7 @@ describe("武器永久解锁", () => {
     expect(html).not.toContain("绝对零度");
   });
 
-  it("跨波随机货架只出售已解锁、当前未装备的武器", () => {
+  it("跨波随机货架只出售已解锁武器，试装例外", () => {
     const segs = [
       { id: 3, weaponId: "blade" as const, weaponLv: 2 },
       { id: 4, weaponId: "shotgun" as const, weaponLv: 1, trial: true },
@@ -67,7 +67,7 @@ describe("武器永久解锁", () => {
       const pool = weaponPool(unlocked, segs);
       expect(pool).not.toContain("blade");
       expect(pool).not.toContain("shotgun");
-      expect(pool).not.toContain("blaster");
+      expect(pool).toContain("blaster");
       const rng = mulberry32(i);
       for (let j = 0; j < 12; j++) {
         const stock = rollShopStock(unlocked, segs, empty, "wave", rng);
@@ -78,10 +78,10 @@ describe("武器永久解锁", () => {
     }
   });
 
-  it("全部装满时没有货品，商店重绘不消耗随机数", () => {
+  it("全部装满时仍可改装，商店重绘不消耗随机数", () => {
     const never = (): number => { throw new Error("多余随机数"); };
     const full = STARTERS.map((weaponId) => ({ weaponId, weaponLv: 5 }));
-    expect(rollShopStock(STARTERS, full, empty, "wave", never)).toEqual(empty);
+    expect(rollShopStock(STARTERS, full, empty, "wave", mulberry32(8)).offers.sort()).toEqual(STARTERS);
     const stock = rollShopStock(BASE_WEAPON_IDS, two, empty, "wave", mulberry32(8));
     expect(rollShopStock(BASE_WEAPON_IDS, two, stock, "render", never)).toEqual(stock);
   });
@@ -104,8 +104,8 @@ describe("武器永久解锁", () => {
       expect(next.offers[slot]).toBe(locked);
       expect(next.locked[slot]).toBe(true);
       const maxed = rollShopStock(BASE_WEAPON_IDS, [{ ...starter, weaponId: locked, weaponLv: 5 }], next, "render", rng);
-      expect(maxed.offers).not.toContain(locked);
-      expect(maxed.locked[slot]).toBe(false);
+      expect(maxed.offers[slot]).toBe(locked);
+      expect(maxed.locked[slot]).toBe(true);
     }
   });
 
@@ -121,13 +121,13 @@ describe("武器永久解锁", () => {
       next.offers.forEach(id => seen.add(id));
       stock = next;
     }
-    expect(seen).toEqual(new Set(pool.slice(1)));
+    expect(seen).toEqual(new Set(pool));
   });
 
   it("货架缩短时保留末尾仍有效的锁定，过期和未开放商品一律清除", () => {
     const offers: WeaponId[] = ["poison", "blaster", "frost", "shotgun", "tesla"];
     const stock = rollShopStock(STARTERS, [{ ...starter, weaponLv: 5 }], { offers, locked: offers.map(() => true) }, "render", mulberry32(4));
-    expect(stock.offers.sort()).toEqual(["shotgun", "tesla"]);
-    expect(stock.locked).toEqual([true, true]);
+    expect(stock.offers.sort()).toEqual(STARTERS);
+    expect(stock.locked).toEqual([true, true, true]);
   });
 });

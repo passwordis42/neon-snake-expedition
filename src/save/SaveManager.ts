@@ -1,3 +1,4 @@
+import { importLegacyChips } from "../gameplay/hangar";
 import { RESUME_KEY, readCheckpoint, writeCheckpoint, type Checkpoint } from "./expedition";
 import { defaultSave, SAVE_KEY_V2, SAVE_KEY_V3, loadAndMigrate, persistSave, type SaveData } from "./migrate";
 
@@ -7,13 +8,15 @@ export class SaveManager {
   constructor(storage: Storage = localStorage) {
     this.storage = storage;
     this.data = loadAndMigrate(storage);
+    const legacy = this.resume()?.run;
+    if (legacy && importLegacyChips(this.data, legacy)) this.persist();
   }
 
   private storage: Storage;
 
   get hasProgress(): boolean {
     const d = this.data;
-    return !!(d.souls || d.evoPoints || d.guideDone || d.migratedFrom || d.heatMax ||
+    return !!(d.souls || d.scrap || Object.keys(d.supportLevels).length || d.evoPoints || d.guideDone || d.migratedFrom || d.heatMax ||
       Object.values(d.stats).some(Boolean) || Object.values(d.meta).some(Boolean) ||
       Object.keys(d.chars).length > 1 || Object.keys(d.chipsOwned).length || Object.keys(d.evos).length ||
       Object.values(d.achievements).some(a => a.unlocked || a.progress));

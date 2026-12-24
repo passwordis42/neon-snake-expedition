@@ -2,11 +2,11 @@ import { BASE_WEAPON_IDS, WEAPONS, type WeaponId } from "../config/weapons";
 import { arsenalFor, weaponProgress } from "../gameplay/arsenal";
 import type { SaveData } from "../save/migrate";
 
-export function arsenalNoticeHtml(save: SaveData, recent: readonly WeaponId[]) {
+export function arsenalNoticeHtml(save: SaveData, recent: readonly WeaponId[], available = arsenalFor(save)) {
   const next = weaponProgress(save).find((row) => row.value < row.goal);
   const notice = recent.length
     ? "永久解锁 · " + recent.map((id) => WEAPONS[id].name).join("、")
-    : "武器库 " + arsenalFor(save).length + "/" + BASE_WEAPON_IDS.length;
+    : "武器库 " + available.length + "/" + BASE_WEAPON_IDS.length;
   return `<div class="sub arsenal-notice"><b>${notice}</b>${next ? `<span>下一目标 · ${next.label} ${next.value}/${next.goal}</span>` : "<span>基础武器已全部解锁</span>"}</div>`;
 }
 

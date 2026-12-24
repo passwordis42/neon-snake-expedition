@@ -31,8 +31,10 @@ export function snakeArt(g: Game) {
       if (s.paralyzed) ctx.globalAlpha *= 0.48;
       ctx.drawImage(plate, -size/2, -size/2, size, size);
       if (turret && mount) {
-        const w = mount.size / 45;
-        ctx.drawImage(turret, mount.forward / 45 - w / 2, -w / 2, w, w);
+        const w = mount.size / 45 * (s.twin ? 0.7 : 1);
+        for (const side of s.twin ? [-10, 10] : [0]) {
+          ctx.drawImage(turret, mount.forward / 45 - w / 2, side / 45 - w / 2, w, w);
+        }
       }
       if (unit) {
         ctx.rotate(-p.angle);
@@ -45,11 +47,20 @@ export function snakeArt(g: Game) {
   function spine(ctx: CanvasRenderingContext2D, points: Pose[], pitch: number) {
     ctx.save();
     const tail = points[points.length - 1];
-    if (thruster) {
+    {
       ctx.save();
       ctx.translate(tail.x, tail.y);
       ctx.rotate(tail.angle);
-      ctx.drawImage(thruster, -0.95 * pitch, -0.34 * pitch, 0.78 * pitch, 0.68 * pitch);
+      if (thruster) ctx.drawImage(thruster,-0.83*pitch,-0.28*pitch,0.65*pitch,0.56*pitch);
+      ctx.scale(pitch,pitch);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = "#071121";
+      ctx.lineWidth = 0.035;
+      const edge = new Path2D("M-.99 0L-.72 -.24L-.44 -.22L-.67 0L-.44 .22L-.72 .24Z");
+      ctx.fill(edge);
+      ctx.stroke(edge);
+      ctx.fillStyle = "#e6ffff";
+      ctx.fill(new Path2D("M-.95 0L-.7 -.17L-.79 0L-.7 .17Z"));
       ctx.restore();
     }
     // 弯折处用两端切线约束关节曲线。相邻行折返时关节自然绕过武器名。

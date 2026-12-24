@@ -105,7 +105,7 @@ test("短按收身即松，蛇头缓步牵出，未轮到的尾节留在原位�
     const far = Math.hypot(h.x - tail.x, h.y - tail.y);
     const step = () => g.updatePlay(1 / 60);
     const headStart = h.x;
-    for (let i = 0; i < 10; i++) step();
+    for (let i = 0; i < 19; i++) step();
     const near = Math.max(...r.segs.map(s => Math.hypot(s.x - h.x, s.y - h.y)));
     const pinned = { x: tail.x, y: tail.y };
     const from = h.x;

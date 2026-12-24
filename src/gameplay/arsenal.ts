@@ -23,6 +23,9 @@ export const MILESTONES: readonly Milestone[] = [
   { id: "plasma", type: "kills", minWave: 14, goal: 900 },
   { id: "shockwave", type: "boss", goal: 3 },
   { id: "poison", type: "boss", goal: 4 },
+  { id: "kestrel", type: "boss", goal: 1 },
+  { id: "harrier", type: "boss", goal: 2 },
+  { id: "kite", type: "boss", goal: 3 },
 ];
 
 export const KILL_MILESTONES = new Set(MILESTONES.flatMap((m) => m.type === "kills" ? [m.goal] : []));
@@ -64,9 +67,9 @@ interface Armament {
   trial?: boolean;
 }
 
-/** 商店只出售缺少的基础型号。上架、重绘、刷新和成交共用同一份校验。 */
+/** 商店只出售已解锁的基础型号，已装备的可双挂或改装。上架、重绘、刷新和成交共用同一份校验。 */
 export function weaponPool(unlocked: readonly WeaponId[], segs: readonly Armament[]): WeaponId[] {
-  return BASE_WEAPON_IDS.filter(id => unlocked.includes(id) && !segs.some(s => s.weaponId === id));
+  return BASE_WEAPON_IDS.filter(id => unlocked.includes(id) && !segs.some(s => s.weaponId === id && s.trial));
 }
 
 export interface ShopStock {
@@ -116,6 +119,11 @@ export function rollShopStock(
       place(id, size);
     }
   }
+  // 默认货架为改装留一个位置，其他位置优先补新型号。刷新和锁定仍优先。
+  const owned = (id: WeaponId) => equipped.some(w => w.id === id);
+  const fresh = () => pool.filter(id => !owned(id));
+  while (remaining > 1 && fresh().length) add(fresh());
+  if (remaining && !offers.some(owned)) add(pool.filter(owned));
   while (remaining) add(pool);
   return { offers, locked };
 }

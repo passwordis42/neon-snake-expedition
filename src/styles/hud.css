@@ -360,3 +360,13 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
   min-width: 52px;
   background: linear-gradient(90deg, var(--cyan) var(--xp), #38617770 var(--xp)) left bottom / 100% 2px no-repeat;
 }
+
+/* 技能激活时，技能键展示当前收益与剩余时间。 */
+.skill-key.q.in-use, #skillQBtn.in-use { --effect: #ffcc49; }
+.skill-key.e.in-use, #skillEBtn.in-use { --effect: #79efff; }
+.skill-key.in-use { color: var(--effect); box-shadow: inset 0 0 0 2px var(--effect); }
+.skill-key.in-use > i { opacity: 0.15; }
+#skillQBtn.in-use, #skillEBtn.in-use {
+  white-space: pre-line; font-size: 10px; line-height: 1.32; padding: 0;
+  color: #071421; background: var(--effect); box-shadow: 0 0 12px var(--effect),inset 0 0 0 2px white;
+}

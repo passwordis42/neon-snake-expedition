@@ -59,6 +59,7 @@ export const SKILLS = {
   overclockRate: 1.6,
   pulseCd: 22,
   pulseRadius: 90,
+  pulseRestore: 0.25,
   pulseShieldDur: 2.5,
   pulseDr: 0.5,
   buffer: 0.1,

@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("主武器满位时不再售卖同名武器，买新品提示去编组，卖出后能换装", async ({ page, isMobile }) => {
+test("主武器满位时可继续双挂同名武器，买新品提示去编组，卖出后能换装", async ({ page, isMobile }) => {
   const next = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
@@ -39,7 +39,7 @@ test("主武器满位时不再售卖同名武器，买新品提示去编组，�
   const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
   const buy = `.shop-offer[data-arg="${next}"] .buy-btn`;
   await expect(page.locator(".shop-head .alert")).toBeVisible();
-  await expect(page.locator('.shop-offer[data-arg="blaster"] .buy-btn')).toHaveCount(0);
+  await expect(page.locator('.shop-offer[data-arg="blaster"] .buy-btn')).toContainText("双挂");
   const gold = await page.evaluate(() => window.__NS.game.run!.gold);
   await press(buy);
   await expect(page.getByRole("dialog")).toContainText("主武器位已满");
@@ -104,4 +104,59 @@ test("补给最多三件，分页保留锁定与金币，离线状态可在维�
   await expect(page.getByRole("dialog")).toContainText("金币不足");
   await page.locator("[data-act=closeAlert]").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("同型号可双挂或改装，撤销不洗牌，双发共用一节且不能重复双挂", async ({ page }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.arsenal = ["blaster", "tesla", "shotgun"];
+    g.phase = "rest";
+    g.showShop();
+  });
+  const buy = page.locator('.shop-offer[data-arg="blaster"] .buy-btn');
+  const open = async () => {
+    await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
+    await buy.click();
+    await expect(page.locator(".shop-mod")).toBeVisible();
+  };
+  const width = await buy.evaluate(el => el.closest("article")!.clientWidth);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.arsenal = ["blaster"];
+    g.renderShop();
+  });
+  await expect(page.locator(".shop-offer")).toHaveCount(1);
+  expect(await buy.evaluate(el => el.closest("article")!.clientWidth)).toBe(width);
+  await open();
+  const cards = page.locator(".shop-mod .lv-card");
+  const draft = await cards.allInnerTexts();
+  await page.locator("[data-act=shopCancel]").click();
+  await open();
+  expect(await cards.allInnerTexts()).toEqual(draft);
+  await cards.first().click();
+  await expect(page.locator(".empty-rack")).toBeVisible();
+  expect(await page.evaluate(() => window.__NS.game.run!.segs.find(s => s.weaponId)!.weaponLv)).toBe(2);
+  await page.locator('[data-act="undoShop"]').click();
+  await open();
+  expect(await cards.allInnerTexts()).toEqual(draft);
+  await page.locator('[data-act="shopMod"][data-arg="twin"]').click();
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    const s = r.segs.find(s => s.weaponId)!;
+    const target = g.spawnEnemy("grunt")!;
+    Object.assign(target, { x: s.x + 60, y: s.y });
+    g.enemies = [target];
+    g.bullets = [];
+    g.fireWeapon(s, r.segs.indexOf(s), { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 });
+    const bullets = g.bullets.length;
+    const starts = new Set(g.bullets.map(b => b.y)).size;
+    const used = g.armoryUsed();
+    r.wave++;
+    g.renderShop();
+    return [used, s.weaponLv, bullets, starts, s.twin];
+  });
+  expect(result).toEqual([1, 1, 2, 2, true]);
+  await open();
+  await expect(page.locator('[data-act="shopMod"][data-arg="twin"]')).toHaveCount(0);
 });

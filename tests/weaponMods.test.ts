@@ -4,7 +4,7 @@ import { weaponMaxHp } from "../src/config/segments";
 import { mulberry32 } from "../src/gameplay/r8";
 import { inspectWeaponCard } from "../src/gameplay/r10";
 import {
-  applyUpgrade, modSummary, rollLevelDraft, variantDesc, variantName, weaponTuning, type DraftSeg,
+  applyUpgrade, cardOdds, modSummary, rollLevelDraft, variantDesc, variantName, weaponTuning, type DraftSeg,
 } from "../src/gameplay/weaponMods";
 
 const gun = (weaponId: WeaponId = "blaster", weaponLv = 1): DraftSeg & {hp: number; maxHp: number} => ({
@@ -16,6 +16,16 @@ function special(s: DraftSeg, rarity: 2 | 3) {
 }
 
 describe("武器改装", () => {
+  it("开局改装提高高阶概率，幸运优先提升史诗且有上限", () => {
+    expect(cardOdds()).toEqual([55, 29, 13, 3]);
+    expect(cardOdds(5)).toEqual([45, 29, 20.5, 5.5]);
+    expect(cardOdds(0, true)).toEqual([20, 40, 31, 9]);
+    expect(cardOdds(8, true)).toEqual([10, 40, 38.5, 11.5]);
+    const segs = [{ id: 9, weaponId: "blaster", weaponLv: 1 }] as DraftSeg[];
+    const draw = (opening: boolean, luck: number) =>
+      rollLevelDraft({ n: 1, opening, luck, segs, rng: () => 0.78 })[0].tier;
+    expect([draw(false, 0), draw(false, 5), draw(true, 0)]).toEqual([1, 2, 2]);
+  });
   it("单枪始终能抽到三或四张不重复的卡，试用装备不参与", () => {
     const segs = [gun(), { ...gun("frost"), id: 5, trial: true }];
     for (let seed = 0; seed < 120; seed++) {
@@ -44,8 +54,8 @@ describe("武器改装", () => {
     }
   });
 
-  it("十四种基础武器有专属变种，史诗可进阶传奇，取得后不再重复", () => {
-    expect(new Set(BASE_WEAPON_IDS.map(variantName)).size).toBe(14);
+  it("17 种基础武器有专属变种，史诗可进阶传奇，取得后不再重复", () => {
+    expect(new Set(BASE_WEAPON_IDS.map(variantName)).size).toBe(17);
     for (const id of BASE_WEAPON_IDS) {
       const s = gun(id, FUSION_LEVEL - 1);
       for (const tier of [2, 3] as const) {

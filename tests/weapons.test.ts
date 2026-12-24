@@ -17,9 +17,9 @@ import {
 } from "../src/config/weapons";
 
 describe("武器与合体", () => {
-  it("包含 14 种基础武器与 7 种究极配方", () => {
-    expect(BASE_WEAPON_IDS).toHaveLength(14);
-    expect(EVOS).toHaveLength(7);
+  it("包含 17 种基础武器与 8 种究极配方", () => {
+    expect(BASE_WEAPON_IDS).toHaveLength(17);
+    expect(EVOS).toHaveLength(8);
     for (const id of BASE_WEAPON_IDS) expect(WEAPONS[id].evo).toBeFalsy();
     for (const ev of EVOS) expect(WEAPONS[ev.to].evo).toBe(true);
   });
@@ -32,7 +32,7 @@ describe("武器与合体", () => {
 
   it("每套只认三种固定武器，齐套立即生效，三把都达到10级才允许合体", () => {
     expect(new Set(EVOS.flatMap(ingredients))).toEqual(new Set(BASE_WEAPON_IDS));
-    expect(new Set(EVOS.map((ev) => ev.a)).size).toBe(7);
+    expect(new Set(EVOS.map((ev) => ev.a)).size).toBe(8);
     for (const ev of EVOS) {
       const parts = ingredients(ev);
       expect(new Set(parts).size).toBe(3);
@@ -87,10 +87,10 @@ describe("武器与合体", () => {
     for (const school of WEAPON_SCHOOLS) {
       expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === school).length).toBeGreaterThanOrEqual(2);
     }
-    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "kinetic")).toHaveLength(3);
+    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "kinetic")).toHaveLength(4);
     expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "pierce")).toHaveLength(3);
-    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "element")).toHaveLength(3);
-    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "blast")).toHaveLength(3);
+    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "element")).toHaveLength(4);
+    expect(BASE_WEAPON_IDS.filter((id) => WEAPONS[id].tag === "blast")).toHaveLength(4);
   });
 
   it("前期武器 DPS 与关键数值按平衡修正落地", () => {

@@ -29,6 +29,7 @@ test("路线选完才计时，进店、查看武器和切后台停表，归零�
   });
   expect(initial).toEqual(["rest", "ui", 10]);
   await page.locator('[data-act="route"]:not([data-arg="rift_zone"])').first().click();
+  await page.locator(".map-flight button").click();
   await page.evaluate(() => window.__NS.game.renderHud());
   await expect(page.locator(".rest-timer")).toHaveText("10 秒后开战");
   await expect(page.locator("#nextBtn")).toBeVisible();
@@ -83,6 +84,7 @@ test("每波重新计时，手动按钮和 N 可提前开战，旧按钮与重�
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.chooseRoute("repair_zone");
+    g.flight.skip();
     g.updateWave(7);
     g.renderHud();
   });
@@ -100,6 +102,7 @@ test("每波重新计时，手动按钮和 N 可提前开战，旧按钮与重�
     g.updateWave(0.05);
     g.updateWave(10);
     g.chooseRoute("black_market_zone");
+    g.flight.skip();
     g.renderHud();
     return [elapsed, g.restLeft];
   });
@@ -117,6 +120,7 @@ test("异界、加载和首领转场不扣休整时间，重新远征仍由玩�
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     g.chooseRoute("repair_zone");
+    g.flight.skip();
     g.enterPocket("trial", "wave");
     g.updatePocket(0.01);
     const pocket = [g.phase, g.restLeft, g.flight.active];

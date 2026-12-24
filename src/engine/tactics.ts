@@ -169,6 +169,13 @@ export class Tactics {
         ty = p.y + Math.sin(a) * far - Math.sin(p.a) * HUNT.gather;
       }
     }
+    if (!this.lost && g.run!.char === "neon" && !e.boss && e.id % 3 === 0 && g.ghosts.length) {
+      const lure = g.ghosts[Math.floor(g.ghosts.length*0.3)];
+      if (dist(lure.x,lure.y,e.x,e.y) < 300) {
+        tx = lure.x;
+        ty = lure.y;
+      }
+    }
     const dx = tx - e.x;
     const dy = ty - e.y;
     const d = Math.hypot(dx, dy) || 1;

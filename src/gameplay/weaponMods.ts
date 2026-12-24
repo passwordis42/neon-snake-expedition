@@ -50,6 +50,9 @@ const variants: Partial<Record<WeaponId, [string, string, string]>> = {
   boomerang: ["回旋阵列", "两侧各追加 1 枚半伤镖", "两侧各追加 1 枚全伤镖"],
   poison: ["腐蚀蔓延", "沿弹道多留 1 片半伤毒区", "沿弹道多留 2 片半伤毒区"],
   plasma: ["双星伴轨", "两侧各放出 1 颗半伤小球", "两侧各放出 1 颗全伤小球"],
+  kestrel: ["钨芯穿甲", "双炮可贯穿 1 个目标", "双炮可贯穿 2 个目标"],
+  harrier: ["散布机翼", "主弹两侧各投一枚 35% 威力的副弹", "主弹两侧各投一枚 70% 威力的副弹"],
+  kite: ["电磁禁锢", "首个目标减速 0.8 秒", "首个目标减速 1.6 秒"],
   shockwave: ["余震回响", "外圈追加一震，造成 50% 伤害", "外圈追加一震，造成 100% 伤害"],
 };
 
@@ -93,19 +96,27 @@ function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard {
   return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };
 }
 
-function tierOf(r: number): Tier {
+/** 幸运每级把普通卡的 2 个百分点让给史诗和传奇。 */
+export function cardOdds(luck = 0, opening = false) {
+  const [common, fine, epic, legendary] = opening ? [20, 40, 31, 9] : DRAFT.rarity;
+  const bonus = Math.min(5, Math.max(0, luck));
+  return [common - 2 * bonus, fine, epic + 1.5 * bonus, legendary + 0.5 * bonus];
+}
+
+function tierOf(r: number, odds: number[]): Tier {
   let point = r * 100;
   for (const tier of [0, 1, 2] as const) {
-    point -= DRAFT.rarity[tier];
+    point -= odds[tier];
     if (point < 0) return tier;
   }
   return 3;
 }
 
-type DraftInput = { n: number; segs: readonly DraftSeg[]; rng?: () => number };
+type DraftInput = { n: number; segs: readonly DraftSeg[]; luck?: number; opening?: boolean; rng?: () => number };
 
 /** 每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
-export function rollLevelDraft({ n, segs, rng = Math.random }: DraftInput): LevelDraftCard[] {
+export function rollLevelDraft({ n, segs, luck, opening, rng = Math.random }: DraftInput): LevelDraftCard[] {
+  const odds = cardOdds(luck, opening);
   const guns = segs.filter(s => s.weaponId && !s.trial);
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
@@ -115,7 +126,7 @@ export function rollLevelDraft({ n, segs, rng = Math.random }: DraftInput): Leve
     if (!round.length) round = options.slice();
     const slot = take(round);
     const { s, stats } = slot;
-    const tier = tierOf(rng());
+    const tier = tierOf(rng(), odds);
     const mayMutate = tier >= 2 && !slot.variantTaken && !!variants[s.weaponId!] && (s.mods?.variant || 0) < tier + 1;
     const stat = mayMutate && rng() < DRAFT.variantChance ? "variant" : stats.length ? take(stats) : "focus";
     if (stat === "variant") slot.variantTaken = true;
