@@ -25,7 +25,7 @@ export function creditCoin(value: number, bonus: number, carry: number): { add: 
   return { add, carry: Math.max(0, sum - add) };
 }
 
-/** 固定残值，满级回收金额也低于最低黑市试装保留价。 */
+/** 残值随等级增长，达到合体门槛后封顶。 */
 export function saleRefund(level: number): number {
-  return Math.floor((28 + 5 * (Math.min(5, level) - 1)) * 0.35);
+  return Math.floor((28 + 2.2 * (Math.min(10, level) - 1)) * 0.35);
 }

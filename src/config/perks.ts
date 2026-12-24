@@ -7,9 +7,9 @@ export interface PerkDef {
 
 export const RARITY = [
   { name: "普通", color: "#cfd8dc" },
-  { name: "稀有", color: "#4cc9f0" },
+  { name: "优秀", color: "#4cc9f0" },
   { name: "史诗", color: "#c77dff" },
-  { name: "传说", color: "#ffd24a" },
+  { name: "传奇", color: "#ffd24a" },
 ];
 
 export const PERKS: Record<string, PerkDef> = {

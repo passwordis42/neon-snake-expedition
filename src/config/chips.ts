@@ -1,6 +1,6 @@
-/** R2：18 件机甲核心芯片（遗物） */
+/** 机甲芯片只从敌人掉落，收进背包后需在中央补给站装配。 */
 
-export type ChipGroup = "ram" | "damage" | "subgun" | "economy";
+export type ChipGroup = "ram" | "damage" | "subgun" | "economy" | "build";
 
 export type ChipId =
   | "ram_volley"
@@ -20,7 +20,13 @@ export type ChipId =
   | "dash_emp"
   | "apple_surge"
   | "synergy_boost"
-  | "ult_refund";
+  | "ult_refund"
+  | "blast_core"
+  | "cryo_core"
+  | "heat_core"
+  | "arc_core"
+  | "kinetic_core"
+  | "edge_core";
 
 export interface ChipDef {
   id: ChipId;
@@ -30,9 +36,8 @@ export interface ChipDef {
   color: string;
 }
 
-export const CHIP_PRICE = 65;
-
 export const CHIP_GROUPS: { id: ChipGroup; name: string }[] = [
+  { id: "build", name: "武器联动系" },
   { id: "ram", name: "冲撞系" },
   { id: "damage", name: "核心防御系" },
   { id: "subgun", name: "副炮与融合系" },
@@ -40,12 +45,18 @@ export const CHIP_GROUPS: { id: ChipGroup; name: string }[] = [
 ];
 
 export const CHIPS: Record<ChipId, ChipDef> = {
+  blast_core: { id: "blast_core", name: "爆破扩容芯片", desc: "扩大爆炸半径和伤害，也能强化热能殉爆", group: "build", color: "#ff884d" },
+  cryo_core: { id: "cryo_core", name: "深冷凝晶芯片", desc: "冰霜弹附带冻结，延长武器冻结时间，攻击被冻结的敌人时增伤", group: "build", color: "#73edff" },
+  heat_core: { id: "heat_core", name: "热能殉爆芯片", desc: "火焰武器附加灼烧，燃烧中的敌人被击毁时爆炸，可受爆破扩容加成", group: "build", color: "#ff5647" },
+  arc_core: { id: "arc_core", name: "电弧接力芯片", desc: "武器连锁闪电额外跳跃并提高每次跳跃的伤害", group: "build", color: "#bb92ff" },
+  kinetic_core: { id: "kinetic_core", name: "动能校准芯片", desc: "脉冲、霰弹、狙击与动能合体炮的直接命中获得额外暴击率", group: "build", color: "#ffe475" },
+  edge_core: { id: "edge_core", name: "刃轮切割芯片", desc: "提高环绕刀、回旋刃和等离子尾刃的伤害，命中时附加减速", group: "build", color: "#52ffb2" },
   ram_volley: { id: "ram_volley", name: "冲撞齐射芯片", desc: "单次冲刺撞中 3 个敌人，或撞中精英、首领时，全部武器节免费齐射 1 次", group: "ram", color: "#3dffd0" },
   ram_breaker: { id: "ram_breaker", name: "破障芯片", desc: "冲刺撞击伤害 +50%，击退距离 +40%，撞击消耗的能量减半", group: "ram", color: "#7dffcf" },
   ram_siphon: { id: "ram_siphon", name: "战地虹吸芯片", desc: "冲刺撞击每击破 1 名敌人，蛇头回复 5 点生命", group: "ram", color: "#7dff9a" },
   ram_shock: { id: "ram_shock", name: "电磁易伤芯片", desc: "被冲刺撞中的敌人附加易伤 +30%，持续 4 秒", group: "ram", color: "#8af6ff" },
   last_stand: { id: "last_stand", name: "濒死过载芯片", desc: "每波首次遭受致命伤时，蛇头保留 1 点生命，无敌 1.5 秒，武器攻速提升 45% 持续 3 秒", group: "damage", color: "#ff7a22" },
-  heavy_shield: { id: "heavy_shield", name: "重甲护盾芯片", desc: "入手及每波开始时，蛇头护盾上限提高 30 点，每个重甲节再加 10 点，总加成最高 60 点", group: "damage", color: "#4cc9f0" },
+  heavy_shield: { id: "heavy_shield", name: "重甲护盾芯片", desc: "装配及每波开始时，蛇头护盾上限提高 30 点，每个重甲节再加 10 点，总加成最高 60 点", group: "damage", color: "#4cc9f0" },
   auto_nanobot: { id: "auto_nanobot", name: "纳米修复芯片", desc: "每 8 秒自动为蛇头修复 12 点生命", group: "damage", color: "#9dff4a" },
   explode_normal: { id: "explode_normal", name: "反应装甲芯片", desc: "蛇头失血时震退 120 像素内的敌人，造成 85 点基础爆炸伤害，冷却 3 秒", group: "damage", color: "#ff5d78" },
   quick_reboot: { id: "quick_reboot", name: "快速重启芯片", desc: "蛇头失血时，超频齐射和护盾脉冲的剩余冷却各缩短 1.5 秒", group: "damage", color: "#ffe27a" },
@@ -79,6 +90,12 @@ export const CHIP_IDS: ChipId[] = [
   "apple_surge",
   "synergy_boost",
   "ult_refund",
+  "blast_core",
+  "cryo_core",
+  "heat_core",
+  "arc_core",
+  "kinetic_core",
+  "edge_core",
 ];
 
 export function hasChip(owned: readonly string[] | undefined, id: ChipId): boolean {
@@ -87,21 +104,6 @@ export function hasChip(owned: readonly string[] | undefined, id: ChipId): boole
 
 export function availableChips(owned: readonly string[]): ChipId[] {
   return CHIP_IDS.filter((id) => !owned.includes(id));
-}
-
-export function rollChipChoices(owned: readonly string[], n = 3, rng: () => number = Math.random): ChipId[] {
-  const pool = availableChips(owned);
-  const out: ChipId[] = [];
-  const copy = [...pool];
-  while (out.length < n && copy.length) {
-    const i = Math.floor(rng() * copy.length);
-    out.push(copy.splice(i, 1)[0]);
-  }
-  return out;
-}
-
-export function isChapterChipShopWave(waveAfterClear: number): boolean {
-  return waveAfterClear % 5 === 3;
 }
 
 export const CHIP_RULES = {

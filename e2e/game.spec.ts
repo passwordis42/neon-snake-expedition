@@ -2,6 +2,16 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
+async function stageSynergyShop(page: Page) {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave = Math.max(g.save.data.stats.bestWave, 10);
+    // 先模拟首波清场，再准备羁绊预览。打开编组时不应发生换波刷新。
+    if (g.run) g.run.wave = Math.max(1, g.run.wave);
+    (window.__NS as unknown as {stageShopSynergy():void}).stageShopSynergy();
+  });
+}
+
 async function openPresets(page: Page) {
   // 老测试允许直接从第 0 波跳到补给站，编组要首波结束后才开放。
   await page.evaluate(() => {
@@ -108,7 +118,7 @@ async function choiceSnapshot(page: Page) {
         get: () => {
           state: string;
           run: {
-            segs: { weaponId: string | null; weaponLv: number; branch3?: string }[];
+            segs: { weaponId: string | null; weaponLv: number }[];
             perks: Record<string, number>;
             chips: string[];
           };
@@ -119,7 +129,6 @@ async function choiceSnapshot(page: Page) {
       overlayHidden: document.getElementById("overlay")!.classList.contains("hidden"),
       heading: document.querySelector("#overlay h2")?.textContent || "",
       chips: [...(snap.run.chips || [])],
-      branch: snap.run.segs.map((s) => s.branch3 || "").join(","),
       build: JSON.stringify({ segs: snap.run.segs.map((s) => [s.weaponId, s.weaponLv]), perks: snap.run.perks }),
     };
   });
@@ -308,7 +317,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R2 芯片三选一、分支改造、进化树与战报结算", async ({ page }, info) => {
+  test("R2 芯片装备栏、武器强化、进化树与战报结算", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -346,16 +355,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator(".chip-tray")).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "r2_combat_hud.png");
 
-    await page.evaluate(() => (window as unknown as { __NS: { openChipSelect: () => void } }).__NS.openChipSelect());
-    await expect(page.getByRole("heading", { name: "机甲核心芯片" })).toBeVisible();
-    await expect(page.locator(".chip-card").first()).toBeVisible();
-    if (info.project.name === "desktop") await shot(page, "r2_chip_select.png");
-    await page.locator(".chip-card").first().click();
-
-    await page.evaluate(() => (window as unknown as { __NS: { openBranchSelect: (id?: string) => void } }).__NS.openBranchSelect("blaster"));
-    await expect(page.getByRole("heading", { name: "特化分支" })).toBeVisible();
-    await expect(page.locator(".branch-card")).toHaveCount(2);
-    if (info.project.name === "desktop") await shot(page, "r2_branch_select.png");
+    await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
+    await expect(page.getByRole("heading", { name: "升级" })).toBeVisible();
+    await expect(page.locator(".lv-card")).toHaveCount(3);
+    if (info.project.name === "desktop") await shot(page, "r2_upgrade_select.png");
     await page.keyboard.press("Digit1");
     await page.waitForTimeout(150);
 
@@ -363,6 +366,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await page.locator('[data-act="openService"]').click();
     await expect(page.locator(".chip-strip")).toBeVisible();
+    if (info.project.name === "desktop") await shot(page, "r2_chip_slots.png");
 
     await page.evaluate(() => (window as unknown as { __NS: { forceSettle: () => void } }).__NS.forceSettle());
     await expect(page.getByRole("heading", { name: "远征结束" })).toBeVisible();
@@ -475,7 +479,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.getByRole("button", { name: "进化图鉴" }).click();
     await expect(page.getByRole("heading", { name: "进化图鉴" })).toBeVisible();
     await expect(page.getByRole("button", { name: /返回/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: "武器与分支" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "武器与变种" })).toBeVisible();
     await expect(page.getByRole("button", { name: "机甲芯片" })).toBeVisible();
     await expect(page.getByRole("button", { name: "敌兵与精英" })).toBeVisible();
     await expect(page.getByRole("button", { name: "首领档案" })).toBeVisible();
@@ -793,6 +797,13 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.keyboard.down("Space");
     await page.waitForTimeout(220);
     await page.keyboard.up("Space");
+    // 高速吸收教学经验时可能正停在升级卡上，先完成选择再测战斗按钮。
+    await page.evaluate(() => {
+      const g = window.__NS.game;
+      g.app.ticker.stop();
+      if (document.querySelector(".lv-panel")) g.dispatchAct("lv","0");
+      g.renderHud();
+    });
     if (info.project.name === "desktop") await shot(page, "r6_combat_juice.png");
     if (info.project.name === "mobile-portrait") {
       await expect(page.locator(".map-toggle svg")).toBeVisible();
@@ -850,6 +861,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator(".dps-report")).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "r6_victory_medals.png");
 
+    await page.evaluate(() => window.__NS.game.app.ticker.start());
     await assertClean(page, errors, notFound);
   });
 
@@ -959,10 +971,16 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(bannerBox!.height / bannerBox!.width).toBeGreaterThan(0.45);
     expect(bannerBox!.height / bannerBox!.width).toBeLessThan(0.7);
     if (info.project.name === "desktop") await shot(page, "r7_route_zones.png");
-    await page.keyboard.press("Digit1");
-    await page.waitForTimeout(120);
+    // 裂隙路线会先进入异界。这里要用键盘进入普通补给站，异界往返由 flight.spec 覆盖。
+    await page.evaluate(() => {
+      const g = window.__NS.game;
+      Object.assign(g.run!.segs[0], g.station);
+    });
+    const direct = page.locator('.route-card:not([data-arg="rift_zone"])').first();
+    await page.keyboard.press("Digit" + await direct.getAttribute("data-hot"));
+    await expect(page.locator(".shop-panel")).toBeVisible();
 
-    await page.evaluate(() => (window as unknown as { __NS: { stageShopSynergy: () => void } }).__NS.stageShopSynergy());
+    await stageSynergyShop(page);
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await expect(page.locator(".shop-head")).toContainText("金币");
     await expect(page.locator(".shop-head")).toContainText("锁定");
@@ -1254,12 +1272,16 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.locator(".route-card").filter({ hasNotText: "异世界裂隙区" }).first().click();
     await page.waitForTimeout(80);
 
-    await page.evaluate(() => (window as unknown as { __NS: { stageShopSynergy: () => void } }).__NS.stageShopSynergy());
+    await stageSynergyShop(page);
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await openPresets(page);
     await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
     await page.locator('[data-act="closeBench"]').click();
     await expect(page.locator(".gold-badge").first()).toBeVisible();
+    // 换波随机重抽未锁商品。锁住能触发动能羁绊的霰弹炮，再核对预览是否留存。
+    const lockShotgun = page.locator('.shop-offer[data-arg="shotgun"] .lock-btn');
+    if (await lockShotgun.getAttribute("aria-pressed") !== "true") await lockShotgun.click();
+    await expect(lockShotgun).toHaveAttribute("aria-pressed","true");
     await page.evaluate(() => {
       const ns = (window as unknown as { __NS: { game: { run: { wave: number; shopFreeRefresh: number }; renderShop: () => void } } }).__NS;
       ns.game.run.wave = 5;
@@ -1461,7 +1483,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator("#inspectLayer .inspect-card")).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    await page.evaluate(() => (window as unknown as { __NS: { stageShopSynergy: () => void } }).__NS.stageShopSynergy());
+    await stageSynergyShop(page);
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await page.locator(".shop-offer .inspect-btn").first().click();
     await expect(page.locator("#inspectLayer .inspect-card")).toBeVisible();
@@ -1996,39 +2018,26 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "mobile-landscape") await shot(page, "r16_landscape_levelup_tapped.png");
   });
 
-  test("R16.1 拖动摇杆保持时第二指可点选升级/分支/芯片卡", async ({ page }, info) => {
+  test("R16.1 拖动摇杆保持时第二指可点选升级卡", async ({ page }, info) => {
     test.skip(info.project.name === "desktop", "仅竖屏与横屏触屏项目");
-    const kinds = [
-      { kind: "level" as const, heading: "升级", card: ".lv-card", open: "openLevelUp" },
-      { kind: "branch" as const, heading: "特化分支", card: ".branch-card", open: "openBranchSelect" },
-      { kind: "chip" as const, heading: "机甲核心芯片", card: ".chip-card", open: "openChipSelect" },
-    ];
-    for (const item of kinds) {
-      await startTouchFight(page);
-      const stick = await centerOf(page, "#stick");
-      const hold = { id: 1, x: stick.x, y: stick.y };
-      await cdpTouch(page, "touchStart", [hold]);
-      const dragged = { id: 1, x: stick.x + 28, y: stick.y - 18 };
-      await cdpTouch(page, "touchMove", [dragged]);
-      await page.evaluate((open) => {
-        const ns = (window as unknown as { __NS: Record<string, (id?: string) => void> }).__NS;
-        if (open === "openBranchSelect") ns.openBranchSelect("blaster");
-        else ns[open]();
-      }, item.open);
-      await expect(page.getByRole("heading", { name: item.heading })).toBeVisible();
-      const before = await choiceSnapshot(page);
-      const card = await centerOf(page, item.card);
-      const tap = { id: 2, x: card.x, y: card.y };
-      await cdpTouch(page, "touchStart", [dragged, tap]);
-      await cdpTouch(page, "touchEnd", [tap]);
-      await page.waitForTimeout(220);
-      const after = await choiceSnapshot(page);
-      expect(after.heading === item.heading && !after.overlayHidden, `${item.kind} 弹窗应关闭`).toBeFalsy();
-      if (item.kind === "level") expect(after.build).not.toBe(before.build);
-      if (item.kind === "chip") expect(after.chips.join(",")).not.toBe(before.chips.join(","));
-      if (item.kind === "branch") expect(after.branch).not.toBe(before.branch);
-      await cdpTouch(page, "touchEnd", [dragged]);
-    }
+    await startTouchFight(page);
+    const stick = await centerOf(page, "#stick");
+    const hold = { id: 1, x: stick.x, y: stick.y };
+    await cdpTouch(page, "touchStart", [hold]);
+    const dragged = { id: 1, x: stick.x + 28, y: stick.y - 18 };
+    await cdpTouch(page, "touchMove", [dragged]);
+    await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
+    await expect(page.getByRole("heading", { name: "升级" })).toBeVisible();
+    const before = await choiceSnapshot(page);
+    const card = await centerOf(page, ".lv-card");
+    const tap = { id: 2, x: card.x, y: card.y };
+    await cdpTouch(page, "touchStart", [dragged, tap]);
+    await cdpTouch(page, "touchEnd", [tap]);
+    await page.waitForTimeout(220);
+    const after = await choiceSnapshot(page);
+    expect(after.heading === "升级" && !after.overlayHidden, "升级弹窗应关闭").toBeFalsy();
+    expect(after.build).not.toBe(before.build);
+    await cdpTouch(page, "touchEnd", [dragged]);
     if (info.project.name === "mobile-portrait") await shot(page, "r16_portrait_stick_hold_choice.png");
     if (info.project.name === "mobile-landscape") await shot(page, "r16_landscape_stick_hold_choice.png");
   });
@@ -2452,7 +2461,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     }
   });
 
-  test("芯片集齐后地雷击杀首领，画面不会卡死", async ({ page }, info) => {
+  test("芯片背包装满后地雷击杀首领，画面不会卡死", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -2463,7 +2472,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.evaluate(() => {
       type Foe = { boss?: boolean; x: number; y: number; hp: number; armT?: number };
       const g = (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game as {
-        run: { wave: number; chips: string[]; runT: number };
+        run: { wave: number; chips: string[]; chipBag: Record<string, number>; runT: number };
         enemies: Foe[];
         zones: object[];
         state: string;
@@ -2471,8 +2480,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
         spawnBoss: (n: number) => void;
         skipBossCutin?: () => void;
       };
-      const all = ["ram_volley", "ram_breaker", "ram_siphon", "ram_shock", "last_stand", "heavy_shield", "auto_nanobot", "explode_normal", "quick_reboot", "subgun_pierce", "early_fuse", "overclock_amp", "tail_blade", "bounty_magnet", "dash_emp", "apple_surge", "synergy_boost", "ult_refund"];
-      g.run.chips = all;
+      const all = ["ram_volley", "ram_breaker", "ram_siphon", "ram_shock", "last_stand", "heavy_shield", "auto_nanobot", "explode_normal", "quick_reboot", "subgun_pierce", "early_fuse", "overclock_amp", "tail_blade", "bounty_magnet", "dash_emp", "apple_surge", "synergy_boost", "ult_refund", "blast_core", "cryo_core", "heat_core", "arc_core", "kinetic_core", "edge_core"];
+      g.run.chipBag = Object.fromEntries(all.map(id => [id, 3]));
+      g.run.chips = all.slice(0, 1);
       g.run.wave = 4;
       g.enemies = [];
       g.spawnBoss(0);
@@ -2547,7 +2557,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await shot(page, "p2_portrait_settle_build_bottom.png");
   });
 
-  test("战斗底栏分支角标显示中文简称而不是内部 ID 残片", async ({ page }, info) => {
+  test("战斗底栏变种角标显示中文简称而不是内部 ID 残片", async ({ page }, info) => {
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await page.locator(".start-btn").click();
@@ -2556,7 +2566,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.evaluate(() => (window as unknown as { __NS: { stageBranchHud: () => void } }).__NS.stageBranchHud());
     const badge = page.locator(".segchip .br").first();
     await expect(badge).toBeVisible();
-    await expect(badge).toHaveText("穿甲");
+    await expect(badge).toHaveText("跳弹");
     await expect(page.locator(".segstrip")).not.toContainText("Lv.3ce");
     await expect(badge).not.toHaveText(/[A-Za-z]/);
     if (info.project.name === "mobile-portrait") await shot(page, "p2_portrait_branch_hud_zh.png");

@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 test("新档只展示三种武器和一套可达成配方，换蛇、试用、货架锁定和旧箱子均无法越过进度", async ({ page }) => {
   await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/14");
   await page.locator('.menu-actions [data-act="codex"]').click();
-  await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("通过第 1 波");
+  await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("击败第 1 章首领");
   await page.locator(".arsenal-goals summary").click();
   await expect(page.locator(".arsenal-goals")).toContainText("累计击杀");
   await expect(page.locator(".arsenal-goals")).toContainText("破甲专家");
@@ -36,56 +36,58 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
     const start = r.segs.flatMap((s) => s.weaponId || []);
     r.wave = 1;
     r.gold = 500;
-    r.trialTicket = true;
+    Object.assign(g.save.data.stats, { bestWave: 4, kills: 1300 });
+    g.save.data.achievements.flawless_wave.unlocked = true;
     r.shopOffers = ["frost", "laser"];
     r.shopLocked = [true, true];
     g.giveWeapon("blade", 1);
     g.dispatchAct("buyW", "laser");
-    g.collect({ x: 0, y: 0, kind: "crate", weaponId: "frost", v: 1 });
+    const legacyBox = { x: 0, y: 0, kind: "crate" as const, weaponId: "frost", v: 1 };
+    g.collect(legacyBox);
     window.__NS.skipToShop();
+    for (let i = 0; i < 12; i++) g.ensureShopOffers(true);
+    const validOffers = [...r.shopOffers];
+    r.shopOffers = ["frost", "laser", "flamer"];
+    for (const id of r.shopOffers) g.dispatchAct("buyW", id);
+    r.shopOffers = validOffers;
     g.dispatchAct("trialStart", "frost");
     g.showInspect("weapon", "laser");
     return {
-      start, gold: r.gold, trial: r.trialWeapon, details: g.inspectHtml,
+      start, gold: r.gold, xp: r.xp, details: g.inspectHtml,
       offers: [...r.shopOffers].sort(), weapons: r.segs.flatMap((s) => s.weaponId || []),
     };
   });
-  expect(result.start).toEqual(["blaster", "shotgun"]);
+  expect(result.start).toEqual(["blaster"]);
   expect(result.gold).toBe(500);
-  expect(result.trial).toBeFalsy();
+  expect(result.xp).toBeGreaterThan(0);
   expect(result.details).toBe("");
-  expect(result.offers).toEqual(["blaster", "shotgun", "tesla"]);
-  expect(result.weapons.every((id) => result.offers.includes(id))).toBe(true);
+  expect(result.offers).toEqual(["shotgun", "tesla"]);
+  expect(result.weapons).toEqual(result.start);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
   await expect(page.locator(".shop-panel")).not.toContainText("激光炮");
 });
 
-test("击杀达标立即解锁，清场后解锁的新武器可购买，重载后保留且结算不重复计数", async ({ page }) => {
-  const first = await page.evaluate(() => {
+test("首章无伤、累计击杀不越级，首领清场开放第一件新武器，重载后保留", async ({ page }) => {
+  const roster = await page.evaluate(() => {
     const g = window.__NS.game;
-    g.save.data.stats.kills = 99;
+    g.save.data.stats.kills = 250;
     g.startRun();
     g.startWave();
-    g.enemies = [];
-    const e = g.spawnEnemy("grunt")!;
-    g.killEnemy(e);
-    const atKill = g.unlockedWeapons();
-    g.run!.waveHurt = true;
-    g.waveT = g.waveDur;
-    g.updateWave(0.01);
-    const afterClear = g.unlockedWeapons();
-    g.updateWave(10);
-    return { atKill, afterClear };
-  });
-  expect(first.atKill).toContain("flamer");
-  expect(first.atKill).not.toContain("frost");
-  expect(first.afterClear).toContain("frost");
-  await expect(page.locator(".route-panel .arsenal-notice")).toContainText("冰霜射线");
-  await page.locator('[data-act="route"]:not([data-arg="rift_zone"])').first().click();
-  await page.evaluate(() => {
-    window.__NS.game.run!.gold = 999;
+    const waves = [];
+    for(let wave=0; wave<5; wave++) {
+      g.enemies = [];
+      g.phase = "cleanup";
+      g.run!.waveHurt = false;
+      g.endWave(wave === 4);
+      g.flight.skip();
+      waves.push(g.unlockedWeapons());
+    }
+    g.run!.gold = 999;
     window.__NS.skipToShop();
+    return waves;
   });
+  for (const pool of roster.slice(0,4)) expect(pool).toEqual(["blaster","shotgun","tesla"]);
+  expect(roster[4]).toEqual(["blaster","shotgun","tesla","frost"]);
   await page.locator('.shop-offer[data-arg="frost"] .buy-btn').click();
   expect(await page.evaluate(() => window.__NS.game.run!.segs.some((s) => s.weaponId === "frost"))).toBe(true);
   await page.evaluate(() => window.__NS.game.runEnd(false));
@@ -96,8 +98,8 @@ test("击杀达标立即解锁，清场后解锁的新武器可购买，重载�
     g.startRun();
     return { wave: g.run!.wave, kills: g.save.data.stats.kills, unlocked: g.unlockedWeapons() };
   });
-  expect(persisted).toMatchObject({ wave: 0, kills: 100 });
-  expect(persisted.unlocked).toEqual(expect.arrayContaining(["frost", "flamer"]));
+  expect(persisted).toMatchObject({ wave: 0, kills: 250 });
+  expect(persisted.unlocked).toEqual(roster[4]);
 });
 
 test("旧存档曾合成的武器仍受图鉴规则约束，陨石伤害不能提前展示配方名称", async ({page}) => {

@@ -63,14 +63,14 @@ export interface WeaponDef {
 export const WEAPON_SCHOOLS: WeaponSchool[] = ["kinetic", "melee", "pierce", "element", "blast"];
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  blaster: { id: "blaster", name: "脉冲枪", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 14, cd: 0.52, range: 360, desc: "动能弹幕，Lv3/Lv5 各多 1 发", color: "#3dffd0" },
-  shotgun: { id: "shotgun", name: "霰弹炮", tag: "kinetic", school: "kinetic", fx: "scatter", dmg: 6.5, cd: 0.95, range: 220, desc: "近距扇形散射，每级 +1 弹丸", color: "#ffd24a", melee: true },
+  blaster: { id: "blaster", name: "脉冲枪", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 14, cd: 0.52, range: 360, desc: "直射高速动能弹", color: "#3dffd0" },
+  shotgun: { id: "shotgun", name: "霰弹炮", tag: "kinetic", school: "kinetic", fx: "scatter", dmg: 6.5, cd: 0.95, range: 220, desc: "近距扇射六枚弹丸", color: "#ffd24a", melee: true },
   laser: { id: "laser", name: "激光炮", tag: "pierce", school: "pierce", fx: "pierce", dmg: 36, cd: 1.35, range: 440, desc: "瞬发贯穿光束", color: "#ff4d8d" },
   missile: { id: "missile", name: "追踪导弹", tag: "blast", school: "blast", fx: "blast", dmg: 30, cd: 1.45, range: 480, desc: "自动锁敌命中溅射", color: "#ff9a3c", rear: true },
   tesla: { id: "tesla", name: "特斯拉线圈", tag: "element", school: "element", fx: "lightning", dmg: 15, cd: 1.0, range: 280, desc: "命中后跳跃连锁", color: "#8af6ff" },
   flamer: { id: "flamer", name: "火焰喷射器", tag: "melee", school: "melee", fx: "fire", dmg: 4.2, cd: 0.15, range: 165, desc: "高频穿透灼烧", color: "#ff6a1a", melee: true },
   frost: { id: "frost", name: "冰霜射线", tag: "element", school: "element", fx: "frost", dmg: 17, cd: 0.88, range: 350, desc: "穿透冰锥并减速 45%", color: "#b8f4ff" },
-  blade: { id: "blade", name: "回旋刃", tag: "melee", school: "melee", fx: "orbit", dmg: 12, cd: 0, range: 78, desc: "绕本节旋转割草，每级 +1 刃", color: "#c9a0ff", melee: true },
+  blade: { id: "blade", name: "回旋刃", tag: "melee", school: "melee", fx: "orbit", dmg: 12, cd: 0, range: 78, desc: "绕本节旋转切割，10 级内每两级 +1 刃", color: "#c9a0ff", melee: true },
   mine: { id: "mine", name: "地雷", tag: "blast", school: "blast", fx: "trap", dmg: 48, cd: 1.65, range: 0, desc: "在蛇尾轨迹布设感应雷", color: "#ff5d78", rear: true },
   sniper: { id: "sniper", name: "狙击炮", tag: "pierce", school: "pierce", fx: "sniper", dmg: 64, cd: 1.95, range: 680, desc: "超远射程高暴击多穿透", color: "#f4f7ff", rear: true },
   boomerang: { id: "boomerang", name: "回旋镖", tag: "pierce", school: "pierce", fx: "boomerang", dmg: 22, cd: 1.18, range: 290, desc: "飞出折返双段穿透", color: "#e0a36a" },
@@ -105,6 +105,8 @@ export interface Evolution {
   effect: string;
 }
 
+export const FUSION_LEVEL = 10;
+
 export const EVOS: Evolution[] = [
   { a: "blaster", b: "tesla", c: "shotgun", to: "stormgun", name: "电弧脉冲", effect: "脉冲弹带电，命中后跳向附近另一名敌人" },
   { a: "laser", b: "frost", c: "tesla", to: "zero", name: "冰棱折射", effect: "激光变为冰光，冻结普通敌人 0.6 秒" },
@@ -133,7 +135,7 @@ export function triadProgress(owned: readonly EquippedWeapon[]) {
     const parts = ingredients(ev).map((id) => ({ id, lv: levels.get(id) || 0 }));
     const count = parts.filter((w) => w.lv > 0).length;
     const fused = levels.has(ev.to);
-    return { ev, parts, count, fused, active: count === 3, ready: !fused && parts.every((w) => w.lv >= 5) };
+    return { ev, parts, count, fused, active: count === 3, ready: !fused && parts.every((w) => w.lv >= FUSION_LEVEL) };
   });
 }
 
@@ -143,31 +145,23 @@ export function findEvolution(owned: readonly EquippedWeapon[], to?: WeaponId): 
   return triadProgress(owned).find((p) => p.ready && (!to || p.ev.to === to))?.ev ?? null;
 }
 
-export const LEVEL_DMG = 0.28;
-export const LEVEL_CD = 0.06;
+export const LEVEL_DMG = 0.05;
 
 export function weaponDamage(id: WeaponId, lv: number): number {
   const d = WEAPONS[id];
-  if (d.evo) return d.dmg;
   return d.dmg * (1 + LEVEL_DMG * (Math.max(1, lv) - 1));
 }
 
-export function weaponCooldown(id: WeaponId, lv: number): number {
-  const d = WEAPONS[id];
-  if (d.evo || d.cd <= 0) return d.cd;
-  return d.cd * Math.pow(1 - LEVEL_CD, Math.max(0, lv - 1));
+export function weaponCooldown(id: WeaponId, _lv: number): number {
+  return WEAPONS[id].cd;
 }
 
 export function weaponDps(id: WeaponId, lv = 1): number {
   const dmg = weaponDamage(id, lv);
   const cd = Math.max(0.05, weaponCooldown(id, lv) || 0.8);
   switch (id) {
-    case "blaster": {
-      const n = 1 + (lv >= 3 ? 1 : 0) + (lv >= 5 ? 1 : 0);
-      return (n * dmg) / cd;
-    }
     case "shotgun":
-      return ((5 + lv) * dmg * 0.58) / cd;
+      return (6 * dmg * 0.58) / cd;
     case "missile":
       return (dmg * 1.32) / cd;
     case "tesla":

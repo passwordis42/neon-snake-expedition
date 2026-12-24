@@ -48,13 +48,18 @@ test("同协提示可点击，双配方可选，合体仅消耗所选三件，�
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
   await page.evaluate(() => {
     const g = window.__NS.game;
-    for (const s of g.run!.segs) if (s.weaponId) s.weaponLv = 5;
+    for (const s of g.run!.segs) if (s.weaponId) { s.weaponLv = 11; s.mods = { damage: 40, rate: 30, range: 25, variant: 4 }; }
     g.checkEvolve();
     g.renderPause();
   });
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(2);
   await page.locator('[data-act="fuseEvo"][data-arg="zero"]').click();
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    const segs = window.__NS.game.run!.segs;
+    const superGun = segs.find(s => s.weaponId === "zero")!;
+    return [superGun.weaponLv, !!superGun.mods, segs.find(s=>s.weaponId==="blaster")?.mods?.variant];
+  })).toEqual([1, false, 4]);
   await expect(page.locator(".pause-panel")).toContainText("超级武器 · 绝对零度");
   await page.locator(".pause-weapons .chip-badge").filter({ hasText: "绝对零度" }).locator(".inspect-btn").click();
   await expect(page.locator("#inspectLayer")).toContainText("三道冰晶光束");
@@ -67,23 +72,27 @@ test("同协提示可点击，双配方可选，合体仅消耗所选三件，�
   expect(await page.evaluate(() => window.__NS.game.run!.segs.map((s) => s.weaponId).filter(Boolean).sort())).toEqual(["blaster", "shotgun", "zero"]);
 });
 
-test("试装、出售均不能冒充同协材料，补给站合体后不能撤销取回材料", async ({ page }) => {
+test("九级材料不能合体，出售后取消同协，补给站合体后不能撤销取回材料", async ({ page }) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.run!.wave = 1;
     g.run!.gold = 1000;
-    g.run!.trialTicket = true;
+    g.giveWeapon("shotgun", 9);
     g.giveWeapon("tesla", 1);
     window.__NS.skipToShop();
   });
   await page.locator('[data-act="openFusion"]').click();
-  await page.locator('[data-act="trialStart"][data-arg="shotgun"]').click();
-  await expect(page.locator('[data-recipe="stormgun"]')).toContainText("2/3");
-  await page.locator('[data-act="trialKeep"]').click();
+  expect(await page.evaluate(() => {
+    const g = window.__NS.game;
+    for (const s of g.run!.segs) if (s.weaponId && s.weaponId !== "shotgun") s.weaponLv = 11;
+    g.checkEvolve();
+    g.confirmEvolve("stormgun");
+    return g.run!.segs.some(s => s.weaponId === "stormgun");
+  })).toBe(false);
   await expect(page.locator('[data-recipe="stormgun"]')).toContainText("同协 · 电弧脉冲");
   await page.evaluate(() => {
     const g = window.__NS.game;
-    for (const s of g.run!.segs) if (s.weaponId) s.weaponLv = 5;
+    for (const s of g.run!.segs) if (s.weaponId) s.weaponLv = 10;
     g.checkEvolve();
     g.renderShop();
   });
@@ -98,7 +107,7 @@ test("试装、出售均不能冒充同协材料，补给站合体后不能撤�
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.snapshotShop();
-    g.giveWeapon("tesla", 5);
+    g.giveWeapon("tesla", 10);
     g.renderShop();
   });
   await page.locator('[data-act="fuseEvo"]').click();
@@ -146,7 +155,7 @@ test("七组同协和超级武器均有独立战斗效果", async ({ page }) => 
       }
       if (ev.to === "cluster") s.branch3 = "missile_burn";
       const basic = shoot();
-      for (const seg of r.segs) if (seg.weaponId) seg.weaponLv = 5;
+      for (const seg of r.segs) if (seg.weaponId) seg.weaponLv = 10;
       g.checkEvolve();
       g.confirmEvolve(ev.to);
       const upgraded = shoot();

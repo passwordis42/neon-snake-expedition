@@ -39,6 +39,11 @@ const CLIPS = {
   gate: [20.78100, 1.13500],
   spark: [22.01600, 0.40500],
 } as const;
+const INTERFACE = {
+  shard: [0.074, 0.32], pickup: [1.625, 0.22], hover: [2.818, 0.21],
+  accept: [4.27, 0.34], switch: [5.56, 0.22], back: [6.785, 0.32], travel: [8.18, 2.3],
+} as const;
+type Cue = keyof typeof INTERFACE;
 type Clip = keyof typeof CLIPS;
 const GUNS: Record<WeaponId | "sub", Clip> = {
   sub: "pop", blaster: "bolt", shotgun: "boom", laser: "flare", missile: "thrust",
@@ -62,6 +67,9 @@ export class AudioBus {
   private music: Music | null = null;
   private recordings?: Recordings;
   private effects?: AudioBuffer;
+  private uiEffects?: AudioBuffer;
+  private uiPending?: Promise<void>;
+  private lastUI?: { cue: Cue; gain: number; rate: number; at: number };
   private intensity = 0.4;
   private master: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
@@ -118,7 +126,7 @@ export class AudioBus {
   unlock(): void {
     const ctx = this.ac();
     if (!ctx) return;
-    if (!this.effects) this.loadEffects();
+    if (!this.effects || !this.uiEffects) this.loadEffects();
     if (ctx.state === "suspended") {
       void ctx.resume().catch(() => undefined);
     }
@@ -176,6 +184,13 @@ export class AudioBus {
   }
 
   private loadEffects(): void {
+    if (!this.uiPending && !this.uiEffects && this.recordings) {
+      this.uiPending = this.recordings.get("interface").then(b => {
+        this.uiEffects = b;
+        const pending = this.lastUI;
+        if (pending && performance.now() - pending.at < 450) this.cue(pending.cue, pending.gain, pending.rate);
+      }).catch(() => {}).finally(() => { this.uiPending = undefined; this.lastUI = undefined; });
+    }
     if (this.effects) return;
     this.recordings?.get("hardware").then(b => { this.effects = b; }).catch(() => {});
   }
@@ -206,12 +221,15 @@ export class AudioBus {
 
   /** 低优先级的连射不能淹没受伤、冲刺与首领预警。 */
   private play(key: Clip, volume: number, rate = 1, important = false): void {
-    if (!this.effects || !this.enabled || !this.ctx || !this.master || this.ctx.state !== "running") return;
+    this.sample(this.effects, CLIPS[key], volume, rate, important);
+  }
+
+  private sample(buffer: AudioBuffer | undefined, [start, length]: readonly [number, number], volume: number, rate: number, important: boolean): void {
+    if (!buffer || !this.enabled || !this.ctx || !this.master || this.ctx.state !== "running") return;
     if (this.sfxVoices >= AUDIO_MIX.maxVoices - (important ? 0 : 5)) return;
-    const [start, length] = CLIPS[key];
     const src = this.ctx.createBufferSource();
     const amp = this.ctx.createGain();
-    src.buffer = this.effects;
+    src.buffer = buffer;
     src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
     amp.gain.value = volume;
     src.connect(amp).connect(this.master);
@@ -261,6 +279,27 @@ export class AudioBus {
   }
   bodyHit(): void { if (this.due("body", 140)) this.play("armor", 0.35, 0.85); }
   hurt(): void { this.play("scrap", 0.44, 0.93, true); }
+  private cue(cue: Cue, gain: number, rate = 1): void {
+    if (!this.enabled) return;
+    if (!this.uiEffects && cue !== "hover") {
+      this.lastUI = { cue, gain, rate, at: performance.now() };
+      return;
+    }
+    this.sample(this.uiEffects, INTERFACE[cue], gain, rate, cue !== "hover" && cue !== "shard");
+  }
+
+  experience(box = false): void {
+    if (box) this.cue("pickup", 0.44, 1.05);
+    else if (this.due("shard", 82)) this.cue("shard", 0.13, 1.06);
+  }
+  hover(): void { if (this.due("hover", 95)) this.cue("hover", 0.12); }
+  confirm(): void { this.cue("accept", 0.24); }
+  travel(): void { this.cue("travel", 0.45, 1.28); }
+  interact(act: string): void {
+    if (["go","start","confirmNew","nextWave","lv","route","dailyStart","settle"].includes(act)) this.confirm();
+    else if (/^(close|cancel|leave|menu|undo|resume|inspectClose|pauseBack)/.test(act)) this.cue("back", 0.17, 0.78);
+    else if (act && !["equipChip","char"].includes(act)) this.cue("switch", 0.33);
+  }
   pick(): void { if (this.due("pick", 155)) this.play("coin", 0.105, 1.23); }
   wave(): void { this.play("latch", 0.3, 1.2, true); }
   ult(): void { this.play("power", 0.52, 1, true); }

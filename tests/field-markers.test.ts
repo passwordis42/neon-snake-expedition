@@ -47,13 +47,13 @@ describe("战场交互提示", () => {
     expect(planFieldMarkers(g)).toEqual([]);
   });
 
-  it("武器箱优先，窄屏给远端目标留小箭头，镜头缩放不影响文字大小", () => {
+  it("经验箱优先，窄屏给远端目标留小箭头，镜头缩放不影响文字大小", () => {
     const g = scene();
     g.viewW = 390;
     g.pickups = [crate(430, 280), crate(525, 280), crate(630, 280), crate(735, 280)];
     g.repairPad = { x: 520, y: 460 };
     const markers = planFieldMarkers(g);
-    expect(markers.filter((m) => m.text).map((m) => m.text)).toEqual(["武器箱", "武器箱", "武器箱"]);
+    expect(markers.filter((m) => m.text).map((m) => m.text)).toEqual(["经验箱", "经验箱", "经验箱"]);
     expect(markers.filter((m) => !m.text)).toHaveLength(2);
     g.zoom = 1.25;
     const nearest = planFieldMarkers(g)[0];
@@ -66,7 +66,7 @@ describe("战场交互提示", () => {
     g.pickups = [crate(1060, 160)];
     const blocked = [{ left: 1040, top: 15, right: 1180, bottom: 133 }];
     expect(planFieldMarkers(g)[0].above).toBe(true);
-    expect(planFieldMarkers(g, blocked)[0]).toMatchObject({ above: false, text: "武器箱" });
+    expect(planFieldMarkers(g, blocked)[0]).toMatchObject({ above: false, text: "经验箱" });
   });
 
   it("靠上时翻到下方，侧边显示小箭头，镜头外和触控区不显示", () => {
@@ -75,11 +75,11 @@ describe("战场交互提示", () => {
     g.pickups = [crate(200, 15), crate(3, 250), crate(-40, 500), crate(530, 730)];
     const markers = planFieldMarkers(g);
     expect(markers).toHaveLength(2);
-    expect(markers.find((m) => m.x === 200)).toMatchObject({ above: false, text: "武器箱" });
+    expect(markers.find((m) => m.x === 200)).toMatchObject({ above: false, text: "经验箱" });
     expect(markers.find((m) => m.x < 23)).toMatchObject({ above: true, text: "" });
   });
 
-  it("360 竖屏的初始武器箱保留整块文字，尖端对准箱体，重叠掉落只显示一次", () => {
+  it("360 竖屏的初始经验箱保留整块文字，尖端对准箱体，重叠掉落只显示一次", () => {
     const g = scene();
     g.viewW = 360;
     g.zoom = 0.92;
@@ -88,7 +88,7 @@ describe("战场交互提示", () => {
     const markers = planFieldMarkers(g);
     expect(markers).toHaveLength(1);
     const [m] = markers;
-    expect(m).toMatchObject({ above: true, text: "武器箱", x });
+    expect(m).toMatchObject({ above: true, text: "经验箱", x });
     const right = g.viewW / 2 + (m.x - g.cam.x + (m.width - m.pinX) * m.scale) * g.zoom;
     expect(right).toBeLessThan(g.viewW);
   });
@@ -109,7 +109,7 @@ describe("战场交互提示", () => {
     const g = scene();
     g.pickups = [crate(760, 400)];
     const [start] = planFieldMarkers(g);
-    expect(start).toMatchObject({ x: 760, text: "武器箱", above: true });
+    expect(start).toMatchObject({ x: 760, text: "经验箱", above: true });
     expect(start.y).toBeLessThan(400 - 23);
     g.run!.runT += 0.45;
     const [later] = planFieldMarkers(g);

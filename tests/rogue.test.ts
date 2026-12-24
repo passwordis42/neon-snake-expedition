@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ENEMY } from "../src/config/enemies";
-import { PERKS } from "../src/config/perks";
-import { ARMORY, DIRECTOR, DRAFT, PACT_IDS, SQUADS, threatDmg, threatHp, weaponSlots, xpToLevel } from "../src/config/threat";
+import { ARMORY, DIRECTOR, SQUADS, threatDmg, threatHp, weaponSlots, xpToLevel } from "../src/config/threat";
 import { createDirector, pickSquad, squadSpots, tickDirector } from "../src/gameplay/director";
-import { mulberry32, rollLevelDraft, rollPact, type DraftSeg } from "../src/gameplay/r8";
+import { mulberry32, rollLevelDraft, type DraftSeg } from "../src/gameplay/r8";
 
 describe("威胁曲线", () => {
   it("血量和伤害逐波上升，且第二章后加速", () => {
@@ -70,30 +69,22 @@ describe("升级抽卡", () => {
     { id: 2, weaponId: "shotgun", weaponLv: 2 },
   ];
 
-  it("武器位满时不再出新武器", () => {
+  it("升级只出现持有的武器", () => {
     for (let s = 0; s < 60; s++) {
-      const cards = rollLevelDraft({ n: 3, segs, slotsFull: true, rng: mulberry32(s) });
+      const cards = rollLevelDraft({ n: 3, segs, rng: mulberry32(s) });
       expect(cards).toHaveLength(3);
-      expect(cards.some((c) => c.k === "wnew")).toBe(false);
+      expect(cards.every(c => c.k === "wup" && segs.some(s => s.weaponId === c.weaponId))).toBe(true);
     }
   });
 
-  it("契约占一格，总数不变", () => {
-    const cards = rollLevelDraft({ n: 3, segs, pact: "glass", rng: mulberry32(1) });
-    expect(cards).toHaveLength(3);
-    expect(cards.filter((c) => c.k === "pact").map((c) => c.id)).toEqual(["glass"]);
+  it("空背包不会退回新武器、被动或契约", () => {
+    expect(rollLevelDraft({ n: 3, segs: [], rng: mulberry32(1) })).toEqual([]);
   });
 
-  it("传说明显少于普通", () => {
+  it("传奇明显少于普通", () => {
     const seen = [0, 0, 0, 0];
-    for (let s = 0; s < 1500; s++) for (const c of rollLevelDraft({ n: 3, segs: [], slotsFull: true, rng: mulberry32(s) })) seen[PERKS[c.id!].r]++;
+    for (let s = 0; s < 1500; s++) for (const c of rollLevelDraft({ n: 3, segs, rng: mulberry32(s) })) seen[c.tier]++;
     expect(seen[0]).toBeGreaterThan(seen[3] * 3);
     expect(seen[3]).toBeGreaterThan(0);
-  });
-
-  it("契约低等级不出、有保底、不重复", () => {
-    expect(rollPact([], DRAFT.pactFrom - 1, 99, () => 0)).toBeNull();
-    expect(rollPact([], DRAFT.pactFrom, DRAFT.pactPity, () => 0.99)).not.toBeNull();
-    expect(rollPact(PACT_IDS, 20, 99, () => 0)).toBeNull();
   });
 });

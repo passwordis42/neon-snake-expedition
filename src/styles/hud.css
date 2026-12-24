@@ -355,3 +355,8 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
   .hud-hp .hud-label { gap: 2px; }
   .hud-hp .head-shield { font-size: 10px; }
 }
+
+.res-xp {
+  min-width: 52px;
+  background: linear-gradient(90deg, var(--cyan) var(--xp), #38617770 var(--xp)) left bottom / 100% 2px no-repeat;
+}

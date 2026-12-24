@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHIP_IDS, CHIPS, availableChips, rollChipChoices, type ChipId } from "../src/config/chips";
+import { CHIP_IDS, CHIPS, availableChips, type ChipId } from "../src/config/chips";
 import {
   applySynergyBoost,
   fusionThresholdOf,
@@ -15,17 +15,17 @@ import { ramDamage, ramEnergyCost, ramKnock } from "../src/gameplay/ram";
 import { RAM } from "../src/config/movement";
 
 describe("机甲核心芯片", () => {
-  it("正好 18 枚且 ID 唯一", () => {
-    expect(CHIP_IDS).toHaveLength(18);
-    expect(new Set(CHIP_IDS).size).toBe(18);
+  it("正好 24 枚且 ID 唯一", () => {
+    expect(CHIP_IDS).toHaveLength(24);
+    expect(new Set(CHIP_IDS).size).toBe(24);
     for (const id of CHIP_IDS) expect(CHIPS[id].id).toBe(id);
   });
 
   it("不重复抽取已拥有芯片", () => {
-    const owned = CHIP_IDS.slice(0, 16);
+    const owned = CHIP_IDS.slice(0, -2);
     const left = availableChips(owned);
-    expect(left).toEqual(["synergy_boost", "ult_refund"]);
-    expect(rollChipChoices(owned, 3, () => 0)).toHaveLength(2);
+    expect(left).toEqual(["kinetic_core", "edge_core"]);
+    expect(availableChips([...owned, ...left])).toHaveLength(0);
   });
 
   it("early_fuse 把融合阈值降到 6", () => {

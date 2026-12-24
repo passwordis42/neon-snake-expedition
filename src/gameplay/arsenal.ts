@@ -5,24 +5,24 @@ import type { SaveData } from "../save/migrate";
 
 type ArsenalSave = Pick<SaveData, "stats" | "achievements">;
 
-type Milestone = { id: WeaponId } & (
+type Milestone = { id: WeaponId; minWave?: number } & (
   | { type: "clear" | "kills" | "boss"; goal: number }
   | { type: "achievement"; achievement: AchievementId }
 );
 
 export const STARTERS: readonly WeaponId[] = ["blaster", "shotgun", "tesla"];
 export const MILESTONES: readonly Milestone[] = [
-  { id: "frost", type: "clear", goal: 1 },
-  { id: "flamer", type: "kills", goal: 100 },
-  { id: "laser", type: "clear", goal: 3 },
-  { id: "missile", type: "boss", goal: 1 },
-  { id: "mine", type: "kills", goal: 400 },
-  { id: "boomerang", type: "clear", goal: 7 },
-  { id: "sniper", type: "boss", goal: 2 },
-  { id: "plasma", type: "kills", goal: 1200 },
+  { id: "frost", type: "boss", goal: 1 },
+  { id: "mine", type: "clear", goal: 6 },
+  { id: "flamer", type: "kills", minWave: 7, goal: 250 },
+  { id: "blade", type: "achievement", minWave: 8, achievement: "flawless_wave" },
+  { id: "laser", type: "clear", goal: 9 },
+  { id: "missile", type: "boss", goal: 2 },
+  { id: "boomerang", type: "clear", goal: 12 },
+  { id: "sniper", type: "achievement", minWave: 13, achievement: "armor_break" },
+  { id: "plasma", type: "kills", minWave: 14, goal: 900 },
   { id: "shockwave", type: "boss", goal: 3 },
-  { id: "blade", type: "achievement", achievement: "flawless_wave" },
-  { id: "poison", type: "achievement", achievement: "armor_break" },
+  { id: "poison", type: "boss", goal: 4 },
 ];
 
 export const KILL_MILESTONES = new Set(MILESTONES.flatMap((m) => m.type === "kills" ? [m.goal] : []));
@@ -32,6 +32,10 @@ export function weaponProgress({ stats, achievements }: ArsenalSave) {
   const best = Math.max(stats.bestWave, stats.endlessBest, stats.wins ? CAMPAIGN : 0);
   return MILESTONES.map((m) => {
     const id = m.id;
+    if (m.minWave && best < m.minWave) {
+      const extra = m.type === "achievement" ? achievementById(m.achievement)!.name : m.type === "kills" ? `累计击杀 ${m.goal} 只` : "";
+      return { id, label: `通过第 ${m.minWave} 波`, hint: "同时满足 · " + extra, value: best, goal: m.minWave };
+    }
     if (m.type === "achievement") {
       const a = achievementById(m.achievement)!;
       const flag = achievements[m.achievement];
@@ -48,11 +52,10 @@ export function arsenalFor(save: ArsenalSave): WeaponId[] {
   return [...STARTERS, ...weaponProgress(save).filter((m) => m.value >= m.goal).map((m) => m.id)];
 }
 
-/** 保持初始武器节数量一致，每个尚未开放的槽位由不同的入门武器代替。 */
+/** 角色只自带一把起始主武器，优先选该角色已解锁的型号。 */
 export function startingWeapons(preferred: readonly WeaponId[], unlocked: readonly WeaponId[]): WeaponId[] {
-  const available = preferred.filter((id) => unlocked.includes(id));
-  const fallback = STARTERS.filter((id) => !available.includes(id));
-  return preferred.map((id) => unlocked.includes(id) ? id : fallback.shift()!);
+  const first = preferred.find(id => unlocked.includes(id)) ?? STARTERS.find(id => unlocked.includes(id));
+  return first ? [first] : [];
 }
 
 interface Armament {
@@ -61,19 +64,9 @@ interface Armament {
   trial?: boolean;
 }
 
+/** 商店只出售缺少的基础型号。上架、重绘、刷新和成交共用同一份校验。 */
 export function weaponPool(unlocked: readonly WeaponId[], segs: readonly Armament[]): WeaponId[] {
-  return BASE_WEAPON_IDS.filter((id) => {
-    if (!unlocked.includes(id)) return false;
-    const own = segs.find((s) => s.weaponId === id);
-    return !own || (!own.trial && own.weaponLv < 5);
-  });
-}
-
-/** 拾取时再校验一遍。地上的多个箱子可能都在同一把武器升满前生成。 */
-export function crateWeapon(unlocked: readonly WeaponId[], segs: readonly Armament[], rng: () => number, previous?: WeaponId): WeaponId | undefined {
-  const pool = weaponPool(unlocked, segs);
-  if (previous && pool.includes(previous)) return previous;
-  return pool.length ? pool[Math.floor(rng() * pool.length)] : undefined;
+  return BASE_WEAPON_IDS.filter(id => unlocked.includes(id) && !segs.some(s => s.weaponId === id));
 }
 
 export interface ShopStock {
@@ -83,7 +76,7 @@ export interface ShopStock {
 
 /**
  * 新一波只保留锁定商品，普通重绘只补无效空位。主动刷新必须至少换入一件新商品。
- * 三件中优先补齐同协、新解锁和已有武器的升级。未锁定时始终可轮换。
+ * 优先补齐同协、展示刚解锁的型号。未锁定时始终可轮换。
  */
 export function rollShopStock(
   unlocked: readonly WeaponId[], segs: readonly Armament[], stock: ShopStock,
@@ -113,21 +106,16 @@ export function rollShopStock(
     if (remaining && choices.length) place(choices[Math.floor(rng() * choices.length)], size);
   };
   const equipped = segs.flatMap((s) => s.weaponId && !s.trial ? [{ id: s.weaponId, lv: s.weaponLv }] : []);
-  const owned = new Set(equipped.map((w) => w.id));
   const missing = new Set(triadProgress(equipped)
     .filter((p) => !p.fused && p.count === 2).map((p) => p.parts.find((w) => !w.lv)!.id));
   if (mode === "reroll") add(pool.filter((id) => !stock.offers.includes(id)));
   if (!offers.some((id) => missing.has(id))) add(pool.filter((id) => missing.has(id)));
   if (mode === "wave") {
-    // 击杀与清场可能同波解锁。先展示刚达成的目标，给已装备武器留一个升级机会。
-    const reserve = pool.some(id => owned.has(id)) && !offers.some(id => owned.has(id)) ? 1 : 0;
     for (const id of [...recent].reverse()) {
-      if (remaining <= reserve) break;
+      if (!remaining) break;
       place(id, size);
     }
   }
-  for (let i = offers.filter((id) => owned.has(id)).length; i < 2; i++) add(pool.filter((id) => owned.has(id)));
-
   while (remaining) add(pool);
   return { offers, locked };
 }

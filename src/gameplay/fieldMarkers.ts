@@ -1,3 +1,5 @@
+import { CHIPS } from "../config/chips";
+import { RARITY } from "../config/perks";
 import { POCKETS } from "../config/campaign";
 import { VISUAL } from "../config/r15";
 import { EVENT_RULES } from "../config/r4";
@@ -5,7 +7,7 @@ import type { Game } from "../engine/Game";
 import type { ScreenBox } from "./camera";
 
 const labels = {
-  crate: ["武器箱", "#ffda36", VISUAL.crateWidth / 2],
+  crate: ["经验箱", "#ffda36", VISUAL.crateWidth / 2],
   drop: [`空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
   supply: ["补给站", "#7dff9a", 61],
   repair: ["修复站", "#7dff9a", 36],
@@ -21,6 +23,7 @@ type Point = { x: number; y: number };
 interface Target extends Point {
   kind: Kind;
   text: string;
+  color?: string;
   distance: number;
 }
 
@@ -42,14 +45,18 @@ type Scene = Pick<Game, "run" | "state" | "phase" | "pickups" | "altars" | "port
 /** 只标实际可触发的物件。黑市地标只表示路线，金币与经验等密集掉落不显示文字。 */
 function visibleTargets(g: Scene, head: Point): Target[] {
   const items: Target[] = [];
-  function add(kind: Kind, p: Point, title: string = labels[kind][0]) {
+  function add(kind: Kind, p: Point, title: string = labels[kind][0], color?: string) {
     if (Math.abs(p.x - g.cam.x) * g.zoom > g.viewW / 2 || Math.abs(p.y - g.cam.y) * g.zoom > g.viewH / 2) return;
     const distance = Math.hypot(p.x - head.x, p.y - head.y);
     if ((kind === "capacitor" || kind === "frostpillar") && distance > 245) return;
     if (kind === "crate" && items.some((t) => t.kind === kind && t.x === p.x && t.y === p.y)) return;
-    items.push({ x: p.x, y: p.y, kind, text: title, distance });
+    items.push({ x: p.x, y: p.y, kind, text: title, color, distance });
   }
-  for (const p of g.pickups) if (p.kind === "crate" || p.kind === "relic") add(p.kind, p);
+  for (const p of g.pickups) {
+    if (p.kind === "crate" || p.kind === "relic") {
+      add(p.kind, p, p.chip ? RARITY[p.chip.grade].name + " · " + CHIPS[p.chip.id].name : undefined, p.chip && RARITY[p.chip.grade].color);
+    }
+  }
   if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.phase === "return" ? "到站选区" : "补给站");
   if (g.repairPad) add("repair", g.repairPad);
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);
@@ -82,11 +89,11 @@ export function planFieldMarkers(g: Scene, hud: readonly ScreenBox[] = []): Fiel
     const bob = crate && !g.settings.reduceMotion ? 2 * Math.sin(g.run.runT * 3.4) : 0;
     const gap = radius * z + 5;
     const canLabel = full < (narrow ? 3 : 6);
-    // 密集掉落的远端保留小箭头，优先留字给武器箱与最近的目标。
+    // 密集掉落的远端保留小箭头，优先留字给经验箱与最近的目标。
     for (const compact of canLabel ? [false, true] : [true]) {
       const width = compact ? 19 : crate ? 79 : 18 + p.text.length * 13;
       const height = compact ? 13 : crate ? 35 : 30;
-      // 竖屏第一只武器箱紧贴右侧。标牌可往内偏，箭头留在箱子上方。
+      // 竖屏第一只经验箱紧贴右侧。标牌可往内偏，箭头留在箱子上方。
       // 只取左、中、右三个锚点，避免镜头移动时反复烘焙贴图。
       const half = width * scale / 2;
       let pinX = width / 2;
@@ -112,7 +119,7 @@ export function planFieldMarkers(g: Scene, hud: readonly ScreenBox[] = []): Fiel
           g.strikes.some((s) => s.delay <= 0 && covers(s, s.r)) ||
           g.enemies.some((e) => !e.dead && covers(e, e.r));
         occupied.push({ left, right, top, bottom });
-        result.push({ kind: p.kind, text: compact ? "" : p.text, color, above, width, height, pinX,
+        result.push({ kind: p.kind, text: compact ? "" : p.text, color: p.color ?? color, above, width, height, pinX,
           x: p.x + (tipX - x) / z, y: p.y + sign * (gap + bob) / z, scale: scale / z, alpha: danger ? 0.32 : 1 });
         if (!compact) full++;
         continue nextTarget;

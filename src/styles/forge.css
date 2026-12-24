@@ -1,0 +1,53 @@
+/* 武器升级与图鉴共享卡牌品质色。 */
+.forge-variant { margin-top: 5px; color: #d89dff; font-weight: 700; }
+.forge-panel .cards { flex-wrap: nowrap; align-items: stretch; }
+.forge-panel .forge-card { gap: 7px; min-width: 0; max-width: 260px; padding: 36px 14px 15px; }
+.forge-card .lv-thumb { width: 96px; height: 96px; }
+.forge-card .nm { display: flex; align-items: center; gap: 0.15em; font-size: 30px; }
+.forge-card .nm svg { width: 0.8em; height: 0.8em; color: var(--tier); }
+.forge-card .ds { font-weight: 600; text-wrap: balance; }
+.forge-name { font-weight: 700; font-size: 15px; }
+.forge-name span { color: var(--tier); white-space: nowrap; font-family: var(--font-num); }
+.forge-step { margin-top: auto; padding-top: 8px; width: 100%; border-top: 1px solid var(--line); color: var(--text-2); font-size: 13px; }
+.forge-panel .lv-tools { align-items: center; flex-wrap: wrap; }
+.forge-gold { color: var(--gold, #ffd24a); margin-right: 8px; font-size: 14px; }
+@media (max-width: 720px) and (orientation: portrait), (max-width: 720px) and (min-height: 481px) {
+  .forge-panel .forge-card { padding: 12px 12px 12px 94px; min-height: 122px; max-width: none; gap: 4px; justify-content: center; }
+  .forge-card .lv-thumb { left: 8px; }
+  .forge-card .lv-cat { position: absolute; right: 12px; top: 12px; }
+  .forge-card .nm { font-size: 23px; }
+  .forge-card .ds, .forge-card .forge-name { font-size: 13px; }
+  .forge-step { width: auto; padding: 0; margin: 0; border: 0; font-size: 12px; }
+  .forge-panel .lv-tools { gap: 5px; }
+  .forge-panel .lv-tools button { padding-inline: 10px; font-size: 14px; }
+  .forge-gold { width: 100%; margin: 0; font-size: 13px; }
+}
+@media (max-width: 375px) and (orientation: portrait), (max-width: 720px) and (orientation: portrait) and (max-height: 735px) {
+  .forge-panel h2 { font-size: 30px; }
+  .forge-panel .cards { gap: 5px; margin: 6px 0; }
+  .forge-panel .sub { margin: 4px 0; font-size: 12px; }
+  .forge-panel .forge-card { min-height: 90px; padding: 4px 9px 4px 70px; gap: 1px; line-height: 1.25; }
+  .forge-card .lv-thumb { top: 39%; left: 8px; margin-top: -27px; width: 54px !important; height: 54px !important; }
+  .forge-card .lv-cat { top: auto; right: auto; left: 0; bottom: 7px; width: 70px; text-align: center; }
+  .forge-card .nm { font-size: 21px; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .forge-panel { padding: 2px 0; }
+  .forge-panel h2 { font-size: 30px; }
+  .forge-panel .sub { margin: 2px 0; font-size: 13px; }
+  .forge-panel .cards { flex-flow: row nowrap; gap: 8px; margin: 5px 0; }
+  .forge-panel .forge-card { --cut: 12px; align-items: center; text-align: center; min-height: 0; padding: 22px 8px 8px; gap: 3px; }
+  .forge-card .lv-thumb { position: static; width: 52px !important; height: 52px !important; margin: 0; }
+  .forge-card .lv-cat { position: absolute; right: 12px; top: 5px; font-size: 12px; }
+  .forge-card .nm { font-size: 21px; }
+  .forge-card .ds, .forge-name { font-size: 13px; }
+  .forge-step { font-size: 12px; padding-top: 3px; }
+  .forge-panel .lv-tools button { padding: 6px 12px; font-size: 14px; min-height: 36px; }
+}
+@media (orientation: landscape) and (max-height: 345px) {
+  .forge-panel .sub { display: none; }
+  .forge-step { font-size: 11px; }
+  .forge-card .lv-thumb { width: 38px !important; height: 38px !important; }
+  .forge-panel .forge-card { gap: 2px; }
+  .forge-card .ds, .forge-name { font-size: 12px; }
+}

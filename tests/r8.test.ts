@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rollChipChoices } from "../src/config/chips";
+import { chooseDrop } from "../src/gameplay/chipKit";
+import type { ChipId } from "../src/config/chips";
 import { branchesFor } from "../src/config/branches";
 import { COMBO, PART_BREAK } from "../src/config/r8";
 import {
@@ -29,21 +30,23 @@ describe("R8 抽卡去重、连击、破甲与章节首刷", () => {
           { id: 2, weaponId: "shotgun", weaponLv: 1 },
           { id: 3, weaponId: "blaster", weaponLv: 2 },
         ],
-        perks: {},
         rng,
       });
       const ids = cards.map((c) => c.key);
       expect(cards).toHaveLength(3);
       expect(new Set(ids).size).toBe(ids.length);
       expect(uniqueDraftIds(cards)).toBe(true);
-      const weapons = cards.filter((c) => c.k !== "perk").map((c) => c.weaponId);
-      expect(new Set(weapons).size).toBe(weapons.length);
+      const weapons = cards.map((c) => c.weaponId);
+      expect(new Set(weapons).size).toBe(2);
     }
   });
 
   it("芯片与分支候选同样保持唯一", () => {
     for (let i = 0; i < 80; i++) {
-      const chips = rollChipChoices(["ram_breaker"], 3, mulberry32(1000 + i));
+      const rng = mulberry32(1000 + i);
+      const chips: ChipId[] = [];
+      for (let j = 0; j < 3; j++) chips.push(chooseDrop({chips:["ram_breaker"], segs:[]}, chips, false, rng).id);
+      expect(chips).not.toContain("ram_breaker");
       expect(new Set(chips).size).toBe(chips.length);
     }
     const branches = branchesFor("shotgun", 3);

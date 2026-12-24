@@ -72,7 +72,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     hp: 150,
     hue: 208,
     startWeapons: ["frost", "blade"],
-    startNormals: 0,
+    startNormals: 1,
     startGold: 0,
     passive: "冲刺撞击会冻结敌人 1.5 秒，冻结目标受伤 +25%",
     ultName: "绝对冰封",
