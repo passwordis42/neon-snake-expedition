@@ -227,7 +227,12 @@ export class LayeredSpriteRegistry {
   }
 
   private urlOf(key: string): string | null {
-    for (const rel of [`${key}.webp`, `webp/${key}.webp`, `${key}.png`, `webp/${key}.png`]) if (this.present.has(rel)) return this.baseUrl + rel;
+    for (const rel of [`${key}.webp`, `webp/${key}.webp`, `${key}.png`, `webp/${key}.png`]) {
+      if (!this.present.has(rel)) continue;
+      // 战场炮塔与箱体沿用原文件名，旧存档玩家也应加载重绘版本。
+      const rev = key.startsWith("turrets/") || key === "pickups/crate" ? "?v=9.4.0" : "";
+      return this.baseUrl + rel + rev;
+    }
     return null;
   }
 

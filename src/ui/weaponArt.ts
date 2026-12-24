@@ -2,7 +2,7 @@ import { WEAPONS, type WeaponId } from "../config/weapons";
 
 /**
  * 48 × 48 的剪影以弹道或命中效果为主。小槽位直接输出 SVG，大卡片用
- * 相同的路径同步绘制，避免异步加载图标时串到下一次抽卡。实战仍用炮台原画。
+ * 相同的路径同步绘制，避免异步加载图标时串到下一次抽卡。蛇身挂载另用 turrets/ 下的战场贴图。
  */
 type Layer = readonly [fill: string, path: string];
 const light = "#f8fcff";

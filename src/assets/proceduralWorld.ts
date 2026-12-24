@@ -230,15 +230,14 @@ export function drawPickup(kind: "gem" | "coin" | "apple" | "crate" | "xp" | "re
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.stroke();
   } else if (kind === "crate") {
-    plate(ctx, -18, -16, 36, 32, metal(ctx, -14, -14, 14, 14, "#2a2410", "#c9a227", "#ffe9a0"), 6, "#141004", 2.8);
-    ctx.strokeStyle = "#3dffd0";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-12, -10, 24, 20);
-    ctx.beginPath();
-    ctx.arc(0, 0, 16, 0.2, Math.PI * 1.4);
-    ctx.strokeStyle = rgba("#3dffd0", 0.8);
-    ctx.stroke();
-    core(ctx, 0, 0, 6, "#ffd24a");
+    plate(ctx, -30, -22, 60, 44, metal(ctx, -20, -20, 16, 16, "#152337", "#4e5a6b", "#b7c4d1"), 6, "#070c18", 3);
+    plate(ctx, -24, -18, 48, 28, metal(ctx, -18, -16, 16, 10, "#c0730c", "#ffc431", "#ffef94"), 4, "#17181a", 2);
+    for (const x of [-9, 0, 9]) {
+      poly(ctx, [x - 3, 5, x - 3, -8, x, -13, x + 3, -8, x + 3, 5], "#0c101a", "#151719", 1);
+    }
+    plate(ctx, -7, 8, 14, 14, "#172531", 3, "#090c18", 2);
+    ctx.fillStyle = "#76ffef";
+    ctx.fillRect(-4, 12, 8, 5);
   } else if (kind === "relic") {
     poly(ctx, [0, -16, 12, -6, 8, 16, -8, 16, -12, -6], metal(ctx, -10, -14, 10, 14, "#2a1840", "#8a5cff", "#e0d0ff"), "#100818", 2.4);
     core(ctx, 0, 0, 6, "#c9a0ff");
