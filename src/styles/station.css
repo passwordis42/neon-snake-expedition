@@ -43,19 +43,10 @@
 .station-section { padding: 16px; margin-bottom: 14px; background: var(--ink-1); font-size: 14px; }
 .station-section h3 { color: var(--cyan-soft); margin: 0 0 10px; }
 .station-section p { margin: 8px 0; color: var(--text-2); line-height: 1.6; }
-.station-section .chip-shop { display: flex; align-items: center; gap: 10px; }
-.station-section .chip-shop > div { flex: 1; }
-.station-section .chip-shop button { margin: 0; }
 .workbench .bench-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; justify-content: space-between; }
 .bench-hint small { color: var(--text-2); font-size: 12px; }
 .bench-hint i { color: var(--cyan-soft); font-style: normal; }
 .shop-footer .sale-btn { color: var(--amber); margin-right: auto; }
-.station-grid .station-slot:hover:not(:disabled) { color: var(--text); outline: 2px solid var(--cyan); outline-offset: -2px; }
-.station-grid .station-slot.para { border-top-color: var(--rose); background: #381727; }
-.station-slot strong { color: var(--rose-soft); }
-.station-slot .slot-durability { margin-top: auto; color: var(--text-2); }
-.slot-durability i { color: var(--cyan-soft); font-style: normal; }
-.station-slot .shop-hp { width: 89%; }
 .preset-details { margin: 12px 0 16px; color: var(--text-2); font-size: 14px; }
 .preset-details summary { cursor: pointer; padding: 10px; background: var(--ink-2); }
 .station-alert {
@@ -92,8 +83,6 @@
   .shop-offer .ds { min-height: 0; }
   .offer-notes, .shop-offer-actions { grid-column: 1/-1; }
   .shop-offer-actions .lock-btn { min-width: 58px; }
-  .chip-shop { flex-wrap: wrap; }
-  .station-section .chip-shop button { width: 100%; }
   .station-section { padding: 12px; }
   .station-alert { padding: 14px; }
 }
@@ -134,3 +123,14 @@
   .shop-offer-actions { grid-row: 2; }
   .shop-offer-actions button { min-height: 38px; }
 }
+
+.stock-limit { margin: 0 0 8px; color: var(--text-2); font: 600 13px/1.2 var(--font-sans); }
+.shop-offers:has(>article:only-child) { grid-template-columns: minmax(0, 1fr); }
+.empty-rack { padding: clamp(12px, 4vh, 35px) 16px; background: #101928; border-left: 3px solid var(--cyan); }
+.empty-rack b { color: var(--cyan-soft); font: 400 22px/1.2 var(--font-display); }
+.empty-rack p { margin: 6px 0 0; color: var(--text-2); font-size: 14px; }
+@media (min-width: 761px) {
+  .shop-offers:has(>article:nth-child(2):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
+.shop-footer button:disabled { color: var(--text-3); opacity: .62; cursor: default; }

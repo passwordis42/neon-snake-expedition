@@ -224,3 +224,43 @@ test("满血无人机持续环绕，辅助节离线后停飞并停止修复", as
   expect(new Set(result.positions.map(([x,y])=>[Math.sign(x),Math.sign(y)].join())).size).toBe(4);
   for(const p of result.positions) expect(Math.hypot(...p)).toBeGreaterThan(49);
 });
+
+test("经验块合并播音，箱子、选卡和返回各有独立样本，静音开关生效", async ({page, isMobile}) => {
+  const codex = page.locator('.menu-actions [data-act="codex"]');
+  if (isMobile) await codex.tap();
+  else await codex.click();
+  await page.waitForFunction(() => {
+    const a = window.__NS.game.audio as unknown as Playback & {uiEffects?:AudioBuffer};
+    return a.ctx?.state === "running" && (a.uiEffects?.duration ?? 0) > 10.48;
+  });
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const audio = g.audio;
+    const a = audio as unknown as Playback & {uiEffects?:AudioBuffer};
+    audio.setBgmOn(false);
+    g.startRun();
+    g.startWave();
+    const offsets: number[] = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(when, offset, duration) {
+      if (this.buffer === a.uiEffects) offsets.push(offset!);
+      start.call(this, when, offset, duration);
+    };
+    try {
+      for (let i=0; i<4; i++) g.collect({kind:"gem", x:0, y:0, v:1});
+      g.collect({kind:"crate", x:0, y:0, v:1});
+      g.addWeaponXp(20);
+      g.onAct("lv","0");
+      window.__NS.skipToShop();
+      g.onAct("openFusion","");
+      g.onAct("closeBench","");
+      audio.travel();
+      const voiced = offsets.length;
+      audio.setEnabled(false);
+      audio.experience(true);
+      audio.interact("lv");
+      return { count: offsets.length, distinct: new Set(offsets).size, voiced };
+    } finally { AudioBufferSourceNode.prototype.start = start; }
+  });
+  expect(result).toEqual({count:6, distinct:6, voiced:6});
+});

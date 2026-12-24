@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("主武器满位时同名可升级，买新品提示去编组，卖出后能换装", async ({ page, isMobile }) => {
+test("主武器满位时不再售卖同名武器，买新品提示去编组，卖出后能换装", async ({ page, isMobile }) => {
   const next = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
@@ -39,12 +39,11 @@ test("主武器满位时同名可升级，买新品提示去编组，卖出后�
   const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
   const buy = `.shop-offer[data-arg="${next}"] .buy-btn`;
   await expect(page.locator(".shop-head .alert")).toBeVisible();
-  await press('.shop-offer[data-arg="blaster"] .buy-btn');
-  await expect(page.locator('.shop-offer[data-arg="blaster"] .buy-btn')).toContainText("升 Lv3");
+  await expect(page.locator('.shop-offer[data-arg="blaster"] .buy-btn')).toHaveCount(0);
   const gold = await page.evaluate(() => window.__NS.game.run!.gold);
   await press(buy);
   await expect(page.getByRole("dialog")).toContainText("主武器位已满");
-  await expect(page.getByRole("dialog")).toContainText("升级已有武器");
+  await expect(page.getByRole("dialog")).toContainText("合体腾出位置");
   await page.keyboard.press("KeyR");
   expect(await page.evaluate(() => window.__NS.game.run!.gold)).toBe(gold);
   await press('.station-alert [data-act="openBench"]');
@@ -53,7 +52,7 @@ test("主武器满位时同名可升级，买新品提示去编组，卖出后�
   const main = await page.locator(".shop-head .alert").innerText();
   await press('[data-act="installUnit"][data-arg="medic"]');
   await expect(page.locator(".station-slot")).toHaveCount(slots + 1);
-  await expect(page.locator(".station-slot.sel")).toContainText("修复无人机");
+  await expect(page.locator(".station-slot.sel")).toHaveAccessibleName(/修复无人机/);
   await expect(page.locator(".shop-head .alert")).toHaveText(main);
   await press('[data-act="undoShop"]');
   await expect(page.locator(".station-slot")).toHaveCount(slots);

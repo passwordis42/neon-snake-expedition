@@ -1,4 +1,5 @@
 import type { Run } from "../engine/Game";
+import { SEG, normalMaxHp } from "../config/segments";
 import { SNAKE_IDS } from "../config/snakes";
 import { CHIPS } from "../config/chips";
 import { PACT_IDS } from "../config/threat";
@@ -16,7 +17,6 @@ export interface Checkpoint {
   stage: Stage;
   run: Run;
   routes?: [RouteId, RouteId] | null;
-  eliteReward?: boolean;
   discoveries?: WeaponId[];
 }
 
@@ -25,7 +25,7 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
   const { run } = point;
   if (run.daily || run.segs[0]?.hp <= 0) return true;
   try {
-    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: 1, run: { ...run, shopUndo: null, triads: [] } }));
+    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: 2, run: { ...run, shopUndo: null, triads: [] } }));
     return true;
   } catch { return false; }
 }
@@ -33,24 +33,45 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
 export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | null {
   try {
     const data = JSON.parse(storage.getItem(RESUME_KEY) || "null");
-    if (data?.version !== 1 || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
+    if (![1, 2].includes(data?.version) || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
     const { run: r, routes, discoveries } = data as Checkpoint;
     const unlocked = arsenalFor(save);
     const valid = !r.daily && SNAKE_IDS.includes(r.char) && save.chars[r.char] && PROTOCOL_IDS.includes(r.protocol)
       && [r.wave,r.gold,r.uid,r.kills,r.wavesCleared,r.heat,r.runT,r.energy,r.level,r.xp].every(n => Number.isFinite(n) && n >= 0)
       && Number.isSafeInteger(r.wave) && r.heat <= 10 && (!r.route || ROUTE_IDS.includes(r.route))
-      && (!discoveries || (Array.isArray(discoveries) && discoveries.every(id => unlocked.includes(id))))
+      && (!discoveries || (Array.isArray(discoveries) && discoveries.every(id => BASE_WEAPON_IDS.includes(id))))
       && (!routes || (routes.length === 2 && routes.every(id => ROUTE_IDS.includes(id))))
       && Array.isArray(r.segs) && r.segs[0].hp > 0 && r.segs[0].coreCapacity && r.segs.every((s,i) =>
         (i === 0 ? s.kind === "head" : ["normal","heavy","weapon","ultimate","support"].includes(s.kind))
         && [s.id,s.hp,s.maxHp,s.shield,s.shieldMax,s.radius,s.cd,s.weaponLv].every(Number.isFinite)
         && (s.kind !== "support" || (s.support && SUPPORT_IDS.includes(s.support)))
         && (s.kind !== "weapon" && s.kind !== "ultimate" || s.weaponId)
-        && (!s.weaponId || (Object.hasOwn(WEAPONS,s.weaponId) && (!BASE_WEAPON_IDS.includes(s.weaponId) || unlocked.includes(s.weaponId)))))
+        && (!s.weaponId || Object.hasOwn(WEAPONS, s.weaponId))
+        && (s.mods === undefined || ([s.mods.damage, s.mods.rate, s.mods.range].every(x => Number.isFinite(x) && x >= 0)
+          && (s.mods.variant === undefined || s.mods.variant === 3 || s.mods.variant === 4))))
+      && (r.chipBag === undefined || (r.chipBag && typeof r.chipBag === "object" && !Array.isArray(r.chipBag)
+        && Object.entries(r.chipBag).every(([id, tier]) => Object.hasOwn(CHIPS,id) && Number.isInteger(tier) && tier >= 0 && tier <= 3)))
+      && (r.chipFinds === undefined || (Array.isArray(r.chipFinds) && r.chipFinds.every(id => Object.hasOwn(CHIPS,id))))
+      && (r.purchaseWave === undefined || (Number.isSafeInteger(r.purchaseWave) && r.purchaseWave >= -1 && r.purchaseWave <= r.wave))
       && r.chips.every(id => Object.hasOwn(CHIPS,id)) && r.pacts.every(id => PACT_IDS.includes(id))
-      && r.shopOffers.every(id => unlocked.includes(id)) && (!r.shopChip || Object.hasOwn(CHIPS,r.shopChip))
+      && r.shopOffers.every(id => BASE_WEAPON_IDS.includes(id))
       && [r.pendingBranches,r.shopLocked,r.bountyDone].every(Array.isArray)
       && r.perks && r.dmgByWeapon && r.chipPulse;
-    return valid ? data : null;
+    if (!valid) return null;
+    // 旧版已购武器保留到本局结束。过期试装还原为普通节，过期货架按当前进度重建。
+    for (const s of r.segs) {
+      if (!s.trial) continue;
+      const hp = normalMaxHp(r.wave);
+      Object.assign(s, { kind: "normal", trial: false, weaponId: null, weaponLv: 1, hp, maxHp: hp,
+        radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });
+    }
+    r.pendingBranches = [];
+    if (r.shopOffers.some(id => !unlocked.includes(id) || r.segs.some(s => s.weaponId === id))) {
+      const keep = r.shopOffers.map(id => unlocked.includes(id) && !r.segs.some(s => s.weaponId === id));
+      r.shopOffers = r.shopOffers.filter((_, i) => keep[i]);
+      r.shopLocked = r.shopLocked.filter((_, i) => keep[i]);
+    }
+    data.discoveries = discoveries?.filter(id => unlocked.includes(id));
+    return data;
   } catch { return null; }
 }

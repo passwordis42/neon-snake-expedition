@@ -167,7 +167,7 @@ describe("R10 每日挑战、地形机关与详情速查", () => {
     expect(Number(gun.dps)).toBeGreaterThan(10);
     expect(gun.range).toBe("360");
     expect(gun.school).toBe("动能");
-    expect(gun.lv3).toContain("穿甲脉冲");
+    expect(gun.variant).toContain("跳弹回路");
     expect(gun.active).toContain("穿甲脉冲");
     expect(inspectChipCard("ram_breaker").name).toBe("破障芯片");
     expect(shouldSpeedLines(25, 24)).toBe(true);

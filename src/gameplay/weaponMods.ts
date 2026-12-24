@@ -1,0 +1,155 @@
+import { FUSION_LEVEL, WEAPONS, type WeaponId } from "../config/weapons";
+import { DRAFT } from "../config/threat";
+import { weaponMaxHp } from "../config/segments";
+import { applyBranches } from "./branches";
+
+export type Tier = 0 | 1 | 2 | 3;
+type Variant = 3 | 4;
+type Upgrade = "damage" | "range" | "rate" | "focus" | "variant";
+
+/** 属性是相对武器基础数值的累加百分点，跟随蛇节换位；变种单独保存品质，不叠加实例。 */
+export interface WeaponMods {
+  damage: number;
+  rate: number;
+  range: number;
+  variant?: Variant;
+}
+
+export interface DraftSeg {
+  id: number;
+  weaponId: WeaponId | null;
+  weaponLv: number;
+  trial?: boolean;
+  mods?: WeaponMods;
+}
+
+export interface LevelDraftCard {
+  k: "wup";
+  id: string;
+  weaponId: WeaponId;
+  lv: number;
+  tier: Tier;
+  stat: Upgrade;
+  name: string;
+  desc: string;
+  key: string;
+}
+
+// 每个词条和实战中的两档参数一一对应。超级武器重置词条，只抽数值升级。
+const variants: Partial<Record<WeaponId, [string, string, string]>> = {
+  blaster: ["跳弹回路", "命中后弹向另 1 个敌人", "命中后连续弹向另 2 个敌人"],
+  shotgun: ["贯穿弹芯", "每颗弹丸可多穿透 1 个目标", "每颗弹丸可多穿透 2 个目标"],
+  laser: ["棱镜分光", "两侧各投射 1 道半伤光束", "两侧各投射 2 道半伤光束"],
+  missile: ["蜂群弹舱", "追加 1 枚半伤追踪弹", "追加 2 枚半伤追踪弹"],
+  tesla: ["回流电弧", "连锁后回击首个目标，伤害 60%", "连锁后回击首个目标，伤害 120%"],
+  flamer: ["双翼喷口", "两侧各增 1 道半伤火舌", "两侧各增 2 道半伤火舌"],
+  frost: ["深冻冰锥", "冰锥冻结普通敌人 0.6 秒", "冰锥冻结普通敌人 1.1 秒"],
+  blade: ["逆转刃环", "内圈增设 2 枚反转飞刃", "内圈增设 4 枚反转飞刃"],
+  mine: ["侧翼布雷", "两侧各布 1 颗半伤雷", "两侧各布 1 颗全伤雷"],
+  sniper: ["碎甲弹头", "首次命中扇射 2 枚破片", "首次命中扇射 4 枚破片"],
+  boomerang: ["回旋阵列", "两侧各追加 1 枚半伤镖", "两侧各追加 1 枚全伤镖"],
+  poison: ["腐蚀蔓延", "沿弹道多留 1 片半伤毒区", "沿弹道多留 2 片半伤毒区"],
+  plasma: ["双星伴轨", "两侧各放出 1 颗半伤小球", "两侧各放出 1 颗全伤小球"],
+  shockwave: ["余震回响", "外圈追加一震，造成 50% 伤害", "外圈追加一震，造成 100% 伤害"],
+};
+
+export function variantName(id: WeaponId) {
+  return variants[id]?.[0] ?? "";
+}
+
+export function variantDesc(id: WeaponId, variant: Variant = 3) {
+  return variants[id]?.[variant === 4 ? 2 : 1] ?? "";
+}
+
+export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods">): string {
+  if (!mods || !weaponId) return "";
+  return [
+    mods.damage && `伤害 +${mods.damage}%`,
+    mods.rate && `攻速 +${mods.rate}%`,
+    mods.range && `范围 +${mods.range}%`,
+    mods.variant && (mods.variant === 4 ? "传奇" : "史诗") + "·" + variantName(weaponId),
+  ].filter(Boolean).join(" · ");
+}
+
+const GAIN = {
+  damage: [14, 22, 34, 50],
+  rate: [10, 16, 24, 36],
+  range: [8, 14, 22, 32],
+};
+
+function bonuses(stat: Upgrade, tier: Tier): WeaponMods {
+  if (stat === "variant") return { damage: 0, rate: 0, range: 0, variant: tier === 3 ? 4 : 3 };
+  if (stat === "focus") return { damage: GAIN.damage[tier] / 2, range: GAIN.range[tier] / 2, rate: 0 };
+  return { damage: 0, range: 0, rate: 0, [stat]: GAIN[stat][tier] };
+}
+
+function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard {
+  const weaponId = s.weaponId!;
+  const bonus = bonuses(stat, tier);
+  const name = stat === "variant" ? variantName(weaponId) : ({
+    damage: "火力强化", rate: "攻击加速", range: "范围扩展", focus: "远距火力",
+  })[stat];
+  const desc = bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus });
+  return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };
+}
+
+function tierOf(r: number): Tier {
+  let point = r * 100;
+  for (const tier of [0, 1, 2] as const) {
+    point -= DRAFT.rarity[tier];
+    if (point < 0) return tier;
+  }
+  return 3;
+}
+
+type DraftInput = { n: number; segs: readonly DraftSeg[]; rng?: () => number };
+
+/** 每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
+export function rollLevelDraft({ n, segs, rng = Math.random }: DraftInput): LevelDraftCard[] {
+  const guns = segs.filter(s => s.weaponId && !s.trial);
+  const cards: LevelDraftCard[] = [];
+  const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
+  const options = guns.map(s => ({ s, stats: ["damage", "rate", "range"] as Upgrade[], variantTaken: false }));
+  let round: typeof options = [];
+  while (guns.length && cards.length < Math.min(n, guns.length * 4)) {
+    if (!round.length) round = options.slice();
+    const slot = take(round);
+    const { s, stats } = slot;
+    const tier = tierOf(rng());
+    const mayMutate = tier >= 2 && !slot.variantTaken && !!variants[s.weaponId!] && (s.mods?.variant || 0) < tier + 1;
+    const stat = mayMutate && rng() < DRAFT.variantChance ? "variant" : stats.length ? take(stats) : "focus";
+    if (stat === "variant") slot.variantTaken = true;
+    cards.push(makeCard(s, stat, tier));
+  }
+  return cards;
+}
+
+export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: LevelDraftCard): boolean {
+  if (String(s.id) !== card.id || s.weaponId !== card.weaponId || s.weaponLv !== card.lv || s.trial) return false;
+  if (card.stat === "variant" && card.tier < 2) return false;
+  const add = bonuses(card.stat, card.tier);
+  const old = s.mods;
+  if (add.variant && (WEAPONS[card.weaponId].evo || (old?.variant || 0) >= add.variant)) return false;
+  s.mods = {
+    damage: (old?.damage || 0) + add.damage,
+    rate: (old?.rate || 0) + add.rate,
+    range: (old?.range || 0) + add.range,
+    variant: add.variant ?? old?.variant,
+  };
+  s.weaponLv++;
+  if (!WEAPONS[card.weaponId].evo && s.weaponLv <= FUSION_LEVEL) {
+    const nextHp = Math.max(s.maxHp, weaponMaxHp(s.weaponLv));
+    if (s.hp > 0) s.hp += nextHp - s.maxHp;
+    s.maxHp = nextHp;
+  }
+  return true;
+}
+
+/** 同一套倍率用于实战和详情面板。旧档已有的特化效果仍计入。 */
+export function weaponTuning(s: {mods?: WeaponMods; branch3?: string; branch5?: string}) {
+  const out = applyBranches(s.branch3, s.branch5);
+  out.dmg *= 1 + (s.mods?.damage || 0) / 100;
+  out.rangeMul *= 1 + (s.mods?.range || 0) / 100;
+  out.cd /= 1 + (s.mods?.rate || 0) / 100;
+  return out;
+}

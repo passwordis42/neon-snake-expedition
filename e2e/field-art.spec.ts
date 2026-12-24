@@ -43,7 +43,7 @@ test("蛇身实际装配 14 把基础武器与 7 把超级武器各自的战场�
   expect(drawn).toEqual(weapons.map(({ id }) => id));
 });
 
-test("武器箱上方提示随拾取消失，减弱动态时静止，重要交互各有标记", async ({ page }) => {
+test("经验箱上方提示随拾取消失，减弱动态时静止，重要交互各有标记", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
@@ -62,7 +62,7 @@ test("武器箱上方提示随拾取消失，减弱动态时静止，重要交�
       return root.children.filter((s) => s.visible && s.alpha > 0).map((s) => ({ name: s.label, x: s.x, y: s.y }));
     }
     g.dropCrate(at.x, at.y);
-    g.pickups[0].weaponId = "shotgun";
+    const xp = r.xp;
     const crate = marks().find((m) => m.name === "crate");
     const crateSprite = () => g.actorLayer.children.some((s) =>
       s.visible && "texture" in s && s.texture === g.registry.get("pickups/crate"));
@@ -75,7 +75,7 @@ test("武器箱上方提示随拾取消失，减弱动态时静止，重要交�
     g.updatePickups(1 / 60);
     head.x = oldX;
     const after = marks();
-    const gone = !crateSprite() && r.segs.some((s) => s.weaponId === "shotgun");
+    const gone = !crateSprite() && r.xp > xp && !r.segs.some((s) => s.weaponId === "shotgun");
 
     // 依次放在同一空位，消除同屏避让与随机地图对单物体测试的影响。
     const labels = () => marks().map((m) => m.name);

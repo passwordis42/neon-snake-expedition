@@ -1,0 +1,123 @@
+import { availableChips, CHIP_IDS, CHIP_RULES, CHIPS, type ChipId } from "../config/chips";
+import type { WeaponId } from "../config/weapons";
+import type { Run } from "../engine/Game";
+import { grantHeadShield } from "./headChips";
+
+export type Grade = 0 | 1 | 2 | 3;
+/** 背包记录本局已拾取的每种芯片的最高品质。chips 只保存已接通的芯片。 */
+export type ChipBag = Partial<Record<ChipId, Grade>>;
+export interface ChipDrop { id: ChipId; grade: Grade; boss: boolean }
+
+export const SOCKET_LEVELS = [1, 5, 10, 15, 20, 25] as const;
+export function socketsAt(level: number): number {
+  return SOCKET_LEVELS.filter(lvl => level >= lvl).length || 1;
+}
+
+type Kit = Pick<Run, "chips" | "chipBag">;
+const validId = (id: string): id is ChipId => CHIP_IDS.includes(id as ChipId);
+
+function resetInactiveEffects(r: Run): void {
+  const head = r.segs[0];
+  if (!r.chips.includes("heavy_shield") && head.coreCapacity !== undefined) {
+    head.shieldMax = head.coreCapacity;
+    head.shield = Math.min(head.shield ?? 0, head.coreCapacity);
+  }
+  if (!r.chips.includes("apple_surge")) r.appleSurgeT = 0;
+  if (!r.chips.includes("auto_nanobot")) r.nanobotT = CHIP_RULES.nanobotInterval;
+  if (!r.chips.includes("last_stand")) head.overloadT = 0;
+}
+
+/** 旧存档的芯片默认普通品质，超出槽位的部分完整保留在背包。 */
+export function restoreKit(r: Run): void {
+  const bag: ChipBag = {};
+  for (const id of CHIP_IDS) {
+    const grade = r.chipBag?.[id];
+    if (grade !== undefined && Number.isInteger(grade) && grade >= 0 && grade <= 3) bag[id] = grade;
+  }
+  const active = [...new Set(r.chips.filter(validId))];
+  for (const id of active) bag[id] ??= 0;
+  r.chipBag = bag;
+  r.chips = active.slice(0, socketsAt(r.level));
+  r.chipFinds = [...new Set((r.chipFinds ?? []).filter(id => validId(id) && bag[id] !== undefined && !r.chips.includes(id)))];
+  resetInactiveEffects(r);
+}
+
+export function equipChip(r: Run, id: string, replacing: ChipId | null): "invalid" | "choose" | "applied" {
+  if (!validId(id)) return "invalid";
+  const active = r.chips.indexOf(id);
+  if (active < 0 && r.chipBag?.[id] === undefined) return "invalid";
+  if (active >= 0) {
+    if (replacing && (r.chipBag?.[replacing] === undefined || r.chips.includes(replacing))) return "invalid";
+    (r.chipBag ??= {})[id] ??= 0;
+    if (replacing) r.chips[active] = replacing;
+    else r.chips.splice(active, 1);
+  } else {
+    if (r.chips.length >= socketsAt(r.level)) return "choose";
+    r.chips.push(id);
+  }
+  if ((active >= 0 ? replacing : id) === "heavy_shield") grantHeadShield(r);
+  resetInactiveEffects(r);
+  r.chipFinds = r.chipFinds?.filter(i => !r.chips.includes(i));
+  return "applied";
+}
+
+// 武器类型同时供掉落偏好、背包装配预览及命中判定使用。合体后仍可联动。
+export const BUILD_LINKS = {
+  blast_core: ["mine", "missile", "cluster", "dragon", "starbreaker"],
+  cryo_core: ["frost", "zero"],
+  heat_core: ["flamer", "dragon"],
+  arc_core: ["tesla", "stormgun"],
+  kinetic_core: ["blaster", "shotgun", "sniper", "stormgun", "starbreaker"],
+  edge_core: ["blade", "boomerang", "thousand"],
+} satisfies Partial<Record<ChipId, WeaponId[]>>;
+
+export function linksWeapon(id: ChipId, weapon?: string | null): boolean {
+  const links: readonly string[] | undefined = BUILD_LINKS[id as keyof typeof BUILD_LINKS];
+  return !!weapon && !!links?.includes(weapon);
+}
+
+export function chipPower(r: Kit | null, id: ChipId): number {
+  return r?.chips.includes(id) ? 1 + (r.chipBag?.[id] ?? 0) : 0;
+}
+
+const damageBonus = [0, 3, 6, 10];
+export function utilityDamageMul(r: Kit): number {
+  let bonus = 0;
+  for (const id of r.chips) if (CHIPS[id].group !== "build") bonus += damageBonus[r.chipBag?.[id] ?? 0];
+  return 1 + bonus / 100;
+}
+
+export const BUILD = {
+  blastRadius: 8, blastDamage: 12, freeze: 20, frozenDamage: 10, heatDamage: 30,
+  jumpDamage: 10, crit: 6, edgeDamage: 15,
+} as const;
+
+export function chipEffect(id: ChipId, grade: Grade = 0): string {
+  const n = grade + 1;
+  switch (id) {
+    case "blast_core": return `爆炸范围 +${n * BUILD.blastRadius}%，伤害 +${n * BUILD.blastDamage}%。也强化热能殉爆。`;
+    case "cryo_core": return `冰弹可冻结，武器冻结时间 +${n * BUILD.freeze}%，对冻结目标伤害 +${n * BUILD.frozenDamage}%。`;
+    case "heat_core": return `火焰附加 2 秒灼烧，燃烧目标被击毁时爆炸，基础伤害 ${n * BUILD.heatDamage}。`;
+    case "arc_core": return `连锁闪电额外跳跃 ${n} 次，跳跃伤害 +${n * BUILD.jumpDamage}%。`;
+    case "kinetic_core": return `动能弹直接命中时，暴击率 +${n * BUILD.crit}%。`;
+    case "edge_core": return `刀刃伤害 +${n * BUILD.edgeDamage}%，命中时减速 0.6 秒。`;
+    default: return CHIPS[id].desc + (grade ? `，全局伤害 +${damageBonus[grade]}%` : "");
+  }
+}
+
+export function rollGrade(boss: boolean, roll: number): Grade {
+  const [legend, epic, fine] = boss ? [0.08, 0.37, 0.82] : [0.02, 0.11, 0.40];
+  return roll < legend ? 3 : roll < epic ? 2 : roll < fine ? 1 : 0;
+}
+
+/** 优先给新种类，且有一定概率匹配在用的武器。图鉴全满后只替换未装备的低品质芯片。 */
+export function chooseDrop(r: Pick<Run, "chipBag" | "chips" | "segs">, pending: ChipId[], boss: boolean, rng: () => number): ChipDrop {
+  const stash = availableChips(r.chips);
+  const fresh = stash.filter(id => r.chipBag?.[id] === undefined && !pending.includes(id));
+  const matches = fresh.filter(id => r.segs.some(s => linksWeapon(id, s.weaponId)));
+  const upgrades = stash.filter(id => (r.chipBag?.[id] ?? 0) < 3 && !pending.includes(id));
+  const pool = matches.length && rng() < (boss ? 0.65 : 0.40) ? matches : fresh.length ? fresh : upgrades.length ? upgrades : stash;
+  const id = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+  const grade = Math.max(rollGrade(boss, rng()), Math.min(3, (r.chipBag?.[id] ?? -1) + 1)) as Grade;
+  return { id, grade, boss };
+}

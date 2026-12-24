@@ -43,11 +43,3 @@ export const BOSS_PART_NAME: Record<string, string> = {
   eye: "复眼",
   wreck: "残骸",
 };
-
-export const LEVEL_CAT: Record<string, string> = {
-  wup: "武器升级",
-  wnew: "新增武装",
-  perk: "被动强化",
-  chip: "机甲芯片",
-  branch: "Lv3 分支",
-};

@@ -92,7 +92,7 @@ test("清场后才开始选区倒计时，暂停、切后台和详情停表，�
   await expect(page.locator(".route-panel")).toBeVisible();
 });
 
-test("首领存活时不强制结束，首领倒下后清完小怪再领奖", async ({ page }) => {
+test("首领存活时不强制结束，清完小怪后回收芯片再跃迁", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     g.run!.wave = 4;
@@ -110,6 +110,10 @@ test("首领存活时不强制结束，首领倒下后清完小怪再领奖", as
     return [before, clearing, g.run!.wavesCleared, g.run!.wave];
   });
   expect(result).toEqual(["fight", ["cleanup", "play", 0], 1, 5]);
-  await expect(page.locator(".chip-panel")).toBeVisible();
-  await expect(page.locator(".route-panel")).toHaveCount(0);
+  await expect(page.locator(".map-flight")).toContainText("熔岩锻造厂");
+  expect(await page.evaluate(() => Object.keys(window.__NS.game.run!.chipBag ?? {}).length)).toBeGreaterThan(0);
+  await expect(page.locator(".route-panel, .chip-panel")).toHaveCount(0);
+  await page.keyboard.press("Space");
+  await expect(page.locator(".map-flight")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__NS.game.input.dashing)).toBe(false);
 });

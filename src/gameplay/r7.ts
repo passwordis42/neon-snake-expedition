@@ -63,11 +63,7 @@ export function cloneShopSegs(segs: ShopSegLite[]): ShopSegLite[] {
 
 export function simulateBuyWeapon(segs: ShopSegLite[], id: WeaponId): { segs: ShopSegLite[]; placedIndex: number; upgraded: boolean } {
   const next = cloneShopSegs(segs);
-  const same = next.find((s) => s.weaponId === id && s.weaponLv < 5);
-  if (same) {
-    same.weaponLv = Math.min(5, same.weaponLv + 1);
-    return { segs: next, placedIndex: next.indexOf(same), upgraded: true };
-  }
+  if (next.some(s => s.weaponId === id)) return { segs: next, placedIndex: -1, upgraded: false };
   const idx = next.findIndex((s, i) => i > 0 && s.kind === "normal");
   if (idx >= 0) {
     next[idx] = { kind: "weapon", weaponId: id, weaponLv: 1 };

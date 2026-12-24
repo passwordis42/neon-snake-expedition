@@ -1,0 +1,130 @@
+import { expect, test } from "@playwright/test";
+import type { Game } from "../src/engine/Game";
+
+declare global {
+  interface Window {
+    __NS: { game: Game; skipToShop(): void };
+  }
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.app.ticker.stop();
+    g.startRun();
+    g.startWave();
+  });
+});
+
+test("编组以整蛇为操作面，可点选和拖动换位，武器词条随蛇节移动", async ({ page, isMobile }) => {
+  if (isMobile && page.viewportSize()!.width < 500) await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    r.wave = 3;
+    g.save.data.stats.bestWave = 3;
+    while (r.segs.length < 11) g.addNormal();
+    Object.assign(r.segs[1], { weaponId:"blaster", kind:"weapon", mods: { damage:22, range:0, rate:0 } });
+    Object.assign(r.segs[2], { weaponId:null, kind:"normal" });
+    Object.assign(r.segs[3], { weaponId:null, kind:"support", support:"relay" });
+    window.__NS.skipToShop();
+    g.dispatchAct("openBench","");
+  });
+  await expect(page.locator(".bench-hint")).toContainText("点击蛇身");
+  await expect(page.locator("canvas.bench-spine")).toBeVisible();
+  await expect(page.locator(".bench-sprite[data-kind=head]")).toBeVisible();
+  await expect(page.locator(".bench-sprite[data-unit=relay]")).toBeVisible();
+  const parts = page.locator(".station-slot");
+  await expect(parts).toHaveCount(11);
+  const fits = await parts.evaluateAll(items => {
+    const box = document.getElementById("shopSegs")!.getBoundingClientRect();
+    return items.every(item => {
+      const b = item.getBoundingClientRect();
+      const name = item.querySelector(".bench-caption")!.getBoundingClientRect();
+      const index = item.querySelector(".bench-index")!.getBoundingClientRect();
+      return b.width >= 44 && b.left >= box.left && b.right <= box.right &&
+        index.top >= box.top && name.bottom <= box.bottom && getComputedStyle(item).backgroundImage === "none";
+    });
+  });
+  expect(fits).toBe(true);
+  const select = (i:number) => isMobile ? parts.nth(i).tap() : parts.nth(i).click();
+  await select(1);
+  await expect(parts.nth(1)).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator(".bench-info")).toContainText("伤害 +22%");
+  await expect(page.locator(".bench-info")).toContainText("需保留一把主武器");
+  await expect(page.locator("[data-act=sell]")).toHaveCount(0);
+  await select(2);
+  await expect(parts.nth(2)).toContainText("脉冲枪");
+  await expect(parts.nth(2)).toHaveClass(/boosted/);
+  if (isMobile) {
+    await select(2);
+    await select(1);
+  } else {
+    await parts.nth(2).dragTo(parts.nth(1));
+  }
+  expect(await page.evaluate(() => window.__NS.game.run!.segs[1].mods?.damage)).toBe(22);
+});
+
+test("真实换图才跃迁，往返异界不偷走战斗时间，支持跳过与减弱动态", async ({ page, isMobile }) => {
+  const flight = page.locator(".map-flight");
+  const start = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.updateWave(g.waveDur);
+    g.updateWave(10);
+    g.chooseRoute("repair_zone");
+    const same = g.flight.active;
+    g.startWave();
+    g.waveT = 7;
+    g.enterPocket("orchard");
+    const before = g.pocket!.t;
+    g.updatePocket(2);
+    g.flight.step(0.3);
+    return [same, g.pocket!.t === before];
+  });
+  expect(start).toEqual([false,true]);
+  await expect(flight).toContainText("生命果园");
+  await expect(flight.locator("canvas")).toBeInViewport();
+  const skip = flight.getByRole("button");
+  if (isMobile) await skip.tap();
+  else await page.keyboard.press("Escape");
+  await expect(flight).toHaveCount(0);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.settings.reduceMotion = true;
+    g.exitPocket();
+    g.flight.step(0.12);
+    g.updateWave(7);
+  });
+  await expect(flight).toContainText("返回主世界");
+  const end = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.flight.step(0.4);
+    return [g.flight.active, g.phase, g.state, g.waveT];
+  });
+  expect(end).toEqual([false,"fight","play",7]);
+});
+
+test("诅咒深渊的强化选择在回程后保留，跳过转场不会顺手选卡", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.enterPocket("cursed");
+    g.flight.skip();
+    g.skipBossCutin();
+    g.pocket!.won = true;
+    g.exitPocket();
+    return [g.flight.active, g.run!.pendingLv, g.state];
+  });
+  expect(result).toEqual([true,1,"ui"]);
+  await page.keyboard.press("Digit1");
+  await expect(page.locator(".map-flight")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".map-flight")).toHaveCount(0);
+  await expect(page.locator(".forge-panel")).toBeVisible();
+  await page.locator('[data-act="lv"]').first().click();
+  expect(await page.evaluate(() => {
+    const g = window.__NS.game;
+    return [g.flight.active, g.run!.pendingLv, g.state];
+  })).toEqual([false,0,"play"]);
+});

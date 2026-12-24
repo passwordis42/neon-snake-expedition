@@ -1,10 +1,11 @@
 import { computeSynergy, slotBand, WEAPONS } from "../config/weapons";
-import { branchName } from "../config/branches";
+import { modSummary } from "../gameplay/weaponMods";
+import { snakeArt } from "../engine/snakeArt";
 import { PRESETS, PRESET_IDS } from "../config/r4";
 import type { ChipId } from "../config/chips";
 import { detonateBonus, superconductMul } from "../gameplay/chips";
 import { r34Icon } from "./r34";
-import type { Seg } from "../engine/Game";
+import type { Game, Seg } from "../engine/Game";
 import { canMount, relayRate, SUPPORT, SUPPORT_IDS } from "../gameplay/support";
 import { unitIcon } from "./supportArt";
 export { unitIcon };
@@ -15,30 +16,86 @@ export function segmentName(s: Seg): string {
   return s.kind === "head" ? "蛇头" : s.kind === "heavy" ? "重甲护卫" : "普通节";
 }
 
-function slotHtml(segs: Seg[], s: Seg, i: number, selected: number, chips: readonly ChipId[]) {
-  const buff = relayRate(segs,i) > 1;
-  const text = s.support ? "辅助" : s.kind === "ultimate" ? "超级" : s.trial ? "试装" : s.weaponId ? "Lv." + s.weaponLv : i ? "副炮" : "固定";
-  const color = s.support ? SUPPORT[s.support].color : s.weaponId ? WEAPONS[s.weaponId].color : "#a2b5cf";
-  const hp = Math.max(0,Math.ceil(s.hp));
-  const shield = Math.max(0,Math.ceil(s.shield ?? 0));
-  const hpLabel = `耐久 ${hp}/${s.maxHp}，护盾 ${shield}/${s.shieldMax ?? 0}`;
-  const band = slotBand(i);
-  const mods = s.weaponId ? computeSynergy(i,s.weaponId,segs[i-1]?.weaponId ?? null,segs[i+1]?.weaponId ?? null) : null;
-  const buffs = [
-    buff && "攻速 +30%",
-    mods?.superconduct && `超导 +${(superconductMul(chips)-1)*100}%`,
-    mods?.detonate && `爆燃 +${detonateBonus(chips)}`,
-    mods?.overload && `同频 +${Math.round(mods.overload*100)}%`,
-  ].filter(Boolean).map(label => `<em>${label}</em>`).join("");
-  return `<button class="shop-seg station-slot ${band}${buff ? " boosted" : ""}${selected === i ? " sel" : ""}${s.paralyzed ? " para" : ""}" style="--tone:${color}" title="${hpLabel}"
+function health(s: Seg) {
+  return `耐久 ${Math.max(0,Math.ceil(s.hp))}/${s.maxHp}，护盾 ${Math.max(0,Math.ceil(s.shield ?? 0))}/${s.shieldMax ?? 0}`;
+}
+
+function synergy(segs: Seg[], i: number, chips: readonly ChipId[]) {
+  const s = segs[i];
+  if (!s.weaponId || s.paralyzed) return "";
+  const mods = computeSynergy(i,s.weaponId,segs[i-1]?.weaponId ?? null,segs[i+1]?.weaponId ?? null);
+  return [
+    relayRate(segs,i) > 1 && "攻速 +30%",
+    mods.superconduct && `超导 +${Math.round((superconductMul(chips)-1)*100)}%`,
+    mods.detonate && `爆燃 +${detonateBonus(chips)}`,
+    mods.overload && `同频 +${Math.round(mods.overload*100)}%`,
+  ].filter(Boolean).join(" · ");
+}
+
+function slotHtml(segs: Seg[], s: Seg, i: number, selected: number) {
+  const text = s.support ? "辅助" : s.trial ? "试装" : s.weaponId ? "Lv." + s.weaponLv : "";
+  const color = s.support ? SUPPORT[s.support].color : s.weaponId ? WEAPONS[s.weaponId].color : "#b4b9d0";
+  const name = segmentName(s);
+  const part = i ? `第 ${i} 节` : "固定";
+  const description = `${part} ${name} ${text} · ${health(s)}${s.paralyzed ? " · 离线" : ""}`;
+  const damage = s.hp < s.maxHp;
+  return `<button class="shop-seg station-slot ${slotBand(i)}${relayRate(segs,i) > 1 ? " boosted" : ""}${selected === i ? " sel" : ""}${s.paralyzed ? " para" : ""}" style="--tone:${color}" title="${description}" aria-label="${description}"
       ${i ? `draggable="true" data-act="selSeg" data-idx="${i}" data-arg="${i}" aria-pressed="${selected === i}"` : "disabled"}>
-      <span>${i ? String(i).padStart(2, "0") : "核心"} · ${text}</span>
-      <canvas class="shop-ico" data-unit="${s.support || ""}" data-weapon="${s.weaponId || ""}" data-kind="${s.kind}" width="64" height="64"></canvas>
-      <b>${segmentName(s)}</b>
-      ${s.paralyzed ? '<strong>离线</strong>' : buffs}
-      <span class="slot-durability" role="img" aria-label="${hpLabel}">${hp}/${s.maxHp}${s.shieldMax ? `<i> +${shield}</i>` : ""}</span>
-      <span class="shop-hp"><i style="width:${100 * hp / s.maxHp}%"></i></span>
+      <canvas class="bench-sprite" data-unit="${s.support || ""}" data-weapon="${s.weaponId || ""}" data-kind="${s.kind}" width="192" height="192"></canvas>
+      <span class="bench-index">${i ? String(i).padStart(2,"0") : "核心"}</span>
+      <span class="slot-durability" role="img" aria-label="${health(s)}">
+        ${s.paralyzed ? "<strong>离线</strong>" : damage ? `<i style="width:${Math.max(0,100*s.hp/s.maxHp)}%"></i>` : ""}
+      </span>
+      <span class="bench-caption">${s.kind === "normal" ? "" : `<b>${name}</b>${text}`}</span>
     </button>`;
+}
+
+/** 长蛇按机库宽度弯折，按钮命中区、机体贴图和连接关节共用同一组坐标。 */
+export function paintFormation(g: Game) {
+  const root = document.getElementById("shopSegs");
+  if (!root?.clientWidth || !g.run) return;
+  const buttons = root.querySelectorAll<HTMLButtonElement>(".station-slot");
+  const n = buttons.length;
+  if (!n || n !== g.run.segs.length) return;
+  const art = snakeArt(g);
+  const width = root.clientWidth;
+  let cols = Math.min(n, Math.max(2, Math.floor(width / (width < 480 ? 68 : 86))));
+  if (cols > 3 && n % cols === 1 && Math.ceil(n / (cols-1)) === Math.ceil(n / cols)) cols--;
+  const rows = Math.ceil(n / cols);
+  const pitch = Math.min(115, width / (cols + 1.08));
+  const rowHeight = pitch + 68;
+  const height = Math.ceil(rows * rowHeight + pitch * 0.44);
+  const start = (width - (cols - 1) * pitch) / 2;
+  const points = Array.from(buttons, (_,i) => {
+    const row = Math.floor(i / cols);
+    const col = row % 2 ? cols - 1 - (i % cols) : i % cols;
+    const curve = Math.sin(2*Math.PI * (col / cols - 0.09));
+    return { x: start + pitch*col, y: pitch * (0.72 + curve*0.2) + row*rowHeight + 23, angle: 0 };
+  });
+  points.forEach((p,i) => {
+    const a = points[Math.max(0,i-1)];
+    const b = points[Math.min(n-1,i+1)];
+    p.angle = Math.atan2((a.y-b.y) * (Math.abs(a.y-b.y) > pitch ? 0.5 : 1), a.x-b.x);
+  });
+  root.style.setProperty("--pitch", pitch + "px");
+  root.style.setProperty("--hue", art.color);
+  root.style.height = height + "px";
+  const field = root.querySelector<HTMLCanvasElement>(".bench-spine")!;
+  const ratio = Math.min(2, devicePixelRatio);
+  field.width = Math.ceil(width * ratio);
+  field.height = Math.ceil(height * ratio);
+  const ctx = field.getContext("2d")!;
+  ctx.scale(ratio,ratio);
+  art.spine(ctx, points, pitch);
+  buttons.forEach((button,i) => {
+    const p = points[i];
+    button.style.left = p.x + "px";
+    button.style.top = p.y + "px";
+    const canvas = button.querySelector("canvas")!;
+    const layer = canvas.getContext("2d")!;
+    layer.clearRect(0,0,canvas.width,canvas.height);
+    art.parts[i](layer, { x: canvas.width/2, y: canvas.height/2, angle: p.angle }, canvas.width/1.5);
+  });
 }
 
 export function workshopHtml(segs: Seg[], selected: number, best: number, gold: number, limited: boolean, chips: readonly ChipId[]) {
@@ -59,11 +116,17 @@ export function workshopHtml(segs: Seg[], selected: number, best: number, gold: 
   const linked = segs.flatMap((s,i) => relayRate(segs,i) > 1 ? [`第 ${i} 节 ${segmentName(s)}`] : []);
   const linkText = relay ? `<div class="relay-links">${unitIcon("relay",16)} ${relay.paralyzed ? "火控加速器离线，请在维修页修复" : linked.length ? linked.join("、") + " · 攻速 +30%" : "将火控加速器放在两把武器中间"}</div>` : "";
   const slot = segs[selected];
-  const branches = slot ? [branchName(slot.branch3), branchName(slot.branch5)].filter(Boolean).join(" / ") : "";
-  const hint = slot ? `已选第 ${selected} 节 · ${segmentName(slot)}${branches ? " · " + branches : ""}，再点一节交换` : "点两节交换位置，点武器可卖出。";
+  const lastWeapon = slot?.weaponId && !slot.trial && segs.filter(s => s.weaponId).length === 1;
+  const hint = slot ? `已选第 ${selected} 节 · ${segmentName(slot)} · 再点一节交换` : "点击蛇身移动武器，再点另一节交换位置";
+  const info = slot ? [health(slot), modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
   return `<section class="station-formation">
-      <div class="bench-hint">${hint}<small>耐久 <i>+护盾</i></small></div>${linkText}
-      <div class="station-grid" id="shopSegs">${segs.map((s,i) => slotHtml(segs,s,i,selected,chips)).join("")}</div>
+      <div class="bench-hint" role="status">${hint}<small>${slot ? "点原位取消" : "也可拖动换位"}</small></div>
+      <div class="station-grid" id="shopSegs">
+        <canvas class="bench-spine" aria-hidden="true"></canvas>
+        ${segs.map((s,i) => slotHtml(segs,s,i,selected)).join("")}
+      </div>
+      ${info ? `<div class="bench-info">${info}</div>` : ""}
+      ${linkText}
       <details class="preset-details">
         <summary>预设阵型与站位加成</summary>
         <div class="preset-row">${PRESET_IDS.map(id => `<button class="alt preset-btn" data-act="preset" data-arg="${id}">${r34Icon(PRESETS[id].icon,16)} ${PRESETS[id].name}</button>`).join("")}</div>

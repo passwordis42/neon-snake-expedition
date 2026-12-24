@@ -113,17 +113,18 @@ test("每波重新计时，手动按钮和 N 可提前开战，旧按钮与重�
   })).toEqual(["fight", 2, 1, true]);
 });
 
-test("异界、加载和首领奖励不被跳过，重新远征仍由玩家开始", async ({ page }) => {
+test("异界、加载和首领转场不扣休整时间，重新远征仍由玩家开始", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     g.chooseRoute("repair_zone");
     g.enterPocket("trial", "wave");
     g.updatePocket(0.01);
-    const pocket = [g.phase, g.restLeft];
+    const pocket = [g.phase, g.restLeft, g.flight.active];
+    g.flight.skip();
     g.exitPocket();
     g.updateWave(15);
-    const reward = [g.phase, g.state, g.restLeft];
-    g.onAct("chip", document.querySelector<HTMLElement>(".chip-card")!.dataset.arg!);
+    const reward = [g.phase, g.state, g.restLeft, g.flight.active];
+    g.flight.skip();
     g.run!.wave = 4;
     const ready = g.waveReady;
     g.waveReady = () => false;
@@ -136,15 +137,16 @@ test("异界、加载和首领奖励不被跳过，重新远征仍由玩家开�
     g.skipBossCutin();
     for (const foe of g.enemies) g.killEnemy(foe);
     g.updateWave(0.05);
-    const chip = !!document.querySelector(".chip-panel");
-    g.finishChipSelect("rest");
-    const next = [g.phase, g.restLeft];
+    const inTransit = g.flight.active;
+    g.updateWave(20);
+    g.flight.step(2);
+    const next = [g.phase, g.restLeft, g.flight.active];
     g.enterPocket("orchard", "wave");
     g.startRun();
-    return { pocket, reward, waiting, boss, chip, next, reset: [g.state, g.pocket, g.run!.wave, !!document.querySelector(".wave-intro")] };
+    return { pocket, reward, waiting, boss, inTransit, next, reset: [g.state, g.pocket, g.flight.active, g.run!.wave, !!document.querySelector(".wave-intro")] };
   });
   expect(result).toEqual({
-    pocket: ["pocket", 10], reward: ["rest", "ui", 10], waiting: ["rest", "布置战场"], boss: ["fight", true],
-    chip: true, next: ["rest", 10], reset: ["ui", null, 0, true],
+    pocket: ["pocket", 10, true], reward: ["rest", "play", 10, true], waiting: ["rest", "布置战场"], boss: ["fight", true],
+    inTransit: true, next: ["rest", 10, false], reset: ["ui", null, false, 0, true],
   });
 });

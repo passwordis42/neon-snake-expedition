@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ENEMY } from "../src/config/enemies";
 import { EVENT_RULES } from "../src/config/r4";
 import { BOUNTY } from "../src/config/r11";
-import { ARMORY, DRAFT } from "../src/config/threat";
+import { DRAFT } from "../src/config/threat";
 import { SNAKES } from "../src/config/snakes";
 import { simulateCampaign } from "../src/gameplay/balance";
 import { clearReward, coinDropChance, creditCoin, saleRefund, startingGold } from "../src/gameplay/economy";
@@ -53,7 +53,7 @@ describe("关卡经济", () => {
     expect(saleRefund(1)).toBe(9);
     expect(saleRefund(5)).toBeGreaterThan(saleRefund(1));
     for (const amount of [EVENT_RULES.bountyGold, EVENT_RULES.dropGold, EVENT_RULES.empGold,
-      ARMORY.scrapGold, DRAFT.skipGold, BOUNTY.goldMax, saleRefund(5)]) {
+      saleRefund(10), DRAFT.skipGold, BOUNTY.goldMax, saleRefund(5)]) {
       expect(amount).toBeGreaterThan(0);
       expect(amount).toBeLessThan(cheapest);
     }

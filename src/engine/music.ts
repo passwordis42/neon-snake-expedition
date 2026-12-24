@@ -1,7 +1,7 @@
 export type BgmTrack = "menu" | "combat" | "boss" | "shop" | "settle";
 
 const suites = { menu: "hangar", shop: "hangar", settle: "hangar", combat: "pursuit", boss: "siege" } as const;
-type Suite = (typeof suites)[BgmTrack] | "hardware";
+type Suite = (typeof suites)[BgmTrack] | "hardware" | "interface";
 
 /** 曲目和音效按需解码一次。载入失败不阻塞游戏，之后切换场景可重新请求。 */
 export class Recordings {

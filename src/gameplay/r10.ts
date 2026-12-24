@@ -1,8 +1,11 @@
 /** R10：每日种子、机关状态机、详情速查与高光反馈 */
 
 import { ARENA } from "../config/movement";
+import { modSummary, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
 import { branchesFor } from "../config/branches";
-import { CHIPS, CHIP_IDS, type ChipId } from "../config/chips";
+import { CHIPS, CHIP_GROUPS, type ChipId } from "../config/chips";
+import { RARITY } from "../config/perks";
+import { chipEffect, type Grade } from "./chipKit";
 import { chipIcon } from "../ui/chipIcons";
 import { SCHOOL_NAME } from "../config/r4";
 import {
@@ -59,7 +62,7 @@ export interface Gizmo {
 
 export interface DailyMods {
   ramMul: number;
-  startChips: number;
+  chipDropMul: number;
   dashCdMul: number;
   fuseThreshold: number | null;
   eliteMul: number;
@@ -161,7 +164,7 @@ export function dailyModsOf(ids: readonly DailyAffixId[]): DailyMods {
   const has = (id: DailyAffixId) => ids.includes(id);
   return {
     ramMul: has("ram_surge") ? DAILY_RULES.ramMul : 1,
-    startChips: has("chip_start") ? DAILY_RULES.startChips : 0,
+    chipDropMul: has("chip_start") ? DAILY_RULES.chipDropMul : 1,
     dashCdMul: has("dash_cool") ? DAILY_RULES.dashCdMul : 1,
     fuseThreshold: has("early_fuse") ? DAILY_RULES.fuseThreshold : null,
     eliteMul: has("elite_double") ? DAILY_RULES.eliteMul : 1,
@@ -174,17 +177,6 @@ export function dailyModsOf(ids: readonly DailyAffixId[]): DailyMods {
 
 export function affixIdsOf(brief: DailyBrief): DailyAffixId[] {
   return brief.affixes.map((a) => a.id);
-}
-
-export function grantDailyStartChips(owned: readonly ChipId[], n: number, rng: () => number): ChipId[] {
-  const pool = CHIP_IDS.filter((id) => !owned.includes(id));
-  const out: ChipId[] = [];
-  const copy = [...pool];
-  while (out.length < n && copy.length) {
-    const i = pickIndex(copy.length, rng);
-    out.push(copy.splice(i, 1)[0]);
-  }
-  return out;
 }
 
 export function applyDailyRecord(
@@ -389,70 +381,65 @@ export function critFloatScale(): number {
   return CRIT_FLOAT.scale;
 }
 
-export function inspectWeaponCard(input: {
+interface WeaponDetail {
   id: WeaponId;
   lv?: number;
+  mods?: WeaponMods;
   branch3?: string;
   branch5?: string;
-}): {
-  name: string;
-  dps: string;
-  range: string;
-  school: string;
-  lv3: string;
-  lv5: string;
-  active: string;
-} {
-  const id = input.id;
-  const lv = input.lv || 1;
+}
+
+export function inspectWeaponCard(input: WeaponDetail) {
+  const {id, lv = 1, mods} = input;
   const w = WEAPONS[id];
-  const b3 = branchesFor(id, 3);
-  const b5 = branchesFor(id, 5);
-  const activeBits = [
-    input.branch3 ? b3.find((b) => b.id === input.branch3)?.name : "",
-    input.branch5 ? b5.find((b) => b.id === input.branch5)?.name : "",
-  ].filter(Boolean);
+  const tuning = weaponTuning(input);
+  const active = [
+    modSummary({ weaponId: id, mods }),
+    input.branch3 ? branchesFor(id, 3).find(b => b.id === input.branch3)?.name : "",
+    input.branch5 ? branchesFor(id, 5).find(b => b.id === input.branch5)?.name : "",
+  ].filter(Boolean).join(" · ");
   return {
     name: w.name,
-    dps: weaponDps(id, lv).toFixed(1),
-    range: String(Math.round(w.range)),
+    dps: (weaponDps(id, lv) * tuning.dmg / tuning.cd).toFixed(1),
+    range: String(Math.round((id === "mine" ? 70 : w.range) * tuning.rangeMul)),
     school: SCHOOL_NAME[weaponSchool(id)],
-    lv3: b3.map((b) => `${b.name}：${b.desc}`).join(" / ") || "无分支",
-    lv5: b5.map((b) => `${b.name}：${b.desc}`).join(" / ") || "无分支",
-    active: activeBits.join(" · ") || "尚未选择分支",
+    variant: variantName(id),
+    active: active || "尚未强化",
   };
 }
 
 export function inspectChipCard(id: ChipId): { name: string; group: string; desc: string } {
   const c = CHIPS[id];
-  const group = c.group === "ram" ? "冲撞系" : c.group === "damage" ? "核心防御系" : c.group === "subgun" ? "副炮与融合系" : "经济与战术系";
+  const group = CHIP_GROUPS.find(g => g.id === c.group)!.name;
   return { name: c.name, group, desc: c.desc };
 }
 
-export function inspectWeaponHtml(input: { id: WeaponId; lv?: number; branch3?: string; branch5?: string }): string {
+export function inspectWeaponHtml(input: WeaponDetail): string {
   const card = inspectWeaponCard(input);
   const ev = EVOS.find((e) => e.to === input.id);
   const details = ev
     ? `<div>合体配方 · ${ingredients(ev).map((id) => WEAPONS[id].name).join(" + ")}</div>`
-    : `<div>Lv3 ${card.lv3}</div><div>Lv5 ${card.lv5}</div><div>当前激活 ${card.active}</div>`;
+    : input.mods?.variant
+      ? `<div>变种效果 · ${variantDesc(input.id, input.mods.variant)}</div>`
+      : `<div class="forge-variant">可抽变种 · ${card.variant}</div><div>史诗 · ${variantDesc(input.id)}</div><div>传奇 · ${variantDesc(input.id, 4)}</div>`;
   return `<div class="inspect-card" data-inspect="weapon">
     <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查"}</div>
-    <b>${card.name}${ev ? "" : ` · Lv${input.lv ?? 1}`}</b>
+    <b>${card.name} · Lv${input.lv ?? 1}</b>
     <div>${WEAPONS[input.id].desc}</div>
-    <div>预估 DPS ${card.dps} · 射程 ${card.range}</div>
+    <div>预估 DPS ${card.dps} · ${input.id === "mine" ? "爆炸半径" : "射程"} ${card.range}</div>
     <div>羁绊 ${card.school}</div>
-    ${details}
+    <div>${card.active}</div>${details}
   </div>`;
 }
 
-export function inspectChipHtml(id: ChipId): string {
+export function inspectChipHtml(id: ChipId, grade: Grade = 0): string {
   const card = inspectChipCard(id);
   return `<div class="inspect-card" data-inspect="chip">
     ${chipIcon(id, 48)}
     <div class="inspect-kicker">芯片详情速查</div>
     <b>${card.name}</b>
-    <div>${card.group}</div>
-    <div>${card.desc}</div>
+    <div style="color:${RARITY[grade].color}">${RARITY[grade].name} · ${card.group}</div>
+    <div>${chipEffect(id, grade)}</div>
   </div>`;
 }
 

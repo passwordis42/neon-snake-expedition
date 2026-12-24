@@ -8,15 +8,15 @@ export const THREAT = {
   /** 第二章起的二次项，抵消满编武器带来的滚雪球 */
   hpLateFrom: 6,
   hpLate: 0.022,
-  dmgBase: 1.15,
-  dmgPerWave: 0.03,
+  dmgBase: 1.23,
+  dmgPerWave: 0.048,
   /** 首领血量按章节补偿玩家的成长速度 */
   bossHp: [4.6, 7, 11, 12, 12],
-  bossDmg: 1.15,
-  apples: { start: 5, cap: 5, rate: 0.16 },
+  bossDmg: 1.3,
+  apples: { start: 3, cap: 4, rate: 0.095 },
   crateGap: [20, 28] as [number, number],
   /** 击败首领后只修一部分，剩余损伤带进下一章 */
-  bossRepair: 0.4,
+  bossRepair: 0.3,
 } as const;
 
 export function threatHp(wave: number): number {
@@ -88,8 +88,6 @@ export const ARMORY = {
   base: 7,
   perBoss: 1,
   cap: 13,
-  /** 满位又无可升级武器时，武器箱折算的金币 */
-  scrapGold: 5,
 } as const;
 
 export function weaponSlots(wave: number, slotPerk = 0): number {
@@ -110,16 +108,16 @@ export const DRAFT = {
   rerolls: 2,
   rerollCap: 4,
   skipGold: 3,
-  pactFrom: 3,
-  pactChance: 0.34,
-  /** 连续这么多次没出契约就保底一张 */
-  pactPity: 3,
-  /** 稀有度权重：普通 稀有 史诗 传说 */
-  rarity: [10, 6, 3, 1.1] as [number, number, number, number],
+  rerollPrice: 6,
+  rerollStep: 3,
+  /** 武器卡概率按普通、优秀、史诗、传奇的次序，每次独立抽取。 */
+  rarity: [55, 29, 13, 3],
+  variantChance: 0.5,
 } as const;
 
 export function xpToLevel(level: number): number {
-  return Math.round(7 + level * 5 + level * level * 0.22);
+  // 首章集中培养一两把，第二章开始有机会凑齐三把 Lv10。
+  return Math.round(16 + level * 3.6);
 }
 
 export interface PactDef {
@@ -128,7 +126,7 @@ export interface PactDef {
   cost: string;
 }
 
-/** 契约：收益远高于普通强化，代价写在卡面上并贯穿整局。 */
+/** 保留旧远征存档中已经生效的契约。 */
 export const PACTS = {
   glass: { name: "玻璃炮", gain: "全部伤害 +60%", cost: "蛇头最大生命 -40%" },
   hotbarrel: { name: "过热弹膛", gain: "武器射速 +45%", cost: "冲刺能量回复减半" },

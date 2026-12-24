@@ -24,36 +24,36 @@ describe("武器与合体", () => {
     for (const ev of EVOS) expect(WEAPONS[ev.to].evo).toBe(true);
   });
 
-  it("Lv1 到 Lv5 每级伤害 +28%、冷却按 -6% 成长", () => {
+  it("每级基础伤害 +5%，攻速由抽牌强化", () => {
     expect(weaponDamage("blaster", 1)).toBe(14);
-    expect(weaponDamage("blaster", 2)).toBeCloseTo(14 * 1.28, 5);
-    expect(weaponCooldown("blaster", 2)).toBeCloseTo(0.52 * 0.94, 5);
+    expect(weaponDamage("blaster", 2)).toBeCloseTo(14 * 1.05, 5);
+    expect(weaponCooldown("blaster", 2)).toBeCloseTo(0.52, 5);
   });
 
-  it("每套只认三种固定武器，齐套立即生效，三把都满级才允许合体", () => {
+  it("每套只认三种固定武器，齐套立即生效，三把都达到10级才允许合体", () => {
     expect(new Set(EVOS.flatMap(ingredients))).toEqual(new Set(BASE_WEAPON_IDS));
     expect(new Set(EVOS.map((ev) => ev.a)).size).toBe(7);
     for (const ev of EVOS) {
       const parts = ingredients(ev);
       expect(new Set(parts).size).toBe(3);
-      const owned = parts.map((id) => ({ id, lv: 5 }));
+      const owned = parts.map((id) => ({ id, lv: 10 }));
       const progress = triadProgress(owned.map((w) => ({ ...w, lv: 1 }))).find((p) => p.ev === ev);
       expect(progress).toMatchObject({ active: true, ready: false });
       expect(findEvolution([...owned].reverse())).toBe(ev);
-      expect(findEvolution([...owned, { id: ev.to, lv: 5 }])).toBeNull();
+      expect(findEvolution([...owned, { id: ev.to, lv: 10 }])).toBeNull();
       for (const id of parts) {
         const other = owned.filter((w) => w.id !== id);
         expect(findEvolution(other)).toBeNull();
-        expect(findEvolution([...other, { id, lv: 4 }])).toBeNull();
+        expect(findEvolution([...other, { id, lv: 9 }])).toBeNull();
         expect(findEvolution([...other, other[0]])).toBeNull();
-        const trial = [...other, { id, lv: 5, trial: true }];
+        const trial = [...other, { id, lv: 10, trial: true }];
         expect(triadProgress(trial).some((p) => p.active)).toBe(false);
       }
     }
   });
 
   it("共享材料的配方允许选择目标，消耗后不能重复合成", () => {
-    const owned = [...BASE_WEAPON_IDS].map((id) => ({ id, lv: 5 }));
+    const owned = [...BASE_WEAPON_IDS].map((id) => ({ id, lv: 10 }));
     expect(findEvolution(owned, "zero")?.to).toBe("zero");
     expect(findEvolution(owned, "stormgun")?.to).toBe("stormgun");
     const remaining = owned.filter((w) => !ingredients(findEvolution(owned, "zero")!).includes(w.id));
@@ -111,10 +111,10 @@ describe("武器与合体", () => {
     expect(Math.max(...focus) / mid).toBeLessThan(3.4);
   });
 
-  it("超级武器的估算每秒伤害高于三件满级基础材料的总和", () => {
+  it("超级武器的估算每秒伤害高于三件10级基础材料的总和", () => {
     for (const ev of EVOS) {
-      const total = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, 5), 0);
-      expect(weaponDps(ev.to, 5), ev.to).toBeGreaterThan(total);
+      const total = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, 10), 0);
+      expect(weaponDps(ev.to, 1), ev.to).toBeGreaterThan(total);
     }
   });
 

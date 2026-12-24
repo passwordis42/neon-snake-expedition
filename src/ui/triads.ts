@@ -1,13 +1,13 @@
-import { WEAPONS, type TriadProgress, type WeaponId } from "../config/weapons";
+import { FUSION_LEVEL, WEAPONS, type TriadProgress, type WeaponId } from "../config/weapons";
 import { weaponIcon } from "./icons";
 
 /** 只在选这张牌能直接凑齐或推进一套已激活的同协时提示。 */
 export function triadHint(rows: TriadProgress[], id: WeaponId): string {
   const match = rows.find((p) => !p.fused && p.count === 2 && p.parts.some((w) => w.id === id && !w.lv));
   if (match) return `<div class="triad-hint">激活同协 · ${match.ev.name}</div>`;
-  const link = rows.find((p) => p.active && !p.fused && p.parts.some((w) => w.id === id && w.lv < 5));
+  const link = rows.find((p) => p.active && !p.fused && p.parts.some((w) => w.id === id && w.lv < FUSION_LEVEL));
   if (!link) return "";
-  const final = link.parts.every((w) => w.lv >= (w.id === id ? 4 : 5));
+  const final = link.parts.every((w) => w.lv >= FUSION_LEVEL - (w.id === id ? 1 : 0));
   return `<div class="triad-hint">${final ? "可合体" : "同协"} · ${WEAPONS[link.ev.to].name}</div>`;
 }
 
@@ -22,11 +22,11 @@ function rowHtml({ ev, parts, count, fused, ready, active }: TriadProgress) {
   return `<div class="triad-row ${ready ? "ready" : active || fused ? "active" : ""}" data-recipe="${ev.to}">
     ${weaponIcon(ev.to, 39)}
     <div class="triad-copy"><strong>${title} · ${ready || fused ? w.name : ev.name}</strong>
-      ${!ready && !fused ? `<span class="triad-goal">全员 Lv5 → ${w.name}</span>` : ""}
+      ${!ready && !fused ? `<span class="triad-goal">全员 Lv${FUSION_LEVEL} → ${w.name}</span>` : ""}
       ${!fused ? `<div class="triad-parts">${partsHtml}</div>` : ""}
       <div>${effect}</div>
     </div>
-    ${ready ? `<button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${w.name}<small>消耗这三件 · 空出两格</small></button>` : ""}
+    ${ready ? `<button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${w.name}<small>消耗三件与改装 · 空出两格</small></button>` : ""}
   </div>`;
 }
 

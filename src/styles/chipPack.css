@@ -1,0 +1,36 @@
+/* 维修页只分蛇体维护和芯片两区。长背包在面板内随内容滚动。 */
+.chip-kit { text-align: left; }
+.chip-kit h4 { margin: 14px 0 8px; font-size: 15px; color: var(--cyan-soft); }
+.chip-strip.chip-sockets { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; margin: 0 0 8px; scroll-margin: 6px; }
+.chip-sockets h3, .chip-swap { grid-column: 1/-1; margin: 0; }
+.chip-swap { display: flex; align-items: center; justify-content: space-between; color: var(--acid); gap: 5px; }
+.chip-swap button, .chip-item button { min-height: 40px; margin: 0; padding: 8px 12px; flex-shrink: 0; }
+.chip-sockets .chip-port {
+  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px;
+  min-height: 85px; padding: 6px 2px; margin: 0; clip-path: var(--notch-br); --cut: 8px;
+  background: var(--ink-2); color: var(--grade,var(--cyan-soft)); border-top: 2px solid currentColor;
+  font: 500 12px/1.15 var(--font-sans); letter-spacing: 0;
+}
+.chip-port b { font-size: 13px; text-align: center; }
+.chip-port.locked { color: var(--text-3); background: var(--ink-0); border-top-color: var(--line); }
+.chip-port.locked b { font: bold 16px/1.3 var(--font-sans); }
+.chip-swap ~ button.chip-port { border-top-color: var(--acid); }
+.chip-active { padding: 5px 8px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.chip-active summary { color: var(--grade); cursor: pointer; }
+.chip-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.chip-item {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-content: start; align-items: center;
+  padding: 12px; border-left: 3px solid var(--grade); background: var(--ink-2); clip-path: var(--notch-br); --cut: 12px;
+}
+.chip-item b { color: var(--grade); font-size: 14px; }
+.chip-item em { margin-left: 5px; color: var(--acid); font: bold 12px var(--font-sans); }
+.chip-item small { display: block; color: var(--cyan-soft); margin-top: 3px; font-size: 12px; }
+.chip-item p { grid-column: 1/-1; font-size: 13px; margin: 0; line-height: 1.45; }
+@media (max-width: 720px) {
+  .chip-grid { grid-template-columns: 1fr; }
+  .chip-kit { padding: 10px; }
+}
+@media (max-width: 540px) {
+  .chip-strip.chip-sockets { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .chip-item { padding: 9px; gap: 7px; }
+}

@@ -34,6 +34,30 @@ function chip(id: ChipId, paint: (color: string) => string): string {
 }
 
 export const CHIP_ICONS: Record<ChipId, string> = {
+  blast_core: chip("blast_core", c =>
+    path(c, "M24 1L29 15L44 7L36 21L47 25L36 30L41 43L27 37L20 47L16 34L1 38L9 25L1 16L16 17Z") +
+    path("#ffdc49", "M23 12L27 22L36 17L31 26L35 33L26 31L21 37L18 29L10 31L15 23L12 20L21 21Z") +
+    path(light, disc(24,25,5))),
+  cryo_core: chip("cryo_core", c =>
+    [0,60,120,180,240,300].map(a => `<g transform="rotate(${a} 24 24)">` +
+      path(c, "M21 23V15L14 10L15 6L21 10L24 0L27 10L33 6L34 10L27 15V23Z") + path(light,"M24 4L25 19H23Z") + "</g>").join("") +
+    path(ink, "M24 15L32 20V28L24 33L16 28V20Z") + path(light, "M24 18L29 24L24 30L19 24Z")),
+  heat_core: chip("heat_core", c =>
+    path(c, "M23 1Q39 12 33 24Q39 22 40 15Q55 44 24 47Q2 45 5 25L12 30Q10 18 23 9Z") +
+    path("#ffab33", "M25 16Q32 24 29 31L38 26Q39 41 24 44Q13 44 12 34L17 36Q16 29 25 16Z") +
+    path(light, "M24 28Q36 42 22 42Q17 40 24 28Z")),
+  arc_core: chip("arc_core", c =>
+    path(steel, disc(9,34,8) + disc(39,14,8) + disc(24,8,6) + disc(24,40,6)) +
+    path(light, disc(9,34,4) + disc(39,14,4) + disc(24,8,3) + disc(24,40,3)) +
+    path(c, "M3 31L22 10L24 19L45 12L26 38L24 28Z") + path(light, "M11 27L21 17L22 23L36 19L27 31L26 25Z")),
+  kinetic_core: chip("kinetic_core", c =>
+    path(steel, "M6 20L13 20A12 12 0 0 1 22 13V2H26V13L20 18L16 26H2V22H6ZM42 28H35A12 12 0 0 1 26 35V46H22V35L28 30L32 22H46V26H42Z") +
+    path(c, "M12 27L29 10L44 4L38 19L21 36Z M3 34L9 28L20 39L14 45Z") +
+    path(light, "M16 27L30 13L39 9L20 30Z")),
+  edge_core: chip("edge_core", c =>
+    [0,120,240].map(a => `<g transform="rotate(${a} 24 24)">` +
+      path(c, "M19 22L14 7Q26 -1 44 12Q31 9 29 23Z") + path(light,"M15 7Q26 1 42 11Q26 6 20 11Z") + "</g>").join("") +
+    path(steel, disc(24,24,10)) + path(ink, disc(24,24,7)) + path(c, disc(24,24,4))),
   // 三根炮管向扇面齐射。
   ram_volley: chip("ram_volley", c =>
     path(c, "M19 23V8L24 1L29 8V23ZM12 28L2 13L3 5L11 9L18 24ZM36 28L46 13L45 5L37 9L30 24Z") +
@@ -157,8 +181,14 @@ export const CHIP_ICONS: Record<ChipId, string> = {
     path(light, "M2 35L17 31L16 35L8 36ZM24 8L26 17L18 20L14 16L21 16Z")),
 };
 
-// 选择卡片的第一行直接说明强化对象或触发条件。
+// 背包卡片的第一行直接说明强化对象或触发条件。
 export const CHIP_HINT: Record<ChipId, string> = {
+  blast_core: "爆破 · 扩大范围",
+  cryo_core: "冰霜 · 延长冻结",
+  heat_core: "烈焰 · 连环殉爆",
+  arc_core: "电弧 · 额外跳跃",
+  kinetic_core: "动能 · 暴击增幅",
+  edge_core: "刀刃 · 切割减速",
   ram_volley: "冲撞 · 武器齐射",
   ram_breaker: "冲撞 · 增伤击退",
   ram_siphon: "冲撞 · 击破回血",

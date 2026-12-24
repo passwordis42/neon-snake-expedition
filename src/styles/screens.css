@@ -8,10 +8,10 @@
 .wave-intro .arsenal-notice, .route-panel .arsenal-notice { justify-content: center; }
 .wave-go { --cut: 16px; min-width: 240px; min-height: 60px; font: 400 32px/1 var(--font-display); letter-spacing: 6px; }
 
-/* 抽卡：升级、芯片、分支、战区 */
-.lv-panel, .chip-panel, .branch-panel, .route-panel { width: 100%; max-width: 1080px; border: 0; clip-path: none; background: none; text-align: center; }
-.lv-panel h2, .chip-panel h2, .branch-panel h2, .route-panel h2 { font-size: 66px; letter-spacing: 6px; color: var(--text); }
-.lv-card, .chip-card, .branch-card {
+/* 抽卡：升级、战区 */
+.lv-panel, .branch-panel, .route-panel { width: 100%; max-width: 1080px; border: 0; clip-path: none; background: none; text-align: center; }
+.lv-panel h2, .branch-panel h2, .route-panel h2 { font-size: 66px; letter-spacing: 6px; color: var(--text); }
+.lv-card, .branch-card {
   --tier: #8b93b5; --edge: var(--tier); --cut: 20px;
   width: 256px; min-height: 310px; padding: 46px 20px 22px; gap: 12px;
   --fill: linear-gradient(180deg, color-mix(in srgb, var(--tier) 26%, #0d0f19), #0d0f19 56%);
@@ -22,11 +22,11 @@
 .cards .card:nth-child(4) { animation-delay: 0.15s; }
 @keyframes deal { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
 @media (hover: hover) {
-  .lv-card:hover, .chip-card:hover, .branch-card:hover, .route-card:hover { transform: translateY(-8px); --edge: #fff; }
+  .lv-card:hover, .branch-card:hover, .route-card:hover { transform: translateY(-8px); --edge: #fff; }
 }
-.lv-card .nm, .chip-card .nm, .branch-card .nm { font-size: 34px; color: #fff; }
-.lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 15px; color: var(--text); }
-.lv-card .hotkey-cap, .chip-card .hotkey-cap, .branch-card .hotkey-cap, .route-card .hotkey-cap { position: absolute; top: 0; left: 0; z-index: 2; width: 34px; height: 34px; font-size: 18px; background: var(--tier, var(--text)); }
+.lv-card .nm, .branch-card .nm { font-size: 34px; color: #fff; }
+.lv-card .ds, .branch-card .ds { font-size: 15px; color: var(--text); }
+.lv-card .hotkey-cap, .branch-card .hotkey-cap, .route-card .hotkey-cap { position: absolute; top: 0; left: 0; z-index: 2; width: 34px; height: 34px; font-size: 18px; background: var(--tier, var(--text)); }
 .lv-cat { position: absolute; top: 9px; right: 24px; font-size: 14px; font-weight: 700; color: var(--tier); }
 .lv-card .lv-thumb, .lv-ico-frame { width: 108px; height: 108px; display: flex; align-items: center; justify-content: center; color: var(--tier); }
 .lv-ico-frame { background: radial-gradient(circle, color-mix(in srgb, var(--tier) 34%, transparent), transparent 68%); }
@@ -39,11 +39,9 @@
 .pact-card { --tier: #ff2a6d; }
 .pact-card .pact-gain { color: var(--green); font-weight: 600; }
 .pact-card .pact-cost { color: var(--rose-soft); font-weight: 600; padding-top: 10px; border-top: 1px dashed rgba(255, 42, 109, 0.5); }
-.chip-card, .branch-card { --tier: currentColor; }
-.chip-card .ds, .branch-card .ds { color: var(--text); }
+.branch-card { --tier: currentColor; }
+.branch-card .ds { color: var(--text); }
 .chip-ico { flex: none; }
-.chip-card .lv-ico-frame .chip-ico { width: 86%; height: 86%; filter: drop-shadow(0 3px 2px #070d1d); }
-.chip-card .nm { font-size: 28px; }
 .inspect-card > .chip-ico { float: left; margin-right: 12px; }
 .codex-card > .chip-ico { margin-bottom: 6px; }
 .lv-tools { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
@@ -84,19 +82,9 @@
 .band-tag.front { color: var(--amber); }
 .band-tag.mid { color: var(--cyan); }
 .band-tag.rear { color: #c79bff; }
-.shop-seg { --band: var(--text-3); position: relative; width: 98px; padding: 8px 6px; cursor: grab; text-align: center; font-size: 12px; line-height: 1.35; background: var(--ink-2); border-top: 3px solid var(--band); }
-.shop-seg:hover { background: var(--ink-3); }
-.shop-seg.head { --band: var(--acid); }
-.shop-seg.front { --band: var(--amber); }
-.shop-seg.mid { --band: var(--cyan); }
-.shop-seg.rear { --band: #c79bff; }
-.shop-seg.sel { outline: 2px solid var(--acid); }
-.shop-seg.para { background: repeating-linear-gradient(-45deg, rgba(255, 42, 109, 0.34) 0 6px, var(--ink-1) 6px 12px); }
 .band-bar { display: none; }
 .shop-ico { width: 48px; height: 48px; display: block; margin: 0 auto 2px; }
-.shop-seg .shop-hp { height: 4px; background: #05060a; margin: 4px 0; }
 .shop-hp > i { display: block; height: 100%; background: var(--green); }
-.shop-seg .band-tag { font-size: 11px; }
 .branch-tag { font-size: 11px; color: var(--acid); }
 .syn-badge { position: absolute; top: -9px; right: -2px; z-index: 2; background: var(--cyan); color: #04181a; font-size: 11px; font-weight: 700; padding: 1px 5px; }
 .syn-link { align-self: center; width: 16px; color: var(--cyan); }
@@ -114,7 +102,6 @@
 .shop-evo, .shop-trial { width: 100%; font-size: 14px; color: var(--text); }
 .chip-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; font-size: 13px; color: var(--text-3); }
 .chip-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; background: var(--ink-2); color: var(--text); }
-.chip-shop { margin: 8px 0; padding: 10px 12px; font-size: 14px; background: rgba(255, 171, 46, 0.12); }
 .endless-shop { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 
 /* 列表类页面 */
@@ -215,26 +202,20 @@
   .settle-banner { height: 150px; }
   .rank-medal, .glory-medal { width: 64px; height: 64px; }
 }
-@media (min-width: 721px) and (max-width: 920px) {
-  .chip-panel .cards { flex-wrap: nowrap; }
-  .chip-panel .chip-card { flex-shrink: 1; min-width: 0; padding-inline: 12px; }
-  .chip-card .nm { font-size: 23px; }
-}
 @media (max-width: 720px) {
   .panel { --cut: 14px; padding: 16px 14px; }
   h2 { font-size: 32px; }
   .evo-sticky { top: -16px; margin: -16px -14px 10px; padding: 14px 24px 8px 14px; }
   .evo-sticky h2 { font-size: 32px; }
   .evo-tree { grid-template-columns: 1fr; }
-  .lv-panel h2, .chip-panel h2, .branch-panel h2, .route-panel h2 { font-size: 42px; letter-spacing: 3px; }
-  .lv-panel, .chip-panel, .branch-panel, .route-panel { padding: 8px 0; }
-  .lv-panel .cards, .chip-panel .cards, .branch-panel .cards { flex-direction: column; align-items: stretch; gap: 10px; }
-  .lv-card, .chip-card, .branch-card { width: 100%; min-height: 128px; padding: 14px 16px 14px 104px; align-items: flex-start; text-align: left; gap: 5px; justify-content: center; --cut: 14px; }
-  .lv-card .nm, .chip-card .nm, .branch-card .nm { font-size: 26px; }
-  .lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 14px; }
+  .lv-panel h2, .branch-panel h2, .route-panel h2 { font-size: 42px; letter-spacing: 3px; }
+  .lv-panel, .branch-panel, .route-panel { padding: 8px 0; }
+  .lv-panel .cards, .branch-panel .cards { flex-direction: column; align-items: stretch; gap: 10px; }
+  .lv-card, .branch-card { width: 100%; min-height: 128px; padding: 14px 16px 14px 104px; align-items: flex-start; text-align: left; gap: 5px; justify-content: center; --cut: 14px; }
+  .lv-card .nm, .branch-card .nm { font-size: 26px; }
+  .lv-card .ds, .branch-card .ds { font-size: 14px; }
   .lv-card .lv-thumb, .lv-ico-frame, .branch-thumb { position: absolute; left: 12px; top: 50%; margin-top: -40px; width: 80px !important; height: 80px !important; }
   .lv-ico-frame svg { width: 50px; height: 50px; }
-  .chip-card .nm { font-size: clamp(19px, 5.8vw, 25px); }
   .lv-cat { position: static; order: -1; font-size: 12px; }
   .pact-card .pact-cost { padding-top: 5px; }
   .route-panel .cards { gap: 10px; }
@@ -250,13 +231,6 @@
   .settle-actions { margin: 10px -14px -16px; bottom: -16px; padding: 10px 14px 12px; }
   .settle-actions button { padding: 9px 12px; font-size: 13px; }
   .settle-actions button.gold { padding: 11px 16px; font-size: 14px; }
-}
-@media (orientation: portrait) and (max-height: 660px) and (max-width: 430px) {
-  .chip-panel .chip-card { padding: 9px 10px 9px 80px; min-height: 106px; gap: 3px; }
-  .chip-card .lv-ico-frame { left: 6px; }
-  .chip-card .lv-ico-frame .chip-ico { width: 75%; height: 75%; }
-  .chip-card .ds { font-size: 13px; line-height: 1.35; }
-  .chip-panel .cards { margin: 6px 0; gap: 6px; }
 }
 @media (orientation: portrait) and (max-width: 430px) {
   #overlay { --gap: 8px; }
@@ -274,21 +248,15 @@
   .settle-panel .evo-sticky h2 { font-size: 36px; }
   .settle-panel .souls { font-size: 26px !important; }
   .settle-panel { max-height: 100%; }
-  .lv-panel h2, .chip-panel h2, .branch-panel h2, .route-panel h2 { font-size: 30px; }
-  .lv-panel .sub, .chip-panel .sub { margin-bottom: 4px; }
-  .lv-panel, .chip-panel, .branch-panel, .route-panel { padding: 4px 0; }
-  .lv-panel .cards, .chip-panel .cards, .branch-panel .cards { margin: 6px 0; gap: 10px; }
-  .lv-card, .chip-card, .branch-card { width: 210px; min-height: 0; padding: 34px 12px 12px; gap: 5px; }
+  .lv-panel h2, .branch-panel h2, .route-panel h2 { font-size: 30px; }
+  .lv-panel .sub { margin-bottom: 4px; }
+  .lv-panel, .branch-panel, .route-panel { padding: 4px 0; }
+  .lv-panel .cards, .branch-panel .cards { margin: 6px 0; gap: 10px; }
+  .lv-card, .branch-card { width: 210px; min-height: 0; padding: 34px 12px 12px; gap: 5px; }
   .lv-thumb, .lv-ico-frame, .branch-thumb { width: 60px !important; height: 60px !important; }
   .lv-ico-frame svg { width: 42px; height: 42px; }
-  .chip-panel .cards { flex-flow: row nowrap; align-items: stretch; }
-  .chip-panel .chip-card { flex: 0 1 210px; min-width: 0; text-align: center; align-items: center; justify-content: flex-start; padding: 28px 9px 10px; }
-  .chip-card .lv-ico-frame { position: static; margin: 0; }
-  .chip-card .lv-cat { position: absolute; top: 6px; right: 14px; font-size: 12px; }
-  .chip-panel .chip-card .nm { font-size: clamp(18px, 3vw, 22px); }
-  .chip-card .lv-ico-frame .chip-ico { width: 100%; height: 100%; }
-  .lv-card .nm, .chip-card .nm, .branch-card .nm { font-size: 24px; }
-  .lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 13px; line-height: 1.35; }
+  .lv-card .nm, .branch-card .nm { font-size: 24px; }
+  .lv-card .ds, .branch-card .ds { font-size: 13px; line-height: 1.35; }
   .route-panel > .sub:not(.arsenal-notice) { display: none; }
   .route-panel .arsenal-notice { font-size: 13px; margin: 4px 0; }
   .route-panel .cards { margin: 6px 0; gap: 10px; }

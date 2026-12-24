@@ -1,0 +1,121 @@
+import { expect, test } from "@playwright/test";
+import type { WeaponId } from "../src/config/weapons";
+import type { Seg } from "../src/engine/Game";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.app.ticker.stop();
+    g.startRun();
+    g.startWave();
+    g.enemies = [];
+  });
+});
+
+test("单把武器三选一、连续升级、变种进阶、金币重抽和合体重置", async ({ page, isMobile }) => {
+  const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    r.gold = 12;
+    r.rerolls = 1;
+    r.pendingLv = 2;
+    r.segs.find(s => s.weaponId)!.weaponLv = 9;
+    g.runRng = () => 0;
+    g.openLevelUp();
+  });
+  const cards = page.locator(".lv-card");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.locator(".nm")).toHaveText(["火力强化", "攻击加速", "范围扩展"]);
+  await expect(cards.first()).toContainText("Lv9 → 10");
+  await expect(cards.first()).toContainText("已达合体等级");
+  const reroll = '[data-act="lvReroll"]';
+  await press(reroll);
+  await expect(page.locator(reroll)).toHaveText("重抽 · 6 金币");
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    const rolls = [0, 0.9, 0, 0, 0.7, 0, 0, 0.55, 0, 0, 0.99, 0];
+    g.runRng = () => rolls.shift() ?? 0;
+  });
+  await press(reroll);
+  await expect(page.locator(reroll)).toHaveText("重抽 · 9 金币");
+  await expect(page.locator(reroll)).toBeDisabled();
+  await expect(page.locator(".forge-gold")).toContainText("6 金币");
+  await expect(cards.first()).toContainText("史诗变种");
+  await expect(cards.first()).toContainText("跳弹回路");
+  await press('.lv-card[data-arg="0"]');
+  await expect(cards.first()).toContainText("Lv10 → 11");
+  await expect(cards.first()).toContainText("传奇变种");
+  await press('.lv-card[data-arg="0"]');
+  await expect(page.locator("#overlay")).toBeHidden();
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    const main = r.segs.find(s => s.weaponId)!;
+    const before = { level: main.weaponLv, variant: main.mods?.variant, pending: r.pendingLv };
+    g.giveWeapon("tesla", 10);
+    g.giveWeapon("shotgun", 10);
+    g.confirmEvolve("stormgun");
+    return {
+      before, id: main.weaponId, level: main.weaponLv, clean: !main.mods,
+      superOnly: g.rollLevelOpts(3).every(c => c.weaponId === "stormgun" && c.stat !== "variant"),
+    };
+  });
+  expect(result).toEqual({
+    before: { level: 11, variant: 4, pending: 0 }, id: "stormgun", level: 1, clean: true, superOnly: true,
+  });
+});
+
+test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    const gun = r.segs.find(s => s.weaponId)! as Seg & { bladePose?: { x: number }[] };
+    const target = g.spawnEnemy("grunt")!;
+    Object.assign(target, { x: gun.x + 55, y: gun.y, armT: 0, r: 22, hp: 1e6, maxHp: 1e6 });
+    const syn = { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 };
+    const fire = (id: WeaponId) => {
+      gun.weaponId = id;
+      gun.mods = { damage: 0, rate: 0, range: 0, variant: 4 };
+      g.bullets = [];
+      g.zones = [];
+      g.enemies = [target];
+      const before = target.hp;
+      if (id === "blade") g.tickBlades(gun, 1, 1);
+      else if (!g.fireWeapon(gun, 1, syn)) throw new Error(id + " did not fire");
+      return { count: g.bullets.length, bullet: g.bullets[0], zones: g.zones, dmg: before - target.hp };
+    };
+    const pulse = fire("blaster").bullet;
+    const other = { ...target, x: target.x, y: target.y + 100, id: ++r.uid };
+    const last = { ...target, x: target.x + 100, y: target.y + 100, id: ++r.uid };
+    g.enemies.push(other, last);
+    for (let i = 0; i < 40; i++) g.updateBullets(1 / 60);
+    const shotgun = fire("shotgun");
+    const laser = fire("laser");
+    const missile = fire("missile");
+    const tesla = fire("tesla");
+    const flamer = fire("flamer");
+    fire("frost");
+    g.updateBullets(0.1);
+    fire("blade");
+    const mine = fire("mine");
+    fire("sniper");
+    g.updateBullets(0.06);
+    const shards = g.bullets.filter(b => b.r === 3).length;
+    return {
+      pulseHits: pulse.hit.size, shotgun: [shotgun.count, shotgun.bullet.pierce], laser: laser.dmg,
+      missile: missile.count, tesla: tesla.dmg, flamer: flamer.count, freeze: target.freezeT,
+      blade: gun.bladePose?.length, mine: mine.zones.length, shards, boomerang: fire("boomerang").count,
+      poison: fire("poison").zones.length, plasma: fire("plasma").count, shockwave: fire("shockwave").dmg,
+    };
+  });
+  expect(result).toMatchObject({
+    pulseHits: 3, shotgun: [6, 2], missile: 3, flamer: 6, freeze: 1.1, blade: 5, mine: 3,
+    shards: 4, boomerang: 3, poison: 3, plasma: 3,
+  });
+  expect(result.laser).toBeGreaterThan(70);
+  expect(result.tesla).toBeGreaterThan(30);
+  expect(result.shockwave).toBeGreaterThan(60);
+});
