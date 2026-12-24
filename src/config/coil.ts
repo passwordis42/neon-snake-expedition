@@ -2,7 +2,7 @@
 
 export const COIL = {
   /** 点按也会完成收拢。松手后按蛇头走过的距离逐节展开。 */
-  gather: 0.15,
+  gather: 0.30,
   dodgeCooldown: 0.26,
   exitSpeed: 0.42,
   exitRamp: 40,

@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("蛇身实际装配 14 把基础武器与 7 把超级武器各自的战场贴图", async ({ page }) => {
+test("蛇身实际装配 17 把基础武器与 8 把超级武器各自的战场贴图", async ({ page }) => {
   const weapons = [
     ...BASE_WEAPON_IDS.map((id) => ({ id, ultimate: false })),
     ...EVOS.map(({ to }) => ({ id: to, ultimate: true })),
@@ -39,7 +39,7 @@ test("蛇身实际装配 14 把基础武器与 7 把超级武器各自的战场�
       return visible && g.registry.hasFile(key) ? id : null;
     });
   }, weapons);
-  expect(drawn).toHaveLength(21);
+  expect(drawn).toHaveLength(25);
   expect(drawn).toEqual(weapons.map(({ id }) => id));
 });
 

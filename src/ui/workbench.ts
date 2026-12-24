@@ -6,7 +6,7 @@ import type { ChipId } from "../config/chips";
 import { detonateBonus, superconductMul } from "../gameplay/chips";
 import { r34Icon } from "./r34";
 import type { Game, Seg } from "../engine/Game";
-import { canMount, relayRate, SUPPORT, SUPPORT_IDS } from "../gameplay/support";
+import { supportDescription, amplifierPower, type SupportId, canMount, relayRate, SUPPORT, SUPPORT_IDS } from "../gameplay/support";
 import { unitIcon } from "./supportArt";
 export { unitIcon };
 
@@ -25,7 +25,8 @@ function synergy(segs: Seg[], i: number, chips: readonly ChipId[]) {
   if (!s.weaponId || s.paralyzed) return "";
   const mods = computeSynergy(i,s.weaponId,segs[i-1]?.weaponId ?? null,segs[i+1]?.weaponId ?? null);
   return [
-    relayRate(segs,i) > 1 && "攻速 +30%",
+    relayRate(segs,i) > 1 && `攻速 +${Math.round(relayRate(segs,i)*100)-100}%`,
+    amplifierPower(segs,i) > 1 && `伤害 +${Math.round(amplifierPower(segs,i)*100)-100}%`,
     mods.superconduct && `超导 +${Math.round((superconductMul(chips)-1)*100)}%`,
     mods.detonate && `爆燃 +${detonateBonus(chips)}`,
     mods.overload && `同频 +${Math.round(mods.overload*100)}%`,
@@ -33,7 +34,7 @@ function synergy(segs: Seg[], i: number, chips: readonly ChipId[]) {
 }
 
 function slotHtml(segs: Seg[], s: Seg, i: number, selected: number) {
-  const text = s.support ? "辅助" : s.trial ? "试装" : s.weaponId ? "Lv." + s.weaponLv : "";
+  const text = s.support ? "辅助" : s.trial ? "试装" : s.weaponId ? (s.twin ? "双挂 · " : "") + "Lv." + s.weaponLv : "";
   const color = s.support ? SUPPORT[s.support].color : s.weaponId ? WEAPONS[s.weaponId].color : "#b4b9d0";
   const name = segmentName(s);
   const part = i ? `第 ${i} 节` : "固定";
@@ -98,7 +99,7 @@ export function paintFormation(g: Game) {
   });
 }
 
-export function workshopHtml(segs: Seg[], selected: number, best: number, gold: number, limited: boolean, chips: readonly ChipId[]) {
+export function workshopHtml(segs: Seg[], selected: number, best: number, gold: number, limited: boolean, chips: readonly ChipId[], levels: Partial<Record<SupportId, number>> = {}) {
   const unlocked = SUPPORT_IDS.filter(id => best >= SUPPORT[id].wave);
   const next = SUPPORT_IDS.find(id => !unlocked.includes(id));
   const cards = unlocked.map(id => {
@@ -108,19 +109,19 @@ export function workshopHtml(segs: Seg[], selected: number, best: number, gold: 
       `${gold < mod.price ? "还差 " + (mod.price - gold) : "安装 " + mod.price} 金币`;
     return `<div class="unit-offer" style="--tone:${mod.color}">
         <canvas class="shop-ico" data-unit="${id}" width="96" height="96"></canvas>
-        <div><b>${mod.name}</b><p>${mod.info}</p></div>
+        <div><b>${mod.name} Lv.${levels[id] ?? 1}</b><p>${supportDescription(id,levels[id])}</p></div>
         <button data-act="installUnit" data-arg="${id}" ${canMount(segs,id,best,gold,limited) ? "" : "disabled"}>${action}</button>
       </div>`;
   }).join("");
   const relay = segs.find(s => s.support === "relay");
   const linked = segs.flatMap((s,i) => relayRate(segs,i) > 1 ? [`第 ${i} 节 ${segmentName(s)}`] : []);
-  const linkText = relay ? `<div class="relay-links">${unitIcon("relay",16)} ${relay.paralyzed ? "火控加速器离线，请在维修页修复" : linked.length ? linked.join("、") + " · 攻速 +30%" : "将火控加速器放在两把武器中间"}</div>` : "";
+  const linkText = relay ? `<div class="relay-links">${unitIcon("relay",16)} ${relay.paralyzed ? "火控加速器离线，请在维修页修复" : linked.length ? linked.join("、") + ` · 攻速 +${30+5*((relay.supportLevel ?? 1)-1)}%` : "将火控加速器放在两把武器中间"}</div>` : "";
   const slot = segs[selected];
   const lastWeapon = slot?.weaponId && !slot.trial && segs.filter(s => s.weaponId).length === 1;
   const hint = slot ? `已选第 ${selected} 节 · ${segmentName(slot)} · 再点一节交换` : "点击蛇身移动武器，再点另一节交换位置";
   const info = slot ? [health(slot), modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
   return `<section class="station-formation">
-      <div class="bench-hint" role="status">${hint}<small>${slot ? "点原位取消" : "也可拖动换位"}</small></div>
+      <div class="bench-hint" role="status">${hint}<small>${slot ? "点原位取消" : "尾刃固定 · 可拖动换位"}</small></div>
       <div class="station-grid" id="shopSegs">
         <canvas class="bench-spine" aria-hidden="true"></canvas>
         ${segs.map((s,i) => slotHtml(segs,s,i,selected)).join("")}

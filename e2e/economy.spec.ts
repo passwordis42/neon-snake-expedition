@@ -27,12 +27,13 @@ test("首两波仅在清场后结算一次，首波零拾取可购修复无人�
     g.updateWave(0.01);
     g.updateWave(12);
     g.chooseRoute("black_market_zone");
+    g.flight.skip();
     g.dispatchAct("openBench", "");
     g.dispatchAct("installUnit", "medic");
     const bought = [run.gold, run.segs.some(s => s.support === "medic")];
     g.undoShop();
     g.dispatchAct("closeBench", "");
-    const [first, other] = run.shopOffers;
+    const [first, other] = run.shopOffers.filter(id => !run.segs.some(s => s.weaponId === id));
     g.dispatchAct("buyW", first);
     const paid = run.gold;
     run.gold += 200;

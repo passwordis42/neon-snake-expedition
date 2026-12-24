@@ -17,11 +17,11 @@ describe("威胁曲线", () => {
     for (let l = 2; l < 60; l++) expect(xpToLevel(l)).toBeGreaterThan(xpToLevel(l - 1));
   });
 
-  it("武器位随章节增加并封顶", () => {
-    expect(weaponSlots(0)).toBe(ARMORY.base);
-    expect(weaponSlots(5)).toBe(ARMORY.base + 1);
-    expect(weaponSlots(4, 1)).toBe(ARMORY.base + 1);
-    expect(weaponSlots(99, 2)).toBe(ARMORY.cap);
+  it("武器位仅由局外升级增加并封顶", () => {
+    expect(weaponSlots()).toBe(3);
+    expect(weaponSlots(5)).toBe(8);
+    expect(weaponSlots(1)).toBe(ARMORY.base + 1);
+    expect(weaponSlots(99)).toBe(ARMORY.cap);
   });
 });
 

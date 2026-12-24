@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.app.ticker.stop();
+    g.save.data.meta.bag = 1;
     g.startRun();
     g.startWave();
     g.enemies = [];
@@ -32,7 +33,7 @@ test("普通、精英按概率掉落，首领必掉一枚且清场回收，空�
       g.killEnemy(enemy);
       return count();
     }
-    const drops = [kill(0.004), kill(0.03,true), kill(0.003), kill(0.04,true)];
+    const drops = [kill(0.004), kill(0.009,true), kill(0.0009), kill(0.04,true)];
     g.pickups = [];
     g.phase = "cleanup";
     g.endWave(false);

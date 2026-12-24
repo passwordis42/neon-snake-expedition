@@ -1,0 +1,23 @@
+.assembly {
+  margin: auto; width: min(94vw, 560px); max-height: 94dvh; padding: 22px 14px;
+  text-align: center; color: var(--text); background: #0c1422; border: 1px solid var(--cyan);
+  box-shadow: inset 0 0 52px #26ceff16, 0 0 66px #26ceff20; overflow: auto;
+}
+.assembly::backdrop { background: #020710df; }
+.assembly h2 { color: var(--tone, var(--acid)); font-size: clamp(24px, 6vw, 38px); }
+.assembly-parts { display: flex; align-items: center; justify-content: center; font-size: clamp(11px, 2.4vw, 15px); }
+.assembly-parts :is(span,b) { flex: 1; min-width: 0; }
+.assembly-parts canvas { display: block; width: min(15vw, 76px); margin: auto; }
+.assembly-parts b { color: var(--tone); }
+.assembly-parts b canvas { width: min(19vw,96px); filter: drop-shadow(0 1px 12px var(--tone)); }
+.assembly-parts i { color: var(--text-2); font: 700 20px var(--font-num); }
+.assembly p { margin-block: 12px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.assembly section p { color: var(--text); }
+.assembling canvas { display: block; margin: auto; width: min(100%, 106dvh); }
+@media (orientation: landscape) and (max-height: 430px) {
+  .assembly { padding: 8px; }
+  .assembly h2 { font-size: 24px; }
+  .assembly p { margin-block: 6px; font-size: 12px; }
+  .assembly-parts canvas { width: 48px; }
+  .assembly-parts b canvas { width: 58px; }
+}

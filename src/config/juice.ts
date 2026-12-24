@@ -47,6 +47,10 @@ export const WEAPON_FEEL: Record<WeaponId, WeaponFeel> = {
   boomerang: f(0xe0a36a, 0xfff0d8, "slash", "none", 110, 0.014, 0.8, 1, 4),
   poison: f(0x9dff4a, 0xf0ffd0, "toxic", "smoke", 0, 0, 0, 1, 5),
   plasma: f(0xe070ff, 0xffffff, "plasma", "ring", 130, 0.02, 1.4, 3, 8),
+  kestrel: f(0x55f5ce, 0xf0ffff, "spark", "flash", 90, 0, 0, 0.6, 4),
+  harrier: f(0xffc359, 0xfffbc8, "burst", "smoke", 315, 0.035, 4, 1.5, 6),
+  kite: f(0x9bafff, 0xffffff, "arc", "arc", 18, 0.01, 0.6, 0.3, 2),
+  carrier: f(0xfff086, 0xfffce8, "burst", "flash", 310, 0.04, 6, 2, 7),
   shockwave: f(0xffe27a, 0xffffff, "shock", "none", 520, 0.045, 5, 2, 0),
   stormgun: f(0xc8fbff, 0xffffff, "arc", "flash", 45, 0, 0.4, 1, 5),
   dragon: f(0xff8a2a, 0xfff0b0, "burst", "cone", 150, 0.02, 2.4, 4, 9),
@@ -63,6 +67,7 @@ export const RAM_FEEL: WeaponFeel = f(0x7dffe8, 0xffffff, "crush", "none", 0, 0.
 /** 非武器来源：撞击与地形伤害 */
 const TERRAIN_FEEL: Record<string, WeaponFeel> = {
   ram: RAM_FEEL,
+  tail_blade: f(0x71ffde, 0xf7ffff, "slash", "none", 24, 0.014, 0.4, 0, 0),
   strike: f(0xf5ff3d, 0xffffff, "crush", "none", 0, 0.05, 6, 0, 0),
   slam: f(0xffd08a, 0xffffff, "crush", "none", 0, 0.05, 5, 0, 0),
   debris: f(0xc4d2ee, 0xffffff, "crush", "none", 260, 0.02, 1.5, 0, 0),

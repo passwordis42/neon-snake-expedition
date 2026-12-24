@@ -1,4 +1,4 @@
-/** 机甲芯片只从敌人掉落，收进背包后需在中央补给站装配。 */
+/** 机甲芯片只从敌人掉落，解锁背包后可在机库或中央补给站装配。 */
 
 export type ChipGroup = "ram" | "damage" | "subgun" | "economy" | "build";
 
@@ -48,11 +48,11 @@ export const CHIPS: Record<ChipId, ChipDef> = {
   blast_core: { id: "blast_core", name: "爆破扩容芯片", desc: "扩大爆炸半径和伤害，也能强化热能殉爆", group: "build", color: "#ff884d" },
   cryo_core: { id: "cryo_core", name: "深冷凝晶芯片", desc: "冰霜弹附带冻结，延长武器冻结时间，攻击被冻结的敌人时增伤", group: "build", color: "#73edff" },
   heat_core: { id: "heat_core", name: "热能殉爆芯片", desc: "火焰武器附加灼烧，燃烧中的敌人被击毁时爆炸，可受爆破扩容加成", group: "build", color: "#ff5647" },
-  arc_core: { id: "arc_core", name: "电弧接力芯片", desc: "武器连锁闪电额外跳跃并提高每次跳跃的伤害", group: "build", color: "#bb92ff" },
+  arc_core: { id: "arc_core", name: "电弧接力芯片", desc: "尾刃命中释放电弧，武器连锁闪电额外跳跃并提高跳跃伤害", group: "build", color: "#bb92ff" },
   kinetic_core: { id: "kinetic_core", name: "动能校准芯片", desc: "脉冲、霰弹、狙击与动能合体炮的直接命中获得额外暴击率", group: "build", color: "#ffe475" },
   edge_core: { id: "edge_core", name: "刃轮切割芯片", desc: "提高环绕刀、回旋刃和等离子尾刃的伤害，命中时附加减速", group: "build", color: "#52ffb2" },
   ram_volley: { id: "ram_volley", name: "冲撞齐射芯片", desc: "单次冲刺撞中 3 个敌人，或撞中精英、首领时，全部武器节免费齐射 1 次", group: "ram", color: "#3dffd0" },
-  ram_breaker: { id: "ram_breaker", name: "破障芯片", desc: "冲刺撞击伤害 +50%，击退距离 +40%，撞击消耗的能量减半", group: "ram", color: "#7dffcf" },
+  ram_breaker: { id: "ram_breaker", name: "破障芯片", desc: "冲刺撞击和冲刺尾刃伤害 +50%，击退距离 +40%，撞击消耗的能量减半", group: "ram", color: "#7dffcf" },
   ram_siphon: { id: "ram_siphon", name: "战地虹吸芯片", desc: "冲刺撞击每击破 1 名敌人，蛇头回复 5 点生命", group: "ram", color: "#7dff9a" },
   ram_shock: { id: "ram_shock", name: "电磁易伤芯片", desc: "被冲刺撞中的敌人附加易伤 +30%，持续 4 秒", group: "ram", color: "#8af6ff" },
   last_stand: { id: "last_stand", name: "濒死过载芯片", desc: "每波首次遭受致命伤时，蛇头保留 1 点生命，无敌 1.5 秒，武器攻速提升 45% 持续 3 秒", group: "damage", color: "#ff7a22" },
@@ -63,7 +63,7 @@ export const CHIPS: Record<ChipId, ChipDef> = {
   subgun_pierce: { id: "subgun_pierce", name: "穿甲副炮芯片", desc: "普通节与重甲节的轻型副炮获得 +1 穿透", group: "subgun", color: "#c9a0ff" },
   early_fuse: { id: "early_fuse", name: "早熟融合芯片", desc: "普通节自动或手动三合一融合阈值从 9 降至 6", group: "subgun", color: "#34d399" },
   overclock_amp: { id: "overclock_amp", name: "超频增幅芯片", desc: "每层重甲超频镀层额外提供 +10% 全副炮射速", group: "subgun", color: "#fbbf24" },
-  tail_blade: { id: "tail_blade", name: "等离子尾刃芯片", desc: "蛇尾常驻拖出一道高速发光等离子尾刃，碰触敌人持续造成切割伤害", group: "subgun", color: "#e070ff" },
+  tail_blade: { id: "tail_blade", name: "等离子尾刃芯片", desc: "强化常驻尾刃，切割半径从 10 增至 16，持续接触每秒额外造成 28 点伤害", group: "subgun", color: "#e070ff" },
   bounty_magnet: { id: "bounty_magnet", name: "赏金磁力芯片", desc: "全局拾取吸附半径 +50%，拾取金币 +20%", group: "economy", color: "#ffd24a" },
   dash_emp: { id: "dash_emp", name: "冲刺清弹芯片", desc: "每次开始冲刺时在起点释放 110 像素半径电磁脉冲，直接消除范围内敌方弹幕", group: "economy", color: "#38bdf8" },
   apple_surge: { id: "apple_surge", name: "能源超频芯片", desc: "吃苹果后全炮台射速 +25%，持续 4 秒，可刷新持续时间", group: "economy", color: "#7dff9a" },

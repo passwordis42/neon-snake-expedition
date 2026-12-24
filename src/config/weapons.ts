@@ -1,4 +1,4 @@
-/** 14 种基础武器，7 组三件同协与超级武器。站位和邻接独立结算。 */
+/** 17 种基础武器，8 组三件同协与超级武器。站位和邻接独立结算。 */
 
 export type WeaponSchool = "kinetic" | "melee" | "pierce" | "element" | "blast";
 
@@ -20,7 +20,9 @@ export type WeaponFx =
 
 export type WeaponTag = WeaponSchool;
 
+export type AircraftId = "kestrel" | "harrier" | "kite" | "carrier";
 export type WeaponId =
+  | AircraftId
   | "blaster"
   | "shotgun"
   | "laser"
@@ -58,6 +60,7 @@ export interface WeaponDef {
   color: string;
   melee?: boolean;
   rear?: boolean;
+  airborne?: boolean;
 }
 
 export const WEAPON_SCHOOLS: WeaponSchool[] = ["kinetic", "melee", "pierce", "element", "blast"];
@@ -77,6 +80,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   poison: { id: "poison", name: "剧毒瓶", tag: "element", school: "element", fx: "poison", dmg: 18, cd: 1.55, range: 310, desc: "投掷后留持续毒区", color: "#9dff4a" },
   plasma: { id: "plasma", name: "等离子球", tag: "kinetic", school: "kinetic", fx: "plasma", dmg: 34, cd: 1.75, range: 400, desc: "慢速巨型能量球持续碾压", color: "#e070ff" },
   shockwave: { id: "shockwave", name: "震荡波", tag: "blast", school: "blast", fx: "shock", dmg: 34, cd: 1.9, range: 115, desc: "以本节为中心，击退周围敌人", color: "#ffe27a", melee: true },
+  kestrel: { id: "kestrel", name: "隼翼截击机", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 9, cd: 0.58, range: 390, desc: "升空免伤 · 双管机炮平行齐射", color: "#55f5ce", airborne: true },
+  harrier: { id: "harrier", name: "鹞式轰炸机", tag: "blast", school: "blast", fx: "blast", dmg: 46, cd: 1.4, range: 420, desc: "升空免伤 · 锁定地面延迟空袭", color: "#ffc359", airborne: true },
+  kite: { id: "kite", name: "风筝电磁机", tag: "element", school: "element", fx: "lightning", dmg: 16, cd: 1, range: 335, desc: "升空免伤 · 电磁脉冲连跳两次", color: "#9bafff", airborne: true },
+  carrier: { id: "carrier", name: "天穹母舰", tag: "blast", school: "blast", fx: "blast", dmg: 85, cd: 1, range: 510, desc: "升空免伤 · 贯穿双炮、电网与重型空袭协同打击", color: "#fff086", airborne: true, evo: true },
   stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 36, cd: 0.12, range: 480, desc: "双管高速齐射，穿透弹命中后连锁电击 2 个目标", color: "#c8fbff", evo: true },
   dragon: { id: "dragon", name: "龙息炮", tag: "melee", school: "melee", fx: "fire", dmg: 76, cd: 0.68, range: 330, desc: "扇形喷出 6 枚爆裂火球，落点留下燃烧带", color: "#ff8a2a", evo: true, melee: true },
   zero: { id: "zero", name: "绝对零度", tag: "element", school: "element", fx: "frost", dmg: 320, cd: 0.94, range: 600, desc: "三道冰晶光束贯穿，冻结普通敌人 1.5 秒", color: "#d8fbff", evo: true },
@@ -86,6 +93,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   plague: { id: "plague", name: "瘟疫新星", tag: "element", school: "element", fx: "poison", dmg: 275, cd: 0.86, range: 255, desc: "毒环击退并侵蚀敌人，受感染者死亡时留下毒雾", color: "#b6ff62", evo: true },
 };
 
+export function isAirborne(id?: WeaponId | null): id is AircraftId {
+  return !!id && !!WEAPONS[id]?.airborne;
+}
+
 export function weaponSchool(id: WeaponId): WeaponSchool {
   return WEAPONS[id].school;
 }
@@ -93,6 +104,7 @@ export function weaponSchool(id: WeaponId): WeaponSchool {
 export const BASE_WEAPON_IDS: WeaponId[] = [
   "blaster", "shotgun", "laser", "missile", "tesla", "flamer", "frost",
   "blade", "mine", "sniper", "boomerang", "poison", "plasma", "shockwave",
+  "kestrel", "harrier", "kite",
 ];
 
 /** a 为获得同协改造的主武器，也是合体后保留的位置。 */
@@ -115,6 +127,7 @@ export const EVOS: Evolution[] = [
   { a: "boomerang", b: "blade", c: "frost", to: "thousand", name: "霜刃双飞", effect: "双镖交叉折返，命中后减速 1.6 秒" },
   { a: "sniper", b: "plasma", c: "laser", to: "starbreaker", name: "磁轨伴星", effect: "狙击弹后方跟随一颗贯穿等离子球" },
   { a: "shockwave", b: "poison", c: "mine", to: "plague", name: "腐蚀震波", effect: "震荡波变成毒环，命中后持续侵蚀 3 秒" },
+  { a: "kestrel", b: "harrier", c: "kite", to: "carrier", name: "空中编队", effect: "截击机的双管炮弹携带电弧，命中后跳向另一名敌人" },
 ];
 
 export function ingredients(ev: Evolution): WeaponId[] {
@@ -182,6 +195,10 @@ export function weaponDps(id: WeaponId, lv = 1): number {
       return (dmg * 1.48) / cd;
     case "shockwave":
       return (dmg * 1.55) / cd;
+    case "carrier":
+      return (dmg * 6) / cd;
+    case "kestrel":
+    case "kite":
     case "stormgun":
       return (dmg * 2) / cd;
     case "dragon":

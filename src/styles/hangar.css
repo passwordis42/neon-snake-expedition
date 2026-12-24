@@ -1,0 +1,29 @@
+.lab-panel .lab-tabs { grid-column: 1/-1; display: flex; gap: 6px; margin-top: 8px; }
+.lab-panel .lab-tabs button { flex: 1; }
+.lab-panel button { margin: 0; }
+.lab-panel .lab-brief { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; color: var(--text); padding: 12px 16px; background: var(--ink-2); border-left: 3px solid var(--acid); text-align: left; font-size: 15px; line-height: 1.5; margin: 0 0 12px; }
+.lab-brief small { display: block; color: var(--text-2); font-size: 13px; }
+.lab-panel .chip-sockets { scroll-margin-top: 160px; }
+.lab-panel .lab-units { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.lab-panel .lab-unit { display: grid; grid-template-columns: auto 1fr; align-items: center; grid-template-rows: auto 1fr auto; gap: 10px; text-align: left; background: var(--ink-2); border-top: 3px solid var(--unit); clip-path: var(--notch-br); --cut:14px; padding: 14px; }
+.lab-unit h3 { margin: 0; font: 700 18px var(--font-sans); color: var(--unit); }
+.lab-unit h3 small { padding-top: 2px; display: block; font-size: 12px; color: var(--text-2); }
+.lab-unit p, .lab-unit button { grid-column: 1/-1; margin: 0; }
+.lab-unit p { align-self: start; line-height: 1.5; font-size: 14px; color: var(--text); }
+.lab-unit p small { display: block; margin-top: 5px; color: var(--text-2); }
+.snake-state.signature { font-family: var(--font-sans); color: var(--amber); line-height: 1.3; }
+.snake-summary .unlock-note { color: var(--amber); }
+@media(max-width: 880px) {
+  .lab-panel .lab-units { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width: 560px) {
+  .lab-panel .lab-units { grid-template-columns: 1fr; }
+  .lab-panel .lab-tabs button { font-size: 13px; padding: 10px 4px; letter-spacing: 0; }
+  .lab-panel .lab-brief button { width: 100%; }
+}
+@media(max-height: 520px) {
+  .lab-panel .evo-sticky { padding-top: 8px; }
+  .lab-panel .evo-sticky h2 { font-size: 24px; }
+  .lab-panel .evo-sticky button { font-size: 14px; padding: 6px 10px; min-height: 34px; }
+  .lab-panel .lab-tabs { margin-top: 3px; }
+}

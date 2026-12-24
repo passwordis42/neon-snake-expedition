@@ -67,14 +67,15 @@ test("编组以整蛇为操作面，可点选和拖动换位，武器词条随�
   expect(await page.evaluate(() => window.__NS.game.run!.segs[1].mods?.damage)).toBe(22);
 });
 
-test("真实换图才跃迁，往返异界不偷走战斗时间，支持跳过与减弱动态", async ({ page, isMobile }) => {
+test("普通战区也跃迁，往返异界不偷走战斗时间，支持跳过与减弱动态", async ({ page, isMobile }) => {
   const flight = page.locator(".map-flight");
   const start = await page.evaluate(() => {
     const g = window.__NS.game;
     g.updateWave(g.waveDur);
     g.updateWave(10);
     g.chooseRoute("repair_zone");
-    const same = g.flight.active;
+    const same = g.flight.active && document.querySelector(".map-flight")?.textContent?.includes("维修空投区");
+    g.flight.skip();
     g.startWave();
     g.waveT = 7;
     g.enterPocket("orchard");
@@ -83,7 +84,7 @@ test("真实换图才跃迁，往返异界不偷走战斗时间，支持跳过�
     g.flight.step(0.3);
     return [same, g.pocket!.t === before];
   });
-  expect(start).toEqual([false,true]);
+  expect(start).toEqual([true,true]);
   await expect(flight).toContainText("生命果园");
   await expect(flight.locator("canvas")).toBeInViewport();
   const skip = flight.getByRole("button");
@@ -127,4 +128,46 @@ test("诅咒深渊的强化选择在回程后保留，跳过转场不会顺手�
     const g = window.__NS.game;
     return [g.flight.active, g.run!.pendingLv, g.state];
   })).toEqual([false,0,"play"]);
+});
+
+test("三种常规战区、四个异界、跨章与无尽的目的地齐全，维修台随地图切换", async ({page}) => {
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!;
+    const title=()=>document.querySelector(".map-flight")?.getAttribute("aria-label") ?? "";
+    const routes=[],worlds=[],pockets=[];
+    const travel=()=>{
+      const destination=title();
+      g.flight.skip();
+      return destination;
+    };
+    r.wave=1;
+    for (const route of ["repair_zone","black_market_zone","elite_zone"] as const) {
+      g.state="ui";
+      g.chooseRoute(route);
+      routes.push(travel());
+    }
+    g.state="play";
+    const fieldPad: NonNullable<typeof g.repairPad>={x:200,y:200};
+    g.repairPad=fieldPad;
+    for(const id of ["treasure","orchard","trial","cursed"] as const) {
+      g.enterPocket(id);
+      pockets.push([travel(),!!g.repairPad?.bay]);
+      g.exitPocket();
+      pockets.push([travel(),g.repairPad===fieldPad]);
+    }
+    for (const wave of [5,10,15,20,25]) {
+      r.wave=wave;
+      g.finishChapter();
+      worlds.push(travel());
+    }
+    g.startEndlessHome();
+    return {routes,worlds,pockets,home:travel()};
+  });
+  expect(result.routes.map(x=>x.split(" · ").pop())).toEqual(["维修空投区","武装黑市区","高危精英区"]);
+  expect(result.worlds.map(x=>x.split(" · ").pop())).toEqual(["熔岩锻造厂","虚空观测站","机械废土核","霓虹高架城","熔岩锻造厂"]);
+  expect(result.home).toContain("无尽远征");
+  result.pockets.forEach(([title,pad],i)=>{
+    expect(title).toContain(i%2?"返回主世界":"异界跃迁");
+    expect(pad).toBe(i%2===1||i===6);
+  });
 });

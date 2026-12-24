@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { BASE_WEAPON_IDS } from "../src/config/weapons";
+import { BASE_WEAPON_IDS, isAirborne } from "../src/config/weapons";
 import { BRANCHES, BRANCH_SHORT, branchHudLabel, branchShortName, branchesFor } from "../src/config/branches";
 import { applyBranches, branchedCooldown, branchedDamage, needsBranch } from "../src/gameplay/branches";
 
 describe("武器特化分支", () => {
-  it("14 种基础武器都有 Lv3 与 Lv5 双选项", () => {
-    expect(BASE_WEAPON_IDS).toHaveLength(14);
-    for (const id of BASE_WEAPON_IDS) {
+  it("原有 14 种地面武器均保留 Lv3 与 Lv5 双选项", () => {
+    const ground = BASE_WEAPON_IDS.filter(id => !isAirborne(id));
+    expect(ground).toHaveLength(14);
+    for (const id of ground) {
       expect(branchesFor(id, 3)).toHaveLength(2);
       expect(branchesFor(id, 5)).toHaveLength(2);
     }

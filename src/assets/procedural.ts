@@ -1,5 +1,6 @@
 import { SNAKES, type SnakeId } from "../config/snakes";
-import { WEAPONS, type WeaponId } from "../config/weapons";
+import { drawAircraft } from "./aircraft";
+import { isAirborne, WEAPONS, type WeaponId } from "../config/weapons";
 import {
   canvas,
   core,
@@ -304,6 +305,10 @@ export function drawTurret(id: WeaponId): HTMLCanvasElement {
   const def = WEAPONS[id];
   const [c, ctx] = canvas(96, 96);
   ctx.translate(48, 48);
+  if (isAirborne(id)) {
+    drawAircraft(ctx, id);
+    return c;
+  }
   ctx.beginPath();
   ctx.arc(0, 0, 15, 0, Math.PI * 2);
   ctx.fillStyle = metal(ctx, -12, -12, 12, 12, "#121820", "#2a3848", "#8aa0b8");
@@ -659,3 +664,32 @@ export function drawCutin(id: SnakeId): HTMLCanvasElement {
   return c;
 }
 
+
+/** 部署后打开四片支腿，使用青色识别灯，与蛇身上的布雷器区分。 */
+export function drawDeployedMine(): HTMLCanvasElement {
+  const [c, ctx] = canvas(96, 96);
+  ctx.translate(48, 48);
+  const shell = metal(ctx, 0, -26, 0, 23, "#293655", "#7589ad", "#e0fff9");
+  for (let i = 0; i < 4; i++) {
+    poly(ctx, [10, 26, 16, 41, 30, 41, 41, 30, 41, 16, 26, 10], shell, "#061328", 5);
+    poly(ctx, [25, 32, 32, 25, 36, 29, 29, 36], "#68ffe0", "#162a40", 2);
+    ctx.rotate(Math.PI * 0.5);
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.fillStyle = shell;
+  ctx.fill();
+  strokeCel(ctx, "#061328", 5);
+  for (let i = 0; i < 4; i++) {
+    poly(ctx, [-21, 22, -12, 9, 12, 9, 21, 22, 9, 30, -9, 30], "#174459");
+    glowBar(ctx, -11, 20, 22, 6, "#5dffd8");
+    ctx.rotate(Math.PI * 0.5);
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, Math.PI * 2);
+  ctx.fillStyle = "#3affca";
+  ctx.fill();
+  strokeCel(ctx, "#0c1925", 4);
+  core(ctx, 0, 0, 13, "#ecffff");
+  return c;
+}

@@ -51,7 +51,7 @@ export const EVENTS: Record<
   EventId,
   { id: EventId; name: string; desc: string; icon: "event_airdrop" | "event_overload" | "event_bounty" | "event_emp_storm" | "event_repair_swarm"; dur: number }
 > = {
-  orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，开启免费经验箱与 6 金币", icon: "event_airdrop", dur: 26 },
+  orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，获得辅助装备、经验箱与 6 金币，辅助装满改送重甲", icon: "event_airdrop", dur: 26 },
   energy_surge: { id: "energy_surge", name: "能源过载", desc: "持续 12 秒，全蛇射速 +40%，敌移速 +20%", icon: "event_overload", dur: 12 },
   bounty_hunter: { id: "bounty_hunter", name: "赏金猎手", desc: "限时击杀高速逃逸精英，掉落 12 金币", icon: "event_bounty", dur: 25 },
   emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒扣 6 血，存活后获得 10 金币，蛇头恢复 15% 生命值", icon: "event_emp_storm", dur: 18 },

@@ -4,13 +4,17 @@ import type { Run } from "../engine/Game";
 import { grantHeadShield } from "./headChips";
 
 export type Grade = 0 | 1 | 2 | 3;
-/** 背包记录本局已拾取的每种芯片的最高品质。chips 只保存已接通的芯片。 */
+/** 背包记录跨局已拾取的每种芯片的最高品质。chips 只保存已接通的芯片。 */
 export type ChipBag = Partial<Record<ChipId, Grade>>;
 export interface ChipDrop { id: ChipId; grade: Grade; boss: boolean }
 
-export const SOCKET_LEVELS = [1, 5, 10, 15, 20, 25] as const;
-export function socketsAt(level: number): number {
-  return SOCKET_LEVELS.filter(lvl => level >= lvl).length || 1;
+export const SOCKET_COUNT = 6;
+export function socketsAt(upgrades = 0): number {
+  return Math.min(SOCKET_COUNT, 1 + Math.max(0, Math.floor(upgrades)));
+}
+export type Loadout = Pick<Run, "chips" | "chipBag" | "chipFinds" | "socketUpgrades" | "bagUnlocked">;
+export function openSockets(r: Loadout): number {
+  return r.bagUnlocked === false ? 0 : socketsAt(r.socketUpgrades);
 }
 
 type Kit = Pick<Run, "chips" | "chipBag">;
@@ -37,13 +41,13 @@ export function restoreKit(r: Run): void {
   const active = [...new Set(r.chips.filter(validId))];
   for (const id of active) bag[id] ??= 0;
   r.chipBag = bag;
-  r.chips = active.slice(0, socketsAt(r.level));
+  r.chips = active.slice(0, openSockets(r));
   r.chipFinds = [...new Set((r.chipFinds ?? []).filter(id => validId(id) && bag[id] !== undefined && !r.chips.includes(id)))];
   resetInactiveEffects(r);
 }
 
-export function equipChip(r: Run, id: string, replacing: ChipId | null): "invalid" | "choose" | "applied" {
-  if (!validId(id)) return "invalid";
+export function switchChip(r: Loadout, id: string, replacing: ChipId | null): "invalid" | "choose" | "applied" {
+  if (!openSockets(r) || !validId(id)) return "invalid";
   const active = r.chips.indexOf(id);
   if (active < 0 && r.chipBag?.[id] === undefined) return "invalid";
   if (active >= 0) {
@@ -52,22 +56,30 @@ export function equipChip(r: Run, id: string, replacing: ChipId | null): "invali
     if (replacing) r.chips[active] = replacing;
     else r.chips.splice(active, 1);
   } else {
-    if (r.chips.length >= socketsAt(r.level)) return "choose";
+    if (r.chips.length >= openSockets(r)) return "choose";
     r.chips.push(id);
   }
-  if ((active >= 0 ? replacing : id) === "heavy_shield") grantHeadShield(r);
-  resetInactiveEffects(r);
   r.chipFinds = r.chipFinds?.filter(i => !r.chips.includes(i));
   return "applied";
 }
 
+export function equipChip(r: Run, id: string, replacing: ChipId | null) {
+  const shield = r.chips.includes("heavy_shield");
+  const result = switchChip(r, id, replacing);
+  if (result === "applied") {
+    if (!shield && r.chips.includes("heavy_shield")) grantHeadShield(r);
+    resetInactiveEffects(r);
+  }
+  return result;
+}
+
 // 武器类型同时供掉落偏好、背包装配预览及命中判定使用。合体后仍可联动。
 export const BUILD_LINKS = {
-  blast_core: ["mine", "missile", "cluster", "dragon", "starbreaker"],
+  blast_core: ["harrier", "carrier", "mine", "missile", "cluster", "dragon", "starbreaker"],
   cryo_core: ["frost", "zero"],
   heat_core: ["flamer", "dragon"],
-  arc_core: ["tesla", "stormgun"],
-  kinetic_core: ["blaster", "shotgun", "sniper", "stormgun", "starbreaker"],
+  arc_core: ["kite", "carrier", "tesla", "stormgun"],
+  kinetic_core: ["kestrel", "carrier", "blaster", "shotgun", "sniper", "stormgun", "starbreaker"],
   edge_core: ["blade", "boomerang", "thousand"],
 } satisfies Partial<Record<ChipId, WeaponId[]>>;
 
@@ -98,9 +110,9 @@ export function chipEffect(id: ChipId, grade: Grade = 0): string {
     case "blast_core": return `爆炸范围 +${n * BUILD.blastRadius}%，伤害 +${n * BUILD.blastDamage}%。也强化热能殉爆。`;
     case "cryo_core": return `冰弹可冻结，武器冻结时间 +${n * BUILD.freeze}%，对冻结目标伤害 +${n * BUILD.frozenDamage}%。`;
     case "heat_core": return `火焰附加 2 秒灼烧，燃烧目标被击毁时爆炸，基础伤害 ${n * BUILD.heatDamage}。`;
-    case "arc_core": return `连锁闪电额外跳跃 ${n} 次，跳跃伤害 +${n * BUILD.jumpDamage}%。`;
+    case "arc_core": return `尾刃命中释放电弧，闪电额外跳跃 ${n} 次，跳跃伤害 +${n * BUILD.jumpDamage}%。`;
     case "kinetic_core": return `动能弹直接命中时，暴击率 +${n * BUILD.crit}%。`;
-    case "edge_core": return `刀刃伤害 +${n * BUILD.edgeDamage}%，命中时减速 0.6 秒。`;
+    case "edge_core": return `尾刃和其他刀刃伤害 +${n * BUILD.edgeDamage}%，命中时减速 0.6 秒。`;
     default: return CHIPS[id].desc + (grade ? `，全局伤害 +${damageBonus[grade]}%` : "");
   }
 }

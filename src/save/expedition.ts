@@ -7,7 +7,7 @@ import { PROTOCOL_IDS } from "../config/r12";
 import { ROUTE_IDS, type RouteId } from "../config/r4";
 import { WEAPONS, BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { SUPPORT_IDS } from "../gameplay/support";
-import { arsenalFor } from "../gameplay/arsenal";
+import { arsenalFor, STARTERS } from "../gameplay/arsenal";
 import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
@@ -35,7 +35,13 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
     const data = JSON.parse(storage.getItem(RESUME_KEY) || "null");
     if (![1, 2].includes(data?.version) || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
     const { run: r, routes, discoveries } = data as Checkpoint;
-    const unlocked = arsenalFor(save);
+    // 进行中的远征使用出发时的武器清单，旧档第一次恢复时建立快照。
+    const permanent = arsenalFor(save);
+    const unlocked = Array.isArray(r.arsenal)
+      ? permanent.filter(id => STARTERS.includes(id) || r.arsenal!.includes(id)) : permanent;
+    r.arsenal = unlocked;
+    // 早期远征可能没有装配数组，旧图鉴及合法背包由 SaveManager 合并到本地仓库。
+    if (data.version === 1 && r.chips === undefined) r.chips = [];
     const valid = !r.daily && SNAKE_IDS.includes(r.char) && save.chars[r.char] && PROTOCOL_IDS.includes(r.protocol)
       && [r.wave,r.gold,r.uid,r.kills,r.wavesCleared,r.heat,r.runT,r.energy,r.level,r.xp].every(n => Number.isFinite(n) && n >= 0)
       && Number.isSafeInteger(r.wave) && r.heat <= 10 && (!r.route || ROUTE_IDS.includes(r.route))
@@ -53,7 +59,8 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
         && Object.entries(r.chipBag).every(([id, tier]) => Object.hasOwn(CHIPS,id) && Number.isInteger(tier) && tier >= 0 && tier <= 3)))
       && (r.chipFinds === undefined || (Array.isArray(r.chipFinds) && r.chipFinds.every(id => Object.hasOwn(CHIPS,id))))
       && (r.purchaseWave === undefined || (Number.isSafeInteger(r.purchaseWave) && r.purchaseWave >= -1 && r.purchaseWave <= r.wave))
-      && r.chips.every(id => Object.hasOwn(CHIPS,id)) && r.pacts.every(id => PACT_IDS.includes(id))
+      && (r.bagUnlocked === undefined || typeof r.bagUnlocked === "boolean")
+      && Array.isArray(r.chips) && r.chips.every(id => Object.hasOwn(CHIPS,id)) && r.pacts.every(id => PACT_IDS.includes(id))
       && r.shopOffers.every(id => BASE_WEAPON_IDS.includes(id))
       && [r.pendingBranches,r.shopLocked,r.bountyDone].every(Array.isArray)
       && r.perks && r.dmgByWeapon && r.chipPulse;
@@ -66,8 +73,8 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
         radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });
     }
     r.pendingBranches = [];
-    if (r.shopOffers.some(id => !unlocked.includes(id) || r.segs.some(s => s.weaponId === id))) {
-      const keep = r.shopOffers.map(id => unlocked.includes(id) && !r.segs.some(s => s.weaponId === id));
+    if (r.shopOffers.some(id => !unlocked.includes(id))) {
+      const keep = r.shopOffers.map(id => unlocked.includes(id));
       r.shopOffers = r.shopOffers.filter((_, i) => keep[i]);
       r.shopLocked = r.shopLocked.filter((_, i) => keep[i]);
     }

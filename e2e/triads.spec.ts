@@ -15,19 +15,20 @@ test.beforeEach(async ({ page }) => {
     const g = window.__NS.game;
     g.app.ticker.stop();
     // 全配方的战斗回归使用已完成武器目标的存档。
-    Object.assign(g.save.data.stats, { bestWave: 20, kills: 1200 });
+    Object.assign(g.save.data.stats, { bestWave: 20, wins: 1, kills: 1200 });
     g.save.data.achievements.flawless_wave.unlocked = true;
     g.save.data.achievements.armor_break.unlocked = true;
+    g.save.data.meta.armory = 10;
     g.startRun();
     g.startWave();
   });
 });
 
-test("解锁全部基础武器后图鉴展示七套配方与前后效果", async ({ page }) => {
+test("解锁全部基础武器后图鉴展示八套配方与前后效果", async ({ page }) => {
   await page.evaluate(() => window.__NS.game.togglePause());
   await page.locator('.pause-panel [data-act="codex"]').click();
   await page.locator('[data-act="codexTab"][data-arg="triads"]').click();
-  await expect(page.locator(".codex-card")).toHaveCount(7);
+  await expect(page.locator(".codex-card")).toHaveCount(8);
   for (const ev of EVOS) {
     const card = page.locator(`.codex-card:has([data-weapon="${ev.to}"])`);
     await expect(card).toContainText(ev.effect);
@@ -54,6 +55,7 @@ test("同协提示可点击，双配方可选，合体仅消耗所选三件，�
   });
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(2);
   await page.locator('[data-act="fuseEvo"][data-arg="zero"]').click();
+  await page.evaluate(() => window.__NS.game.assembly.skip());
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
   expect(await page.evaluate(() => {
     const segs = window.__NS.game.run!.segs;
@@ -111,13 +113,14 @@ test("九级材料不能合体，出售后取消同协，补给站合体后不�
     g.renderShop();
   });
   await page.locator('[data-act="fuseEvo"]').click();
+  await page.evaluate(() => window.__NS.game.assembly.skip());
   await expect(page.locator(".shop-body")).toContainText("超级武器 · 风暴加特林");
   await expect(page.locator('[data-act="undoShop"]')).toBeDisabled();
   await expect(page.locator(".shop-head")).toContainText("武器位 1/");
   expect(await page.evaluate(() => window.__NS.game.save.data.evos.stormgun)).toBe(true);
 });
 
-test("七组同协和超级武器均有独立战斗效果", async ({ page }) => {
+test("八组同协和超级武器均有独立战斗效果", async ({ page }) => {
   for (const ev of EVOS) {
     const result = await page.evaluate((ev) => {
       const g = window.__NS.game;
@@ -195,6 +198,13 @@ test("七组同协和超级武器均有独立战斗效果", async ({ page }) => 
       case "starbreaker":
         expect(a.bullets.some((v) => v.orb)).toBe(true);
         expect(b.bullets).toHaveLength(0);
+        expect(b.jump).toBeGreaterThan(0);
+        break;
+      case "carrier":
+        expect(a.bullets.map(v => v.arc)).toEqual([1, 1]);
+        expect(a.jump).toBeGreaterThan(0);
+        expect(b.bullets).toHaveLength(2);
+        expect(b.zones).toContain("carrier");
         expect(b.jump).toBeGreaterThan(0);
         break;
       case "plague":

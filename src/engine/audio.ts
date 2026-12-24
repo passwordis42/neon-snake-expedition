@@ -49,6 +49,7 @@ const GUNS: Record<WeaponId | "sub", Clip> = {
   sub: "pop", blaster: "bolt", shotgun: "boom", laser: "flare", missile: "thrust",
   tesla: "arc", flamer: "rush", frost: "ice", blade: "rush", mine: "metal",
   sniper: "crack", boomerang: "rush", poison: "acid", plasma: "flare", shockwave: "block",
+  kestrel: "bolt", harrier: "thrust", kite: "arc", carrier: "power",
   stormgun: "boom", dragon: "power", zero: "ice", cluster: "thrust", thousand: "rush",
   starbreaker: "arc", plague: "acid",
 };

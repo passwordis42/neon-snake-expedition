@@ -34,7 +34,7 @@ export const PERKS: Record<string, PerkDef> = {
   fasthand: { r: 1, name: "快手", desc: "武器冷却 -8%，经验 +10%", max: 2 },
   toxic: { r: 1, name: "剧毒", desc: "毒、火持续伤害 +40%", max: 2 },
   multi: { r: 2, name: "多重射击", desc: "所有投射物数量 +1", max: 2 },
-  slot: { r: 2, name: "扩展挂架", desc: "武器位 +1，并立即获得 1 节普通节", max: 2 },
+  slot: { r: 2, name: "扩展挂架", desc: "立即获得 1 节普通节", max: 2 },
   dashInv: { r: 2, name: "疾风", desc: "冲刺时蛇头无敌", max: 1 },
   overheat: { r: 2, name: "过载", desc: "蛇头生命低于 40% 时伤害 +50%", max: 1 },
   ultpower: { r: 2, name: "超载核心", desc: "大招伤害 +50%，吃苹果额外 +1% 能量", max: 2 },

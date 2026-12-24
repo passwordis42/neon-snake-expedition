@@ -14,8 +14,14 @@ function kit(): Run {
 }
 
 describe("机甲芯片背包", () => {
-  it("角色等级逐步开放 1 至 6 槽", () => {
-    expect([1,4,5,9,10,14,15,20,25,100].map(socketsAt)).toEqual([1,1,2,2,3,3,4,5,6,6]);
+  it("局外扩容逐步开放 1 至 6 槽", () => {
+    expect([-1,0,1,2,3,4,5,6,100].map(socketsAt)).toEqual([1,1,2,3,4,5,6,6,6]);
+    const r = kit();
+    r.level = 100;
+    expect(equipChip(r,"blast_core",null)).toBe("applied");
+    expect(equipChip(r,"cryo_core",null)).toBe("choose");
+    r.socketUpgrades = 1;
+    expect(equipChip(r,"cryo_core",null)).toBe("applied");
   });
   it("新拾取芯片不生效，拒绝凭空装配，满槽选择替换，卸下保留品质且恢复护盾上限", () => {
     const r = kit();

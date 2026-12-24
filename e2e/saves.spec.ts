@@ -37,7 +37,7 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
     return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
   })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],null,"保留"]);
   await ready(page);
-  await expect(page.locator(".arsenal-count")).toHaveText("3/14");
+  await expect(page.locator(".arsenal-count")).toHaveText("3/17 + 0/8");
 });
 
 test("清场后保留路线选择和已购物品，战斗中刷新回到本波开局，结算清除本局", async ({ page }) => {
@@ -59,6 +59,7 @@ test("清场后保留路线选择和已购物品，战斗中刷新回到本波�
   const offers = await page.evaluate(()=>{
     const g=window.__NS.game;
     g.chooseRoute(g.routeChoices!.find(id=>id!=="rift_zone")!);
+    g.flight.skip();
     g.run!.gold=100;
     window.__NS.skipToShop();
     g.dispatchAct("openBench","");
@@ -134,10 +135,10 @@ test("续玩保留改装和本波限购，旧版未解锁的锁定商品与试�
   })).toEqual([269,1,2,{damage:14,rate:16,range:8,variant:3}]);
   await ready(page);
   await page.locator(".start-btn").click();
-  await expect(page.locator(".shop-offer")).toHaveCount(2);
+  await expect(page.locator(".shop-offer")).toHaveCount(3);
   expect(await page.evaluate(()=>{
     const r=window.__NS.game.run!;
     return [r.shopOffers.sort(),r.segs.flatMap(s=>s.weaponId||[]),r.gold];
-  })).toEqual([["shotgun","tesla"],["blaster"],269]);
+  })).toEqual([["blaster","shotgun","tesla"],["blaster"],269]);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
 });
