@@ -1,0 +1,73 @@
+import type { Enemy, Game } from "./Game";
+import { FLAMES } from "./statusArt";
+
+/** 接触火焰只产生短暂余焰。武器灼烧由已有的 poisonT 计时，毒环用独立的 infection。 */
+export function fireContact(src?: string, flame = false, dot = false): number {
+  if (src === "fire" || src === "vent" || src === "lava" || src === "dragon") return dot ? 0.14 : 0.26;
+  return !dot && (flame || src === "flamer") ? 0.26 : 0;
+}
+
+function inView(g: Game, e: Enemy): boolean {
+  const margin = e.r + 78;
+  return Math.abs(e.x - g.cam.x) <= g.viewW / (2 * g.zoom) + margin &&
+    Math.abs(e.y - g.cam.y) <= g.viewH / (2 * g.zoom) + margin;
+}
+
+/** 仅状态结束或击碎时调用，不能在渲染循环中反复发射。 */
+export function shatterIce(g: Game, e: Enemy): void {
+  if (g.settings.reduceMotion || e.boss || e.mind?.phase === "fade" || !inView(g, e)) return;
+  const n = g.quality.profile.softGlow ? 5 : 3;
+  for (let i = 0; i < n; i++) {
+    const a = e.id * 0.47 + i * 2 * Math.PI / n;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    g.fxs.emit("shard", "status", e.x + dx * e.r, e.y + dy * e.r, {
+      vx: dx * 105, vy: dy * 105 - 14, rot: a, vr: i % 2 ? -7 : 7, drag: 3.8,
+      w0: e.r * 0.66, h0: e.r * 0.94, w1: 1, h1: 2, life: 0.23, color: i % 2 ? 0x6bddff : 0xddffff,
+    });
+  }
+}
+
+/** 冰火可以共存。沿敌人位置逐帧绘制，暂停时使用停住的局内时间。 */
+export function drawEnemyStatus(g: Game, e: Enemy, width: number): void {
+  const fire = Math.max(e.poisonT, e.fireTouchT ?? 0);
+  const frozen = e.freezeT > 0;
+  if ((!frozen && fire <= 0) || e.dead || e.part || e.mind?.phase === "fade" || !inView(g, e)) return;
+  const { x, y, boss } = e;
+  const fx = g.fxs;
+  const reduced = g.settings.reduceMotion;
+  const detail = g.quality.profile.softGlow && !reduced;
+  const t = (reduced ? 0 : g.run!.runT) + (e.id % 17) * 0.127;
+  const size = Math.max(width, 30);
+  if (frozen) {
+    if (detail) fx.draw("glow", "under", x, y, 0, size * 2.3, size * 2.3, 0x15bdff, 0.72);
+    if (boss) {
+      // 首领仍能行动，在外缘结霜，保留身上的弱点和前摇。
+      fx.draw("crystal", "status", x - size * 0.37, y - size * 0.28, 0, 38, 38, 0x90fcff, 0.98);
+      fx.draw("crystal", "status", x + size * 0.32, y - size * 0.22, 0.4, 23, 23, 0xc6ffff, 0.94);
+    } else {
+      const scale = size * 1.38;
+      fx.draw("iceShell", "status", x, y, 0, scale, scale, 0xffffff);
+      if (e.freezeT < 0.2) fx.draw("iceCrack", "status", x, y, 0, scale, scale, 0xffffff, Math.min(1, (0.2 - e.freezeT) * 8));
+      const flake = Math.max(17, size * 0.42);
+      fx.draw("crystal", "status", x - size * 0.37, y - size * 0.39, 0, flake, flake, 0xf1ffff);
+      if (detail) {
+        const glint = size * (0.25 + 0.14 * Math.sin(7 * t));
+        fx.draw("star", "status", x + size * 0.35, y - size * 0.31, 0.2, glint, glint, 0xffffff);
+      }
+    }
+  }
+  if (fire <= 0) return;
+  const alpha = Math.min(1, fire / 0.12);
+  const frame = FLAMES[Math.floor(t * 15) % FLAMES.length];
+  const span = boss ? 0.65 * size : 1.13 * size;
+  const h = span * (frozen ? 0.71 : 0.96);
+  const base = y + size * (boss ? 0.31 : frozen ? 0.27 : 0.16);
+  if (detail) fx.draw("glow", "under", x, base, 0, span * 2, span * 1.5, 0xff4f08, 0.95 * alpha);
+  fx.draw(frame, "status", x, base, 0, span, h, 0xffffff, alpha);
+  if (!detail) return;
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 1.8 + i / 3) % 1;
+    const dx = ((i - 1) * 0.32 + 0.08 * Math.sin(6 * k + i)) * span;
+    fx.draw("core", "status", x + dx, base - h * (0.22 + k * 0.64), 0.28, 3, 6, 0xffc335, alpha * (1 - k));
+  }
+}
