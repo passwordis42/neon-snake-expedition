@@ -1,0 +1,35 @@
+.triad-panel { margin: 4px 0 9px; color: var(--text-2); text-align: left; font: 500 13px/1.45 var(--font-sans); }
+.triad-panel h3 { color: var(--cyan-soft); }
+.triad-panel summary { cursor: pointer; padding: 6px 10px; background: var(--ink-1); }
+.triad-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-left: 3px solid var(--text-3); background: var(--ink-2); margin-bottom: 2px; }
+.triad-row > svg { flex-shrink: 0; }
+.triad-row strong { font-weight: 700; font-size: 15px; color: var(--text); }
+.triad-row.active { border-color: var(--cyan); background: linear-gradient(95deg, #12343c, var(--ink-1)); }
+.triad-row.active strong, .triad-goal { color: var(--cyan-soft); }
+.triad-row.ready { border-color: var(--acid); background: linear-gradient(95deg, #37301d, var(--ink-1)); }
+.triad-row.ready strong, .triad-hint { color: var(--acid); }
+.triad-row button { flex-shrink: 0; padding: 9px 12px; margin: 0; }
+.triad-row button small { display: block; font-size: 11px; margin-top: 4px; }
+.triad-goal { margin-left: 10px; }
+.triad-copy { flex: 1; min-width: 0; }
+.triad-parts { display: flex; flex-wrap: wrap; gap: 3px 13px; margin: 3px 0; }
+.triad-parts span { display: flex; align-items: center; gap: 3px; }
+.triad-parts .owned { color: var(--text); }
+.triad-parts em { font: 600 12px var(--font-num); color: var(--amber); }
+.triad-parts .owned em { color: var(--green); }
+.triad-hint { font-size: 13px; font-weight: 600; }
+button.hud-evo { justify-self: start; background: #0e2a3aee; color: var(--cyan-soft); font: 700 13px/1 var(--font-sans); padding: 7px 10px; margin: 0; pointer-events: auto; }
+button.hud-evo.ready { color: var(--void); background: var(--acid); }
+.segchip.ultimate .lv, .shop-lv.super { color: var(--acid); }
+.triad-guide { grid-column: 1 / -1; color: var(--cyan-soft); font-size: 14px; line-height: 1.6; }
+.codex-card .triad-guide { font-size: 12px; }
+#fusionBanner { z-index: var(--z-cutin); height: clamp(54px, 12vh, 96px); }
+.fusion-banner-copy { font-size: clamp(22px, 5vw, 44px); letter-spacing: 1px; }
+@media (max-width: 660px) {
+  .triad-row { flex-wrap: wrap; gap: 5px; padding: 8px; }
+  .triad-row > svg { width: 29px; }
+  .triad-row button { width: 100%; }
+  .triad-row button small { display: inline; margin-left: 6px; }
+  .triad-goal { display: block; margin-left: 0; }
+  button.hud-evo { font-size: 11px; padding: 7px; letter-spacing: 0; }
+}

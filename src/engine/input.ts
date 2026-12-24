@@ -11,6 +11,8 @@ export class Input {
   dashing = false;
   /** 盘踞键是否按住，以及由什么按下：决定出击朝指针还是朝移动方向 */
   coiling = false;
+  /** 松开再按可能都发生在两次模拟之间，保留按下边沿。 */
+  coilPressed = false;
   coilBy: "pointer" | "key" | "touch" = "key";
   stickX = 0;
   stickY = 0;
@@ -70,6 +72,7 @@ export class Input {
   coil(by: "pointer" | "key" | "touch"): void {
     if (this.coiling) return;
     this.coiling = true;
+    this.coilPressed = true;
     this.coilBy = by;
   }
 
@@ -77,6 +80,7 @@ export class Input {
     this.keys.clear();
     this.dashing = false;
     this.coiling = false;
+    this.coilPressed = false;
     this.stickX = 0;
     this.stickY = 0;
     this.stickActive = false;

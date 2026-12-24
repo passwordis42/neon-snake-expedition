@@ -1,0 +1,189 @@
+import { expect, test } from "@playwright/test";
+import { EVOS, WEAPONS } from "../src/config/weapons";
+import type { Game } from "../src/engine/Game";
+
+declare global {
+  interface Window {
+    __NS: { game: Game; skipToShop(): void };
+  }
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => !!window.__NS?.game.engineReady);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.app.ticker.stop();
+    g.startRun();
+    g.startWave();
+  });
+});
+
+test("图鉴直接展示七套配方与前后效果", async ({ page }) => {
+  await page.evaluate(() => window.__NS.game.togglePause());
+  await page.locator('.pause-panel [data-act="codex"]').click();
+  await page.locator('[data-act="codexTab"][data-arg="triads"]').click();
+  await expect(page.locator(".codex-card")).toHaveCount(7);
+  for (const ev of EVOS) {
+    const card = page.locator(`.codex-card:has([data-weapon="${ev.to}"])`);
+    await expect(card).toContainText(ev.effect);
+    await expect(card).toContainText(WEAPONS[ev.to].desc);
+    await expect(card.locator(".triad-parts span")).toHaveCount(3);
+  }
+});
+
+test("同协提示可点击，双配方可选，合体仅消耗所选三件，返回战场可辨识", async ({ page }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    for (const id of ["tesla", "shotgun", "laser", "frost"] as const) g.giveWeapon(id, 1);
+    g.renderHud();
+  });
+  await expect(page.locator(".hud-evo")).toContainText("同协");
+  await page.locator(".hud-evo").click();
+  await expect(page.locator(".pause-panel")).toContainText("电弧脉冲");
+  await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    for (const s of g.run!.segs) if (s.weaponId) s.weaponLv = 5;
+    g.checkEvolve();
+    g.renderPause();
+  });
+  await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(2);
+  await page.locator('[data-act="fuseEvo"][data-arg="zero"]').click();
+  await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
+  await expect(page.locator(".pause-panel")).toContainText("超级武器 · 绝对零度");
+  await page.locator(".pause-weapons .chip-badge").filter({ hasText: "绝对零度" }).locator(".inspect-btn").click();
+  await expect(page.locator("#inspectLayer")).toContainText("三道冰晶光束");
+  await expect(page.locator("#inspectLayer")).toContainText("激光炮 + 冰霜射线 + 特斯拉线圈");
+  await page.locator("#inspectLayer .inspect-close").click();
+  await page.locator('[data-act="resume"]').click();
+  await expect(page.locator(".hud-evo")).toContainText("绝对零度");
+  await expect(page.locator(".segchip.ultimate")).toContainText("超级");
+  await expect(page.locator("#fusionBanner")).toContainText("绝对零度");
+  expect(await page.evaluate(() => window.__NS.game.run!.segs.map((s) => s.weaponId).filter(Boolean).sort())).toEqual(["blaster", "shotgun", "zero"]);
+});
+
+test("试装、出售均不能冒充同协材料，补给站合体后不能撤销取回材料", async ({ page }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.wave = 1;
+    g.run!.gold = 1000;
+    g.run!.trialTicket = true;
+    g.giveWeapon("tesla", 1);
+    window.__NS.skipToShop();
+  });
+  await page.locator('[data-act="trialStart"][data-arg="shotgun"]').click();
+  await expect(page.locator('[data-recipe="stormgun"]')).toContainText("2/3");
+  await page.locator('[data-act="trialKeep"]').click();
+  await expect(page.locator('[data-recipe="stormgun"]')).toContainText("同协 · 电弧脉冲");
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    for (const s of g.run!.segs) if (s.weaponId) s.weaponLv = 5;
+    g.checkEvolve();
+    g.shopSel = g.run!.segs.findIndex((s) => s.weaponId === "tesla");
+    g.renderShop();
+  });
+  await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(1);
+  await page.locator('[data-act="sell"]').click();
+  await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.snapshotShop();
+    g.giveWeapon("tesla", 5);
+    g.renderShop();
+  });
+  await page.locator('[data-act="fuseEvo"]').click();
+  await expect(page.locator(".shop-body")).toContainText("超级武器 · 风暴加特林");
+  await expect(page.locator('[data-act="undoShop"]')).toBeDisabled();
+  await expect(page.locator(".shop-head")).toContainText("武器位 1/");
+  expect(await page.evaluate(() => window.__NS.game.save.data.evos.stormgun)).toBe(true);
+});
+
+test("七组同协和超级武器均有独立战斗效果", async ({ page }) => {
+  for (const ev of EVOS) {
+    const result = await page.evaluate((ev) => {
+      const g = window.__NS.game;
+      const r = g.run!;
+      r.segs = r.segs.slice(0, 1);
+      r.pendingBranches = [];
+      r.dmgByWeapon = {};
+      g.checkEvolve();
+      for (const id of [ev.c, ev.b, ev.a]) g.giveWeapon(id, 1);
+      g.syncBody();
+      g.terrain.walls = [];
+      g.terrain.barrels = [];
+      g.terrain.pools = [];
+      g.hazards = [];
+      const s = r.segs.find((s) => s.weaponId === ev.a)!;
+      function shoot() {
+        g.enemies = [];
+        g.bullets = [];
+        g.zones = [];
+        const enemy = g.spawnEnemy("grunt")!;
+        const distance = ev.to === "thousand" ? 195 : 90;
+        Object.assign(enemy, { x: s.x + distance, y: s.y, hp: 100000, maxHp: 100000, r: 24, armT: 0 });
+        const other = g.spawnEnemy("grunt")!;
+        Object.assign(other, { x: s.x + distance, y: s.y + 120, hp: 100000, maxHp: 100000, armT: 0 });
+        g.fireWeapon(s, r.segs.indexOf(s), { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 });
+        const bullets = g.bullets.map((b) => ({ homing: !!b.homing, boomer: !!b.boomer, orb: !!b.orb, slow: b.slow, arc: b.arc, burn: b.burn }));
+        for (let i = 0; i < (ev.to === "thousand" ? 32 : 18); i++) g.updateBullets(1 / 60);
+        const zones = g.zones.map((z) => z.kind);
+        const hit = enemy.maxHp - enemy.hp;
+        const jump = other.maxHp - other.hp;
+        if (enemy.infection) g.killEnemy(enemy);
+        for (let i = 0; i < 24; i++) g.updateBullets(1 / 60);
+        return { bullets, hit, jump, zones, burnSrc: enemy.burnSrc, freeze: enemy.freezeT, poison: enemy.infection?.src, cloud: g.zones.some((z) => z.kind === "plague"),
+          returning: g.bullets.some((b) => b.ret), after: g.zones.filter((z) => z.kind === "cluster").length };
+      }
+      if (ev.to === "cluster") s.branch3 = "missile_burn";
+      const basic = shoot();
+      for (const seg of r.segs) if (seg.weaponId) seg.weaponLv = 5;
+      g.checkEvolve();
+      g.confirmEvolve(ev.to);
+      const upgraded = shoot();
+      return { basic, upgraded, id: s.weaponId, slots: g.armoryUsed(), damage: r.dmgByWeapon[ev.to] };
+    }, ev);
+    const { basic: a, upgraded: b } = result;
+    expect(result.id).toBe(ev.to);
+    expect(result.slots).toBe(1);
+    expect(result.damage, WEAPONS[ev.to].name).toBeGreaterThan(0);
+    expect(b.hit, ev.to).toBeGreaterThan(a.hit);
+    switch (ev.to) {
+      case "stormgun":
+        expect(a.jump).toBeGreaterThan(0);
+        expect(b.bullets.filter((v) => v.arc === 2)).toHaveLength(2);
+        expect(b.jump).toBeGreaterThan(0);
+        break;
+      case "dragon":
+        expect(a.bullets.every((v) => v.burn === 2)).toBe(true);
+        expect(a.burnSrc).toBe("shotgun");
+        expect(b.zones).toContain("dragon");
+        break;
+      case "zero":
+        expect(a.freeze).toBe(0.6);
+        expect(b.freeze).toBe(1.5);
+        break;
+      case "cluster":
+        expect(a.bullets.filter((v) => v.homing)).toHaveLength(2);
+        expect(a.burnSrc).toBe("missile");
+        expect(b.zones).toHaveLength(5);
+        expect(b.after).toBe(0);
+        break;
+      case "thousand":
+        expect(a.bullets.filter((v) => v.boomer && v.slow)).toHaveLength(2);
+        expect(b.bullets.filter((v) => v.boomer)).toHaveLength(6);
+        expect(b.returning).toBe(true);
+        break;
+      case "starbreaker":
+        expect(a.bullets.some((v) => v.orb)).toBe(true);
+        expect(b.bullets).toHaveLength(0);
+        expect(b.jump).toBeGreaterThan(0);
+        break;
+      case "plague":
+        expect(a.poison).toBe("shockwave");
+        expect(a.cloud).toBe(false);
+        expect(b.cloud).toBe(true);
+        break;
+    }
+  }
+});

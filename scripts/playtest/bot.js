@@ -279,8 +279,12 @@ window.__bot = (() => {
     const shop = g.state === "ui" && document.querySelector("#overlay .shop-panel");
     if (g.phase === "rest" && (g.state === "play" || shop)) {
       g.dispatchAct("repair", "");
-      if (g.run.pendingEvo) g.confirmEvolve();
-      for (const el of [...document.querySelectorAll('#overlay [data-act="buyW"]')].slice(0, 3)) g.dispatchAct("buyW", el.dataset.arg || "");
+      if (g.run.triads.some((p) => p.ready)) g.confirmEvolve();
+      for (const el of [...document.querySelectorAll('#overlay .shop-offer[data-act="buyW"]')].slice(0, 3)) {
+        g.dispatchAct("buyW", el.dataset.arg || "");
+        if (g.run.pendingBranches.length) return;
+      }
+      if (g.run.triads.some((p) => p.ready)) g.confirmEvolve();
       g.beginWaveIntro();
       return;
     }

@@ -17,11 +17,11 @@ export function drawCoil(g: Game): void {
   const h = g.run.segs[0];
   const d = g.headMark;
   if (c.s.phase === "strike") {
-    const k = c.s.strikeT / Math.max(0.01, c.s.strikeDur);
+    const k = (1 - Math.cos(Math.PI * c.s.strikeT / c.s.strikeDur)) / 2;
     const full = chargeLevel(c.s.power) === 3;
-    const len = 170 + 150 * c.s.power;
-    g.fxs.draw("streak", "over", h.x - Math.cos(c.aim) * len * 0.4, h.y - Math.sin(c.aim) * len * 0.4, c.aim, len, 60 + 40 * c.s.power, full ? ACID : CYAN, 0.55 + 0.4 * k);
-    g.fxs.draw("core", "over", h.x + Math.cos(c.aim) * 16, h.y + Math.sin(c.aim) * 16, 0, 40, 40, 0xffffff, 0.8);
+    const len = 55 + (115 + 150 * c.s.power) * k;
+    g.fxs.draw("streak", "over", h.x - Math.cos(c.aim) * len * 0.4, h.y - Math.sin(c.aim) * len * 0.4, c.aim, len, 60 + 40 * c.s.power, full ? ACID : CYAN, 0.95 * k);
+    g.fxs.draw("core", "over", h.x + Math.cos(c.aim) * 16, h.y + Math.sin(c.aim) * 16, 0, 40, 40, 0xffffff, 0.8 * k);
     return;
   }
   if (c.s.phase === "broken") {
@@ -69,8 +69,8 @@ export function drawCoil(g: Game): void {
   const cs = Math.cos(c.aim);
   const sn = Math.sin(c.aim);
   const tint = level === 3 ? ACID : level > 0 ? 0xd8ff8a : 0xe8fbff;
-  const from = R + 10;
-  const tip = Math.max(from + 26, reach);
+  const tip = reach;
+  const from = Math.max(0, Math.min(R + 10, tip - 26));
   const w = 9 + level * 3;
   d.moveTo(h.x + cs * from, h.y + sn * from).lineTo(h.x + cs * tip, h.y + sn * tip).stroke({ width: w + 5, color: 0x05060c, alpha: 0.4 });
   // 起点最多退到 tip，保证箭头至少有一个

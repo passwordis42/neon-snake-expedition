@@ -20,7 +20,7 @@ import {
   type GizmoKind,
 } from "../config/r10";
 import { SNAKES, type SnakeId } from "../config/snakes";
-import { WEAPONS, weaponDps, weaponSchool, type WeaponId } from "../config/weapons";
+import { EVOS, ingredients, WEAPONS, weaponDps, weaponSchool, type WeaponId } from "../config/weapons";
 import { mulberry32 } from "./r8";
 
 export interface DailySave {
@@ -430,14 +430,17 @@ export function inspectChipCard(id: ChipId): { name: string; group: string; desc
 
 export function inspectWeaponHtml(input: { id: WeaponId; lv?: number; branch3?: string; branch5?: string }): string {
   const card = inspectWeaponCard(input);
+  const ev = EVOS.find((e) => e.to === input.id);
+  const details = ev
+    ? `<div>合体配方 · ${ingredients(ev).map((id) => WEAPONS[id].name).join(" + ")}</div>`
+    : `<div>Lv3 ${card.lv3}</div><div>Lv5 ${card.lv5}</div><div>当前激活 ${card.active}</div>`;
   return `<div class="inspect-card" data-inspect="weapon">
-    <div class="inspect-kicker">武器详情速查</div>
-    <b>${card.name}</b>
-    <div>真实 DPS ${card.dps} · 射程 ${card.range}</div>
+    <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查"}</div>
+    <b>${card.name}${ev ? "" : ` · Lv${input.lv ?? 1}`}</b>
+    <div>${WEAPONS[input.id].desc}</div>
+    <div>预估 DPS ${card.dps} · 射程 ${card.range}</div>
     <div>羁绊 ${card.school}</div>
-    <div>Lv3 ${card.lv3}</div>
-    <div>Lv5 ${card.lv5}</div>
-    <div>当前激活 ${card.active}</div>
+    ${details}
   </div>`;
 }
 

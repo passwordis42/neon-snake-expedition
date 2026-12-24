@@ -6,6 +6,8 @@ import {
   WEAPON_SCHOOLS,
   computeSynergy,
   findEvolution,
+  triadProgress,
+  ingredients,
   countSchool,
   schoolBond,
   schoolPieces,
@@ -28,13 +30,35 @@ describe("武器与合体", () => {
     expect(weaponCooldown("blaster", 2)).toBeCloseTo(0.52 * 0.94, 5);
   });
 
-  it("主武器 Lv5 加搭档可合体", () => {
-    const ev = findEvolution([
-      { id: "blaster", lv: 5 },
-      { id: "tesla", lv: 1 },
-    ]);
-    expect(ev?.to).toBe("stormgun");
-    expect(findEvolution([{ id: "blaster", lv: 4 }, { id: "tesla", lv: 1 }])).toBeNull();
+  it("每套只认三种固定武器，齐套立即生效，三把都满级才允许合体", () => {
+    expect(new Set(EVOS.flatMap(ingredients))).toEqual(new Set(BASE_WEAPON_IDS));
+    expect(new Set(EVOS.map((ev) => ev.a)).size).toBe(7);
+    for (const ev of EVOS) {
+      const parts = ingredients(ev);
+      expect(new Set(parts).size).toBe(3);
+      const owned = parts.map((id) => ({ id, lv: 5 }));
+      const progress = triadProgress(owned.map((w) => ({ ...w, lv: 1 }))).find((p) => p.ev === ev);
+      expect(progress).toMatchObject({ active: true, ready: false });
+      expect(findEvolution([...owned].reverse())).toBe(ev);
+      expect(findEvolution([...owned, { id: ev.to, lv: 5 }])).toBeNull();
+      for (const id of parts) {
+        const other = owned.filter((w) => w.id !== id);
+        expect(findEvolution(other)).toBeNull();
+        expect(findEvolution([...other, { id, lv: 4 }])).toBeNull();
+        expect(findEvolution([...other, other[0]])).toBeNull();
+        const trial = [...other, { id, lv: 5, trial: true }];
+        expect(triadProgress(trial).some((p) => p.active)).toBe(false);
+      }
+    }
+  });
+
+  it("共享材料的配方允许选择目标，消耗后不能重复合成", () => {
+    const owned = [...BASE_WEAPON_IDS].map((id) => ({ id, lv: 5 }));
+    expect(findEvolution(owned, "zero")?.to).toBe("zero");
+    expect(findEvolution(owned, "stormgun")?.to).toBe("stormgun");
+    const remaining = owned.filter((w) => !ingredients(findEvolution(owned, "zero")!).includes(w.id));
+    expect(findEvolution(remaining, "stormgun")).toBeNull();
+    expect(findEvolution(remaining, "plague")?.to).toBe("plague");
   });
 
   it("前中尾站位与邻接共鸣", () => {
@@ -87,13 +111,11 @@ describe("武器与合体", () => {
     expect(Math.max(...focus) / mid).toBeLessThan(3.4);
   });
 
-  it("究极武器毕业强度按修正值锁定", () => {
-    expect(WEAPONS.stormgun.dmg).toBe(13);
-    expect(WEAPONS.stormgun.cd).toBe(0.14);
-    expect(WEAPONS.zero.dmg).toBe(96);
-    expect(WEAPONS.zero.cd).toBe(1.3);
-    expect(WEAPONS.plague.dmg).toBe(58);
-    expect(WEAPONS.plague.cd).toBe(1.15);
+  it("超级武器的估算每秒伤害高于三件满级基础材料的总和", () => {
+    for (const ev of EVOS) {
+      const total = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, 5), 0);
+      expect(weaponDps(ev.to, 5), ev.to).toBeGreaterThan(total);
+    }
   });
 
   it("同系羁绊在 2/4/6 档提升伤害或射速，究极按 2 件计", () => {
