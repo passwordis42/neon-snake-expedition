@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BRACE, BULKY_ROOM, CAVE, ROCK } from "../src/config/caves";
+import { BRACE, BULKY_ROOM, CAVE, PRESS, ROCK } from "../src/config/caves";
 import { ARENA, MOVE } from "../src/config/movement";
-import { beyondMouth, breachPoints, caveAt, caveGap, caveStage, heatCaves, layoutRocks, openMouths, pickBombMouth, setPlug, type RockGroup } from "../src/gameplay/caves";
+import { FOE } from "../src/config/threat";
+import { beyondMouth, breachPoints, caveAt, caveGap, caveStage, heatCaves, layoutRocks, openMouths, pickBombMouth, pickPressers, setPlug, type RockGroup } from "../src/gameplay/caves";
 import { NavGrid } from "../src/gameplay/nav";
 import { mulberry32 } from "../src/gameplay/r8";
 import { PathTrail, sampleBody } from "../src/gameplay/path";
@@ -251,6 +252,20 @@ describe("掩护与寻路", () => {
     const head = 22;
     expect(BULKY_ROOM - tankR).toBeGreaterThanOrEqual(head * 2);
     expect(BULKY_ROOM * 2).toBeLessThan(ROCK.lane);
+  });
+
+  it("岩边只放最近的几个敌人贴身，在位的不会被差不多远的顶掉", () => {
+    const foes = Array.from({ length: 12 }, (_, i) => ({ id: i, x: 40 + i * 20, y: 0, r: 14 }));
+    const first = pickPressers(foes, 0, 0, new Set());
+    expect([...first]).toEqual([0, 1, 2, 3].slice(0, PRESS.max));
+    foes[PRESS.max].x = foes[PRESS.max - 1].x - 5;
+    expect(pickPressers(foes, 0, 0, first)).toEqual(first);
+    foes[PRESS.max].x = 0;
+    expect(pickPressers(foes, 0, 0, first).has(PRESS.max)).toBe(true);
+  });
+
+  it("等位的敌人站在扑击距离之外", () => {
+    expect(PRESS.ring).toBeGreaterThan(Math.max(FOE.grunt.range, FOE.runner.range));
   });
 
   it("从任何空地出发都能沿流场走到目标", () => {
