@@ -961,8 +961,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(bannerBox!.height / bannerBox!.width).toBeGreaterThan(0.45);
     expect(bannerBox!.height / bannerBox!.width).toBeLessThan(0.7);
     if (info.project.name === "desktop") await shot(page, "r7_route_zones.png");
-    await page.keyboard.press("Digit1");
-    await page.waitForTimeout(120);
+    // 裂隙路线会先进入异界。这里要用键盘进入普通补给站，异界往返由 flight.spec 覆盖。
+    const direct = page.locator('.route-card:not([data-arg="rift_zone"])').first();
+    await page.keyboard.press("Digit" + await direct.getAttribute("data-hot"));
+    await expect(page.locator(".shop-panel")).toBeVisible();
 
     await page.evaluate(() => {
       const g = window.__NS.game;
