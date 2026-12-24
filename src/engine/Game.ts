@@ -56,6 +56,7 @@ import { Tactics, type FoeNav } from "./tactics";
 import { TerrainMap } from "./terrainMap";
 import { TerrainView, type TerrainActor } from "./terrainView";
 import { ArenaView } from "./arenaView";
+import { HintLayer } from "./hintLayer";
 import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
 import { barrelDamage, debrisDamage, emptyTerrain, grassAt, ignite, isCold, isElectric, layoutTerrain, openGround, poolAt, pushOutOfWalls, restockTerrain, slamDamage, tickGrass, wallAlive, wallAt, wallBetween, wetMul, type Barrel, type Pool, type Terrain, type Wall } from "../gameplay/terrain";
@@ -146,7 +147,7 @@ import { ACHIEVEMENTS } from "../config/achievements";
 import { ACH_CATEGORY_MEDAL, ACH_CATEGORY_NAME, ACH_CATEGORY_OF, JUICE, RANK_MEDAL, SNAKE_R6, type AchCategory } from "../config/r6";
 import { ZONE_BANNER } from "../config/r7";
 import { BOSS_PART_NAME, BOSS_WARN, COMBO, LEVEL_CAT, PART_BREAK } from "../config/r8";
-import { GUIDE_CLEARANCE, SKILL_READY } from "../config/r9";
+import { SKILL_READY } from "../config/r9";
 import { CRIT_FLOAT, DAILY_RULES, GIZMO, SPEEDLINE } from "../config/r10";
 import {
   affixIdsOf,
@@ -730,6 +731,7 @@ export class Game {
   cam = { x: ARENA.width / 2, y: ARENA.height / 2 };
   camPad = NO_PAD;
   camPadStale = true;
+  hints = new HintLayer();
   time = 0;
   waveT = 0;
   waveDur = 40;
@@ -5679,6 +5681,7 @@ export class Game {
     this.syncTouchSkillReady();
     this.dockHudChrome();
     this.syncCameraPad();
+    this.hints.place(this);
   }
 
   /** HUD 骨架只建一次，之后各区块单独更新 */
@@ -6371,7 +6374,9 @@ export class Game {
     el.classList.remove("hidden");
     el.classList.toggle("warn", cur.kind === "bossWarn");
     el.classList.toggle("p2", cur.kind === "bossP2");
+    if (el.textContent === cur.text) return;
     el.textContent = cur.text;
+    this.hints.place(this);
   }
 
   buildBattleReport(): string {
@@ -6896,28 +6901,12 @@ export class Game {
       el.classList.add("hidden");
       return;
     }
-    const coarse = this.isTouchUi();
-    el.textContent = guideCopy(coarse);
+    el.textContent = guideCopy(this.isTouchUi());
     el.style.opacity = String(this.guide.fade);
-    el.classList.remove("hidden");
-    this.placeMicroGuide(el, coarse);
-  }
-
-  placeMicroGuide(el: HTMLElement, coarse: boolean): void {
-    el.style.top = "";
-    if (!coarse) {
-      el.style.bottom = "";
-      return;
+    if (el.classList.contains("hidden")) {
+      el.classList.remove("hidden");
+      this.hints.place(this);
     }
-    const strip = document.querySelector(".segstrip") as HTMLElement | null;
-    if (!strip) {
-      el.style.bottom = "";
-      return;
-    }
-    const rect = strip.getBoundingClientRect();
-    const gap = GUIDE_CLEARANCE.stripGap;
-    const bottom = Math.max(gap, window.innerHeight - rect.top + gap);
-    el.style.bottom = `${bottom}px`;
   }
 
   hideMicroGuide(): void {
@@ -6925,8 +6914,6 @@ export class Game {
     if (!el) return;
     el.classList.add("hidden");
     el.style.opacity = "0";
-    el.style.bottom = "";
-    el.style.top = "";
   }
 
   syncComboGoldTier(): void {
