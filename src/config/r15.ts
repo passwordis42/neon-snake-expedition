@@ -16,7 +16,8 @@ export const VISUAL = {
   gemWidth: 19,
   coinWidth: 19,
   appleWidth: 26,
-  crateWidth: 38,
+  crateWidth: 46,
+  relicWidth: 38,
 } as const;
 
 /** 蛇头方向标：尖端在前进方向外侧，底边贴着外圈，不盖住机甲原画。 */

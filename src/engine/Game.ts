@@ -62,6 +62,8 @@ import { Tactics, type FoeNav } from "./tactics";
 import { TerrainMap } from "./terrainMap";
 import { TerrainView, type TerrainActor } from "./terrainView";
 import { ArenaView } from "./arenaView";
+import { FieldMarkers } from "./fieldMarkers";
+import { drawMount, MOUNTS } from "./weaponView";
 import { HintLayer } from "./hintLayer";
 import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
@@ -290,7 +292,7 @@ import {
 } from "../gameplay/r9";
 import { pactIcon, perkIcon } from "../ui/perkIcons";
 import { ENDLESS_SHOP, HEAT_FAIR, HYPER_CORE, PORTRAIT_BY_SNAKE, type GameSettings, type ShakeLevel } from "../config/r5";
-import { dashVisual, gradeRun, isSharpTurn, recoilOffset, sparkCount } from "../gameplay/r6";
+import { dashVisual, gradeRun, isSharpTurn, sparkCount } from "../gameplay/r6";
 import { bumpAchievement, claimAllAchievements } from "../gameplay/achievements";
 import { mergeFloats, ParticlePool } from "../gameplay/particles";
 import {
@@ -747,6 +749,7 @@ export class Game {
   camPad = NO_PAD;
   camPadStale = true;
   hints = new HintLayer();
+  readonly fieldMarkers = new FieldMarkers();
   time = 0;
   waveT = 0;
   waveDur = 40;
@@ -966,6 +969,7 @@ export class Game {
     this.world.addChild(this.fxs.status);
     this.world.addChild(this.terrainView.roof);
     this.world.addChild(this.fxs.over);
+    this.world.addChild(this.fieldMarkers.root);
     this.world.addChild(this.dangerFx);
     this.world.addChild(this.headMark);
     this.app.stage.addChild(this.world);
@@ -1590,7 +1594,8 @@ export class Game {
       if (fired) {
         s.recoil = JUICE.recoilMs / 1000;
         const feel = feelOf(s.weaponId);
-        this.fxs.muzzle(s.x + Math.cos(s.aim) * 22, s.y + Math.sin(s.aim) * 22, s.aim, feel);
+        const tip = MOUNTS[s.weaponId].muzzle;
+        this.fxs.muzzle(s.x + Math.cos(s.aim) * tip, s.y + Math.sin(s.aim) * tip, s.aim, feel);
         this.kickCamera(s.aim + Math.PI, feel.kick);
         this.audio.shoot(s.weaponId);
       }
@@ -5395,6 +5400,7 @@ export class Game {
       this.fxs.draw("core", "over", p.x, p.y, 0, s, s, p.color, Math.max(0.15, p.life / p.max));
     });
     this.syncSprites();
+    this.fieldMarkers.sync(this);
     for (const b of this.bullets) if (b.enemy) this.drawEnemyBullet(b);
     this.drawHeadMark();
     drawCoil(this);
@@ -5574,20 +5580,7 @@ export class Game {
           const hs = s.kind === "ultimate" ? 54 : s.kind === "heavy" ? 46 : s.kind === "weapon" ? 42 : 36;
           const body = this.skinOf(`hulls/${hull}`, plate);
           put("h" + s.id, body.key, s.x, s.y, s.ang, hs * body.grow, s.paralyzed ? 0.42 : 1, true);
-          if (s.weaponId) {
-            const rec = recoilOffset(s.recoil, feelOf(s.weaponId).recoil);
-            const superGun = WEAPONS[s.weaponId].evo;
-            const ts = superGun ? 60 : 44;
-            if (superGun && !s.paralyzed) {
-              const tone = feelOf(s.weaponId).color;
-              this.fxs.draw("glow", "under", s.x, s.y, 0, 96, 96, tone, 0.55);
-              for (let j = 0; j < 3; j++) {
-                const a = this.time * 2.2 + Math.PI * 2 * j / 3;
-                this.fxs.draw("crystal", "over", s.x + Math.cos(a) * 29, s.y + Math.sin(a) * 29, a, 9, 15, tone, 0.94);
-              }
-            }
-            put("t" + s.id, `turrets/${s.weaponId}`, s.x - Math.cos(s.aim) * rec, s.y - Math.sin(s.aim) * rec, s.aim, ts, s.paralyzed ? 0.38 : 1, true);
-          }
+          if (s.weaponId) drawMount(this, s, s.weaponId);
           if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, hs, 0.55 + 0.35 * Math.abs(Math.sin(this.time * 14)), true);
           if (s.paralyzed) put("p" + s.id, "overlays/paralyzed", s.x, s.y, s.ang, hs + 4, 0.92, true);
           if (s.kind === "heavy" && (s.shield || 0) > 0) this.fx.circle(s.x, s.y, s.radius + 8).stroke({ width: 3, color: 0x4cc9f0, alpha: 0.85 });
@@ -5608,8 +5601,22 @@ export class Game {
         }
       }
       for (const p of this.pickups) {
+        const width = pickupDisplayWidth(p.kind);
+        const key = "pk" + this.sprites.idOf(p);
+        if (p.kind === "crate") {
+          put(key, "pickups/crate", p.x, p.y, 0, width, 1, true);
+          const pulse = this.settings.reduceMotion ? 0 : Math.sin(this.run.runT * 3.4);
+          this.fxs.draw("glow", "under", p.x, p.y, 0, 97, 81, 0xffad1c, 0.68 + pulse * 0.1);
+          for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+            const x = p.x + dx * (width / 2 + 3);
+            const y = p.y + dy * 21;
+            this.fx.moveTo(x - dx * 8, y).lineTo(x, y).lineTo(x, y - dy * 7)
+              .stroke({ width: 2, color: 0xffda36, alpha: 0.86 + pulse * 0.12 });
+          }
+          continue;
+        }
         const bob = Math.sin(this.time * 4 + p.x * 0.01) * 2;
-        put("pk" + this.sprites.idOf(p), `pickups/${p.kind}`, p.x, p.y + bob, this.time * (p.kind === "crate" ? 0.8 : 0.2), pickupDisplayWidth(p.kind), 1, true);
+        put(key, `pickups/${p.kind}`, p.x, p.y + bob, this.time * 0.2, width, 1, true);
         if (p.pull) this.fx.circle(p.x, p.y, 14).stroke({ width: 2, color: 0x7dffcf, alpha: 0.5 });
         this.fx.circle(p.x, p.y, 16 + Math.sin(this.time * 5) * 2).stroke({ width: 1.6, color: 0x7dffe8, alpha: 0.28 });
       }
@@ -5811,6 +5818,7 @@ export class Game {
     if (this.hudEls) return this.hudEls;
     const root = $("hud");
     root.innerHTML = `<div class="hud-tl"></div><div class="hud-tc"></div><div class="hud-tr"><div class="hud-tr-main"><div class="hud-slot"></div><div class="hud-slot"></div></div><div class="hud-tr-actions" id="hudTrActions"></div></div><div class="hud-bc"></div>`;
+    this.fieldMarkers.watchHud(root);
     const [combo, map] = root.querySelectorAll<HTMLElement>(".hud-slot");
     const at = (cls: string) => root.querySelector<HTMLElement>(cls)!;
     return (this.hudEls = { tl: at(".hud-tl"), tc: at(".hud-tc"), combo, map, bc: at(".hud-bc") });
@@ -5874,6 +5882,14 @@ export class Game {
     ctx.drawImage(this.terrainMap.layer(this.terrain, c.width, c.height, this.time), 0, 0);
     ctx.fillStyle = "#ff4d6d";
     for (const e of this.enemies) ctx.fillRect(e.x * kx, e.y * ky, 2, 2);
+    for (const p of this.pickups) {
+      if (p.kind !== "crate") continue;
+      const x = Math.round(p.x * kx), y = Math.round(p.y * ky);
+      ctx.fillStyle = "#080e17";
+      ctx.fillRect(x - 3, y - 3, 7, 7);
+      ctx.fillStyle = "#ffda36";
+      ctx.fillRect(x - 2, y - 2, 5, 5);
+    }
     ctx.fillStyle = "#3dffd0";
     for (const s of this.run.segs) ctx.fillRect(s.x * kx, s.y * ky, 2, 2);
     ctx.strokeStyle = "#ffffff";
