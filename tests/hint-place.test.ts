@@ -4,7 +4,7 @@ import { hintSlots, placeHint, snakeCost, type HintKind, type HintSlot, type Kee
 
 const box = (left: number, top: number, right: number, bottom: number): ScreenBox => ({ left, top, right, bottom });
 const hit = (a: ScreenBox, b: ScreenBox) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-const shield = (x: number, y: number, r = 100): KeepOut => ({ x, y, r, weight: 100 });
+const shield = (x: number, y: number, r = 100): KeepOut => ({ x, y, r, weight: 1000 });
 
 const PORT = {
   w: 390,
@@ -60,6 +60,14 @@ describe("触屏提示落位", () => {
     const body: KeepOut[] = [{ x: 195, y: 230, r: 18, weight: 1 }, { x: 195, y: 600, r: 18, weight: 1 }];
     expect(lay(PORT, body, { guide: "top" }).guide.slot.id).toBe("top");
     expect(lay(PORT, body, { guide: "bottom" }).guide.slot.id).toBe("bottom");
+  });
+
+  it("没有完全空着的位置时，挪去只是贴近的地方，不留在原处压着护盾", () => {
+    const tall = { ...LAND, chrome: [box(8, 8, 236, 74), ...LAND.chrome.slice(1)] };
+    const keep = [shield(355, 200)];
+    const { guide } = lay(tall, keep, { guide: "bottom" });
+    expect(guide.slot.id).toBe("left");
+    expect(Math.hypot(355 - guide.box.right, 200 - guide.box.bottom)).toBeGreaterThan(100);
   });
 
   it("两处都压到蛇时，宁可压蛇身也不压蛇头", () => {

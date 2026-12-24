@@ -27,8 +27,8 @@ export interface HintSpot {
 
 export type HintKind = "guide" | "toast";
 
-/** 提示与控件的间距、两条提示之间的间距、与蛇的间距 */
-export const HINT_GAP = { chrome: 12, hint: 8, snake: 14 } as const;
+/** 提示与控件的间距、两条提示之间的间距、与蛇的间距。位置随 HUD 每 80 毫秒重算一次，蛇的间距要盖过这段时间的位移 */
+export const HINT_GAP = { chrome: 12, hint: 8, snake: 24 } as const;
 const SIDE_W = 250;
 
 /** 按优先级排好的槽位。竖屏上下两处；横屏太矮，改用左右两侧。 */
@@ -55,12 +55,14 @@ export function slotBox(slot: HintSlot, w: number, h: number, viewH: number, chr
   return null;
 }
 
+/** 真正压住按全额算，只是贴得太近按一成算：没有完全空着的位置时，贴近好过压住 */
 export function snakeCost(box: ScreenBox, keep: KeepOut[]): number {
   let cost = 0;
   for (const k of keep) {
     const dx = Math.max(box.left - k.x, 0, k.x - box.right);
     const dy = Math.max(box.top - k.y, 0, k.y - box.bottom);
-    if (Math.hypot(dx, dy) < k.r + HINT_GAP.snake) cost += k.weight;
+    const d = Math.hypot(dx, dy) - k.r;
+    if (d < HINT_GAP.snake) cost += d < 0 ? k.weight : k.weight * 0.1;
   }
   return cost;
 }

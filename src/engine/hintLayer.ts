@@ -13,7 +13,7 @@ const CHROME = ".hud-tl, .hud-tc, .hud-tr, .segstrip, #stick, #skillArc button, 
 const PLACED = ["left", "top", "bottom", "transform", "width", "max-width"];
 /** 山洞停留计时圈的外沿，画在蛇头周围 */
 const CAVE_RING = 45;
-const HEAD_WEIGHT = 100;
+const HEAD_WEIGHT = 1000;
 
 export class HintLayer {
   private slot: Partial<Record<HintKind, HintSlot["id"]>> = {};
@@ -31,8 +31,11 @@ export class HintLayer {
       return;
     }
     const boxes = (sel: string): ScreenBox[] => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+    const buttons = boxes("#skillArc button");
+    // 开局头几帧控件还没排好，先用样式表里的位置，等下一次刷新再定
+    if (!buttons.length || !boxes(".segstrip").length) return;
     const chrome = boxes(CHROME);
-    const buttonsLeft = Math.min(g.viewW, ...boxes("#skillArc button").map((b) => b.left));
+    const buttonsLeft = Math.min(...buttons.map((b) => b.left));
     const keep = this.snake(g);
     const placed: ScreenBox[] = [];
     for (const { kind, el } of shown) {
