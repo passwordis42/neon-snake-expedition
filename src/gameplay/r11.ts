@@ -1,6 +1,7 @@
 /** R11：突变分档、赏金合约、擦弹结算与平衡回归纯函数 */
 
 import { CAMPAIGN, WAVES_PER_CH, chapterOf } from "../config/campaign";
+import { encounter } from "../config/encounters";
 import { MOVE } from "../config/movement";
 import { ELITE_AFFIXES, type EliteAffix } from "../config/r3";
 import {
@@ -240,8 +241,9 @@ export function bountyReward(rng: () => number = Math.random): { gold: number; s
   };
 }
 
-export function pickBountyContract(rng: () => number = Math.random): (typeof BOUNTY_POOL)[number] {
-  return BOUNTY_POOL[Math.floor(rng() * BOUNTY_POOL.length) % BOUNTY_POOL.length];
+export function pickBountyContract(rng: () => number = Math.random, allowGraze = true): (typeof BOUNTY_POOL)[number] {
+  const pool = allowGraze ? BOUNTY_POOL : BOUNTY_POOL.filter(b => b.id !== "graze_dancer");
+  return pool[Math.floor(rng() * pool.length) % pool.length];
 }
 
 export function bountyEligibleWave(waveIndex: number): boolean {
@@ -265,7 +267,8 @@ export function shouldStartBounty(input: {
 }
 
 export function createBounty(waveIndex: number, rng: () => number = Math.random): BountyState {
-  const spec = pickBountyContract(rng);
+  const { ranged, foes } = encounter(waveIndex);
+  const spec = pickBountyContract(rng, ranged >= 2 && !!(foes.shooter || foes.sniperE));
   const reward = bountyReward(rng);
   return {
     id: spec.id,

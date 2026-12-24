@@ -16,7 +16,7 @@ export const META_GROUPS: { id: MetaGroup; name: string }[] = [
 ];
 
 export const META: MetaDef[] = [
-  { id: "hp", name: "坚韧鳞甲", desc: "蛇头最大生命 +15", max: 5, cost: (l) => 30 + l * 30, group: "armor" },
+  { id: "hp", name: "坚韧鳞甲", desc: "蛇头生命与护盾合计 +15", max: 5, cost: (l) => 30 + l * 30, group: "armor" },
   { id: "dmg", name: "锋利獠牙", desc: "全部伤害 +6%", max: 5, cost: (l) => 40 + l * 35, group: "fire" },
   { id: "armor", name: "硬化外壳", desc: "护甲 +1", max: 3, cost: (l) => 50 + l * 50, group: "armor" },
   { id: "gold", name: "私房钱", desc: "开局金币 +3", max: 5, cost: (l) => 25 + l * 20, group: "tactics" },

@@ -10,28 +10,34 @@ const BGM_FADE = Math.min(R13_AUDIO.fadeMax, Math.max(R13_AUDIO.fadeMin, R13_AUD
 
 // 机械音效素材剪辑后在 hardware.mp3 中的起点与时长，单位秒。
 const CLIPS = {
-  bolt: [0.1, 0.33],
-  boom: [0.53, 0.415],
-  arc: [1.045, 1.095],
-  flare: [2.24, 1.055],
-  acid: [3.395, 0.93],
-  ice: [4.425, 0.61],
-  bass: [5.135, 1.155],
-  click: [6.39, 0.096],
-  coin: [6.586, 0.255],
-  medic: [6.941, 1.04],
-  metal: [8.081, 0.8],
-  charge: [8.981, 1.343],
-  block: [10.424, 0.802],
-  crack: [11.326, 0.72],
-  thrust: [12.146, 0.82],
-  siren: [13.066, 1.5],
-  power: [14.666, 1.51],
-  rush: [16.276, 0.96],
-  pop: [17.336, 0.23],
-  zap: [17.666, 0.22],
-  hit: [17.986, 0.26],
-  latch: [18.346, 1.27],
+  bolt: [0.10000, 0.23000],
+  boom: [0.43000, 0.41500],
+  arc: [0.94500, 1.09500],
+  flare: [2.14000, 0.84000],
+  acid: [3.08000, 0.98000],
+  ice: [4.16000, 0.61000],
+  bass: [4.87000, 1.15500],
+  click: [6.12500, 0.09600],
+  coin: [6.32100, 0.25500],
+  medic: [6.67600, 1.04000],
+  metal: [7.81600, 0.97000],
+  charge: [8.88600, 1.34300],
+  block: [10.32900, 0.80200],
+  crack: [11.23100, 0.72000],
+  thrust: [12.05100, 0.82000],
+  siren: [12.97100, 0.64000],
+  power: [13.71100, 1.40100],
+  rush: [15.21200, 0.55000],
+  pop: [15.86200, 0.23000],
+  zap: [16.19200, 0.22000],
+  hit: [16.51200, 0.17500],
+  latch: [16.78700, 1.27000],
+  armor: [18.15700, 0.18400],
+  break: [18.44100, 0.86000],
+  relay: [19.40100, 0.49000],
+  scrap: [19.99100, 0.69000],
+  gate: [20.78100, 1.13500],
+  spark: [22.01600, 0.40500],
 } as const;
 type Clip = keyof typeof CLIPS;
 const GUNS: Record<WeaponId | "sub", Clip> = {
@@ -245,17 +251,22 @@ export class AudioBus {
   }
 
   kill(tier: 0 | 1 | 2 | 3): void {
-    if (tier === 3) this.play("power", 0.53, 0.86, true);
-    else if (this.due("kill", 140)) this.play(tier ? "metal" : "hit", tier ? 0.19 : 0.12, 0.84);
+    if (tier === 3) { this.play("power", 0.55, 0.96, true); this.play("break", 0.26); }
+    else if (this.due("kill", 140)) this.play(tier === 2 ? "break" : tier ? "scrap" : "armor", tier ? 0.22 : 0.16, 1);
   }
 
-  hurt(): void { this.play("crack", 0.46, 0.72, true); }
+  shieldHit(broken: boolean): void {
+    if (broken && this.due("shatter", 190)) this.play("break", 0.34, 1.3, true);
+    else if (this.due("shield", 115)) this.play("spark", 0.2, 1.2);
+  }
+  bodyHit(): void { if (this.due("body", 140)) this.play("armor", 0.35, 0.85); }
+  hurt(): void { this.play("scrap", 0.44, 0.93, true); }
   pick(): void { if (this.due("pick", 155)) this.play("coin", 0.105, 1.23); }
   wave(): void { this.play("latch", 0.3, 1.2, true); }
   ult(): void { this.play("power", 0.52, 1, true); }
   evo(): void { this.play("power", 0.48, 1.15, true); }
   ram(): void { if (this.due("ram", 110)) this.play("boom", 0.38, 0.78); }
-  dash(): void { if (this.due("dash", 330)) this.play("rush", 0.42, 1.05, true); }
+  dash(): void { if (this.due("dash", 330)) this.play("thrust", 0.36, 1.15, true); }
   coilUp(): void { this.play("charge", 0.32, 1.1); }
   coilBlock(charge: number): void {
     if (this.due("block", 130)) this.play("block", 0.26, 0.86 + charge * 0.28);
@@ -282,8 +293,8 @@ export class AudioBus {
   comboGoldPulse(): void { this.pick(); }
   graze(): void { if (this.due("graze", 370)) this.play("rush", 0.12, 1.6); }
   selectSnake(_id: string): void { this.play("bolt", 0.26, 0.89); }
-  bossAlarm(): void { if (this.due("boss", 1200)) this.play("siren", 0.43, 0.94, true); }
-  bossP2(): void { this.play("siren", 0.44, 0.82, true); }
+  bossAlarm(): void { if (this.due("boss", 1200)) this.play("gate", 0.48, 1, true); }
+  bossP2(): void { this.play("relay", 0.43, 0.88, true); }
   fusionChord(): void { this.play("metal", 0.22, 1.05); }
   bountyClear(): void { this.play("medic", 0.32, 1.22); }
 

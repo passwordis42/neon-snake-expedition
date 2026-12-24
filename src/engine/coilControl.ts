@@ -3,9 +3,9 @@
 import { COIL, STRIKE } from "../config/coil";
 import { ARENA } from "../config/movement";
 import { FOE, threatDmg } from "../config/threat";
-import { absorb, buildSpiral, cancelCoil, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, stopStrike, strikeDamage, strikeDistance, strikeStep, tickCoil, type CoilState, type Pose } from "../gameplay/coil";
+import { absorb, buildSpiral, cancelCoil, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, stopStrike, strikeDamage, strikeDistance, strikeReady, strikeStep, tickCoil, unwindPose, type CoilState, type Pose, type Unwind } from "../gameplay/coil";
 import { angDiff, clamp, dist, segDist } from "../gameplay/math";
-import { followOffsets, type PathTrail } from "../gameplay/path";
+import { followOffsets, sampleBody, type PathTrail } from "../gameplay/path";
 import { protocolDmgMul } from "../gameplay/r12";
 import { contactDue } from "../gameplay/r15";
 import { heatMods } from "../gameplay/r4";
@@ -19,6 +19,7 @@ export interface CoilRig {
   r: number;
   spiral: PathTrail | null;
   laid: boolean;
+  unwind?: Unwind;
   at: { x: number; y: number };
   aim: number;
   /** 出击中已命中的目标 */
@@ -78,6 +79,13 @@ function startCoil(g: Game): void {
   const h = R.segs[0];
   const near = R.segs[Math.min(4, R.segs.length - 1)];
   const side = Math.sin(Math.atan2(near.y - h.y, near.x - h.x) - (R.heading + Math.PI)) >= 0 ? 1 : -1;
+  if (c.unwind) {
+    // 未展开完又按了一次时，上一帧的真实姿态就是新的收拢起点。
+    const offsets = followOffsets(R.segs.map(s => s.kind));
+    const length = offsets[offsets.length - 1];
+    g.trail.points = R.segs.map(({ x, y }, i) => ({ x, y, s: length - offsets[i] })).reverse();
+    c.unwind = undefined;
+  }
   // 留出余量，盘踞中升级长出新节也有位置
   c.spiral = buildSpiral(bodyLength(g) + 240, R.heading + Math.PI, side);
   c.laid = false;
@@ -164,10 +172,6 @@ function launch(g: Game): void {
   g.fxs.ring(h.x, h.y, level === 3 ? 0xf5ff3d : 0x7dffe8, c.r * 0.6, nova * 1.5, 0.34, 1, true);
   g.fxs.sparks(h.x, h.y, 0xf5ff3d, 8 + level * 6, 620, c.aim, 0.5);
   if (level >= 2) g.triggerHitstop(0.04);
-  if (c.lesson === "active" && c.s.blocked > 0) {
-    c.lesson = "done";
-    g.tutorialHint = "";
-  }
 }
 
 function strikeHit(g: Game, e: Enemy): void {
@@ -195,7 +199,14 @@ function land(g: Game): void {
   }
 }
 
+function beginUnwind(g: Game): void {
+  layCoil(g);
+  const kinds = g.run!.segs.map(s => s.kind);
+  g.coil.unwind = { start: g.trail.length, anchors: sampleBody(g.trail, kinds) };
+}
+
 function broken(g: Game): void {
+  beginUnwind(g);
   const c = g.coil;
   const h = g.run!.segs[0];
   g.audio.coilBreak();
@@ -226,7 +237,7 @@ export function shieldTake(g: Game, dmg: number, x: number, y: number, charge = 
   }
   const level = chargeLevel(c.s.charge);
   g.audio.coilBlock(c.s.charge);
-  if (level > before) {
+  if (level > before && strikeReady(c.s)) {
     g.audio.coilCharge(level);
     g.fxs.ring(h.x, h.y, 0xf5ff3d, 70, 26, 0.24, 0.9);
   }
@@ -284,13 +295,19 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   // 折跃门之类的瞬移：放弃盘踞，身体沿轨迹跟过去
   if (c.laid && dist(h.x, h.y, c.at.x, c.at.y) > 60) resetCoil(g, false);
   const wasLow = c.s.hp < COIL.low;
+  const wasReady = strikeReady(c.s);
   const ev = tickCoil(c.s, g.input.coiling, dt, R.segs, g.input.coilPressed);
   g.input.coilPressed = false;
+  if (c.lesson === "active" && (ev === "scatter" || ev === "strike")) {
+    c.lesson = "done";
+    g.tutorialHint = "";
+  }
   if (ev === "start") startCoil(g);
   else if (ev === "denied") {
     g.showBanner("护盾未恢复");
     g.audio.coilDenied();
   } else if (ev === "coiled") layCoil(g);
+  else if (ev === "scatter") beginUnwind(g);
   else if (ev === "strike") {
     c.laid = false;
     launch(g);
@@ -302,6 +319,10 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   // 最后一帧仍需扫过剩余路程，爆震在真正抵达落点之后结算。
   if (striking(g) || ev === "land") return "strike";
   if (!shieldUp(c.s)) return "free";
+  if (!wasReady && strikeReady(c.s)) {
+    g.audio.coilCharge(chargeLevel(c.s.charge));
+    g.fxs.ring(h.x, h.y, 0xf5ff3d, 70, 26, 0.24, 0.9);
+  }
   c.aim = coilAim(g, want);
   R.heading += angDiff(R.heading, c.aim) * Math.min(1, dt * 16);
   g.aimSmooth = R.heading;
@@ -370,9 +391,14 @@ export function moveStrike(g: Game, dt: number, speed: number): number {
   return -c.s.strikeT;
 }
 
-/** 收拢或散开途中的身体姿态；其余时候交给常规跟随。 */
+/** 计算收拢与逐节牵出的姿态。展开完毕后交回常规跟随。 */
 export function coilPose(g: Game): Pose[] | null {
   const c = g.coil;
+  if (c.unwind) {
+    const posed = unwindPose(g.trail, g.run!.segs.map(s => s.kind), c.unwind);
+    if (!posed) c.unwind = undefined;
+    return posed;
+  }
   if (!c.spiral || c.s.amt <= 0) return null;
   const R = g.run!;
   return gatherPose(g.trail, c.spiral, R.segs.map((s) => s.kind), R.segs[0], c.s.amt, Math.max(COIL.minRadius, c.r));
@@ -390,6 +416,7 @@ export function finishCoil(g: Game, x0: number, y0: number, dt: number): void {
 export function resetCoil(g: Game, refill: boolean): void {
   const c = g.coil;
   cancelCoil(c.s);
+  c.unwind = undefined;
   c.spiral = null;
   c.laid = false;
   c.pings.length = 0;

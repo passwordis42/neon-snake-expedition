@@ -41,6 +41,11 @@
 .pact-card .pact-cost { color: var(--rose-soft); font-weight: 600; padding-top: 10px; border-top: 1px dashed rgba(255, 42, 109, 0.5); }
 .chip-card, .branch-card { --tier: currentColor; }
 .chip-card .ds, .branch-card .ds { color: var(--text); }
+.chip-ico { flex: none; }
+.chip-card .lv-ico-frame .chip-ico { width: 86%; height: 86%; filter: drop-shadow(0 3px 2px #070d1d); }
+.chip-card .nm { font-size: 28px; }
+.inspect-card > .chip-ico { float: left; margin-right: 12px; }
+.codex-card > .chip-ico { margin-bottom: 6px; }
 .lv-tools { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
 .lv-tools button { --cut: 8px; background: var(--ink-3); color: var(--text); }
 .lv-tools button:hover:not(:disabled) { background: #fff; color: #0a0a05; }
@@ -67,23 +72,10 @@
 .shop-head span:first-child { color: var(--acid); font-size: 20px; line-height: 1; font-family: var(--font-num); }
 .shop-head .alert { color: var(--rose-soft); }
 .shop-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 8px 0; }
-.shop-offers { justify-content: flex-start; gap: 10px; margin: 4px 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.shop-offer { --edge: var(--line); width: auto; min-height: 0; padding: 12px; gap: 5px; align-items: stretch; text-align: left; }
-.shop-offer .nm { font-size: 24px; color: currentColor; }
-.shop-offer .ds { font-size: 13px; line-height: 1.35; min-height: 2.7em; }
-.shop-art { position: absolute; top: 34px; right: 10px; width: 50px; height: 50px; }
-.shop-offer .shop-ico { width: 100%; height: 100%; margin: 0; }
-.shop-offer .nm, .shop-offer .ds, .shop-offer .lock-keep { padding-right: 54px; }
-.shop-offer .goldt { font-size: 20px; margin-top: auto; }
-.shop-offer .inspect-btn { position: absolute; top: 8px; right: 16px; margin: 0; }
-.shop-offer.locked { --edge: var(--amber); }
 .lock-keep { font-size: 12px; font-weight: 600; color: var(--amber); }
 .stat-bars { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; align-items: center; font-size: 12px; color: var(--text-3); }
 .stat-bars i { display: block; height: 4px; background: var(--acid); }
 .stat-bars i.rate { background: var(--cyan); }
-.shop-offer-actions { display: flex; gap: 6px; }
-.shop-offer-actions .buy-btn { flex: 1; margin: 0; padding: 8px; }
-.shop-offer-actions .lock-btn { margin: 0; padding: 8px 10px; font-size: 13px; }
 .shop-preview { display: flex; flex-wrap: wrap; gap: 4px; }
 .gold-badge { padding: 1px 7px; font-size: 12px; font-weight: 700; color: #0a0a05; background: var(--acid); }
 .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
@@ -92,7 +84,6 @@
 .band-tag.front { color: var(--amber); }
 .band-tag.mid { color: var(--cyan); }
 .band-tag.rear { color: #c79bff; }
-.shop-segs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: stretch; }
 .shop-seg { --band: var(--text-3); position: relative; width: 98px; padding: 8px 6px; cursor: grab; text-align: center; font-size: 12px; line-height: 1.35; background: var(--ink-2); border-top: 3px solid var(--band); }
 .shop-seg:hover { background: var(--ink-3); }
 .shop-seg.head { --band: var(--acid); }
@@ -103,9 +94,6 @@
 .shop-seg.para { background: repeating-linear-gradient(-45deg, rgba(255, 42, 109, 0.34) 0 6px, var(--ink-1) 6px 12px); }
 .band-bar { display: none; }
 .shop-ico { width: 48px; height: 48px; display: block; margin: 0 auto 2px; }
-.shop-ico-wrap { position: relative; }
-.shop-ico-wrap > svg { position: absolute; top: 0; left: 0; }
-.shop-lv { font-family: var(--font-num); font-weight: 700; color: var(--text); }
 .shop-seg .shop-hp { height: 4px; background: #05060a; margin: 4px 0; }
 .shop-hp > i { display: block; height: 100%; background: var(--green); }
 .shop-seg .band-tag { font-size: 11px; }
@@ -227,6 +215,11 @@
   .settle-banner { height: 150px; }
   .rank-medal, .glory-medal { width: 64px; height: 64px; }
 }
+@media (min-width: 721px) and (max-width: 920px) {
+  .chip-panel .cards { flex-wrap: nowrap; }
+  .chip-panel .chip-card { flex-shrink: 1; min-width: 0; padding-inline: 12px; }
+  .chip-card .nm { font-size: 23px; }
+}
 @media (max-width: 720px) {
   .panel { --cut: 14px; padding: 16px 14px; }
   h2 { font-size: 32px; }
@@ -241,6 +234,7 @@
   .lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 14px; }
   .lv-card .lv-thumb, .lv-ico-frame, .branch-thumb { position: absolute; left: 12px; top: 50%; margin-top: -40px; width: 80px !important; height: 80px !important; }
   .lv-ico-frame svg { width: 50px; height: 50px; }
+  .chip-card .nm { font-size: clamp(19px, 5.8vw, 25px); }
   .lv-cat { position: static; order: -1; font-size: 12px; }
   .pact-card .pact-cost { padding-top: 5px; }
   .route-panel .cards { gap: 10px; }
@@ -248,10 +242,6 @@
   .route-banner-title { font-size: 22px; left: 10px; }
   .route-card .ds { padding: 0 10px; font-size: 13px; }
   .shop-panel { padding: 12px 12px 0; overflow-x: hidden; max-width: 100%; }
-  .shop-offers { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .shop-art { width: 40px; height: 40px; }
-  .shop-offer .nm { font-size: 20px; }
-  .shop-offer .nm, .shop-offer .ds, .shop-offer .lock-keep { padding-right: 42px; }
   .shop-footer { margin: 0 -12px; padding: 10px 12px 12px; justify-content: center; }
   .preset-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
   .preset-btn { padding: 8px 4px; font-size: 12px; }
@@ -260,6 +250,13 @@
   .settle-actions { margin: 10px -14px -16px; bottom: -16px; padding: 10px 14px 12px; }
   .settle-actions button { padding: 9px 12px; font-size: 13px; }
   .settle-actions button.gold { padding: 11px 16px; font-size: 14px; }
+}
+@media (orientation: portrait) and (max-height: 660px) and (max-width: 430px) {
+  .chip-panel .chip-card { padding: 9px 10px 9px 80px; min-height: 106px; gap: 3px; }
+  .chip-card .lv-ico-frame { left: 6px; }
+  .chip-card .lv-ico-frame .chip-ico { width: 75%; height: 75%; }
+  .chip-card .ds { font-size: 13px; line-height: 1.35; }
+  .chip-panel .cards { margin: 6px 0; gap: 6px; }
 }
 @media (orientation: portrait) and (max-width: 430px) {
   #overlay { --gap: 8px; }
@@ -284,6 +281,12 @@
   .lv-card, .chip-card, .branch-card { width: 210px; min-height: 0; padding: 34px 12px 12px; gap: 5px; }
   .lv-thumb, .lv-ico-frame, .branch-thumb { width: 60px !important; height: 60px !important; }
   .lv-ico-frame svg { width: 42px; height: 42px; }
+  .chip-panel .cards { flex-flow: row nowrap; align-items: stretch; }
+  .chip-panel .chip-card { flex: 0 1 210px; min-width: 0; text-align: center; align-items: center; justify-content: flex-start; padding: 28px 9px 10px; }
+  .chip-card .lv-ico-frame { position: static; margin: 0; }
+  .chip-card .lv-cat { position: absolute; top: 6px; right: 14px; font-size: 12px; }
+  .chip-panel .chip-card .nm { font-size: clamp(18px, 3vw, 22px); }
+  .chip-card .lv-ico-frame .chip-ico { width: 100%; height: 100%; }
   .lv-card .nm, .chip-card .nm, .branch-card .nm { font-size: 24px; }
   .lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 13px; line-height: 1.35; }
   .route-panel > .sub:not(.arsenal-notice) { display: none; }

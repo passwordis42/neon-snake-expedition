@@ -1,9 +1,11 @@
 /** 盘踞护盾与蓄力出击：护盾按比例结算，0 为破裂，1 为满。 */
 
 export const COIL = {
-  /** 身体收拢时长；收拢完成前松开只会散开，不会出击 */
-  gather: 0.24,
-  scatter: 0.26,
+  /** 点按也会完成收拢。松手后按蛇头走过的距离逐节展开。 */
+  gather: 0.15,
+  dodgeCooldown: 0.26,
+  exitSpeed: 0.42,
+  exitRamp: 40,
   /** 护盾容量，随敌人伤害同步增长；第一波约等于 15 发射手子弹 */
   capacity: 125,
   /** 身体越长护盾越厚：8 节为基准，每多一节 +2.5% */
@@ -27,9 +29,9 @@ export const COIL = {
   leechDrain: 0.2,
   sourceGap: 0.2,
   contactKnock: 340,
-  /** 蓄力：只靠时间最多攒到 holdMax，其余要靠挡弹 */
-  holdMax: 0.2,
-  holdTime: 1.2,
+  /** 按满 0.4 秒蓄满第一格，余下两格靠挡弹积攒。短按期间即使挡下弹幕也不强制弹射。 */
+  holdMax: 1 / 3,
+  holdTime: 0.4,
   chargeBullet: 0.16,
   chargeBlast: 0.12,
   chargeContact: 0.05,

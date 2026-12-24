@@ -186,3 +186,41 @@ test("三种辅助装备能同时上场，迟滞力场随所在蛇节移动，�
   expect(result.medicInside / result.medicOutside).toBeCloseTo(0.65);
   await expect(page.locator(".segchip.support")).toHaveCount(3);
 });
+
+test("满血无人机持续环绕，辅助节离线后停飞并停止修复", async ({page})=>{
+  const result = await page.evaluate(()=>{
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave=1;
+    g.startRun();
+    const r=g.run!, h=r.segs[0];
+    r.gold=100;
+    r.wave=1;
+    window.__NS.skipToShop();
+    g.dispatchAct("openBench","");
+    g.installUnit("medic");
+    g.startWave();
+    const unit=r.segs.find(s=>s.support==="medic")!;
+    const put=g.sprites.put;
+    const positions: number[][]=[];
+    g.sprites.put=(...args)=>{
+      if (args[0]==="medic"+unit.id) positions.push([args[2]-h.x,args[3]-h.y]);
+      put(...args);
+    };
+    for (const t of [0,0.7,1.4,2.1]) {
+      r.runT=t;
+      g.renderWorld();
+    }
+    h.hp-=10;
+    unit.invuln=0;
+    g.hurtSeg(unit,999);
+    g.updateSupport(2);
+    g.renderWorld();
+    g.sprites.put=put;
+    return {positions,offline:unit.paralyzed,lost:h.maxHp-h.hp};
+  });
+  expect(result.offline).toBe(true);
+  expect(result.lost).toBe(10);
+  expect(result.positions).toHaveLength(4);
+  expect(new Set(result.positions.map(([x,y])=>[Math.sign(x),Math.sign(y)].join())).size).toBe(4);
+  for(const p of result.positions) expect(Math.hypot(...p)).toBeGreaterThan(49);
+});

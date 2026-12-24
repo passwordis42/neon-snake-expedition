@@ -70,7 +70,7 @@ export const BOSS_P2 = {
   beetleChargeSpd: 340,
   beetleChargeGap: 0.55,
   beetleWarn: 1.0,
-  beetleFanDt: 0.2,
+  beetleFanDt: 0.38,
   beetleStun: 2.5,
   beetleCoreR: 26,
   beetleCoreVuln: 1.5,

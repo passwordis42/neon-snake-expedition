@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COIL, STRIKE } from "../src/config/coil";
-import { ARENA, MOVE } from "../src/config/movement";
+import { ARENA, MOVE, TRAIL } from "../src/config/movement";
 import { SEG, type SegKind } from "../src/config/segments";
 import { coilReach, createRig, moveStrike } from "../src/engine/coilControl";
 import type { Game } from "../src/engine/Game";
-import { absorb, blocksCharge, buildSpiral, cancelCoil, carveLane, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, strikeDamage, strikeDistance, strikeSpan, strikeStep, tickCoil, type CoilEvent, type CoilState } from "../src/gameplay/coil";
+import { absorb, blocksCharge, buildSpiral, cancelCoil, carveLane, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, strikeDamage, strikeDistance, strikeSpan, strikeStep, tickCoil, strikeReady, unwindPose, unwindSpeed, type CoilEvent, type CoilState } from "../src/gameplay/coil";
 import { followOffsets, PathTrail, sampleBody } from "../src/gameplay/path";
 import { emptyTerrain, pushOutOfWalls } from "../src/gameplay/terrain";
 
@@ -28,11 +28,43 @@ describe("盘踞护盾", () => {
     expect(c.phase).toBe("idle");
   });
 
-  it("收拢完成前松开只会散开", () => {
+  it("短按松手也完成收拢，随后缓步离开", () => {
     const c = createCoil();
     run(c, true, 0.1);
     expect(run(c, false, 0.4)).toEqual(["scatter"]);
     expect(c.amt).toBe(0);
+  });
+
+  it("渲染帧间按下又松开的极短点击也收拢一次", () => {
+    const c = createCoil();
+    expect(tickCoil(c, false, DT, 3, true)).toBe("start");
+    expect(c.amt).toBeGreaterThan(0);
+    expect(shieldUp(c)).toBe(true);
+    expect(run(c, false, 0.5)).toEqual(["scatter"]);
+    expect(c.hp).toBeLessThan(1 - COIL.startCost);
+    expect(c.phase).toBe("idle");
+    expect(c.strikeLeft).toBe(0);
+  });
+
+  it.each([15, 30, 60, 120])("%i 帧下按满 0.4 秒才出现弹射，提前挡弹也不会误发", fps => {
+    const dt = 1 / fps;
+    for (const early of [true, false]) {
+      const c = createCoil();
+      for (let frame = 0; frame < Math.round(COIL.holdTime * fps) - Number(early); frame++) tickCoil(c, true, dt);
+      if (early) absorb(c, 0.01, 1);
+      expect(c.phase).toBe("hold");
+      expect(strikeReady(c)).toBe(!early);
+      expect(tickCoil(c, false, dt)).toBe(early ? "scatter" : "strike");
+      if (early) expect(c.charge).toBe(0);
+      else expect(c.power).toBeCloseTo(COIL.holdMax);
+    }
+  });
+
+  it("暂停时放开短按不会在恢复缓冲期自动攒满", () => {
+    const c = createCoil();
+    run(c, true, 0.25);
+    c.grace = COIL.resumeGrace;
+    expect(run(c, false, COIL.resumeGrace + 0.1)).toEqual(["scatter"]);
   });
 
   it("什么都不挡也会自己耗尽并破裂，不能一直缩着", () => {
@@ -80,7 +112,7 @@ describe("盘踞护盾", () => {
     const c = createCoil();
     run(c, true, 4);
     expect(c.charge).toBeCloseTo(COIL.holdMax, 5);
-    expect(chargeLevel(c.charge)).toBe(0);
+    expect(chargeLevel(c.charge)).toBe(1);
     for (let i = 0; i < 5; i++) absorb(c, 0.02, COIL.chargeBullet);
     expect(chargeLevel(c.charge)).toBe(3);
     expect(strikeDamage(3, 1, 1)).toBeCloseTo(strikeDamage(3, 0, 1) * (1 + STRIKE.chargeMul));
@@ -142,6 +174,39 @@ describe("盘踞几何", () => {
     }
   });
 
+  it.each([3, 8, 28])("%i 节轻点收身，蛇头转向牵出，尾端原地等待且不会拉断", count => {
+    const body = kinds.slice(0, count + 1);
+    const offsets = followOffsets(body);
+    const arc = offsets.at(-1)!;
+    const trail = buildSpiral(arc + 240, Math.PI, 1);
+    const unwind = { start: trail.length, anchors: sampleBody(trail, body) };
+    expect(unwindSpeed(trail, unwind)).toBe(COIL.exitSpeed);
+    let prev = unwind.anchors;
+    for (let m = 2; m < arc; m += 2) {
+      const a = m / 220;
+      trail.push(220 * Math.sin(a), 220 * (1 - Math.cos(a)));
+      const pose = unwindPose(trail, body, unwind)!;
+      const tail = pose[count];
+      const pin = unwind.anchors[count];
+      if (m <= arc / 3) {
+        expect(tail.x).toBeCloseTo(pin.x, 5);
+        expect(tail.y).toBeCloseTo(pin.y, 5);
+      }
+      for (let i = 1; i <= count; i++) {
+        const gap = Math.hypot(pose[i].x - pose[i-1].x, pose[i].y - pose[i-1].y);
+        expect(gap).toBeLessThanOrEqual(offsets[i] - offsets[i-1] + 1e-7);
+        expect(Math.hypot(pose[i].x - prev[i].x, pose[i].y - prev[i].y)).toBeLessThan(5);
+      }
+      prev = pose;
+    }
+    const last = trail.points.at(-1)!;
+    trail.push(last.x + 6, last.y);
+    expect(unwindPose(trail, body, unwind)).toBeNull();
+    expect(unwindSpeed(trail, unwind)).toBe(1);
+    const end = sampleBody(trail, body);
+    expect(Math.hypot(end[count].x - prev[count].x, end[count].y - prev[count].y)).toBeLessThan(7);
+  });
+
   it("弹幕开出安全通道，其余方向不变", () => {
     const dirs = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2);
     const open = carveLane(dirs, 0.1, 0.5);
@@ -157,8 +222,9 @@ describe("蓄力出击", () => {
       expect(strikeDistance(charge, 8)).toBeLessThan(strikeDistance(charge, 24));
       expect(strikeDistance(charge, 24)).toBeLessThan(strikeDistance(charge, 99));
     }
-    expect(strikeDistance(0, 8)).toBeCloseTo(368);
-    expect(strikeDistance(1, 8)).toBeCloseTo(752.32);
+    const span = SEG.head.radius + TRAIL.firstGap + 7 * TRAIL.bodyGap + SEG.normal.radius;
+    expect(strikeDistance(0, 8)).toBeCloseTo(span + STRIKE.clearance);
+    expect(strikeDistance(1, 8)).toBeCloseTo(span * 1.24 + STRIKE.clearance + STRIKE.chargeDistance);
   });
 
   it.each([0, 1, 3, 8, 24, 28, 40])("%i 节混装，最低蓄力也能把蛇尾完全带过起点", (count) => {
@@ -171,11 +237,10 @@ describe("蓄力出击", () => {
     expect(strikeSpan(body)).toBe(length);
     const c = createCoil();
     run(c, true, 0.4);
-    c.charge = 0;
     expect(tickCoil(c, false, DT, body)).toBe("strike");
-    expect(c.strikeLeft).toBe(length + STRIKE.clearance);
-    expect(strikeDistance(0.2, body)).toBeGreaterThan(c.strikeLeft);
-    expect(strikeDistance(1, body)).toBeGreaterThan(strikeDistance(0.2, body));
+    expect(c.strikeLeft).toBeGreaterThanOrEqual(length + STRIKE.clearance);
+    expect(c.strikeLeft).toBeCloseTo(strikeDistance(COIL.holdMax, body));
+    expect(strikeDistance(1, body)).toBeGreaterThan(c.strikeLeft);
   });
 
   it.each([30, 60, 120])("%i 帧下同一落点，速度逐帧下降并衔接常速", (fps) => {
@@ -205,7 +270,7 @@ describe("蓄力出击", () => {
 
   it("满蓄力爆震对齐预览，跨地形、护墙、岩体和场边都只结算一次", () => {
     for (const mode of ["open", "rock", "edge"]) {
-      const h = { x: mode === "edge" ? ARENA.width - ARENA.margin - 100 : 500, y: 500, radius: 22 };
+      const h = { x: mode === "edge" ? ARENA.width - ARENA.margin - 100 : 500, y: 500, radius: SEG.head.radius };
       const terrain = emptyTerrain();
       const wall = { id: 1, x: 700, y: 450, w: 42, h: 120, hp: 100, maxHp: 100, shakeT: 0, indestructible: mode === "rock" };
       terrain.walls.push(wall);

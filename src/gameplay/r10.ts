@@ -3,6 +3,7 @@
 import { ARENA } from "../config/movement";
 import { branchesFor } from "../config/branches";
 import { CHIPS, CHIP_IDS, type ChipId } from "../config/chips";
+import { chipIcon } from "../ui/chipIcons";
 import { SCHOOL_NAME } from "../config/r4";
 import {
   CRIT_FLOAT,
@@ -447,6 +448,7 @@ export function inspectWeaponHtml(input: { id: WeaponId; lv?: number; branch3?: 
 export function inspectChipHtml(id: ChipId): string {
   const card = inspectChipCard(id);
   return `<div class="inspect-card" data-inspect="chip">
+    ${chipIcon(id, 48)}
     <div class="inspect-kicker">芯片详情速查</div>
     <b>${card.name}</b>
     <div>${card.group}</div>

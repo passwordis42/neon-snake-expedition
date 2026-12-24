@@ -1,4 +1,4 @@
-/** 蛇头独自承伤。护盾、过载和反击状态都属于蛇头，换位或合成不会重置。 */
+/** 重甲芯片额外增加核心护盾，过载和反击只属于蛇头，换位或合成不会重置。 */
 import { CHIP_RULES, hasChip, type ChipId } from "../config/chips";
 import type { SegKind } from "../config/segments";
 
@@ -7,6 +7,7 @@ interface Head {
   hp: number;
   maxHp: number;
   invuln: number;
+  coreCapacity?: number;
   shield?: number;
   shieldMax?: number;
   lastStandUsed?: boolean;
@@ -26,7 +27,7 @@ export function grantHeadShield(run: Status): void {
   if (!hasChip(run.chips, "heavy_shield")) return;
   const heavy = run.segs.filter(s => s.kind === "heavy").length;
   const hp = Math.min(CHIP_RULES.heavyShield, CHIP_RULES.shieldBase + heavy * CHIP_RULES.shieldPerHeavy);
-  run.segs[0].shield = run.segs[0].shieldMax = hp;
+  run.segs[0].shield = run.segs[0].shieldMax = (run.segs[0].coreCapacity || 0) + hp;
 }
 
 export function beginHeadChipWave(run: Status): void {

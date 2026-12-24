@@ -1,9 +1,9 @@
-/** 仅蛇头承伤，装备节保留装配与融合属性 */
+/** 核心初始耐久拆分为生命与护盾，蛇身分段承伤 */
 
 export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate" | "support";
 
 export const SEG = {
-  head: { hp: 180, radius: 22, invuln: 0.45, armor: 0 },
+  head: { hp: 180, radius: 26, invuln: 0.45, armor: 0 },
   normal: { hp: 45, hpPerChapter: 12, radius: 16, invuln: 0.2, armor: 0 },
   heavy: { hp: 165, hpPerChapter: 40, radius: 20, invuln: 0.22, armor: 2 },
   weapon: { hp: 95, hpPerLevel: 15, radius: 18, invuln: 0.25, armor: 0 },

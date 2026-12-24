@@ -24,13 +24,18 @@ function restartRatio(kind: SegKind, ratios?: RestartRatios): number {
   return kind === "ultimate" ? RESTART.ultimate : RESTART.weapon;
 }
 
+/** 苹果、场景修复站和事件修理都可以让离线装备重新启动。 */
+export function restartIfRepaired(seg: HealSeg, ratios?: RestartRatios) {
+  if ((seg.kind === "weapon" || seg.kind === "ultimate" || seg.kind === "support") && seg.paralyzed && seg.hp >= seg.maxHp * restartRatio(seg.kind, ratios) - 1e-6) {
+    seg.paralyzed = false;
+  }
+}
+
 function applyTo(seg: HealSeg, amount: number, cap: number, ratios?: RestartRatios): number {
   const room = Math.max(0, cap - seg.hp);
   const used = Math.min(room, amount);
   seg.hp += used;
-  if ((seg.kind === "weapon" || seg.kind === "ultimate") && seg.paralyzed && seg.hp >= seg.maxHp * restartRatio(seg.kind, ratios) - 1e-6) {
-    seg.paralyzed = false;
-  }
+  restartIfRepaired(seg, ratios);
   return amount - used;
 }
 
@@ -41,7 +46,7 @@ export function applyAppleHeal(segments: HealSeg[], amount: number, ratios?: Res
 
   const paralyzed = segments
     .map((s, i) => ({ s, i }))
-    .filter((o) => o.i > 0 && (o.s.kind === "weapon" || o.s.kind === "ultimate") && o.s.paralyzed)
+    .filter((o) => o.i > 0 && (o.s.kind === "weapon" || o.s.kind === "ultimate" || o.s.kind === "support") && o.s.paralyzed)
     .sort((a, b) => a.i - b.i);
   for (const { s } of paralyzed) {
     if (left <= 0) break;
@@ -50,7 +55,7 @@ export function applyAppleHeal(segments: HealSeg[], amount: number, ratios?: Res
 
   const woundedWeapons = segments
     .map((s, i) => ({ s, i }))
-    .filter((o) => o.i > 0 && (o.s.kind === "weapon" || o.s.kind === "ultimate") && o.s.hp < o.s.maxHp)
+    .filter((o) => o.i > 0 && (o.s.kind === "weapon" || o.s.kind === "ultimate" || o.s.kind === "support") && o.s.hp < o.s.maxHp)
     .sort((a, b) => a.i - b.i);
   for (const { s } of woundedWeapons) {
     if (left <= 0) break;

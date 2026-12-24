@@ -1,3 +1,4 @@
+import { CORE_HEAD } from "./chipIcons";
 import { weaponGlyph } from "./weaponArt";
 
 export type NeonIconId =
@@ -47,7 +48,7 @@ export type NeonIconId =
   | 'ctrl-radar';
 
 export const NEON_ICONS: Record<NeonIconId, string> = {
-  'core-head': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7" fill="currentColor" fill-opacity="0.16"/><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/><polygon points="12 7 16 12 12 17 8 12"/></svg>`,
+  'core-head': CORE_HEAD,
   'seg-normal': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="6 4 18 4 21 8 21 16 18 20 6 20 3 16 3 8" fill="currentColor" fill-opacity="0.14"/><polygon points="6 4 18 4 21 8 21 16 18 20 6 20 3 16 3 8"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
   'seg-guard': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="5 3 19 3 22 7 22 17 19 21 5 21 2 17 2 7" fill="currentColor" fill-opacity="0.18"/><polygon points="5 3 19 3 22 7 22 17 19 21 5 21 2 17 2 7"/><polygon points="8 7 16 7 18 12 16 17 8 17 6 12"/></svg>`,
   'armor-shield': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 2 20 5 20 13 12 22 4 13 4 5" fill="currentColor" fill-opacity="0.16"/><polygon points="12 2 20 5 20 13 12 22 4 13 4 5"/><path d="M12 7v9M8.5 11h7"/></svg>`,

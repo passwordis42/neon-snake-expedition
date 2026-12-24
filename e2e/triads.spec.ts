@@ -76,6 +76,7 @@ test("试装、出售均不能冒充同协材料，补给站合体后不能撤�
     g.giveWeapon("tesla", 1);
     window.__NS.skipToShop();
   });
+  await page.locator('[data-act="openFusion"]').click();
   await page.locator('[data-act="trialStart"][data-arg="shotgun"]').click();
   await expect(page.locator('[data-recipe="stormgun"]')).toContainText("2/3");
   await page.locator('[data-act="trialKeep"]').click();
@@ -84,11 +85,15 @@ test("试装、出售均不能冒充同协材料，补给站合体后不能撤�
     const g = window.__NS.game;
     for (const s of g.run!.segs) if (s.weaponId) s.weaponLv = 5;
     g.checkEvolve();
-    g.shopSel = g.run!.segs.findIndex((s) => s.weaponId === "tesla");
     g.renderShop();
   });
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(1);
+  await page.locator('[data-act="closeBench"]').click();
+  await page.locator('[data-act="openBench"]').click();
+  await page.locator('.station-slot:has([data-weapon="tesla"])').click();
   await page.locator('[data-act="sell"]').click();
+  await page.locator('[data-act="closeBench"]').click();
+  await page.locator('[data-act="openFusion"]').click();
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
   await page.evaluate(() => {
     const g = window.__NS.game;

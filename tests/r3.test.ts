@@ -5,12 +5,13 @@ import { applyEliteShield, isFrontHit, medicAnchor, shielderDamageMul } from "..
 import { consumeBuffer } from "../src/gameplay/r3";
 
 describe("R3 战术敌兵与精英", () => {
-  it("举盾卫与维修无人机按策划数值落地，并在第 5 波进入池", () => {
+  it("举盾卫与维修无人机按策划数值落地，分别在第 6、7 波进入池", () => {
     expect(ENEMY.shielder).toMatchObject({ hp: 110, spd: 68, dmg: 14, r: 20, xp: 4, gold: 0.7 });
     expect(ENEMY.medicDrone).toMatchObject({ hp: 38, spd: 96, dmg: 6, r: 14, xp: 4, gold: 0.65 });
-    expect(enemyPool(3).some(([t]) => t === "shielder")).toBe(false);
-    expect(enemyPool(4).some(([t]) => t === "shielder")).toBe(true);
-    expect(enemyPool(4).some(([t]) => t === "medicDrone")).toBe(true);
+    expect(enemyPool(4).some(([t]) => t === "shielder")).toBe(false);
+    expect(enemyPool(5).some(([t]) => t === "shielder")).toBe(true);
+    expect(enemyPool(5).some(([t]) => t === "medicDrone")).toBe(false);
+    expect(enemyPool(6).some(([t]) => t === "medicDrone")).toBe(true);
   });
 
   it("正面 120 度盾减伤，撞击与爆炸无视盾", () => {

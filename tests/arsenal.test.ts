@@ -71,7 +71,7 @@ describe("武器永久解锁", () => {
         for (const c of draft) if (c.weaponId) expect(pool).toContain(c.weaponId);
         expect(pool).toContain(crateWeapon(unlocked, segs, rng, "blade"));
         const stock = rollShopStock(unlocked, segs, empty, "wave", rng);
-        expect(stock.offers).toHaveLength(Math.min(5, pool.length));
+        expect(stock.offers).toHaveLength(Math.min(3, pool.length));
         expect(new Set(stock.offers).size).toBe(stock.offers.length);
         expect(stock.offers.every((id) => pool.includes(id))).toBe(true);
       }
@@ -93,19 +93,37 @@ describe("武器永久解锁", () => {
       const rng = mulberry32(seed);
       const stock = rollShopStock(BASE_WEAPON_IDS, two, empty, "wave", rng, ["plasma"]);
       expect(stock).toEqual(rollShopStock(BASE_WEAPON_IDS, two, empty, "wave", mulberry32(seed), ["plasma"]));
-      expect(stock.offers).toEqual(expect.arrayContaining(["tesla", "blaster", "shotgun", "plasma"]));
-      const slot = stock.offers.indexOf("blaster");
+      expect(stock.offers).toHaveLength(3);
+      expect(stock.offers).toEqual(expect.arrayContaining(["tesla", "plasma"]));
+      const slot = stock.offers.findIndex(id => id === "blaster" || id === "shotgun");
+      expect(slot).toBeGreaterThanOrEqual(0);
+      const locked = stock.offers[slot];
       stock.locked[slot] = true;
       const rolled = rollShopStock(BASE_WEAPON_IDS, two, stock, "reroll", rng);
       expect(rolled.offers.some((id) => !stock.offers.includes(id))).toBe(true);
-      expect(rolled.offers[slot]).toBe("blaster");
+      expect(rolled.offers[slot]).toBe(locked);
       const next = rollShopStock(BASE_WEAPON_IDS, two, rolled, "wave", rng);
-      expect(next.offers[slot]).toBe("blaster");
+      expect(next.offers[slot]).toBe(locked);
       expect(next.locked[slot]).toBe(true);
-      const maxed = rollShopStock(BASE_WEAPON_IDS, [{ ...starter, weaponLv: 5 }], next, "render", rng);
-      expect(maxed.offers).not.toContain("blaster");
+      const maxed = rollShopStock(BASE_WEAPON_IDS, [{ ...starter, weaponId: locked, weaponLv: 5 }], next, "render", rng);
+      expect(maxed.offers).not.toContain(locked);
       expect(maxed.locked[slot]).toBe(false);
     }
+  });
+
+  it("首波同时解锁两件时保留新武器与已有武器的升级，各次刷新均有变化", () => {
+    const pool: WeaponId[] = [...STARTERS, "flamer", "frost"];
+    const rng = mulberry32(42);
+    let stock = rollShopStock(pool, [starter], empty, "wave", rng, ["flamer", "frost"]);
+    expect(stock.offers.sort()).toEqual(["blaster", "flamer", "frost"]);
+    const seen = new Set(stock.offers);
+    for (let i = 0; i < 20; i++) {
+      const next = rollShopStock(pool, [starter], stock, "reroll", rng);
+      expect(next.offers.some(id => !stock.offers.includes(id))).toBe(true);
+      next.offers.forEach(id => seen.add(id));
+      stock = next;
+    }
+    expect(seen).toEqual(new Set(pool));
   });
 
   it("货架缩短时保留末尾仍有效的锁定，过期和未开放商品一律清除", () => {

@@ -45,7 +45,7 @@ export const CHIPS: Record<ChipId, ChipDef> = {
   ram_siphon: { id: "ram_siphon", name: "战地虹吸芯片", desc: "冲刺撞击每击破 1 名敌人，蛇头回复 5 点生命", group: "ram", color: "#7dff9a" },
   ram_shock: { id: "ram_shock", name: "电磁易伤芯片", desc: "被冲刺撞中的敌人附加易伤 +30%，持续 4 秒", group: "ram", color: "#8af6ff" },
   last_stand: { id: "last_stand", name: "濒死过载芯片", desc: "每波首次遭受致命伤时，蛇头保留 1 点生命，无敌 1.5 秒，武器攻速提升 45% 持续 3 秒", group: "damage", color: "#ff7a22" },
-  heavy_shield: { id: "heavy_shield", name: "重甲护盾芯片", desc: "入手及每波开始时，蛇头获得 30 点护盾，每个重甲节额外提供 10 点，最多 60 点", group: "damage", color: "#4cc9f0" },
+  heavy_shield: { id: "heavy_shield", name: "重甲护盾芯片", desc: "入手及每波开始时，蛇头护盾上限提高 30 点，每个重甲节再加 10 点，总加成最高 60 点", group: "damage", color: "#4cc9f0" },
   auto_nanobot: { id: "auto_nanobot", name: "纳米修复芯片", desc: "每 8 秒自动为蛇头修复 12 点生命", group: "damage", color: "#9dff4a" },
   explode_normal: { id: "explode_normal", name: "反应装甲芯片", desc: "蛇头失血时震退 120 像素内的敌人，造成 85 点基础爆炸伤害，冷却 3 秒", group: "damage", color: "#ff5d78" },
   quick_reboot: { id: "quick_reboot", name: "快速重启芯片", desc: "蛇头失血时，超频齐射和护盾脉冲的剩余冷却各缩短 1.5 秒", group: "damage", color: "#ffe27a" },

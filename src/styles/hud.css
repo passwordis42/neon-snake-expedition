@@ -297,10 +297,18 @@
   .hud-hp .bar { height: 8px; }
   .hud-tr { right: 8px; top: 8px; }
   .minimap { width: auto; height: clamp(38px, var(--safe-height) - 212px, 67px); }
-  .hud-tc { top: 6px; max-width: 34vw; }
+  /* 同协提示可能撑满中栏。为展开的小地图和连击放大动画同时留出宽度。 */
+  .hud-tc { top: 6px; max-width: 34%; }
+  .hud-tc .boss-hud, .hud-tc .banner-line { max-width: 100%; }
+  .hud-tr-main { gap: 8px; }
+  .combo-hud, .combo-hud.combo-gold, .combo-hud.combo-rose { font-size: 26px; }
+  .combo-hud small, .combo-hud .combo-gold { font-size: 11px; }
+  .combo-hud.gold-pulse { transform-origin: right top; }
+  .combo-hud small { display: block; margin: 1px 0 0; }
+  .minimap { max-width: 10vw; object-fit: contain; object-position: right top; }
   .wave-time { font-size: 24px; }
   .wave-time.named { font-size: 20px; }
-  .banner-line { font-size: 18px; padding: 2px 14px; }
+  .banner-line { font-size: clamp(14px, 2.1vw, 18px); letter-spacing: 0.5px; padding: 2px 6px; text-wrap: balance; }
   .hud-bc { bottom: 6px; max-width: 46vw; }
   .segchip { min-height: 42px; flex-basis: 38px; width: 38px; }
   #stick { bottom: 12px; left: 12px; width: 108px; height: 108px; }
@@ -319,6 +327,10 @@
   #ultBtn { right: 82px; bottom: clamp(94px, var(--safe-height) - 162px, 160px); }
 }
 @media (orientation: landscape) and (max-height: 480px) and (max-width: 720px) {
+  .hud-tl { width: min(228px, 32% - 8px); }
+  .hud-tl .hud-hp { grid-column: 1 / -1; }
+  .hud-tl .hud-ult { grid-column: 2; }
+  .hud-tl .hud-label { font-size: 10px; }
   .hud-bc { left: calc(50% - 40px); max-width: calc(100% - 344px); }
 }
 .touch-ui .desk-key, .touch-ui kbd { display: none !important; }
@@ -331,3 +343,15 @@ html.touch-ui .touch-help { display: block; }
 html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
 
 .hud-slot { display: contents; }
+
+.hud-hp .hud-label { white-space: nowrap; }
+.hud-hp .head-shield { margin-left: auto; margin-right: 5px; font-family: var(--font-num), var(--font-sans); }
+.hud-tl .hud-hp .bar.core-shield { height: 6px; margin: 2px 3px 2px 3px; }
+.hud-tl .hud-hp .bar.core-shield > i { background: repeating-linear-gradient(90deg, #62e5ff 0 18px, #27aed9 18px 20px); }
+.hud-tl .hud-hp .core-shield + .bar { height: 9px; }
+@media (max-width: 880px), (max-height: 490px) {
+  .hud-tl .hud-hp .bar.core-shield { height: 4px; }
+  .hud-tl .hud-hp .core-shield + .bar { height: 5px; }
+  .hud-hp .hud-label { gap: 2px; }
+  .hud-hp .head-shield { font-size: 10px; }
+}

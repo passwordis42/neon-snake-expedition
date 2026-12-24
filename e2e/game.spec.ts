@@ -2,6 +2,19 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
+async function openPresets(page: Page) {
+  // 老测试允许直接从第 0 波跳到补给站，编组要首波结束后才开放。
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    if (g.run!.wave === 0) {
+      g.run!.wave = 1;
+      g.renderShop();
+    }
+  });
+  await page.locator('[data-act="openBench"]').click();
+  await page.locator(".preset-details summary").click();
+}
+
 const ART = process.env.PLAYWRIGHT_ARTIFACTS || path.resolve("test-results", "artifacts");
 const EMOJI = /\p{Extended_Pictographic}/u;
 const KEY_WEBP = [
@@ -77,7 +90,7 @@ async function startTouchFight(page: Page) {
   cdpSessions.delete(page);
   await openGame(page);
   await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-  await page.getByRole("button", { name: "开始远征" }).tap();
+  await page.locator(".start-btn").tap();
   await page.getByRole("button", { name: "开始" }).tap();
   await page.waitForTimeout(280);
 }
@@ -158,7 +171,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator(".snake-portrait").first()).toBeVisible();
     await expect(page.locator(".snake-badge svg").first()).toBeVisible();
 
-    const startBtn = page.getByRole("button", { name: "开始远征" });
+    const startBtn = page.locator(".start-btn");
     await expect(startBtn).toBeVisible();
     if (info.project.name === "mobile-portrait") {
       const box = await startBtn.boundingBox();
@@ -277,8 +290,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
       ns.skipToShop();
     });
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await openPresets(page);
     await expect(page.locator(".shop-bands")).toBeVisible();
-    await expect(page.locator(".shop-seg svg").first()).toBeVisible();
+    await expect(page.locator(".shop-seg canvas").first()).toBeVisible();
     if (info.project.name === "desktop") await shot(page, "shop_reorder.png");
 
     const chips = page.locator(".shop-seg[data-idx]");
@@ -286,6 +300,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
       await chips.nth(0).click();
       await chips.nth(1).click();
     }
+    await page.locator('[data-act="closeBench"]').click();
+    await page.locator('[data-act="openService"]').click();
     const repair = page.getByRole("button", { name: /一键修复/ });
     if (await repair.isEnabled()) await repair.click();
 
@@ -321,7 +337,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "战术经济" })).toBeVisible();
     await page.getByRole("button", { name: "返回" }).click();
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(300);
     await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void; grantChip: (id: string) => void } }).__NS.grantChip("ram_breaker"));
@@ -345,6 +361,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await page.locator('[data-act="openService"]').click();
     await expect(page.locator(".chip-strip")).toBeVisible();
 
     await page.evaluate(() => (window as unknown as { __NS: { forceSettle: () => void } }).__NS.forceSettle());
@@ -393,7 +410,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     }, webps);
     for (const p of webps) expect(loaded[p], p).toBe(200);
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(300);
     await page.evaluate(() => (window as unknown as { __NS: { stageCombatShot: () => void } }).__NS.stageCombatShot());
@@ -464,7 +481,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("button", { name: "首领档案" })).toBeVisible();
     await page.getByRole("button", { name: /返回/ }).click();
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(250);
     await page.evaluate(() => (window as unknown as { __NS: { openRouteSelect: () => void } }).__NS.openRouteSelect());
@@ -490,13 +507,15 @@ test.describe("霓虹蛇武装远征 v3", () => {
       ns.skipToShop();
     });
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await openPresets(page);
     await expect(page.getByRole("button", { name: "前锋突击" })).toBeVisible();
     await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
     await expect(page.getByRole("button", { name: "远程炮阵" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "锁定" }).first()).toBeVisible();
     await page.getByRole("button", { name: "均衡推进" }).click();
-    await page.getByRole("button", { name: "锁定" }).first().click();
     if (info.project.name === "desktop") await shot(page, "r4_shop_presets.png");
+    await page.locator('[data-act="closeBench"]').click();
+    await expect(page.getByRole("button", { name: "锁定" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "锁定" }).first().click();
 
     if (info.project.name === "mobile-portrait") {
       await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
@@ -600,7 +619,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator(".snake-portrait")).toHaveCount(5);
     await expect(page.getByRole("button", { name: "成就勋章" })).toBeVisible();
     await expect(page.getByRole("button", { name: "无尽远征" })).toBeVisible();
-    const startBtn = page.getByRole("button", { name: "开始远征" });
+    const startBtn = page.locator(".start-btn");
     await expect(startBtn).toBeVisible();
     if (info.project.name === "mobile-portrait") {
       const box = await startBtn.boundingBox();
@@ -712,7 +731,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       expect(box).toBeTruthy();
       expect(box!.height).toBeGreaterThanOrEqual(120);
     }
-    const startBtn = page.getByRole("button", { name: "开始远征" });
+    const startBtn = page.locator(".start-btn");
     await expect(startBtn).toBeVisible();
     const startBox = await startBtn.boundingBox();
     expect(startBox).toBeTruthy();
@@ -853,7 +872,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator(".snake-card")).toHaveCount(5);
     await expect(page.getByText("一键勾选测试")).toHaveCount(0);
     const cards = page.locator(".snake-card");
-    const startBtn = page.getByRole("button", { name: "开始远征" });
+    const startBtn = page.locator(".start-btn");
     await expect(startBtn).toBeVisible();
     if (info.project.name === "desktop") {
       const actionBox = await page.locator(".menu-actions").boundingBox();
@@ -947,9 +966,11 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await expect(page.locator(".shop-head")).toContainText("金币");
     await expect(page.locator(".shop-head")).toContainText("锁定");
+    await openPresets(page);
     await expect(page.getByRole("button", { name: "前锋突击" })).toBeVisible();
     await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
     await expect(page.getByRole("button", { name: "远程炮阵" })).toBeVisible();
+    await page.locator('[data-act="closeBench"]').click();
     await expect(page.locator(".gold-badge").first()).toBeVisible();
     if (info.project.name === "mobile-portrait") {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -1049,7 +1070,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "desktop") await shot(page, "r8_home_portraits.png");
     if (info.project.name === "mobile-portrait") await shot(page, "r8_home_portraits_mobile.png");
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(250);
 
@@ -1102,7 +1123,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await expect(page.locator(".shop-offer canvas.shop-ico").first()).toBeVisible();
-    await expect(page.locator(".stat-bars").first()).toBeVisible();
+    if (info.project.name === "desktop") await expect(page.locator(".stat-bars").first()).toBeVisible();
     await page.evaluate(() => {
       const ns = (window as unknown as { __NS: { get: () => { run: { wave: number } }; skipToShop: () => void } }).__NS;
       ns.get().run.wave = 5;
@@ -1195,7 +1216,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     });
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(280);
 
@@ -1235,7 +1256,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await page.evaluate(() => (window as unknown as { __NS: { stageShopSynergy: () => void } }).__NS.stageShopSynergy());
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
+    await openPresets(page);
     await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
+    await page.locator('[data-act="closeBench"]').click();
     await expect(page.locator(".gold-badge").first()).toBeVisible();
     await page.evaluate(() => {
       const ns = (window as unknown as { __NS: { game: { run: { wave: number; shopFreeRefresh: number }; renderShop: () => void } } }).__NS;
@@ -1497,7 +1520,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     ]));
     expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(159);
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(240);
 
@@ -1577,7 +1600,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator("#protocolBar")).toContainText("突袭");
     await expect(page.locator("#protocolBar")).toContainText("火力");
     await expect(page.locator("#protocolBar")).toContainText("战术");
-    const startBtn = page.getByRole("button", { name: "开始远征" });
+    const startBtn = page.locator(".start-btn");
     await expect(startBtn).toBeVisible();
     if (info.project.name === "desktop" || info.project.name === "mobile-portrait") {
       const vh = info.project.name === "mobile-portrait" ? 844 : 720;
@@ -1758,7 +1781,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(dailyBox).toBeTruthy();
     await page.getByRole("button", { name: /返回/ }).click();
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(220);
     await page.evaluate(() => (window as unknown as { __NS: { stageBossCombo: () => void } }).__NS.stageBossCombo());
@@ -1870,7 +1893,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     }, webps);
     for (const p of webps) expect(loaded[p], p).toBe(200);
 
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(220);
     await page.keyboard.down("KeyD");
@@ -1942,7 +1965,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     test.skip(info.project.name === "desktop", "仅竖屏与横屏触屏项目");
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await page.getByRole("button", { name: "开始远征" }).tap();
+    await page.locator(".start-btn").tap();
     await page.getByRole("button", { name: "开始" }).tap();
     await page.waitForTimeout(280);
     await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
@@ -2123,7 +2146,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (touch) await startTouchFight(page);
     else {
       await openGame(page);
-      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.locator(".start-btn").click();
       await page.getByRole("button", { name: "开始" }).click();
       await page.waitForTimeout(280);
     }
@@ -2194,7 +2217,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name !== "desktop") await startTouchFight(page);
     else {
       await page.goto("/");
-      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.locator(".start-btn").click();
       await page.getByRole("button", { name: "开始" }).click();
       await page.waitForTimeout(280);
     }
@@ -2264,7 +2287,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (touch) await startTouchFight(page);
     else {
       await openGame(page);
-      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.locator(".start-btn").click();
       await page.getByRole("button", { name: "开始" }).click();
       await page.waitForTimeout(280);
     }
@@ -2334,7 +2357,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (touch) await startTouchFight(page);
     else {
       await openGame(page);
-      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.locator(".start-btn").click();
       await page.getByRole("button", { name: "开始" }).click();
       await page.waitForTimeout(280);
     }
@@ -2434,7 +2457,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await openGame(page);
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(280);
     await page.evaluate(() => {
@@ -2471,7 +2494,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(280);
     await page.evaluate(() => (window as unknown as { __NS: { openLevelUp: () => void } }).__NS.openLevelUp());
@@ -2498,7 +2521,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(200);
     await page.evaluate(() => (window as unknown as { __NS: { stageDefeatSettle: () => void } }).__NS.stageDefeatSettle());
@@ -2527,7 +2550,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
   test("战斗底栏分支角标显示中文简称而不是内部 ID 残片", async ({ page }, info) => {
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await page.getByRole("button", { name: "开始远征" }).click();
+    await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(200);
     await page.evaluate(() => (window as unknown as { __NS: { stageBranchHud: () => void } }).__NS.stageBranchHud());

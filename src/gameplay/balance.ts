@@ -2,7 +2,8 @@ import { BOSSES, isBossWave, waveDuration } from "../config/campaign";
 import { ENEMY, enemyPool, scaleHp } from "../config/enemies";
 import { APPLE } from "../config/movement";
 import { eliteChance } from "../config/r3";
-import { DIRECTOR } from "../config/threat";
+import { encounter } from "../config/encounters";
+import { createDirector, deployment } from "./director";
 import { TUTORIAL } from "../config/r15";
 import { clearReward, coinDropChance, startingGold } from "./economy";
 import { heatMods, shopPriceOf } from "./r4";
@@ -69,11 +70,14 @@ function estimateGold(wave: number, duration: number, boss: boolean, elite: numb
     const base = ENEMY[type].gold;
     return sum + w * ((1 - elite) * coinDropChance(base, wave, false) + elite * coinDropChance(base, wave, true));
   }, 0) / weight;
-  // 以平均节拍和每波约两支小队估算，首波另计教学群和引导金币。
-  const fightTime = duration - (wave === 0 ? TUTORIAL.quietSec : 0);
-  const count = campaignSpawnRate(wave) * fightTime * (boss ? DIRECTOR.bossRate : 1.1)
-    + (boss ? 0 : wave === 0 ? 18 + TUTORIAL.ramPack + 2 : 14);
-  const fixedDrops = boss ? 9 : wave === 0 ? 2 : 0;
+  // 按实际投放节拍估算能及时清怪的场景。小队平均约三名，另计教学群。
+  const director = createDirector();
+  let count = wave === 0 ? TUTORIAL.ramPack + 2 : 0;
+  for (let t = 0.25; t <= duration; t += 0.25) {
+    const beat = deployment(director, wave, t, 0.25);
+    count += campaignSpawnRate(wave) * beat.rate * 0.25 + (beat.squad ? 3 : 0);
+  }
+  const fixedDrops = boss ? 9 : wave === 0 ? TUTORIAL.coins : 0;
   return clearReward(wave, boss, false) + (count * chance + fixedDrops) * 0.6;
 }
 
@@ -82,7 +86,7 @@ export function simulateWave(waveIndex: number): WaveSim {
   const boss = isBossWave(waveIndex);
   const elite = eliteChance(waveIndex);
   const avgHp = avgEnemyHp(waveIndex) * (1 + elite * 1.4);
-  const concurrent = Math.min(90, 7 + waveIndex * 1.35);
+  const concurrent = Math.min(encounter(waveIndex).max, 7 + waveIndex * 1.35);
   let totalHp = concurrent * avgHp;
   if (boss) {
     const kind = Math.min(4, Math.floor(waveIndex / 5));

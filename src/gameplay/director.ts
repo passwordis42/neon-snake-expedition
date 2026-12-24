@@ -1,5 +1,8 @@
 /** 刷怪导演：每波在蓄势、高潮、缓和之间循环，高潮时投放成队敌人。 */
 
+import { isBossWave } from "../config/campaign";
+import { TUTORIAL } from "../config/r15";
+import { encounter } from "../config/encounters";
 import { DIRECTOR, SQUADS, type BeatId, type Formation, type SquadDef } from "../config/threat";
 
 export interface DirectorState {
@@ -7,10 +10,11 @@ export interface DirectorState {
   t: number;
   loop: number;
   lastSquad: string;
+  opening: boolean;
 }
 
 export function createDirector(): DirectorState {
-  return { beat: "calm", t: DIRECTOR.beats.calm.dur, loop: 0, lastSquad: "" };
+  return { beat: "calm", t: DIRECTOR.beats.calm.dur, loop: 0, lastSquad: "", opening: true };
 }
 
 export function tickDirector(s: DirectorState, dt: number): { rate: number; squad: boolean } {
@@ -27,7 +31,8 @@ export function tickDirector(s: DirectorState, dt: number): { rate: number; squa
 }
 
 export function pickSquad(wave: number, last: string, rng: () => number): SquadDef {
-  const pool = SQUADS.filter((q) => wave >= q.from && q.id !== last);
+  const { foes } = encounter(wave);
+  const pool = SQUADS.filter((q) => wave >= q.from && q.id !== last && q.members.every(([type]) => foes[type] > 0));
   let r = rng() * pool.reduce((a, q) => a + q.weight, 0);
   for (const q of pool) if ((r -= q.weight) <= 0) return q;
   return pool[pool.length - 1] || SQUADS[0];
@@ -39,9 +44,20 @@ export function squadSpots(form: Formation, n: number, angle0: number, rng: () =
   const side = angle0 + (rng() - 0.5) * 1.6;
   return Array.from({ length: n }, (_, i) => {
     const k = n > 1 ? i / (n - 1) - 0.5 : 0;
-    if (form === "ring") return { a: angle0 + (i / n) * Math.PI * 2, d: d0 + rng() * 30 };
+    if (form === "ring") return { a: side + k * Math.PI * 0.8, d: d0 + rng() * 30 };
     if (form === "pincer") return { a: angle0 + (i % 2 ? 1 : -1) * (1.25 + Math.floor(i / 2) * 0.13), d: d0 + rng() * (d1 - d0) };
     if (form === "line") return { a: side + k * 0.9, d: d1 };
     return { a: side + k * 0.55, d: d0 + Math.abs(k) * 150 };
   });
+}
+
+/** 教学演示时暂停散兵，首领出场也有完整的观察窗口。暂停不积压下一批。 */
+export function deployment(s: DirectorState, wave: number, time: number, dt: number): { rate: number; squad: boolean } {
+  const beat = tickDirector(s, dt);
+  if (isBossWave(wave)) return { rate: s.beat === "calm" || s.beat === "relief" ? 0 : DIRECTOR.bossRate, squad: false };
+  if (wave === 0) {
+    if (time < TUTORIAL.quietSec || Math.abs(time - TUTORIAL.coilAt) < 2) return { rate: 0, squad: false };
+    if (s.loop <= 1) return { rate: Math.min(beat.rate, 0.8), squad: false };
+  }
+  return beat;
 }

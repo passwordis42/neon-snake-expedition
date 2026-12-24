@@ -1,3 +1,5 @@
+import { encounter } from "./encounters";
+
 export interface EnemyDef {
   name: string;
   hp: number;
@@ -32,20 +34,7 @@ export const ENEMY: Record<string, EnemyDef> = {
 };
 
 export function enemyPool(wave: number): [string, number][] {
-  const p: [string, number][] = [["grunt", 10]];
-  if (wave >= 1) p.push(["runner", 6]);
-  if (wave >= 2) p.push(["shooter", 4]);
-  if (wave >= 3) p.push(["splitter", 4]);
-  if (wave >= 4) p.push(["shielder", 3], ["medicDrone", 2]);
-  if (wave >= 3) p.push(["leech", 2]);
-  if (wave >= 5) p.push(["tank", 3], ["mortar", 2]);
-  if (wave >= 6) p.push(["bomber", 4]);
-  if (wave >= 7) p.push(["ghost", 4], ["elite_commander", 1], ["jammer", 2]);
-  if (wave >= 8) p.push(["charger", 3]);
-  if (wave >= 10) p.push(["summoner", 2]);
-  if (wave >= 12) p.push(["sniperE", 3]);
-  if (wave >= 13) p.push(["worm", 2]);
-  return p;
+  return Object.entries(encounter(wave).foes);
 }
 
 export { scaleHpR5 as scaleHp, scaleDmgR5 as scaleDmg } from "../gameplay/r5";
