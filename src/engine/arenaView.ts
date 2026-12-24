@@ -22,6 +22,8 @@ const LIGHT_SCALE = 1 / 8;
 const RAIL = 6;
 /** 场外边框宽度 */
 const BAND = 90;
+/** 触屏镜头会越过边框，外面再续一圈同款金属板；单独画，不撑大底图贴图 */
+const APRON = 340;
 
 interface Rail {
   x0: number;
@@ -101,13 +103,16 @@ function liftTile(img: CanvasImageSource, lift: number): Texture {
 
 export class ArenaView {
   readonly root = new Container();
+  readonly apron = new Graphics();
   private readonly ground = new Sprite(Texture.EMPTY);
   private baked: RenderTexture | null = null;
   private chapter = -1;
 
   constructor() {
     this.ground.position.set(-BAND, -BAND);
-    this.root.addChild(this.ground);
+    this.paintApron();
+    this.apron.visible = false;
+    this.root.addChild(this.apron, this.ground);
   }
 
   build(renderer: Renderer, chapter: number, tile: CanvasImageSource | null, fallback: Texture, station: { x: number; y: number }): void {
@@ -137,6 +142,20 @@ export class ArenaView {
 
   invalidate(): void {
     this.chapter = -1;
+  }
+
+  private paintApron(): void {
+    const { width: W, height: H } = ARENA;
+    const g = this.apron;
+    const deep = APRON - BAND;
+    g.rect(-APRON, -APRON, W + APRON * 2, deep).rect(-APRON, H + BAND, W + APRON * 2, deep);
+    g.rect(-APRON, -BAND, deep, H + BAND * 2).rect(W + BAND, -BAND, deep, H + BAND * 2).fill({ color: 0x0c0e18 });
+    [0.8, 0.55, 0.3].forEach((alpha, i) => {
+      const off = 98 + i * 72;
+      for (let x = 0; x < W; x += 120) g.rect(x + 8, -off - 36, 104, 36).rect(x + 8, H + off, 104, 36);
+      for (let y = 0; y < H; y += 120) g.rect(-off - 36, y + 8, 36, 104).rect(W + off, y + 8, 36, 104);
+      g.fill({ color: 0x1b2030, alpha });
+    });
   }
 
   private paintGround(p: ArenaPalette, rails: Rail[], station: { x: number; y: number }): Container {

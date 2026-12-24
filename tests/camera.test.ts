@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { ARENA } from "../src/config/movement";
+import { NO_PAD, clampCamera, touchCameraPad, type ScreenBox } from "../src/gameplay/camera";
+
+const box = (left: number, top: number, w: number, h: number): ScreenBox => ({ left, top, right: left + w, bottom: top + h });
+
+describe("镜头边界", () => {
+  it("没有触屏控件时，镜头正好停在场地边缘", () => {
+    const low = clampCamera(-999, -999, 1280, 720, 1.125, NO_PAD);
+    const high = clampCamera(9999, 9999, 1280, 720, 1.125, NO_PAD);
+    expect(low.x).toBeCloseTo(1280 / 2.25);
+    expect(low.y).toBeCloseTo(720 / 2.25);
+    expect(high.x).toBeCloseTo(ARENA.width - 1280 / 2.25);
+    expect(high.y).toBeCloseTo(ARENA.height - 720 / 2.25);
+  });
+
+  it("竖屏只在底部让位，场地下沿停在最高的控件上方", () => {
+    const pad = touchCameraPad(390, 844, box(16, 724, 104, 104), [box(186, 706, 56, 56), box(318, 772, 56, 56)], box(105, 644, 180, 44));
+    expect(pad).toEqual({ left: 0, right: 0, bottom: 200 });
+    const cam = clampCamera(1800, 9999, 390, 844, 0.92, pad);
+    expect((ARENA.height - cam.y) * 0.92 + 422).toBeCloseTo(644);
+    expect(clampCamera(1800, 1200, 390, 844, 0.92, pad)).toEqual({ x: 1800, y: 1200 });
+  });
+
+  it("横屏从左右两侧让位，底部只让蛇节条；没有蛇节条也不出错", () => {
+    const stick = box(12, 270, 108, 108);
+    const buttons = [box(640, 238, 56, 56), box(782, 322, 56, 56)];
+    const pad = touchCameraPad(844, 390, stick, buttons, box(300, 342, 200, 42));
+    expect(pad).toEqual({ left: 120, right: 204, bottom: 48 });
+    const cam = clampCamera(9999, 1200, 844, 390, 0.92, pad);
+    expect((ARENA.width - cam.x) * 0.92 + 422).toBeCloseTo(640);
+    expect(touchCameraPad(844, 390, stick, buttons, null).bottom).toBe(0);
+  });
+});

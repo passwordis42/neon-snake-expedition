@@ -169,6 +169,7 @@ import {
 import { DASH_GHOST, FUSION_SHOW, MAGNETIC_FIELD, R11_MUTATORS, type R11MutatorId } from "../config/r11";
 import { PROTOCOLS, PROTOCOL_IDS, WEATHER, type ProtocolId } from "../config/r12";
 import { CTRL_HELP, TURN_FEEL_HINT, V10_RETICLE } from "../config/r13";
+import { NO_PAD, clampCamera, touchCameraPad } from "../gameplay/camera";
 import { isTouchUiHint } from "../gameplay/r13";
 import { PROTOCOL_BRIEF, R14_TOAST } from "../config/r14";
 import {
@@ -715,6 +716,8 @@ export class Game {
   ghosts: { x: number; y: number; t: number }[] = [];
   lava: { x: number; y: number; t: number }[] = [];
   cam = { x: ARENA.width / 2, y: ARENA.height / 2 };
+  camPad = NO_PAD;
+  camPadStale = true;
   time = 0;
   waveT = 0;
   waveDur = 40;
@@ -955,6 +958,7 @@ export class Game {
     this.viewH = window.innerHeight;
     this.zoom = Math.max(0.92, Math.min(1.45, Math.min(this.viewW / 980, this.viewH / 640)));
     document.documentElement.classList.toggle("touch-ui", this.isTouchUi());
+    this.camPadStale = true;
     try {
       this.app.renderer.resize(this.viewW, this.viewH);
     } catch {
@@ -1413,10 +1417,7 @@ export class Game {
     const k = 1 - Math.exp(-dt * MOVE.cameraLerp);
     this.cam.x += (head.x + Math.cos(R.heading) * lead - this.cam.x) * k;
     this.cam.y += (head.y + Math.sin(R.heading) * lead - this.cam.y) * k;
-    const halfW = this.viewW / (2 * this.zoom);
-    const halfH = this.viewH / (2 * this.zoom);
-    this.cam.x = clamp(this.cam.x, halfW, ARENA.width - halfW);
-    this.cam.y = clamp(this.cam.y, halfH, ARENA.height - halfH);
+    Object.assign(this.cam, clampCamera(this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom, this.camPad));
     for (const s of R.segs) {
       s.invuln = Math.max(0, s.invuln - dt);
       s.flash = Math.max(0, (s.flash || 0) - dt);
@@ -4223,7 +4224,19 @@ export class Game {
     const show = this.isTouchUi() && this.state === "play" && !overlayOpen && !$("hud").classList.contains("hidden");
     const wasHidden = touch.classList.contains("hidden");
     touch.classList.toggle("hidden", !show);
+    if (show && wasHidden) this.camPadStale = true;
     if (!show && !wasHidden) this.clearCombatInput();
+  }
+
+  /** 控件的位置和尺寸由样式决定，直接量；只在控件出现或屏幕尺寸变化后量一次。 */
+  syncCameraPad(): void {
+    const touch = this.isTouchUi();
+    if (!this.camPadStale || (touch && document.getElementById("touch")?.classList.contains("hidden"))) return;
+    this.camPadStale = false;
+    const buttons = [...document.querySelectorAll("#skillArc button")].map((b) => b.getBoundingClientRect());
+    const strip = document.querySelector(".segstrip")?.getBoundingClientRect() ?? null;
+    this.camPad = touch ? touchCameraPad(this.viewW, this.viewH, $("stick").getBoundingClientRect(), buttons, strip) : NO_PAD;
+    this.arenaView.apron.visible = touch;
   }
 
   armOverlayClickSuppress(): void {
@@ -5624,6 +5637,7 @@ export class Game {
     this.syncRestNextBtn();
     this.syncTouchSkillReady();
     this.dockHudChrome();
+    this.syncCameraPad();
   }
 
   /** HUD 骨架只建一次，之后各区块单独更新 */
@@ -5702,7 +5716,11 @@ export class Game {
     ctx.fillStyle = "#3dffd0";
     for (const s of this.run.segs) ctx.fillRect(s.x * kx, s.y * ky, 2, 2);
     ctx.strokeStyle = "#ffffff";
-    ctx.strokeRect((this.cam.x - this.viewW / (2 * this.zoom)) * kx, (this.cam.y - this.viewH / (2 * this.zoom)) * ky, (this.viewW / this.zoom) * kx, (this.viewH / this.zoom) * ky);
+    const hw = this.viewW / (2 * this.zoom);
+    const hh = this.viewH / (2 * this.zoom);
+    const x0 = Math.max(0, this.cam.x - hw);
+    const y0 = Math.max(0, this.cam.y - hh);
+    ctx.strokeRect(x0 * kx, y0 * ky, (Math.min(ARENA.width, this.cam.x + hw) - x0) * kx, (Math.min(ARENA.height, this.cam.y + hh) - y0) * ky);
   }
 
   spawnVfx(key: string, x: number, y: number, size: number, life: number): void {

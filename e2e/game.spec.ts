@@ -2188,6 +2188,76 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(errors).toEqual([]);
   });
 
+  test("场地下沿盘踞时，蛇头和整个护盾不被控件挡住", async ({ page }, info) => {
+    const touch = info.project.name !== "desktop";
+    if (touch) await startTouchFight(page);
+    else {
+      await openGame(page);
+      await page.getByRole("button", { name: "开始远征" }).click();
+      await page.getByRole("button", { name: "开始" }).click();
+      await page.waitForTimeout(280);
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __NS: { game: { camPadStale: boolean } } }).__NS.game.camPadStale)).toBe(false);
+    for (const x of [48, 1800, 3552]) {
+      const seen = await page.evaluate((x) => {
+        type Seg = { x: number; y: number; hp: number; maxHp: number };
+        const g = (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game as unknown as {
+          run: { segs: Seg[]; heading: number };
+          trail: { reset: (x: number, y: number) => void };
+          terrain: { walls: object[] };
+          hazards: object[];
+          enemies: object[];
+          bullets: object[];
+          cam: { x: number; y: number };
+          camPad: { left: number; right: number; bottom: number };
+          coil: { r: number; s: { phase: string; hp: number; cd: number } };
+          input: { coiling: boolean; coilBy: string };
+          viewW: number;
+          viewH: number;
+          zoom: number;
+          addNormal: () => void;
+          syncBody: () => void;
+          updatePlay: (dt: number) => void;
+        };
+        while (g.run.segs.length < 28) g.addNormal();
+        g.terrain.walls = [];
+        g.hazards = [];
+        const h = g.run.segs[0];
+        h.x = x;
+        h.y = 2352;
+        g.run.heading = Math.PI / 2;
+        g.trail.reset(h.x, h.y);
+        g.syncBody();
+        g.coil.s.hp = 1;
+        g.coil.s.cd = 0;
+        g.input.coilBy = "key";
+        g.input.coiling = true;
+        for (let i = 0; i < 100; i++) {
+          g.enemies = [];
+          g.bullets = [];
+          g.updatePlay(1 / 60);
+        }
+        const phase = g.coil.s.phase;
+        const cx = (h.x - g.cam.x) * g.zoom + g.viewW / 2;
+        const cy = (h.y - g.cam.y) * g.zoom + g.viewH / 2;
+        const r = g.coil.r * g.zoom;
+        const covered = [...document.querySelectorAll("#stick, #skillArc button, .segstrip")]
+          .filter((el) => {
+            const b = el.getBoundingClientRect();
+            return b.width > 0 && Math.hypot(Math.max(b.left - cx, 0, cx - b.right), Math.max(b.top - cy, 0, cy - b.bottom)) < r;
+          })
+          .map((el) => el.id || el.className);
+        g.input.coiling = false;
+        for (let i = 0; i < 60; i++) g.updatePlay(1 / 60);
+        return { phase, covered, onScreen: cx - r >= 0 && cx + r <= g.viewW && cy - r >= 0 && cy + r <= g.viewH, pad: g.camPad };
+      }, x);
+      expect(seen.phase).toBe("hold");
+      expect(seen.onScreen).toBe(true);
+      if (touch) expect(seen.covered, `x=${x}`).toEqual([]);
+      else expect(seen.pad).toEqual({ left: 0, right: 0, bottom: 0 });
+    }
+  });
+
   test("芯片集齐后地雷击杀首领，画面不会卡死", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     const errors: string[] = [];
