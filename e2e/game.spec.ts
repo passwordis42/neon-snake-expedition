@@ -41,6 +41,12 @@ async function boxOf(page: Page, sel: string) {
   }, sel);
 }
 
+/** 菜单比渲染器先出现，测试要用调试接口，等它就绪再往下走 */
+async function openGame(page: Page) {
+  await page.goto("/");
+  await page.waitForFunction(() => !!(window as unknown as { __NS?: unknown }).__NS);
+}
+
 async function waitAssets(page: Page) {
   await page.waitForFunction(() => (window as unknown as { __NS?: { assetsReady?: () => boolean } }).__NS?.assetsReady?.() === true);
 }
@@ -69,7 +75,7 @@ async function startTouchFight(page: Page) {
   const prev = cdpSessions.get(page);
   if (prev) await prev.detach().catch(() => undefined);
   cdpSessions.delete(page);
-  await page.goto("/");
+  await openGame(page);
   await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
   await page.getByRole("button", { name: "开始远征" }).tap();
   await page.getByRole("button", { name: "开始" }).tap();
@@ -145,7 +151,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       );
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".snake-cards").getByText("霓虹零号机", { exact: true })).toBeVisible();
     await expect(page.locator(".snake-cards").getByText("熔核霸王", { exact: true })).toBeVisible();
@@ -300,7 +306,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     if (info.project.name === "mobile-portrait") {
       await expect(page.locator("#snakeSummary")).toBeVisible();
@@ -364,7 +370,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     if (info.project.name === "desktop") {
       await expect(page.getByText("Space/Shift 冲刺，Q 超频齐射，E 护盾脉冲，R/右键 大招")).toBeVisible();
@@ -433,7 +439,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".heat-capsule")).toBeVisible();
     await expect(page.locator(".heat-capsule")).toContainText("Heat 0");
@@ -588,7 +594,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       );
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".title-emblem")).toBeVisible();
     await expect(page.locator(".snake-portrait")).toHaveCount(5);
@@ -695,7 +701,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".snake-card")).toHaveCount(5);
     await expect(page.getByText("一键勾选测试")).toHaveCount(0);
@@ -842,7 +848,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".snake-card")).toHaveCount(5);
     await expect(page.getByText("一键勾选测试")).toHaveCount(0);
@@ -1001,7 +1007,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".snake-portrait")).toHaveCount(5);
     await page.waitForFunction(() => [...document.querySelectorAll("img")].every((img) => img.complete && img.naturalWidth > 0));
@@ -1187,7 +1193,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       localStorage.removeItem("neonSnakeArmed_v3");
       localStorage.removeItem("neonSnakeArmed_v2");
     });
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -1344,7 +1350,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.getByRole("button", { name: "每日挑战" })).toBeVisible();
     await expect(page.locator(".daily-entry img")).toBeVisible();
@@ -1459,7 +1465,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
 
     const v9 = [
@@ -1564,7 +1570,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator("#protocolBar .protocol-cap")).toHaveCount(4);
     await expect(page.locator("#protocolBar")).toContainText("标准");
@@ -1685,7 +1691,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator("#protocolBar .protocol-ico")).toHaveCount(4);
     if (info.project.name === "desktop" || info.project.name === "mobile-portrait") {
@@ -1825,7 +1831,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
     });
 
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".snake-role").first()).toBeVisible();
     await expect(page.locator("#protocolBrief")).toBeVisible();
@@ -1934,7 +1940,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
   test("R16 触屏点选升级卡生效", async ({ page }, info) => {
     test.skip(info.project.name === "desktop", "仅竖屏与横屏触屏项目");
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await page.getByRole("button", { name: "开始远征" }).tap();
     await page.getByRole("button", { name: "开始" }).tap();
@@ -2116,7 +2122,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     const phase = () => rig((g) => g.coil.s.phase);
     if (touch) await startTouchFight(page);
     else {
-      await page.goto("/");
+      await openGame(page);
       await page.getByRole("button", { name: "开始远征" }).click();
       await page.getByRole("button", { name: "开始" }).click();
       await page.waitForTimeout(280);
@@ -2186,7 +2192,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     const touch = info.project.name !== "desktop";
     if (touch) await startTouchFight(page);
     else {
-      await page.goto("/");
+      await openGame(page);
       await page.getByRole("button", { name: "开始远征" }).click();
       await page.getByRole("button", { name: "开始" }).click();
       await page.waitForTimeout(280);
@@ -2256,7 +2262,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("/");
+    await openGame(page);
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
     await page.waitForTimeout(280);
@@ -2292,7 +2298,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
   test("R16.1 桌面鼠标点击与键盘 1/2/3 仍可选卡", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "仅桌面项目");
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -2319,7 +2325,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
   test("竖屏结算页滑到底后构筑速览最后一行不被吸底按钮遮挡", async ({ page }, info) => {
     test.skip(info.project.name !== "mobile-portrait", "仅竖屏 390×844");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -2348,7 +2354,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
   });
 
   test("战斗底栏分支角标显示中文简称而不是内部 ID 残片", async ({ page }, info) => {
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await page.getByRole("button", { name: "开始远征" }).click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -2364,7 +2370,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
   });
 
   test("标题页操作提示：桌面键鼠与手机摇杆分流", async ({ page }, info) => {
-    await page.goto("/");
+    await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     const help = page.locator(".menu-help").filter({ visible: true });
     if (info.project.name === "desktop") {
