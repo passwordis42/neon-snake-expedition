@@ -65,10 +65,10 @@ describe("R9 战区权重、Combo 经济、电磁风暴与五系配对", () => {
     expect(snakeBalanceReport().ratio).toBeLessThanOrEqual(1.25);
   });
 
-  it("电磁风暴存活奖励 65 金并全蛇恢复 15% 生命", () => {
-    expect(EVENT_RULES.empGold).toBe(65);
+  it("电磁风暴存活奖励 10 金并全蛇恢复 15% 生命", () => {
+    expect(EVENT_RULES.empGold).toBe(10);
     expect(EVENT_RULES.empHeal).toBe(0.15);
-    expect(EVENTS.emp_storm.desc).toContain("65");
+    expect(EVENTS.emp_storm.desc).toContain("10");
     expect(EVENTS.emp_storm.desc).toContain("15%");
     const segs = [
       { hp: 50, maxHp: 100 },

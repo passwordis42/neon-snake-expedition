@@ -424,7 +424,7 @@ export function inspectWeaponCard(input: {
 
 export function inspectChipCard(id: ChipId): { name: string; group: string; desc: string } {
   const c = CHIPS[id];
-  const group = c.group === "ram" ? "冲撞系" : c.group === "damage" ? "战损护阵系" : c.group === "subgun" ? "副炮与融合系" : "经济与战术系";
+  const group = c.group === "ram" ? "冲撞系" : c.group === "damage" ? "核心防御系" : c.group === "subgun" ? "副炮与融合系" : "经济与战术系";
   return { name: c.name, group, desc: c.desc };
 }
 

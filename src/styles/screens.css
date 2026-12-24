@@ -5,7 +5,7 @@
 .wave-copy { font-size: 16px; }
 .arsenal-notice { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .arsenal-notice b { color: var(--acid); }
-.wave-intro .arsenal-notice { justify-content: center; }
+.wave-intro .arsenal-notice, .route-panel .arsenal-notice { justify-content: center; }
 .wave-go { --cut: 16px; min-width: 240px; min-height: 60px; font: 400 32px/1 var(--font-display); letter-spacing: 6px; }
 
 /* 抽卡：升级、芯片、分支、战区 */
@@ -286,7 +286,11 @@
   .lv-ico-frame svg { width: 42px; height: 42px; }
   .lv-card .nm, .chip-card .nm, .branch-card .nm { font-size: 24px; }
   .lv-card .ds, .chip-card .ds, .branch-card .ds { font-size: 13px; line-height: 1.35; }
-  .route-card { width: 280px; padding-bottom: 8px; gap: 4px; }
+  .route-panel > .sub:not(.arsenal-notice) { display: none; }
+  .route-panel .arsenal-notice { font-size: 13px; margin: 4px 0; }
+  .route-panel .cards { margin: 6px 0; gap: 10px; }
+  .route-card { width: min(310px, 50% - 5px); padding-bottom: 8px; gap: 4px; }
+  .route-banner { height: clamp(50px, var(--safe-height) - 190px, 160px); aspect-ratio: auto; }
   .route-banner-title { font-size: 24px; }
-  .route-card .ds { font-size: 13px; }
+  .route-card .ds { font-size: 13px; line-height: 1.3; padding-inline: 10px; }
 }

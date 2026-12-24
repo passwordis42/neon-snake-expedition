@@ -1,6 +1,6 @@
-/** 策划案 v1.0：每节独立血量、战损与融合 */
+/** 仅蛇头承伤，装备节保留装配与融合属性 */
 
-export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate";
+export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate" | "support";
 
 export const SEG = {
   head: { hp: 180, radius: 22, invuln: 0.45, armor: 0 },

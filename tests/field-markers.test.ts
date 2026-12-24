@@ -27,6 +27,8 @@ describe("战场交互提示", () => {
     g.altars = [{ x: 1000, y: 500, life: 10 }, { x: 900, y: 500, life: 0 }];
     g.repairPad = { x: 570, y: 500 };
     expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["芯片", "黄金宝库入口", "神秘祭坛", "修复站"].sort());
+    g.phase = "return";
+    expect(planFieldMarkers(g).find((m) => m.kind === "supply")?.text).toBe("到站选区");
     g.phase = "rest";
     g.repairPad = null;
     g.liveEvent = createEvent("orbital_drop", 710, 300);

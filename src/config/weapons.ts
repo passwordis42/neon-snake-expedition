@@ -76,7 +76,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   boomerang: { id: "boomerang", name: "回旋镖", tag: "pierce", school: "pierce", fx: "boomerang", dmg: 22, cd: 1.18, range: 290, desc: "飞出折返双段穿透", color: "#e0a36a" },
   poison: { id: "poison", name: "剧毒瓶", tag: "element", school: "element", fx: "poison", dmg: 18, cd: 1.55, range: 310, desc: "投掷后留持续毒区", color: "#9dff4a" },
   plasma: { id: "plasma", name: "等离子球", tag: "kinetic", school: "kinetic", fx: "plasma", dmg: 34, cd: 1.75, range: 400, desc: "慢速巨型能量球持续碾压", color: "#e070ff" },
-  shockwave: { id: "shockwave", name: "震荡波", tag: "blast", school: "blast", fx: "shock", dmg: 34, cd: 1.9, range: 115, desc: "环形击退，保护武器节", color: "#ffe27a", melee: true },
+  shockwave: { id: "shockwave", name: "震荡波", tag: "blast", school: "blast", fx: "shock", dmg: 34, cd: 1.9, range: 115, desc: "以本节为中心，击退周围敌人", color: "#ffe27a", melee: true },
   stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 36, cd: 0.12, range: 480, desc: "双管高速齐射，穿透弹命中后连锁电击 2 个目标", color: "#c8fbff", evo: true },
   dragon: { id: "dragon", name: "龙息炮", tag: "melee", school: "melee", fx: "fire", dmg: 76, cd: 0.68, range: 330, desc: "扇形喷出 6 枚爆裂火球，落点留下燃烧带", color: "#ff8a2a", evo: true, melee: true },
   zero: { id: "zero", name: "绝对零度", tag: "element", school: "element", fx: "frost", dmg: 320, cd: 0.94, range: 600, desc: "三道冰晶光束贯穿，冻结普通敌人 1.5 秒", color: "#d8fbff", evo: true },

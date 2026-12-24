@@ -14,12 +14,16 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.app.ticker.stop();
+    // 全配方的战斗回归使用已完成武器目标的存档。
+    Object.assign(g.save.data.stats, { bestWave: 20, kills: 1200 });
+    g.save.data.achievements.flawless_wave.unlocked = true;
+    g.save.data.achievements.armor_break.unlocked = true;
     g.startRun();
     g.startWave();
   });
 });
 
-test("图鉴直接展示七套配方与前后效果", async ({ page }) => {
+test("解锁全部基础武器后图鉴展示七套配方与前后效果", async ({ page }) => {
   await page.evaluate(() => window.__NS.game.togglePause());
   await page.locator('.pause-panel [data-act="codex"]').click();
   await page.locator('[data-act="codexTab"][data-arg="triads"]').click();

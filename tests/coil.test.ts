@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COIL, STRIKE } from "../src/config/coil";
 import { ARENA, MOVE } from "../src/config/movement";
-import type { SegKind } from "../src/config/segments";
+import { SEG, type SegKind } from "../src/config/segments";
 import { coilReach, createRig, moveStrike } from "../src/engine/coilControl";
 import type { Game } from "../src/engine/Game";
-import { absorb, blocksCharge, buildSpiral, cancelCoil, carveLane, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, strikeDamage, strikeDistance, strikeStep, tickCoil, type CoilEvent, type CoilState } from "../src/gameplay/coil";
+import { absorb, blocksCharge, buildSpiral, cancelCoil, carveLane, chargeLevel, createCoil, gatherPose, lengthMul, shieldUp, strikeDamage, strikeDistance, strikeSpan, strikeStep, tickCoil, type CoilEvent, type CoilState } from "../src/gameplay/coil";
 import { followOffsets, PathTrail, sampleBody } from "../src/gameplay/path";
 import { emptyTerrain, pushOutOfWalls } from "../src/gameplay/terrain";
 
@@ -151,13 +151,31 @@ describe("盘踞几何", () => {
 });
 
 describe("蓄力出击", () => {
-  it("相同蓄力下长蛇冲得更远，按不含蛇头的节数计算，超长蛇封顶", () => {
+  it("相同蓄力下长蛇冲得更远，超过 24 节后仍随身长增长", () => {
     for (const charge of [0, 0.2, 1]) {
       expect(strikeDistance(charge, 3)).toBeLessThan(strikeDistance(charge, 8));
       expect(strikeDistance(charge, 8)).toBeLessThan(strikeDistance(charge, 24));
-      expect(strikeDistance(charge, 24)).toBeCloseTo(strikeDistance(charge, 99));
+      expect(strikeDistance(charge, 24)).toBeLessThan(strikeDistance(charge, 99));
     }
-    expect(strikeDistance(1, 8)).toBeCloseTo(450);
+    expect(strikeDistance(0, 8)).toBeCloseTo(368);
+    expect(strikeDistance(1, 8)).toBeCloseTo(752.32);
+  });
+
+  it.each([0, 1, 3, 8, 24, 28, 40])("%i 节混装，最低蓄力也能把蛇尾完全带过起点", (count) => {
+    const body = Array.from({ length: count + 1 }, (_, i) => {
+      const kind: SegKind = i ? i % 2 ? "weapon" : "ultimate" : "head";
+      return { kind, radius: SEG[kind].radius };
+    });
+    const offsets = followOffsets(body.map(s => s.kind));
+    const length = offsets.at(-1)! + body.at(-1)!.radius + body[0].radius;
+    expect(strikeSpan(body)).toBe(length);
+    const c = createCoil();
+    run(c, true, 0.4);
+    c.charge = 0;
+    expect(tickCoil(c, false, DT, body)).toBe("strike");
+    expect(c.strikeLeft).toBe(length + STRIKE.clearance);
+    expect(strikeDistance(0.2, body)).toBeGreaterThan(c.strikeLeft);
+    expect(strikeDistance(1, body)).toBeGreaterThan(strikeDistance(0.2, body));
   });
 
   it.each([30, 60, 120])("%i 帧下同一落点，速度逐帧下降并衔接常速", (fps) => {
@@ -197,7 +215,7 @@ describe("蓄力出击", () => {
       if (mode === "edge") coil.aim = Math.PI / 4;
       const bursts: number[] = [];
       const g = {
-        coil, terrain, run: { segs: [h, ...Array(8)], wave: 1 },
+        coil, terrain, run: { segs: [h, ...Array(8).fill({ kind: "normal", radius: SEG.normal.radius })], wave: 1 },
         enemies: [], bossParts: [], trail: new PathTrail(),
         fxs: { ring() {} }, dmgMul: () => 1, protocolMods: () => ({ dmgAdd: 0 }),
         explode: (x: number) => bursts.push(x),
@@ -222,7 +240,7 @@ describe("蓄力出击", () => {
       expect(coil.s.phase).toBe("idle");
       expect(bursts).toHaveLength(1);
       expect(Math.abs(bursts[0] - expected)).toBeLessThan(0.5);
-      expect(h.x).toBeCloseTo(mode === "edge" ? ARENA.width - ARENA.margin : mode === "rock" ? wall.x - h.radius : 950, 6);
+      expect(h.x).toBeCloseTo(mode === "edge" ? ARENA.width - ARENA.margin : mode === "rock" ? wall.x - h.radius : 500 + strikeDistance(1, 8), 6);
     }
   });
 

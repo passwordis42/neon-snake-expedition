@@ -116,8 +116,8 @@ describe("R11 精英突变、赏金合约、擦弹与平衡", () => {
     expect(BOUNTY.duration).toBe(20);
     const b = createBounty(1, () => 0);
     expect(b.max).toBe(20);
-    expect(b.gold).toBeGreaterThanOrEqual(45);
-    expect(b.gold).toBeLessThanOrEqual(70);
+    expect(b.gold).toBeGreaterThanOrEqual(6);
+    expect(b.gold).toBeLessThanOrEqual(10);
     expect(b.souls).toBeGreaterThanOrEqual(15);
     expect(b.souls).toBeLessThanOrEqual(25);
     const mid = tickBounty(b, 5);

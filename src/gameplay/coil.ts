@@ -1,9 +1,10 @@
 /** 盘踞护盾与蓄力出击的状态机和几何，不依赖引擎。 */
 
 import { COIL, STRIKE } from "../config/coil";
-import type { SegKind } from "../config/segments";
+import { TRAIL } from "../config/movement";
+import { SEG, type SegKind } from "../config/segments";
 import { angDiff, clamp } from "./math";
-import { followOffsets, PathTrail } from "./path";
+import { followOffsets, gapFor, PathTrail } from "./path";
 
 export type CoilPhase = "idle" | "gather" | "hold" | "strike" | "broken";
 export type CoilEvent = "start" | "denied" | "coiled" | "scatter" | "strike" | "land" | "break" | "recover";
@@ -46,13 +47,26 @@ export function chargeLevel(charge: number): 0 | 1 | 2 | 3 {
   return charge >= 1 / 3 ? 1 : 0;
 }
 
-export function strikeTime(charge: number, segs = 8): number {
-  const base = STRIKE.minTime + (STRIKE.maxTime - STRIKE.minTime) * clamp(charge, 0, 1);
-  return base * Math.min(lengthMul(segs), STRIKE.lengthCap);
+/** 游戏传真实编队，纯数值模拟可用不含蛇头的普通节数。 */
+type StrikeBody = number | readonly { kind: SegKind; radius: number }[];
+
+export function strikeSpan(body: StrikeBody): number {
+  if (typeof body === "number") {
+    return body <= 0 ? SEG.head.radius * 2 :
+      SEG.head.radius + TRAIL.firstGap + TRAIL.bodyGap * (body - 1) + SEG.normal.radius;
+  }
+  let length = body[0].radius + body[body.length - 1].radius;
+  for (let i = 1; i < body.length; i++) length += gapFor(body[i].kind, i);
+  return length;
 }
 
-export function strikeDistance(charge: number, segs = 8): number {
-  return strikeTime(charge, segs) * STRIKE.meanSpeed;
+export function strikeDistance(charge: number, body: StrikeBody = 8): number {
+  const span = strikeSpan(body);
+  return span + STRIKE.clearance + clamp(charge, 0, 1) * (STRIKE.chargeDistance + STRIKE.chargeLength * span);
+}
+
+export function strikeTime(charge: number, body: StrikeBody = 8): number {
+  return strikeDistance(charge, body) / STRIKE.meanSpeed;
 }
 
 /** 余弦减速到普通移速。积分求本帧占剩余路程的比例，变帧率、跨水面也不漂移落点。 */
@@ -103,7 +117,7 @@ export function stopStrike(c: CoilState): void {
   c.regenT = COIL.regenDelay;
 }
 
-export function tickCoil(c: CoilState, pressed: boolean, dt: number, segs = 8, pressedAgain = false): CoilEvent | null {
+export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: StrikeBody = 8, pressedAgain = false): CoilEvent | null {
   const fresh = pressed && (!c.wasHeld || pressedAgain);
   c.wasHeld = pressed;
   if (!pressed || fresh) c.spent = false;
@@ -170,8 +184,8 @@ export function tickCoil(c: CoilState, pressed: boolean, dt: number, segs = 8, p
   c.phase = "strike";
   c.amt = 0;
   c.power = c.charge;
-  c.strikeDur = strikeTime(c.charge, segs);
-  c.strikeLeft = strikeDistance(c.charge, segs);
+  c.strikeLeft = strikeDistance(c.charge, body);
+  c.strikeDur = c.strikeLeft / STRIKE.meanSpeed;
   c.strikeT = c.strikeDur - dt;
   c.charge = 0;
   return "strike";

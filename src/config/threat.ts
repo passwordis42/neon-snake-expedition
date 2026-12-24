@@ -87,7 +87,7 @@ export const ARMORY = {
   perBoss: 1,
   cap: 13,
   /** 满位又无可升级武器时，武器箱折算的金币 */
-  scrapGold: 26,
+  scrapGold: 5,
 } as const;
 
 export function weaponSlots(wave: number, slotPerk = 0): number {
@@ -106,8 +106,7 @@ export const BOSS_EXTRA = {
 export const DRAFT = {
   rerolls: 2,
   rerollCap: 4,
-  skipGold: 14,
-  skipGoldPerWave: 3,
+  skipGold: 3,
   pactFrom: 3,
   pactChance: 0.34,
   /** 连续这么多次没出契约就保底一张 */
@@ -131,8 +130,8 @@ export const PACTS = {
   glass: { name: "玻璃炮", gain: "全部伤害 +60%", cost: "蛇头最大生命 -40%" },
   hotbarrel: { name: "过热弹膛", gain: "武器射速 +45%", cost: "冲刺能量回复减半" },
   blood: { name: "血价", gain: "每次击杀回复蛇头 0.6 生命", cost: "苹果回复 -70%" },
-  greed: { name: "贪婪协议", gain: "金币翻倍，经验 +25%", cost: "精英出现率 ×1.8" },
-  bulwark: { name: "重装甲", gain: "全身护甲 +5", cost: "移动速度 -14%" },
+  greed: { name: "贪婪协议", gain: "拾取金币 +100%，经验 +25%", cost: "精英出现率 ×1.8" },
+  bulwark: { name: "重装甲", gain: "蛇头护甲 +5", cost: "移动速度 -14%" },
   burnrush: { name: "燃血冲刺", gain: "撞击伤害 ×2.5，冲刺不耗能量", cost: "冲刺每秒损失 5% 蛇头生命" },
   hunter: { name: "逐猎", gain: "暴击率 +20%，暴击伤害 +60%", cost: "敌人移动速度 +14%" },
   volatile: { name: "不稳定弹药", gain: "击杀有 22% 几率引发爆炸", cost: "武器射程 -22%" },

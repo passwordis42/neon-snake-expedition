@@ -2,11 +2,49 @@ import type { WeaponId } from "../config/weapons";
 import type { ImpactStyle } from "../config/juice";
 import { AUDIO_MIX } from "../config/r6";
 import { R13_AUDIO } from "../config/r13";
-import { Music, type BgmTrack } from "./music";
+import { Music, Recordings, type BgmTrack } from "./music";
 
 export type { BgmTrack };
 
 const BGM_FADE = Math.min(R13_AUDIO.fadeMax, Math.max(R13_AUDIO.fadeMin, R13_AUDIO.bgmFade));
+
+// 机械音效素材剪辑后在 hardware.mp3 中的起点与时长，单位秒。
+const CLIPS = {
+  bolt: [0.1, 0.33],
+  boom: [0.53, 0.415],
+  arc: [1.045, 1.095],
+  flare: [2.24, 1.055],
+  acid: [3.395, 0.93],
+  ice: [4.425, 0.61],
+  bass: [5.135, 1.155],
+  click: [6.39, 0.096],
+  coin: [6.586, 0.255],
+  medic: [6.941, 1.04],
+  metal: [8.081, 0.8],
+  charge: [8.981, 1.343],
+  block: [10.424, 0.802],
+  crack: [11.326, 0.72],
+  thrust: [12.146, 0.82],
+  siren: [13.066, 1.5],
+  power: [14.666, 1.51],
+  rush: [16.276, 0.96],
+  pop: [17.336, 0.23],
+  zap: [17.666, 0.22],
+  hit: [17.986, 0.26],
+  latch: [18.346, 1.27],
+} as const;
+type Clip = keyof typeof CLIPS;
+const GUNS: Record<WeaponId | "sub", Clip> = {
+  sub: "pop", blaster: "bolt", shotgun: "boom", laser: "flare", missile: "thrust",
+  tesla: "arc", flamer: "rush", frost: "ice", blade: "rush", mine: "metal",
+  sniper: "crack", boomerang: "rush", poison: "acid", plasma: "flare", shockwave: "block",
+  stormgun: "boom", dragon: "power", zero: "ice", cluster: "thrust", thousand: "rush",
+  starbreaker: "arc", plague: "acid",
+};
+const IMPACTS: Record<ImpactStyle, Clip> = {
+  spark: "hit", pellet: "pop", pierce: "zap", slash: "metal", burst: "boom", ice: "ice",
+  burn: "rush", toxic: "acid", arc: "zap", plasma: "block", shock: "block", crush: "hit",
+};
 
 export class AudioBus {
   private ctx: AudioContext | null = null;
@@ -16,7 +54,8 @@ export class AudioBus {
   private last: Record<string, number> = {};
   private bgm: BgmTrack | null = null;
   private music: Music | null = null;
-  private noiseBuf: AudioBuffer | null = null;
+  private recordings?: Recordings;
+  private effects?: AudioBuffer;
   private intensity = 0.4;
   private master: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
@@ -73,6 +112,7 @@ export class AudioBus {
   unlock(): void {
     const ctx = this.ac();
     if (!ctx) return;
+    if (!this.effects) this.loadEffects();
     if (ctx.state === "suspended") {
       void ctx.resume().catch(() => undefined);
     }
@@ -124,11 +164,14 @@ export class AudioBus {
     this.compressor.knee.value = 8;
     this.master.connect(this.compressor);
     this.compressor.connect(ctx.destination);
-    const n = ctx.sampleRate;
-    this.noiseBuf = ctx.createBuffer(1, n, n);
-    const data = this.noiseBuf.getChannelData(0);
-    for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
-    this.music = new Music(ctx, this.master, this.noiseBuf);
+    this.recordings = new Recordings(ctx);
+    this.music = new Music(ctx, this.master, this.recordings);
+    this.loadEffects();
+  }
+
+  private loadEffects(): void {
+    if (this.effects) return;
+    this.recordings?.get("hardware").then(b => { this.effects = b; }).catch(() => {});
   }
 
   private silenceMaster(): void {
@@ -155,347 +198,96 @@ export class AudioBus {
     }
   }
 
-  private jitter(freq: number): number {
-    return freq * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
+  /** 低优先级的连射不能淹没受伤、冲刺与首领预警。 */
+  private play(key: Clip, volume: number, rate = 1, important = false): void {
+    if (!this.effects || !this.enabled || !this.ctx || !this.master || this.ctx.state !== "running") return;
+    if (this.sfxVoices >= AUDIO_MIX.maxVoices - (important ? 0 : 5)) return;
+    const [start, length] = CLIPS[key];
+    const src = this.ctx.createBufferSource();
+    const amp = this.ctx.createGain();
+    src.buffer = this.effects;
+    src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
+    amp.gain.value = volume;
+    src.connect(amp).connect(this.master);
+    this.sfxVoices++;
+    src.onended = () => {
+      this.sfxVoices--;
+      src.disconnect();
+      amp.disconnect();
+    };
+    src.start(0, start, length);
   }
 
-  private takeVoice(priority: "high" | "low" = "low"): boolean {
-    if (this.sfxVoices >= AUDIO_MIX.maxVoices) {
-      if (priority !== "high") return false;
-    }
-    this.sfxVoices++;
+  private due(key: string, ms: number): boolean {
+    const now = performance.now();
+    if (now - (this.last[key] ?? -Infinity) < ms) return false;
+    this.last[key] = now;
     return true;
   }
 
-  warn(): void {
-    this.tone(180, 0.16, "sawtooth", 0.05, 90);
-  }
-
-  private releaseVoice(dur: number): void {
-    const wait = Math.max(20, dur * 1000 + 30);
-    setTimeout(() => {
-      this.sfxVoices = Math.max(0, this.sfxVoices - 1);
-    }, wait);
-  }
-
-  tone(freq: number, dur = 0.1, type: OscillatorType = "square", vol = 0.04, freq2 = 0, attack = 0.005): void {
-    const ctx = this.ac();
-    if (!ctx || !this.master) return;
-    if (!this.takeVoice()) return;
-    try {
-      const t = ctx.currentTime;
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = type;
-      const f0 = this.jitter(freq);
-      o.frequency.setValueAtTime(f0, t);
-      if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(20, this.jitter(freq2)), t + dur);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol), t + attack);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(this.master);
-      o.start(t);
-      o.stop(t + dur + 0.02);
-    } catch {
-      /* suspended or closed */
-    }
-    this.releaseVoice(dur);
-  }
-
-  /** 滤波噪声；type 为 lowpass 时用于爆炸和闷响。 */
-  noise(dur = 0.08, vol = 0.03, freq = 800, type: BiquadFilterType = "highpass", freq2 = 0): void {
-    const ctx = this.ac();
-    if (!ctx || !this.master || !this.noiseBuf) return;
-    if (!this.takeVoice()) return;
-    try {
-      const t = ctx.currentTime;
-      const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuf;
-      const filter = ctx.createBiquadFilter();
-      filter.type = type;
-      filter.frequency.setValueAtTime(freq, t);
-      if (freq2) filter.frequency.exponentialRampToValueAtTime(freq2, t + dur);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      src.connect(filter).connect(g).connect(this.master);
-      src.start(t, Math.random() * Math.max(0, 0.95 - dur), dur + 0.02);
-    } catch {
-      /* ignore */
-    }
-    this.releaseVoice(dur);
-  }
-
-  /** 低频下坠的冲击声，提供打击的重量。 */
-  thump(f0: number, f1: number, dur: number, vol: number): void {
-    this.tone(f0, dur, "sine", vol, f1, 0.002);
-  }
-
-  thr(key: string, ms: number, fn: () => void): void {
-    const n = performance.now();
-    if (n - (this.last[key] || 0) < ms) return;
-    this.last[key] = n;
-    fn();
-  }
-
   shoot(id: WeaponId | "sub"): void {
-    const gap = id === "sub" ? 60 : id === "flamer" || id === "stormgun" ? 70 : AUDIO_MIX.shootGapMs;
-    this.thr("shoot-" + id, gap, () => {
-      switch (id) {
-        case "sub":
-          return this.tone(620, 0.035, "square", 0.007, 240);
-        case "blaster":
-          this.tone(1150, 0.07, "square", 0.02, 260);
-          return this.noise(0.025, 0.02, 3200);
-        case "shotgun":
-          this.thump(170, 48, 0.14, 0.1);
-          this.noise(0.13, 0.085, 1400, "lowpass", 300);
-          return this.noise(0.03, 0.04, 3000);
-        case "laser":
-          this.tone(1900, 0.16, "sawtooth", 0.022, 320);
-          return this.tone(950, 0.18, "square", 0.012, 160);
-        case "missile":
-        case "cluster":
-          this.noise(0.32, 0.05, 500, "bandpass", 1700);
-          return this.thump(130, 60, 0.12, id === "cluster" ? 0.09 : 0.06);
-        case "tesla":
-          this.noise(0.09, 0.045, 2600, "bandpass", 5200);
-          return this.tone(140, 0.1, "sawtooth", 0.026, 95);
-        case "flamer":
-          return this.noise(0.12, 0.032, 650, "lowpass", 380);
-        case "dragon":
-          this.noise(0.3, 0.085, 900, "lowpass", 220);
-          return this.thump(120, 44, 0.2, 0.08);
-        case "frost":
-          this.tone(2300, 0.12, "triangle", 0.026, 1300);
-          return this.noise(0.06, 0.018, 6000);
-        case "mine":
-          this.tone(420, 0.05, "square", 0.02, 420);
-          return this.tone(300, 0.07, "sine", 0.03, 180);
-        case "sniper":
-          this.thump(240, 40, 0.2, 0.13);
-          this.noise(0.05, 0.09, 2500);
-          return this.noise(0.34, 0.03, 1800, "bandpass", 500);
-        case "boomerang":
-          this.tone(360, 0.18, "triangle", 0.034, 780);
-          return this.noise(0.14, 0.022, 1500, "bandpass", 3000);
-        case "poison":
-          this.tone(210, 0.12, "sine", 0.05, 460);
-          return this.tone(330, 0.08, "sine", 0.03, 150);
-        case "plasma":
-          this.tone(95, 0.3, "sawtooth", 0.034, 210);
-          return this.tone(640, 0.26, "sine", 0.026, 240);
-        case "shockwave":
-        case "plague":
-          this.thump(150, 30, 0.34, 0.15);
-          return this.noise(0.28, 0.05, 1600, "lowpass", 200);
-        case "stormgun":
-          this.tone(1500, 0.045, "square", 0.018, 420);
-          return this.noise(0.035, 0.026, 3600);
-        case "zero":
-          this.tone(2800, 0.34, "triangle", 0.03, 900);
-          return this.noise(0.36, 0.035, 5200, "bandpass", 2400);
-        case "thousand":
-          this.noise(0.2, 0.045, 2400, "bandpass", 5600);
-          return this.tone(700, 0.16, "triangle", 0.028, 1500);
-        case "starbreaker":
-          this.thump(200, 26, 0.7, 0.22);
-          this.tone(1300, 0.6, "sawtooth", 0.05, 90);
-          return this.noise(0.7, 0.09, 3400, "lowpass", 180);
-      }
-    });
-  }
-  /** 命中音按打击类型区分材质，暴击再叠一层高频脆响。 */
-  hit(style: ImpactStyle, crit: boolean): void {
-    this.thr("hit-" + style, AUDIO_MIX.hitGapMs, () => {
-      if (style === "spark") this.tone(420, 0.045, "square", 0.018, 150);
-      else if (style === "pellet") this.noise(0.05, 0.042, 1500, "bandpass", 700);
-      else if (style === "pierce") {
-        this.thump(280, 60, 0.12, 0.085);
-        this.noise(0.06, 0.05, 2800);
-      } else if (style === "slash") this.noise(0.07, 0.042, 3000, "bandpass", 5600);
-      else if (style === "burst" || style === "shock" || style === "crush") this.thump(180, 42, 0.15, 0.1);
-      else if (style === "ice") {
-        this.tone(2600, 0.07, "triangle", 0.022, 3400);
-        this.noise(0.05, 0.022, 5200);
-      } else if (style === "arc") this.noise(0.06, 0.034, 3400, "bandpass", 6400);
-      else if (style === "plasma") this.tone(260, 0.1, "sawtooth", 0.026, 120);
-      else if (style === "burn") this.noise(0.06, 0.02, 900, "bandpass", 500);
-      else this.tone(320, 0.07, "sine", 0.026, 180);
-    });
-    if (crit) this.thr("crit", 70, () => {
-      this.tone(1760, 0.07, "square", 0.02, 2640);
-      this.thump(220, 60, 0.09, 0.07);
-    });
-  }
-  explode(r: number): void {
-    this.thr("explode", 55, () => {
-      const k = Math.min(1.5, r / 70);
-      this.thump(130, 28, 0.32 * k, 0.17);
-      this.noise(0.34 * k, 0.13, 1800, "lowpass", 160);
-    });
-  }
-  kill(tier: 0 | 1 | 2 | 3): void {
-    if (tier === 3) {
-      this.thump(110, 22, 1.2, 0.26);
-      this.noise(1, 0.16, 2600, "lowpass", 90);
-      this.tone(880, 0.9, "sawtooth", 0.04, 55);
+    if (id === "sub") {
+      if (this.due("sub", 147)) this.play("pop", 0.088, 0.94);
       return;
     }
-    this.thr("kill-" + tier, 45, () => {
-      this.thump(tier ? 170 : 230, tier ? 38 : 70, tier ? 0.24 : 0.1, 0.07 + tier * 0.03);
-      this.noise(0.08 + tier * 0.09, 0.045 + tier * 0.02, 2200, "bandpass", 500);
-    });
+    if (!this.due(id, id === "flamer" ? 275 : 72) || !this.due("gun", AUDIO_MIX.shootGapMs)) return;
+    this.play(GUNS[id], id === "stormgun" ? 0.15 : 0.24, id === "laser" ? 1.35 : 1);
+    if (["cluster", "zero", "plague", "starbreaker", "thousand"].includes(id)) this.play("bass", 0.14, 1.18);
   }
-  hurt(): void {
-    this.thr("hurt", 120, () => {
-      this.thump(150, 40, 0.2, 0.14);
-      this.tone(210, 0.2, "sawtooth", 0.05, 60);
-      this.noise(0.08, 0.05, 1200, "lowpass", 300);
-    });
+
+  hit(style: ImpactStyle, crit: boolean): void {
+    if (!this.due("impact", AUDIO_MIX.hitGapMs * 2)) return;
+    this.play(IMPACTS[style], crit ? 0.16 : 0.085, crit ? 0.86 : 1.12);
   }
-  pick(): void {
-    this.tone(880, 0.08, "triangle", 0.04);
+
+  explode(r: number): void {
+    if (this.due("blast", 145)) this.play("bass", 0.26, r > 100 ? 0.85 : 1.2);
   }
-  wave(): void {
-    this.tone(392, 0.12, "square", 0.04);
-    this.tone(523, 0.12, "square", 0.04);
+
+  kill(tier: 0 | 1 | 2 | 3): void {
+    if (tier === 3) this.play("power", 0.53, 0.86, true);
+    else if (this.due("kill", 140)) this.play(tier ? "metal" : "hit", tier ? 0.19 : 0.12, 0.84);
   }
-  ult(): void {
-    this.tone(70, 0.8, "sawtooth", 0.06, 500);
-  }
-  evo(): void {
-    this.tone(523, 0.2, "triangle", 0.05);
-    this.tone(784, 0.25, "triangle", 0.05);
-  }
-  ram(): void {
-    this.thr("ram", 70, () => {
-      this.thump(190, 34, 0.24, 0.2);
-      this.noise(0.12, 0.1, 1500, "lowpass", 300);
-      this.tone(520, 0.08, "square", 0.022, 140);
-    });
-  }
-  coilUp(): void {
-    this.tone(150, 0.24, "sine", 0.07, 420);
-    this.noise(0.22, 0.03, 500, "bandpass", 2600);
-  }
-  /** 蓄力越高音越高，听得出攒了多少。 */
+
+  hurt(): void { this.play("crack", 0.46, 0.72, true); }
+  pick(): void { if (this.due("pick", 155)) this.play("coin", 0.105, 1.23); }
+  wave(): void { this.play("latch", 0.3, 1.2, true); }
+  ult(): void { this.play("power", 0.52, 1, true); }
+  evo(): void { this.play("power", 0.48, 1.15, true); }
+  ram(): void { if (this.due("ram", 110)) this.play("boom", 0.38, 0.78); }
+  dash(): void { if (this.due("dash", 330)) this.play("rush", 0.42, 1.05, true); }
+  coilUp(): void { this.play("charge", 0.32, 1.1); }
   coilBlock(charge: number): void {
-    this.thr("coil-block", 55, () => {
-      this.tone(420 + charge * 620, 0.09, "triangle", 0.05, 700 + charge * 900);
-      this.noise(0.05, 0.035, 4200, "bandpass", 2200);
-    });
+    if (this.due("block", 130)) this.play("block", 0.26, 0.86 + charge * 0.28);
   }
-  coilCharge(level: number): void {
-    this.tone(520 + level * 170, 0.14, "square", 0.028, 780 + level * 260);
-    if (level === 3) this.tone(1560, 0.3, "triangle", 0.04, 2080);
-  }
-  coilLow(): void {
-    this.tone(980, 0.07, "square", 0.03, 720);
-  }
-  coilDenied(): void {
-    this.thr("coil-denied", 260, () => this.tone(170, 0.12, "square", 0.03, 110));
-  }
-  coilBreak(): void {
-    this.thump(150, 26, 0.5, 0.22);
-    this.noise(0.5, 0.13, 5200, "highpass", 1200);
-    this.tone(1500, 0.36, "sawtooth", 0.045, 90);
-  }
+  coilCharge(level: number): void { if (this.due("coil", 270)) this.play("bolt", 0.18, 0.8 + level * 0.13); }
+  coilLow(): void { if (this.due("low", 1150)) this.play("siren", 0.13, 1.3); }
+  coilDenied(): void { if (this.due("denied", 340)) this.play("click", 0.16, 0.63); }
+  coilBreak(): void { this.play("ice", 0.35, 0.73, true); this.play("crack", 0.31); }
   strike(level: number): void {
-    this.thump(210 - level * 25, 30, 0.26 + level * 0.09, 0.16 + level * 0.03);
-    this.noise(0.2 + level * 0.06, 0.09, 900, "bandpass", 3600);
-    this.tone(260, 0.22, "sawtooth", 0.04, 900 + level * 300);
+    this.play("thrust", 0.43, 1, true);
+    this.play("rush", 0.3, 1.1 - Math.min(3, level) * 0.08);
   }
-  wallBreak(): void {
-    this.thr("wall-break", 90, () => {
-      this.thump(120, 30, 0.34, 0.2);
-      this.noise(0.4, 0.12, 2600, "lowpass", 260);
-      this.noise(0.18, 0.05, 3800, "bandpass", 1600);
-    });
+  wallBreak(): void { if (this.due("wall", 135)) this.play("metal", 0.29, 0.77); }
+  splash(): void { if (this.due("pool", 325)) this.play("acid", 0.095, 0.85); }
+  fuse(): void { this.play("latch", 0.32, 1); }
+  chip(): void { this.play("medic", 0.26, 1.08); }
+  warn(): void { if (this.due("warn", 850)) this.play("siren", 0.24, 1.22, true); }
+  bossWarn(): void { this.bossAlarm(); }
+  partBreak(): void { this.play("crack", 0.32); this.play("metal", 0.32); }
+  comboPing(_kind: string, combo: number): void {
+    if (this.due("combo", 800)) this.play("bolt", 0.11, 1 + Math.min(combo, 40) * 0.007);
   }
-  splash(): void {
-    this.thr("splash", 220, () => this.noise(0.2, 0.035, 900, "bandpass", 2400));
-  }
-  fuse(): void {
-    this.tone(180, 0.18, "triangle", 0.04, 520);
-    this.tone(640, 0.22, "square", 0.03, 220);
-  }
-  chip(): void {
-    this.tone(660, 0.08, "triangle", 0.03);
-    this.tone(990, 0.12, "triangle", 0.025);
-  }
-  bossWarn(): void {
-    this.tone(110, 0.28, "sawtooth", 0.05, 70);
-    this.tone(146, 0.32, "square", 0.035, 90);
-  }
-  partBreak(): void {
-    this.thr("part-break", 90, () => {
-      this.tone(90, 0.16, "sawtooth", 0.05, 42);
-      this.noise(0.12, 0.03, 240);
-      this.tone(520, 0.1, "square", 0.02, 180);
-    });
-  }
-  comboPing(kind: string, combo: number): void {
-    this.thr("combo-ping", 140, () => {
-      const base = kind === "part" ? 420 : kind === "ram" ? 520 : kind === "dodge" ? 640 : 480;
-      const freq = base + Math.min(12, combo) * 18;
-      this.tone(freq, 0.08, "triangle", 0.028, freq * 1.25);
-    });
-  }
-  skillReady(): void {
-    this.thr("skill-ready", 160, () => {
-      this.tone(920, 0.06, "triangle", 0.026, 1380);
-      this.tone(1380, 0.05, "sine", 0.016, 1760);
-    });
-  }
-  comboGoldPulse(): void {
-    this.thr("combo-gold", 180, () => {
-      this.tone(740, 0.07, "triangle", 0.022, 980);
-    });
-  }
-  graze(): void {
-    this.thr("graze", 90, () => {
-      this.tone(1680, 0.045, "square", 0.018, 2420);
-      this.noise(0.035, 0.016, 2400);
-    });
-  }
-  selectSnake(id: string): void {
-    const table: Record<string, [number, number]> = {
-      neon: [740, 1180],
-      ember: [220, 360],
-      volt: [980, 1460],
-      frost: [620, 930],
-      midas: [520, 780],
-    };
-    const pair = table[id] || table.neon;
-    this.thr("select-snake", 70, () => {
-      this.tone(pair[0], 0.07, "triangle", 0.028, pair[1]);
-      this.tone(pair[1], 0.09, "sine", 0.018, pair[0] * 1.5);
-    });
-  }
-  bossAlarm(): void {
-    this.thr("boss-alarm", 240, () => {
-      this.tone(62, 0.42, "sawtooth", 0.045, 38);
-      this.tone(93, 0.36, "square", 0.022, 55);
-      this.tone(48, 0.5, "sine", 0.03, 32);
-    });
-  }
-  bossP2(): void {
-    this.thr("boss-p2", 280, () => {
-      this.tone(84, 0.28, "sawtooth", 0.04, 42);
-      this.tone(168, 0.22, "square", 0.02, 96);
-    });
-  }
-  fusionChord(): void {
-    this.tone(392, 0.18, "triangle", 0.04, 523);
-    this.tone(523, 0.22, "triangle", 0.035, 784);
-    this.tone(784, 0.28, "sine", 0.03, 1174);
-  }
-  bountyClear(): void {
-    this.tone(660, 0.1, "triangle", 0.035, 990);
-    this.tone(990, 0.16, "sine", 0.028, 1320);
-  }
-  /** 0 到 1，决定配乐叠加多少声部；缓慢趋近避免忽强忽弱。 */
+  skillReady(): void { if (this.due("ready", 600)) this.play("click", 0.18); }
+  comboGoldPulse(): void { this.pick(); }
+  graze(): void { if (this.due("graze", 370)) this.play("rush", 0.12, 1.6); }
+  selectSnake(_id: string): void { this.play("bolt", 0.26, 0.89); }
+  bossAlarm(): void { if (this.due("boss", 1200)) this.play("siren", 0.43, 0.94, true); }
+  bossP2(): void { this.play("siren", 0.44, 0.82, true); }
+  fusionChord(): void { this.play("metal", 0.22, 1.05); }
+  bountyClear(): void { this.play("medic", 0.32, 1.22); }
+
+  /** 轻微调整配乐响度，避免频繁击杀时反复切歌。 */
   setIntensity(v: number, dt: number): void {
     this.intensity += (Math.max(0, Math.min(1, v)) - this.intensity) * Math.min(1, dt * 0.9);
     if (this.music) this.music.intensity = this.intensity;

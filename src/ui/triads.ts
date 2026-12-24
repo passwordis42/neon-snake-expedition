@@ -1,5 +1,4 @@
 import { WEAPONS, type TriadProgress, type WeaponId } from "../config/weapons";
-import { unlockWave } from "../gameplay/arsenal";
 import { weaponIcon } from "./icons";
 
 /** 只在选这张牌能直接凑齐或推进一套已激活的同协时提示。 */
@@ -12,11 +11,10 @@ export function triadHint(rows: TriadProgress[], id: WeaponId): string {
   return `<div class="triad-hint">${final ? "可合体" : "同协"} · ${WEAPONS[link.ev.to].name}</div>`;
 }
 
-function rowHtml({ ev, parts, count, fused, ready, active }: TriadProgress, wave: number) {
+function rowHtml({ ev, parts, count, fused, ready, active }: TriadProgress) {
   const w = WEAPONS[ev.to];
   const partsHtml = parts.map(({ id, lv }) => {
-    const at = unlockWave(id);
-    const state = lv ? `Lv${lv}` : at > wave ? `第${at + 1}波` : "缺";
+    const state = lv ? `Lv${lv}` : "缺";
     return `<span class="${lv ? "owned" : ""}">${weaponIcon(id, 21)}${WEAPONS[id].name} <em>${state}</em></span>`;
   }).join("");
   const title = ready ? "可合体" : fused ? "超级武器" : active ? "同协" : `${count}/3`;
@@ -32,7 +30,8 @@ function rowHtml({ ev, parts, count, fused, ready, active }: TriadProgress, wave
   </div>`;
 }
 
-export function triadPanel(rows: TriadProgress[], wave: number, shop = false): string {
+export function triadPanel(progress: TriadProgress[], unlocked: readonly WeaponId[], shop = false): string {
+  const rows = progress.filter((p) => p.parts.every(({ id }) => unlocked.includes(id)));
   const priority = (p: TriadProgress) => p.ready ? 5 : p.fused ? 4 : p.count;
   const relevant = rows.filter((p) => p.count >= 2 || p.fused).sort((a, b) => priority(b) - priority(a));
   if (!relevant.length && shop) return "";
@@ -40,7 +39,8 @@ export function triadPanel(rows: TriadProgress[], wave: number, shop = false): s
     const first = rows.find((p) => p.count > 0);
     if (first) relevant.push(first);
   }
-  const html = relevant.map((p) => rowHtml(p, wave));
+  if (!relevant.length) return "";
+  const html = relevant.map(rowHtml);
   const visible = Math.max(1, relevant.filter((p) => p.ready).length);
   const rest = html.slice(visible);
   return `<section class="triad-panel">

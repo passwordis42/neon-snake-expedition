@@ -2,7 +2,10 @@ import { BOSSES, isBossWave, waveDuration } from "../config/campaign";
 import { ENEMY, enemyPool, scaleHp } from "../config/enemies";
 import { APPLE } from "../config/movement";
 import { eliteChance } from "../config/r3";
-import { heatMods } from "./r4";
+import { DIRECTOR } from "../config/threat";
+import { TUTORIAL } from "../config/r15";
+import { clearReward, coinDropChance, startingGold } from "./economy";
+import { heatMods, shopPriceOf } from "./r4";
 import { campaignSpawnRate, endlessHpMul, endlessShotMul, endlessSpdMul, scaleDmgR5 } from "./r5";
 import { PERF_CAPS, ENDLESS_SCALE } from "../config/r5";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, weaponDps, type WeaponId } from "../config/weapons";
@@ -58,11 +61,25 @@ export function estimatePlayerDps(waveIndex: number): number {
   return dps;
 }
 
+/** 常规路线、无经济加成，按拾取六成估算。不含活动、回收和跳过升级。 */
+function estimateGold(wave: number, duration: number, boss: boolean, elite: number): number {
+  const pool = enemyPool(wave);
+  const weight = pool.reduce((sum, [, w]) => sum + w, 0);
+  const chance = pool.reduce((sum, [type, w]) => {
+    const base = ENEMY[type].gold;
+    return sum + w * ((1 - elite) * coinDropChance(base, wave, false) + elite * coinDropChance(base, wave, true));
+  }, 0) / weight;
+  // 以平均节拍和每波约两支小队估算，首波另计教学群和引导金币。
+  const fightTime = duration - (wave === 0 ? TUTORIAL.quietSec : 0);
+  const count = campaignSpawnRate(wave) * fightTime * (boss ? DIRECTOR.bossRate : 1.1)
+    + (boss ? 0 : wave === 0 ? 18 + TUTORIAL.ramPack + 2 : 14);
+  const fixedDrops = boss ? 9 : wave === 0 ? 2 : 0;
+  return clearReward(wave, boss, false) + (count * chance + fixedDrops) * 0.6;
+}
+
 export function simulateWave(waveIndex: number): WaveSim {
   const duration = waveDuration(waveIndex);
   const boss = isBossWave(waveIndex);
-  const spawnRate = campaignSpawnRate(waveIndex);
-  const spawned = Math.min(90, spawnRate * duration);
   const elite = eliteChance(waveIndex);
   const avgHp = avgEnemyHp(waveIndex) * (1 + elite * 1.4);
   const concurrent = Math.min(90, 7 + waveIndex * 1.35);
@@ -73,12 +90,11 @@ export function simulateWave(waveIndex: number): WaveSim {
   }
   const playerDps = estimatePlayerDps(waveIndex);
   const ttk = totalHp / Math.max(1, playerDps);
-  void spawned;
   const apples = 10 + duration * 0.5;
   const chapter = Math.min(3, Math.floor(waveIndex / 5));
   const heal = apples * (APPLE.baseHeal + APPLE.chapterBonus * chapter) * 0.42;
   const expectedLoss = (18 + waveIndex * 3.4) * (boss ? 1.35 : 1) * duration * 0.085;
-  const gold = spawned * 0.55 * (1 + Math.floor(waveIndex / 3)) + (boss ? 28 : 8) + waveIndex * 2;
+  const gold = estimateGold(waveIndex, duration, boss, elite);
   return { wave: waveIndex + 1, duration, totalHp, playerDps, ttk, apples, heal, expectedLoss, gold, boss };
 }
 
@@ -87,7 +103,7 @@ export function simulateCampaign(): WaveSim[] {
 }
 
 export function shopPrice(waveIndex: number): number {
-  return 28 + waveIndex * 3;
+  return shopPriceOf(waveIndex, 0, false);
 }
 
 export function simulateHeatCurve(heat: number): { wave: number; ttk: number; enemyHpMul: number; bossHpMul: number; appleCover: number }[] {
@@ -144,7 +160,7 @@ export function endlessCapsHold(from = 21, to = 35): boolean {
 export function goldAtBossGates(): Record<number, number> {
   const waves = simulateCampaign();
   const out: Record<number, number> = {};
-  let gold = 20;
+  let gold = startingGold(0, 0);
   for (const w of waves) {
     gold += w.gold;
     if ([5, 10, 15, 20].includes(w.wave)) out[w.wave] = gold;
