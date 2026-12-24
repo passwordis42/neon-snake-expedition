@@ -2,6 +2,16 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
+async function stageSynergyShop(page: Page) {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave = Math.max(g.save.data.stats.bestWave, 10);
+    // 先模拟首波清场，再准备羁绊预览。打开编组时不应发生换波刷新。
+    if (g.run) g.run.wave = Math.max(1, g.run.wave);
+    (window.__NS as unknown as {stageShopSynergy():void}).stageShopSynergy();
+  });
+}
+
 async function openPresets(page: Page) {
   // 老测试允许直接从第 0 波跳到补给站，编组要首波结束后才开放。
   await page.evaluate(() => {
@@ -962,15 +972,15 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(bannerBox!.height / bannerBox!.width).toBeLessThan(0.7);
     if (info.project.name === "desktop") await shot(page, "r7_route_zones.png");
     // 裂隙路线会先进入异界。这里要用键盘进入普通补给站，异界往返由 flight.spec 覆盖。
+    await page.evaluate(() => {
+      const g = window.__NS.game;
+      Object.assign(g.run!.segs[0], g.station);
+    });
     const direct = page.locator('.route-card:not([data-arg="rift_zone"])').first();
     await page.keyboard.press("Digit" + await direct.getAttribute("data-hot"));
     await expect(page.locator(".shop-panel")).toBeVisible();
 
-    await page.evaluate(() => {
-      const g = window.__NS.game;
-      g.save.data.stats.bestWave = Math.max(g.save.data.stats.bestWave,10);
-      (window.__NS as unknown as {stageShopSynergy():void}).stageShopSynergy();
-    });
+    await stageSynergyShop(page);
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await expect(page.locator(".shop-head")).toContainText("金币");
     await expect(page.locator(".shop-head")).toContainText("锁定");
@@ -1262,11 +1272,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.locator(".route-card").filter({ hasNotText: "异世界裂隙区" }).first().click();
     await page.waitForTimeout(80);
 
-    await page.evaluate(() => {
-      const g = window.__NS.game;
-      g.save.data.stats.bestWave = Math.max(g.save.data.stats.bestWave,10);
-      (window.__NS as unknown as {stageShopSynergy():void}).stageShopSynergy();
-    });
+    await stageSynergyShop(page);
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await openPresets(page);
     await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
@@ -1477,11 +1483,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator("#inspectLayer .inspect-card")).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    await page.evaluate(() => {
-      const g = window.__NS.game;
-      g.save.data.stats.bestWave = Math.max(g.save.data.stats.bestWave,10);
-      (window.__NS as unknown as {stageShopSynergy():void}).stageShopSynergy();
-    });
+    await stageSynergyShop(page);
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await page.locator(".shop-offer .inspect-btn").first().click();
     await expect(page.locator("#inspectLayer .inspect-card")).toBeVisible();
