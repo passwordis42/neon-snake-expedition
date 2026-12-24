@@ -66,6 +66,7 @@ import { HintLayer } from "./hintLayer";
 import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
 import { barrelDamage, debrisDamage, emptyTerrain, grassAt, ignite, isCold, isElectric, layoutTerrain, openGround, poolAt, pushOutOfWalls, restockTerrain, slamDamage, tickGrass, wallAlive, wallAt, wallBetween, wetMul, type Barrel, type Pool, type Terrain, type Wall } from "../gameplay/terrain";
+import { drawEnemyStatus, fireContact, shatterIce } from "./enemyStatus";
 import { FxSystem } from "./fx";
 import { BLAST_SEG_CAP, COIL } from "../config/coil";
 import { blocksCharge } from "../gameplay/coil";
@@ -409,6 +410,8 @@ export interface Enemy {
   poisonT: number;
   poisonDps: number;
   burnSrc?: string;
+  /** 仅用于显示火焰接触，不延长伤害。 */
+  fireTouchT?: number;
   infection?: { src: "shockwave" | "plague"; t: number; dps: number };
   flash: number;
   dead: boolean;
@@ -960,6 +963,7 @@ export class Game {
     this.world.addChild(this.fx);
     this.world.addChild(this.fxs.under);
     this.world.addChild(this.actorLayer);
+    this.world.addChild(this.fxs.status);
     this.world.addChild(this.terrainView.roof);
     this.world.addChild(this.fxs.over);
     this.world.addChild(this.dangerFx);
@@ -2090,6 +2094,8 @@ export class Game {
       }
     }
     e.hp -= dmg;
+    const touch = fireContact(opt?.src, opt?.flame, opt?.dot);
+    if (touch && dmg > 0) e.fireTouchT = Math.max(e.fireTouchT ?? 0, touch);
     if (opt?.dot) this.dotTick(e, dmg, opt.src);
     else this.hitFeedback(e, dmg, crit, opt);
     if ((e.wetT || 0) > 0 && opt?.src && !opt.dot) this.wetReaction(e, dmg, opt.src);
@@ -2176,6 +2182,7 @@ export class Game {
       this.fxs.smoke(e.x, e.y, 0x86d63a, 4, 54, 0.48, 1.4);
       this.zones.push({ x: e.x, y: e.y, r: 85, t: 2.5, dps: e.infection.dps * 0.6, color: "#b6ff62", kind: "plague" });
     }
+    if (e.freezeT > 0) shatterIce(this, e);
     this.deathFx(e);
     if (this.run) {
       this.run.kills++;
@@ -2338,7 +2345,9 @@ export class Game {
       if (e.dead) continue;
       e.flash -= dt;
       e.slowT -= dt;
+      if (e.freezeT > 0 && e.freezeT <= dt) shatterIce(this, e);
       e.freezeT -= dt;
+      if (e.fireTouchT) e.fireTouchT = Math.max(0, e.fireTouchT - dt);
       e.vulnT -= dt;
       e.shockT -= dt;
       if (e.infection) {
@@ -5628,6 +5637,7 @@ export class Game {
       for (const e of this.enemies) {
         if (e.boss && !e.clone) continue;
         const width = enemyDisplayWidth(e.type, e.r, false);
+        if (!e.boss) drawEnemyStatus(this, e, width);
         const tex = this.enemyTexKey(e);
         const pop = e.flash > 0 ? 1 + e.flash * 1.6 : 1;
         const rot = e.ang || Math.atan2(this.run.segs[0].y - e.y, this.run.segs[0].x - e.x);
@@ -5647,6 +5657,7 @@ export class Game {
         }
       }
       for (const boss of this.enemies.filter((e) => e.boss && !e.dead)) {
+        drawEnemyStatus(this, boss, 148);
         const key = this.enemyTexKey(boss);
         const body = this.foeSkin(boss, key);
         this.fxs.draw("glow", "under", boss.x, boss.y, 0, 460, 460, parseInt(boss.color.slice(1), 16), 0.34);

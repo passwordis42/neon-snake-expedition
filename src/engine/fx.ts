@@ -1,11 +1,12 @@
-/** 战斗特效：全部取自一张图集，分角色层上下两组，每组一次绘制，每帧重写不产生垃圾对象。 */
+/** 战斗特效：全部取自一张图集，按场景遮挡和混合方式分层批量绘制，每帧重写不产生垃圾对象。 */
 
 import { Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import type { WeaponFeel } from "../config/juice";
 import { ShapeLayer } from "./shapes";
+import { paintStatus, STATUS_TEX, type StatusTex } from "./statusArt";
 
-export type FxTex = "glow" | "core" | "ring" | "shock" | "streak" | "spark" | "beam" | "smoke" | "shard" | "slash" | "star" | "scorch" | "bubble" | "crystal";
-export type FxLayer = "ground" | "under" | "body" | "over";
+export type FxTex = "glow" | "core" | "ring" | "shock" | "streak" | "spark" | "beam" | "smoke" | "shard" | "slash" | "star" | "scorch" | "bubble" | "crystal" | StatusTex;
+export type FxLayer = "ground" | "under" | "status" | "body" | "over";
 
 interface Part {
   tex: Texture;
@@ -41,9 +42,9 @@ interface Bolt {
 
 const ATLAS = 1024;
 const CELL = 128;
-const TEX_ORDER: FxTex[] = ["glow", "core", "ring", "shock", "streak", "spark", "beam", "smoke", "shard", "slash", "star", "scorch", "bubble", "crystal"];
+const TEX_ORDER: FxTex[] = ["glow", "core", "ring", "shock", "streak", "spark", "beam", "smoke", "shard", "slash", "star", "scorch", "bubble", "crystal", ...STATUS_TEX];
 const CAP = 720;
-const LAYERS: FxLayer[] = ["ground", "under", "body", "over"];
+const LAYERS: FxLayer[] = ["ground", "under", "status", "body", "over"];
 /** 闪电三遍描边：宽度倍率、是否白芯、透明度 */
 const BOLT_PASSES = [[3.4, false, 0.28], [1.5, false, 0.85], [0.6, true, 1]] as const;
 
@@ -167,13 +168,13 @@ function paint(g: CanvasRenderingContext2D, tex: FxTex, s: number): void {
       g.stroke();
       g.restore();
     }
-  }
+  } else paintStatus(g, tex);
 }
 
 function buildAtlas(): Record<FxTex, Texture> {
   const canvas = document.createElement("canvas");
   canvas.width = ATLAS;
-  canvas.height = 256;
+  canvas.height = Math.ceil(TEX_ORDER.length / (ATLAS / CELL)) * CELL;
   const g = canvas.getContext("2d")!;
   const out = {} as Record<FxTex, Texture>;
   const base = Texture.from(canvas);
@@ -229,11 +230,13 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class FxSystem {
   readonly under = new Container();
+  readonly status = new Container();
   readonly over = new Container();
   private tex!: Record<FxTex, Texture>;
   private lists: Record<FxLayer, SpriteList> = {
     ground: new SpriteList(false),
     under: new SpriteList(true),
+    status: new SpriteList(false),
     body: new SpriteList(false),
     over: new SpriteList(true),
   };
@@ -252,11 +255,11 @@ export class FxSystem {
     this.tex = buildAtlas();
     const atlas = this.tex.glow;
     if (webgl) {
-      this.mesh = { ground: new ShapeLayer(atlas), under: new ShapeLayer(atlas), body: new ShapeLayer(atlas), over: new ShapeLayer(atlas, 1024) };
+      this.mesh = { ground: new ShapeLayer(atlas), under: new ShapeLayer(atlas), status: new ShapeLayer(atlas), body: new ShapeLayer(atlas), over: new ShapeLayer(atlas, 1024) };
       this.mesh.under.additive = this.mesh.over.additive = true;
     }
     this.boltG.blendMode = "add";
-    for (const [group, layers] of [[this.under, ["ground", "under"]], [this.over, ["body", "over"]]] as const) {
+    for (const [group, layers] of [[this.under, ["ground", "under"]], [this.status, ["status"]], [this.over, ["body", "over"]]] as const) {
       for (const l of layers) {
         group.addChild(this.lists[l].box);
         if (this.mesh) group.addChild(this.mesh[l]);
