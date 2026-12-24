@@ -1,0 +1,103 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Game } from "../src/engine/Game";
+declare global {
+  interface Window { __NS: { game: Game; skipToShop(): void }; }
+}
+
+async function ready(page: Page) {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(() => window.__NS.game.app.ticker.stop());
+}
+test.beforeEach(async ({ page }) => ready(page));
+
+test("旧档继续继承战绩，新游戏必须确认才会清除历史、解锁和本局", async ({ page }) => {
+  await expect(page.locator(".start-btn")).toContainText("新游戏");
+  await expect(page.getByRole("button",{name:"继续游戏"})).toBeDisabled();
+  await page.evaluate(() => {
+    localStorage.removeItem("neonSnakeArmed_v3");
+    localStorage.setItem("neonSnakeArmed_v2",JSON.stringify({chars:{ember:true},char:"ember",souls:88,stats:{runs:4,bestWave:10,kills:500}}));
+    localStorage.setItem("unrelated","保留");
+  });
+  await ready(page);
+  await expect(page.locator(".start-btn")).toContainText("继续游戏");
+  await page.locator(".start-btn").click();
+  await expect(page.locator(".wave-intro")).toBeVisible();
+  expect(await page.evaluate(()=>window.__NS.game.run?.char)).toBe("ember");
+  await ready(page);
+  await page.locator('[data-act="newGame"]').click();
+  await expect(page.locator(".reset-panel")).toContainText("无法撤销");
+  await page.getByRole("button",{name:"取消"}).click();
+  expect(await page.evaluate(()=>window.__NS.game.save.data.souls)).toBe(88);
+  await page.locator('[data-act="newGame"]').click();
+  await page.locator('[data-act="confirmNew"]').click();
+  await expect(page.locator(".wave-intro")).toBeVisible();
+  expect(await page.evaluate(()=>{
+    const g = window.__NS.game;
+    return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
+  })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],null,"保留"]);
+  await ready(page);
+  await expect(page.locator(".arsenal-count")).toHaveText("3/14");
+});
+
+test("清场后保留路线选择和已购物品，战斗中刷新回到本波开局，结算清除本局", async ({ page }) => {
+  const choices = await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.startRun();
+    g.startWave();
+    g.enemies=[];
+    g.phase="cleanup";
+    g.endWave(false);
+    g.openRouteSelect();
+    return g.routeChoices;
+  });
+  await ready(page);
+  await expect(page.locator(".start-btn")).toContainText("选区");
+  await page.locator(".start-btn").click();
+  await expect(page.locator(".route-panel")).toBeVisible();
+  expect(await page.evaluate(()=>window.__NS.game.routeChoices)).toEqual(choices);
+  const offers = await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.chooseRoute(g.routeChoices!.find(id=>id!=="rift_zone")!);
+    g.run!.gold=100;
+    window.__NS.skipToShop();
+    g.dispatchAct("openBench","");
+    g.installUnit("medic");
+    return g.run!.shopOffers;
+  });
+  await ready(page);
+  await expect(page.locator(".start-btn")).toContainText("补给站");
+  await page.locator(".start-btn").click();
+  await expect(page.locator(".shop-panel")).toBeVisible();
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!;
+    const state=[r.gold,r.segs.filter(s=>s.support==="medic").length,r.shopOffers,g.save.data.stats.runs];
+    g.startWave();
+    r.gold+=66;
+    return state;
+  })).toEqual([74,1,offers,1]);
+  await ready(page);
+  await expect(page.locator(".start-btn")).toContainText("第 2 波 · 波初");
+  await page.locator(".start-btn").click();
+  await expect(page.locator(".wave-intro")).toBeVisible();
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    const before=[g.run!.wave,g.run!.gold,g.run!.segs.some(s=>s.support==="medic"),g.save.data.stats.runs];
+    g.runEnd(false);
+    return [...before,g.save.resume()];
+  })).toEqual([1,74,true,1,null]);
+});
+
+test("本局记录损坏时仍可带永久进度开始远征", async ({page})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.stats.runs=4;
+    g.save.data.stats.bestWave=1;
+    g.save.persist();
+    localStorage.setItem("neonSnakeExpedition_v1",'{"version":1,"run":{},"stage":"shop"}');
+  });
+  await ready(page);
+  await page.locator(".start-btn").click();
+  await expect(page.locator(".wave-intro")).toBeVisible();
+  expect(await page.evaluate(()=>window.__NS.game.unlockedWeapons())).toContain("frost");
+});

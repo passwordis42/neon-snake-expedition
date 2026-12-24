@@ -13,7 +13,9 @@ export function clearReward(wave: number, boss: boolean, eliteZone: boolean): nu
 
 /** 后期怪群更密。精英只提高掉率，单次掉落面额保持不变。 */
 export function coinDropChance(base: number, wave: number, elite: boolean): number {
-  return Math.min(1, base * 0.72 * (elite ? ELITE.goldMul : 1) / (1 + wave * 0.085));
+  // 教学波有引导金币。随后仅提高击杀掉率，保留零拾取时的通关奖励。
+  const drop = wave === 0 ? 0.72 : 1.08;
+  return Math.min(1, base * drop * (elite ? ELITE.goldMul : 1) / (1 + wave * 0.085));
 }
 
 /** 小额掉落的百分比加成累积到下一枚，不在每次拾取时四舍五入。 */

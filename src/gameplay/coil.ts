@@ -4,7 +4,7 @@ import { COIL, STRIKE } from "../config/coil";
 import { TRAIL } from "../config/movement";
 import { SEG, type SegKind } from "../config/segments";
 import { angDiff, clamp } from "./math";
-import { followOffsets, gapFor, PathTrail } from "./path";
+import { followOffsets, gapFor, PathTrail, sampleBody } from "./path";
 
 export type CoilPhase = "idle" | "gather" | "hold" | "strike" | "broken";
 export type CoilEvent = "start" | "denied" | "coiled" | "scatter" | "strike" | "land" | "break" | "recover";
@@ -38,6 +38,11 @@ export function createCoil(): CoilState {
 
 export function shieldUp(c: CoilState): boolean {
   return c.phase === "gather" || c.phase === "hold";
+}
+
+/** 同一阈值决定瞄准线、按键提示与松开时的行为。 */
+export function strikeReady(c: CoilState): boolean {
+  return c.phase === "hold" && c.heldT + 1e-6 >= COIL.holdTime;
 }
 
 /** 三格蓄力，满格才有落点爆震。 */
@@ -118,7 +123,8 @@ export function stopStrike(c: CoilState): void {
 }
 
 export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: StrikeBody = 8, pressedAgain = false): CoilEvent | null {
-  const fresh = pressed && (!c.wasHeld || pressedAgain);
+  // 触屏轻点的按下、抬起可能都发生在相邻两帧之间。
+  const fresh = pressedAgain || (pressed && !c.wasHeld);
   c.wasHeld = pressed;
   if (!pressed || fresh) c.spent = false;
   c.cd = Math.max(0, c.cd - dt);
@@ -134,7 +140,7 @@ export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: Strik
     return "land";
   }
   if (c.phase === "broken") {
-    c.amt = Math.max(0, c.amt - dt / COIL.scatter);
+    c.amt = 0;
     if (pressed) c.spent = true;
     c.breakT -= dt;
     if (c.breakT > 0) return null;
@@ -143,43 +149,52 @@ export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: Strik
     return "recover";
   }
   if (c.phase === "idle") {
-    c.amt = Math.max(0, c.amt - dt / COIL.scatter);
+    c.amt = 0;
     c.regenT = Math.max(0, c.regenT - dt);
     if (c.regenT <= 0) c.hp = Math.min(1, c.hp + COIL.regen * dt);
-    if (!pressed || c.spent || c.cd > 0) return null;
+    if (!(pressed || fresh) || c.spent || c.cd > 0) return null;
     if (c.hp < COIL.startMin) {
       c.spent = true;
       return fresh ? "denied" : null;
     }
     c.phase = "gather";
     c.hp -= COIL.startCost;
-    c.charge = 0;
-    c.heldT = 0;
+    c.heldT = pressed ? dt : 0;
+    c.amt = Math.min(1, dt / COIL.gather);
+    c.charge = COIL.holdMax * Math.min(1, c.heldT / COIL.holdTime);
     c.blocked = 0;
     return "start";
   }
 
-  c.heldT += dt;
   c.hp -= COIL.drain * dt;
   if (c.hp <= 0) {
     breakShield(c);
     return "break";
   }
-  if (c.phase === "gather") {
-    if (!held) {
-      c.phase = "idle";
-      c.cd = COIL.scatter;
-      c.regenT = COIL.regenDelay;
-      return "scatter";
-    }
-    c.amt = Math.min(1, c.amt + dt / COIL.gather);
-    if (c.amt < 1) return null;
-    c.phase = "hold";
-    return "coiled";
+  if (pressed) {
+    const prev = Math.min(c.heldT, COIL.holdTime);
+    c.heldT += dt;
+    const elapsed = Math.min(c.heldT, COIL.holdTime) - prev;
+    c.charge = Math.min(1, c.charge + COIL.holdMax * elapsed / COIL.holdTime);
+    if (c.heldT + 1e-6 >= COIL.holdTime) c.charge = Math.max(c.charge, COIL.holdMax);
   }
-  if (held) {
-    if (c.charge < COIL.holdMax) c.charge = Math.min(COIL.holdMax, c.charge + (COIL.holdMax / COIL.holdTime) * dt);
-    return null;
+  if (c.phase === "gather") {
+    // 松开不会逆放收拢动画。先把整条蛇放进盘踞轨迹，再由蛇头牵出。
+    c.amt = Math.min(1, c.amt + dt / COIL.gather);
+    if (c.amt < 1 - 1e-6) return null;
+    c.amt = 1;
+    c.phase = "hold";
+    if (held) return "coiled";
+  }
+  if (held) return null;
+  if (!strikeReady(c)) {
+    c.phase = "idle";
+    c.amt = 0;
+    c.charge = 0;
+    c.heldT = 0;
+    c.cd = COIL.dodgeCooldown;
+    c.regenT = COIL.regenDelay;
+    return "scatter";
   }
   c.phase = "strike";
   c.amt = 0;
@@ -253,6 +268,51 @@ export function gatherPose(trail: PathTrail, spiral: PathTrail, kinds: SegKind[]
       ang: a.ang + angDiff(a.ang, b.ang) * w,
     };
   });
+}
+
+/** 短按松手后的盘踞原点与各节位置，展开进度只取决于蛇头实际走过的路程。 */
+export interface Unwind {
+  start: number;
+  anchors: Pose[];
+}
+
+export function unwindSpeed(trail: PathTrail, unwind?: Unwind): number {
+  if (!unwind) return 1;
+  return COIL.exitSpeed + (1 - COIL.exitSpeed) * smooth((trail.length - unwind.start) / COIL.exitRamp);
+}
+
+/**
+ * 到达牵引点的节跟随新轨迹。尚未被牵动的节钉在盘踞原位，余量不足时才滑向圆心。
+ * 相邻节之间最多拉开一个正常节距，转弯时也不会有节被甩回盘踞前的旧轨迹。
+ */
+export function unwindPose(trail: PathTrail, kinds: SegKind[], unwind: Unwind): Pose[] | null {
+  const travel = Math.max(0, trail.length - unwind.start);
+  const offsets = followOffsets(kinds);
+  if (travel >= offsets[offsets.length - 1]) return null;
+  const posed = sampleBody(trail, kinds);
+  const origin = unwind.anchors[0];
+  for (let i = 1; i < posed.length; i++) {
+    const left = offsets[i] - travel;
+    if (left <= 0) continue;
+    const anchor = unwind.anchors[i] ?? trail.sampleBehind(travel + offsets[i]);
+    const x = anchor.x - origin.x;
+    const y = anchor.y - origin.y;
+    const k = Math.min(1, left / Math.max(1, Math.hypot(x, y)));
+    const prev = posed[i - 1];
+    const p = posed[i];
+    p.x = origin.x + x * k;
+    p.y = origin.y + y * k;
+    const dx = prev.x - p.x;
+    const dy = prev.y - p.y;
+    const gap = Math.hypot(dx, dy);
+    const maxGap = offsets[i] - offsets[i - 1];
+    if (gap > maxGap) {
+      p.x = prev.x - dx * maxGap / gap;
+      p.y = prev.y - dy * maxGap / gap;
+    }
+    p.ang = anchor.ang + angDiff(anchor.ang, Math.atan2(dy, dx)) * (1 - k);
+  }
+  return posed;
 }
 
 /** 去掉落在安全通道里的弹道，通道随预警一起显示。 */

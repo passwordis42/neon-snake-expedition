@@ -1,0 +1,136 @@
+/* 主页只展示服务入口与三件武器，子页内滚动，返回键始终在面板底部。 */
+.shop-panel:not(.workbench) { max-width: 990px; }
+.shop-panel .shop-title-row { flex: none; padding-bottom: 10px; }
+.shop-panel .shop-body { overscroll-behavior: contain; }
+.shop-panel .shop-footer { flex: none; align-items: center; }
+.next-zone { margin: 0 auto; color: var(--text-3); font-size: 13px; }
+.station-links, .shop-offers { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.station-links { margin-bottom: 16px; }
+.station-links button {
+  display: flex; justify-content: center; align-items: center; gap: 14px;
+  margin: 0; padding: 12px 6px; text-align: left;
+  font: 400 23px/1.1 var(--font-display); color: var(--cyan-soft);
+  background: #142939; border-left: 4px solid var(--cyan);
+}
+.station-links .bench-open:not(:disabled) { background: var(--cyan); color: #031d2a; }
+.station-links .bench-open .shop-ico { margin: 0; height: 54px; width: 54px; }
+.station-links button:disabled { color: var(--text-3); border-color: var(--line); }
+.station-links small { display: block; margin-top: 4px; font: 600 13px/1.2 var(--font-sans); }
+.station-links .available { color: var(--acid); border-color: currentColor; }
+.station-links .offline { color: var(--rose-soft); border-color: currentColor; }
+.station-links button:hover:not(:disabled) { color: var(--void); background: #fff; }
+.shop-offer {
+  --cut: 14px; width: auto; min-height: 0; gap: 10px; padding: 16px;
+  cursor: default; text-align: left; align-items: stretch; border-top: 3px solid var(--tone);
+}
+.shop-offer.locked { --edge: var(--amber); }
+.shop-art { background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 16%,transparent), transparent); }
+.shop-offer .shop-ico { width: 94px; height: 94px; margin: auto; }
+.shop-offer .nm { color: var(--tone); margin-bottom: 4px; }
+.shop-offer .ds { min-height: 2.8em; line-height: 1.4; }
+.shop-offer .inspect-btn { position: absolute; top: 12px; right: 12px; height: 30px; width: 30px; font-size: 16px; }
+.offer-notes { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.offer-notes:empty { display: none; }
+.slot-full { color: var(--rose-soft); font-size: 13px; }
+.shop-offer-actions { margin-top: auto; display: flex; gap: 6px; }
+.shop-offer-actions button { padding: 8px; min-height: 42px; margin: 0; }
+.shop-offer-actions .lock-btn { font-size: 13px; }
+.shop-offer-actions .lock-btn[aria-pressed="true"] { color: var(--amber); }
+.shop-offer-actions .buy-btn { flex: 1; display: flex; align-items: center; justify-content: space-evenly; gap: 6px; }
+.shop-offer-actions .buy-btn.unavailable { background: var(--ink-3); color: var(--text-2); }
+.shop-offer-actions .buy-btn.unavailable:hover { background: var(--text); color: var(--void); }
+
+.station-section { padding: 16px; margin-bottom: 14px; background: var(--ink-1); font-size: 14px; }
+.station-section h3 { color: var(--cyan-soft); margin: 0 0 10px; }
+.station-section p { margin: 8px 0; color: var(--text-2); line-height: 1.6; }
+.station-section .chip-shop { display: flex; align-items: center; gap: 10px; }
+.station-section .chip-shop > div { flex: 1; }
+.station-section .chip-shop button { margin: 0; }
+.workbench .bench-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; justify-content: space-between; }
+.bench-hint small { color: var(--text-2); font-size: 12px; }
+.bench-hint i { color: var(--cyan-soft); font-style: normal; }
+.shop-footer .sale-btn { color: var(--amber); margin-right: auto; }
+.station-grid .station-slot:hover:not(:disabled) { color: var(--text); outline: 2px solid var(--cyan); outline-offset: -2px; }
+.station-grid .station-slot.para { border-top-color: var(--rose); background: #381727; }
+.station-slot strong { color: var(--rose-soft); }
+.station-slot .slot-durability { margin-top: auto; color: var(--text-2); }
+.slot-durability i { color: var(--cyan-soft); font-style: normal; }
+.station-slot .shop-hp { width: 89%; }
+.preset-details { margin: 12px 0 16px; color: var(--text-2); font-size: 14px; }
+.preset-details summary { cursor: pointer; padding: 10px; background: var(--ink-2); }
+.station-alert {
+  margin: auto; width: min(390px, 92vw); padding: 24px; color: var(--text);
+  background: var(--ink-1); border: 1px solid var(--amber); text-align: center;
+}
+.station-alert::backdrop { background: #040610ce; }
+.station-alert h3 { color: var(--amber); margin: 0; font: 400 28px var(--font-display); }
+.station-alert p { margin: 14px 0; font-size: 15px; line-height: 1.7; color: var(--text-2); }
+
+@media (max-width: 950px), (max-height: 600px) {
+  .shop-panel .shop-footer button { padding: 10px 12px; font-size: 13px; min-height: 40px; }
+  .shop-footer .hotkey-cap, .shop-footer .next-zone { display: none; }
+  .shop-footer [data-act="leaveShop"] { margin-left: auto; }
+  .station-links, .shop-offers { gap: 7px; }
+  .station-links { margin-bottom: 10px; }
+  .station-links button { font-size: 18px; gap: 8px; }
+  .station-links .bench-open .shop-ico { height: 42px; width: 42px; }
+  .shop-offer { padding: 10px; gap: 6px; }
+  .shop-offer .nm { font-size: 20px; }
+  .shop-offer .shop-ico { width: 66px; height: 66px; }
+  .shop-offer-actions button { font-size: 13px; padding: 6px 8px; letter-spacing: 0; }
+}
+@media (max-width: 620px), (max-height: 480px) {
+  .shop-panel .shop-title-row { padding-bottom: 4px; }
+  .shop-panel .lock-count, .shop-offer .stat-bars, .shop-offer-actions .lock-btn svg { display: none; }
+  .shop-head > span { white-space: nowrap; }
+  .station-links button { font-size: 17px; padding: 6px 0; letter-spacing: 0; }
+  .station-links small { font-size: 11px; }
+  .shop-offer { display: grid; grid-template-columns: 52px 1fr; align-items: center; }
+  .shop-offer .shop-ico { height: 52px; width: 52px; }
+  .shop-offer .inspect-btn { top: 6px; right: 6px; }
+  .shop-offer .offer-info { padding-right: 24px; }
+  .shop-offer .ds { min-height: 0; }
+  .offer-notes, .shop-offer-actions { grid-column: 1/-1; }
+  .shop-offer-actions .lock-btn { min-width: 58px; }
+  .chip-shop { flex-wrap: wrap; }
+  .station-section .chip-shop button { width: 100%; }
+  .station-section { padding: 12px; }
+  .station-alert { padding: 14px; }
+}
+@media (max-width: 620px) {
+  .station-links button { flex-direction: column; text-align: center; gap: 4px; }
+  .station-links .bench-open .shop-ico { width: 36px; height: 36px; }
+  .shop-offers { grid-template-columns: 1fr; }
+  .workbench .shop-footer:has(.sale-btn) { display: grid; grid-template-columns: auto 1fr 1fr; }
+  .workbench .shop-footer button { margin: 0; padding-inline: 5px; font-size: 12px; letter-spacing: 0; }
+  .station-home .shop-footer { display: grid; grid-template-columns: repeat(2,1fr); }
+  .station-home .shop-footer button { margin: 0; padding-inline: 4px; }
+}
+@media (min-width: 621px) and (max-height: 480px) {
+  .shop-panel { padding: 8px 12px 0; }
+  .shop-panel .shop-footer { margin: 0 -12px; padding: 7px 12px; }
+  .shop-panel .shop-body { padding: 3px 0; }
+  .station-links { margin-bottom: 6px; }
+  .station-links .bench-open .shop-ico { width: 34px; height: 34px; }
+  .shop-offer { padding: 6px; grid-template-columns: 46px 1fr; grid-template-rows: auto 1fr auto; }
+  .shop-offer .shop-ico { width: 46px; height: 46px; }
+  .shop-offer .ds { font-size: 12px; }
+  .shop-offer .nm { font-size: 17px; }
+  .shop-offer-actions { grid-row: 3; }
+  .shop-offer .inspect-btn { width: 24px; height: 24px; }
+}
+.station-stock .arsenal-notice { margin: 10px 0 2px; justify-content: space-between; font-size: 13px; }
+.shop-offers > .sub { grid-column: 1/-1; }
+@media (max-height: 480px), (max-width: 620px) {
+  .station-stock .arsenal-notice { margin-top: 6px; font-size: 12px; }
+}
+@media (max-width: 620px), (max-height: 480px) {
+  .offer-notes { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
+}
+/* 横屏浏览器地址栏收起前也让购买键排在额外说明之前。 */
+@media (min-width: 621px) and (max-height: 340px) {
+  .shop-offer { grid-template-rows: auto auto 1fr; gap: 4px; }
+  .shop-offer .ds { line-height: 1.25; }
+  .shop-offer-actions { grid-row: 2; }
+  .shop-offer-actions button { min-height: 38px; }
+}

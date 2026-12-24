@@ -156,3 +156,21 @@
   .protocol-kicker-short { display: inline; }
   .protocol-cap { padding: 0 6px; }
 }
+
+.save-actions { grid-column: 1 / -1; display: flex; gap: 6px; }
+.menu-actions .save-actions button { text-align: center; }
+.save-actions .start-btn {
+  flex: 1; min-width: 0; padding: 10px 6px; min-height: 62px;
+  font-size: clamp(20px, 2vw, 26px); letter-spacing: 1px;
+}
+.save-actions .start-btn small { display: block; margin-top: 4px; font: 600 12px/1.1 var(--font-sans); letter-spacing: 0; }
+.save-actions .alt { flex: 0 0 34%; padding: 6px; font-size: 15px; }
+.save-actions .alt:disabled { color: #98abc6; opacity: 0.7; cursor: default; }
+.reset-panel { margin: auto; max-width: min(460px, 94vw); text-align: center; }
+.reset-panel .sub { margin: 16px auto; max-width: 29em; line-height: 1.65; }
+.reset-panel [data-act=confirmNew] { background: #ff6179; color: #160713; }
+@media (max-height: 500px), (max-width: 640px) {
+  .save-actions .start-btn { min-height: 49px; font-size: 19px; padding: 6px 3px; }
+  .save-actions .alt { font-size: 13px; }
+  .save-actions .start-btn small { font-size: 10px; }
+}

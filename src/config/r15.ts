@@ -48,9 +48,10 @@ export const SUMMONER = {
 export const TUTORIAL = {
   crateAhead: 180,
   crystalArc: 7,
+  coins: 4,
   ramAt: 5,
-  quietSec: 4,
-  ramPack: 5,
+  quietSec: 6,
+  ramPack: 3,
   ramAhead: 230,
   coilAt: 14,
   coilAhead: 300,

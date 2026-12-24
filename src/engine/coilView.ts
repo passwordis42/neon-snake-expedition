@@ -1,7 +1,7 @@
 /** 盘踞的画面：护盾余量、破裂预警、蓄力格、出击方向与破绽倒计时。只用少量描边和现有粒子贴图。 */
 
 import { COIL, STRIKE } from "../config/coil";
-import { chargeLevel, shieldUp } from "../gameplay/coil";
+import { chargeLevel, shieldUp, strikeReady } from "../gameplay/coil";
 import { TAU } from "../gameplay/math";
 import { coilReach } from "./coilControl";
 import type { Game } from "./Game";
@@ -55,16 +55,19 @@ export function drawCoil(g: Game): void {
   }
   if (c.s.phase !== "hold") return;
 
-  const level = chargeLevel(c.s.charge);
+  const ready = strikeReady(c.s);
+  const charge = ready ? c.s.charge : COIL.holdMax * c.s.heldT / COIL.holdTime;
+  const level = chargeLevel(charge);
   const flash = level === 3 && Math.sin(g.time * 20) > 0;
   for (let i = 0; i < 3; i++) {
     const a0 = -Math.PI / 2 + (i * TAU) / 3 + 0.12;
     const span = TAU / 3 - 0.24;
-    const fill = Math.min(1, Math.max(0, c.s.charge * 3 - i));
+    const fill = Math.min(1, Math.max(0, charge * 3 - i));
     g.strokeArc(d, h.x, h.y, 35, a0, a0 + span, { width: 8, color: 0x05060c, alpha: 0.78 });
     if (fill > 0.02) g.strokeArc(d, h.x, h.y, 35, a0, a0 + span * fill, { width: 5.5, color: flash ? 0xffffff : ACID, alpha: 1 });
   }
 
+  if (!ready) return;
   const reach = coilReach(g);
   const cs = Math.cos(c.aim);
   const sn = Math.sin(c.aim);

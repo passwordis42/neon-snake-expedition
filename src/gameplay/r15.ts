@@ -434,23 +434,13 @@ export function previewAppleTarget(
 ): string {
   const head = segs[0];
   if (head && head.hp < head.maxHp) return "优先修复蛇头";
-  const para = segs.findIndex((s, i) => i > 0 && s.paralyzed && (s.kind === "weapon" || s.kind === "ultimate"));
+  const para = segs.findIndex((s, i) => i > 0 && s.paralyzed && (s.kind === "weapon" || s.kind === "ultimate" || s.kind === "support"));
   if (para >= 0) {
     const s = segs[para];
     const need = s.maxHp * (s.kind === "ultimate" ? 0.35 : 0.3);
     if (s.hp + heal >= need) return `这颗能重启第 ${para} 节`;
   }
   return "优先修复蛇头";
-}
-
-export function chapterEncounter(wave: number): { type: string; note: string }[] {
-  if (wave === 2) return [{ type: "charger", note: "短冲锋" }];
-  if (wave === 3) return [{ type: "runner", note: "双方向夹击" }, { type: "runner", note: "双方向夹击" }];
-  if (wave === 5) return [{ type: "runner", note: "疾行者进入电容" }];
-  if (wave === 6) return [{ type: "shielder", note: "喷口外侧举盾" }, { type: "shooter", note: "外线射手" }];
-  if (wave === 10) return [{ type: "sniperE", note: "入口狙击" }, { type: "splitter", note: "出口分裂" }];
-  if (wave === 15) return [{ type: "summoner", note: "盾后召唤" }, { type: "medicDrone", note: "维修机" }, { type: "shielder", note: "盾卫" }];
-  return [];
 }
 
 export function nextChapterHint(wave: number): string {

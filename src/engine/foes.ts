@@ -1,5 +1,6 @@
 /** 敌人招式：每种敌人一套可读的前摇和破绽，外加通用落点预警与首领第二技能。 */
 
+import { encounter } from "../config/encounters";
 import { BOSS_EXTRA, FOE } from "../config/threat";
 import { COIL } from "../config/coil";
 import { LANE } from "../config/r15";
@@ -152,13 +153,13 @@ function bomber(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   const v = sp * (hunting(g) ? COIL.huntBomber : 1);
   e.x += ux * v * dt;
   e.y += uy * v * dt;
-  if (targetHead(g, e).d < FOE.bomber.range) {
+  if (targetHead(g, e).d < FOE.bomber.range && canStartStrike(g)) {
     m.phase = "fuse";
     m.t = FOE.bomber.fuse;
   }
 }
 
-/** 敌方爆炸：伤蛇头，也会误伤同伴、炸墙和引燃罐子。 */
+/** 敌方爆炸：伤蛇头与蛇身，也会误伤同伴、炸墙和引燃罐子。 */
 export function detonate(g: Game, x: number, y: number, r: number, dmg: number, from: string, color = 0xff7a2c): void {
   g.fxs.explosion(x, y, r, color, 0xffe0c0);
   g.audio.explode(r);
@@ -243,7 +244,7 @@ function tank(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number)
   e.y += uy * sp * dt;
   const wall = wallAt(g.terrain, e.x + ux * (e.r + 6), e.y + uy * (e.r + 6), 2);
   if (wall) g.breakWall(wall, Math.atan2(uy, ux));
-  if (m.cd <= 0 && targetHead(g, e).d < FOE.tank.range && !g.tactics.waits(e)) {
+  if (m.cd <= 0 && targetHead(g, e).d < FOE.tank.range && !g.tactics.waits(e) && canStartStrike(g)) {
     m.phase = "aim";
     m.t = FOE.tank.warn + 0.25;
     strike(g, e.x, e.y, FOE.tank.r, FOE.tank.warn, e.dmg * 1.15, 0xb57bff, "重甲践踏");
@@ -281,8 +282,8 @@ function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
   const m = mindOf(e);
   const R = g.run!;
   if (m.phase === "latched") {
-    const s = R.segs[0];
-    if (m.seg !== s.id) {
+    const s = R.segs.find(part => part.id === m.seg);
+    if (!s || s.paralyzed) {
       m.phase = "chase";
       m.seg = undefined;
       return;
@@ -305,13 +306,12 @@ function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
     g.hurtEnemy(e, e.maxHp * FOE.leech.dmg, { src: "ram", ang: a });
     return;
   }
-  const head = R.segs[0];
   step(e, Math.atan2(uy, ux), sp, dt);
-  if (!head.cover && !g.dashHeld && dist(e.x, e.y, head.x, head.y) < head.radius + e.r &&
-      !g.enemies.some(o => !o.dead && o.mind?.seg === head.id)) {
+  const target = R.segs.find(s => !s.cover && !s.paralyzed && dist(e.x, e.y, s.x, s.y) < s.radius + e.r);
+  if (target && !g.dashHeld && !g.enemies.some(o => !o.dead && o.mind?.seg === target.id)) {
     m.cd = 0.75;
     m.phase = "latched";
-    m.seg = head.id;
+    m.seg = target.id;
     m.t = 0;
     g.showBanner("水蛭附体：冲刺或出击甩掉它");
   }
@@ -323,9 +323,9 @@ function mortar(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   e.x += ux * dir * sp * dt;
   e.y += uy * dir * sp * dt;
   m.cd -= dt * (hunting(g) ? COIL.huntMortar : 1);
-  if (m.cd > 0 || d > 760) return;
+  if (m.cd > 0 || d > 760 || !canStartStrike(g)) return;
   m.cd = FOE.mortar.every / (e.fireMul || 1);
-  const n = 2 + Math.min(2, Math.floor(g.run!.wave / 7));
+  const n = g.run!.wave >= 15 ? 2 : 1;
   for (let i = 0; i < n; i++) {
     const p = leadHead(g, FOE.mortar.warn * (0.35 + i * 0.45), 34);
     strike(g, p.x, p.y, FOE.mortar.r, FOE.mortar.warn, e.dmg, 0xff9a3c, "迫击炮", { delay: i * FOE.mortar.gap, shell: true });
@@ -339,8 +339,9 @@ function jammer(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   const s = e.id % 2 ? 0.5 : -0.5;
   e.x += (ux * dir - uy * s) * sp * dt;
   e.y += (uy * dir + ux * s) * sp * dt;
-  const head = g.run!.segs[0];
-  if (!head.cover && dist(head.x, head.y, e.x, e.y) < FOE.jammer.r) head.slowFireT = 0.12;
+  for (const seg of g.run!.segs) {
+    if (!seg.cover && !seg.paralyzed && dist(seg.x, seg.y, e.x, e.y) < FOE.jammer.r) seg.slowFireT = 0.12;
+  }
 }
 
 function commander(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number, d: number): void {
@@ -427,7 +428,16 @@ export function separateFoes(g: Game): void {
   }
 }
 
+/** 落点连同延迟引爆一起占位，自爆倒计时也计入。没有名额就不发动攻击。 */
+export function canStartStrike(g: Game): boolean {
+  if (!g.run) return false;
+  let reserved = g.strikes.length;
+  for (const foe of g.enemies) if (!foe.dead && foe.mind?.phase === "fuse") reserved++;
+  return reserved < encounter(g.run.wave).areas;
+}
+
 export function strike(g: Game, x: number, y: number, r: number, warn: number, dmg: number, color: number, src: string, opt: { delay?: number; burn?: boolean; shell?: boolean } = {}): void {
+  if (!canStartStrike(g)) return;
   g.strikes.push({ x, y, r, delay: opt.delay || 0, t: warn, max: warn, dmg, color, src, burn: opt.burn, shell: opt.shell });
 }
 
@@ -452,9 +462,9 @@ export function updateStrikes(g: Game, dt: number): void {
     }
     p.a += p.dir * 1.9 * dt;
     p.acc += dt;
-    while (p.acc > 0.13) {
-      p.acc -= 0.13;
-      p.lane += p.dir * LANE.drift * 0.13;
+    while (p.acc > BOSS_EXTRA.spiralGap) {
+      p.acc -= BOSS_EXTRA.spiralGap;
+      p.lane += p.dir * LANE.drift * BOSS_EXTRA.spiralGap;
       for (let i = 0; i < p.arms; i++) if (Math.abs(angDiff(p.a + (i / p.arms) * TAU, p.lane)) > LANE.half) g.spawnBullet(boss.x, boss.y, p.a + (i / p.arms) * TAU, { spd: 190, dmg: p.dmg, r: 6, color: p.color, alpha: 1, life: 3.4, enemy: true });
     }
   }
@@ -470,13 +480,15 @@ export function bossExtra(g: Game, e: Enemy): boolean {
   const hard = e.p2 ? 1 : 0;
   if (e.kind === 0) {
     strike(g, e.x, e.y, 150, 0.9, e.dmg, 0xff3d8a, "震地冲击");
-    for (const off of hard ? [-0.45, 0, 0.45] : [0]) {
-      for (let i = 1; i <= 6; i++) strike(g, e.x + Math.cos(aim + off) * (110 + i * 86), e.y + Math.sin(aim + off) * (110 + i * 86), 58, 0.75, e.dmg * 0.9, 0xff3d8a, "震地冲击", { delay: 0.12 * i });
+    // 单列震波依次落下，保留两侧走位空间。
+    for (let i = 1; i <= 2 + hard; i++) {
+      const dist = 84 + i * 130;
+      strike(g, e.x + Math.cos(aim) * dist, e.y + Math.sin(aim) * dist, 58, 0.9, e.dmg * 0.9, 0xff3d8a, "震地冲击", { delay: 0.32 * i });
     }
   } else if (e.kind === 1) {
-    for (let i = 0; i < 5 + hard * 3; i++) {
+    for (let i = 0; i < 2 + hard; i++) {
       const p = leadHead(g, 0.2 + i * 0.34, 90);
-      strike(g, p.x, p.y, 76, 1.05, e.dmg * 0.8, 0xff7a22, "熔火轰炸", { delay: i * 0.16, burn: true, shell: true });
+      strike(g, p.x, p.y, 76, 1.05, e.dmg * 0.8, 0xff7a22, "熔火轰炸", { delay: i * 0.35, burn: true, shell: true });
     }
   } else if (e.kind === 2) {
     g.fxs.ring(e.x, e.y, 0xb79bff, 30, 200, 0.4, 1);
@@ -486,15 +498,15 @@ export function bossExtra(g: Game, e: Enemy): boolean {
     g.fxs.ring(e.x, e.y, 0xb79bff, 200, 30, 0.4, 1);
     g.spirals.push({ owner: e.id, t: 2 + hard * 0.8, acc: -0.5, a: aim, lane: aim + LANE.offset, arms: 3 + hard, dir: e.skillN % 4 ? 1 : -1, dmg: e.dmg * 0.45, color: "#c9b6ff" });
   } else if (e.kind === 3) {
-    for (let i = 0; i < 7 + hard * 3; i++) {
+    for (let i = 0; i < 3 + hard; i++) {
       const s = e.segs?.[i % (e.segs.length || 1)] || e;
       const p = i % 2 ? leadHead(g, 0.3 + i * 0.2, 70) : s;
-      strike(g, p.x, p.y, 64, 1, e.dmg * 0.7, 0x2dffd2, "地雷铺设", { delay: i * 0.11 });
+      strike(g, p.x, p.y, 64, 1, e.dmg * 0.7, 0x2dffd2, "地雷铺设", { delay: i * 0.28 });
     }
     for (let i = 0; i < 2; i++) g.spawnEnemy("runner");
   } else {
     g.spirals.push({ owner: e.id, t: 2.4 + hard, acc: -0.4, a: aim, lane: aim + LANE.offset, arms: 4, dir: e.skillN % 4 ? 1 : -1, dmg: e.dmg * 0.4, color: "#ff4d9a" });
-    for (let i = 0; i < 4 + hard * 2; i++) {
+    for (let i = 0; i < 2 + hard; i++) {
       const p = leadHead(g, i * 0.4, 110);
       strike(g, p.x, p.y, 82, 1.1, e.dmg * 0.8, 0xff4d9a, "深渊凝视", { delay: i * 0.2 });
     }
@@ -508,8 +520,8 @@ export function drawFoeTells(g: Game): void {
   for (const s of g.strikes) {
     if (s.delay > 0) continue;
     const k = 1 - s.t / s.max;
-    d.circle(s.x, s.y, s.r).fill({ color: s.color, alpha: 0.08 + k * 0.1 }).stroke({ width: 3, color: 0xff4460, alpha: 0.95 });
-    d.circle(s.x, s.y, s.r * k).fill({ color: 0xff2e4d, alpha: 0.26 });
+    d.circle(s.x, s.y, s.r).fill({ color: s.color, alpha: 0.05 + k * 0.07 }).stroke({ width: 2, color: 0xff4460, alpha: 0.95 });
+    d.circle(s.x, s.y, s.r * k).fill({ color: 0xff2e4d, alpha: 0.16 });
     if (s.shell) {
       const z = (1 - k) * 420;
       g.fxs.draw("streak", "over", s.x, s.y - z, Math.PI / 2, 70, 16, s.color, 0.4 + k * 0.6);

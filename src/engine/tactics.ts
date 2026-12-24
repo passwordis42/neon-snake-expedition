@@ -9,7 +9,7 @@ import { NavGrid } from "../gameplay/nav";
 import { clearPath, pushOutOfWalls, rockNear, wallBetween, type WallPush } from "../gameplay/terrain";
 import { heatMods } from "../gameplay/r4";
 import { scaleDmgR5 } from "../gameplay/r5";
-import { strike } from "./foes";
+import { canStartStrike, strike } from "./foes";
 import type { Enemy, Game, Seg } from "./Game";
 
 export interface FoeNav {
@@ -222,11 +222,12 @@ export class Tactics {
 
   /** 看不见蛇的射手往最后看见的位置投弹，落点有预警，离开原地就躲得掉。 */
   lob(g: Game, e: Enemy, dt: number, sees: boolean): void {
+    if (!g.run || g.run.wave < 5) return;
     const n = this.nav(e);
     n.lob -= dt;
     n.blind = sees ? 0 : n.blind + dt;
     const p = this.lastSeen;
-    if (n.blind < HUNT.lobAfter || n.lob > 0 || this.lobGap > 0 || dist(e.x, e.y, p.x, p.y) > HUNT.lobRange) return;
+    if (n.blind < HUNT.lobAfter || n.lob > 0 || this.lobGap > 0 || dist(e.x, e.y, p.x, p.y) > HUNT.lobRange || !canStartStrike(g)) return;
     n.lob = HUNT.lobEvery;
     this.lobGap = HUNT.lobGap;
     strike(g, p.x, p.y, HUNT.lobR, HUNT.lobWarn, e.dmg, 0xff4d9a, "投掷弹", { shell: true });
@@ -270,7 +271,7 @@ export class Tactics {
     for (const c of caves) {
       if (c.ruined) continue;
       const here = c === this.cave;
-      if (here && c.target < 0 && c.gasT <= 0 && c.heat >= CAVE.bombAt && openMouths(c).length > 1) {
+      if (here && c.target < 0 && c.gasT <= 0 && c.heat >= CAVE.bombAt && openMouths(c).length > 1 && canStartStrike(g)) {
         c.target = pickBombMouth(c, h.x, h.y, R.segs);
         if (c.target >= 0) {
           const m = c.mouths[c.target];
@@ -326,10 +327,11 @@ export class Tactics {
     c.gasTick = CAVE.gasTick;
     const reach = this.gasReach(c);
     const amp = heatMods(R.heat).enemyDmg;
-    const head = R.segs[0];
-    if (!head.cover || dist(head.x, head.y, c.gasX, c.gasY) > reach || !insideCave(c, head.x, head.y)) return;
-    const rate = CAVE.gasHead + CAVE.gasHeadRamp * c.gasT;
-    g.hurtSeg(head, head.maxHp * rate * CAVE.gasTick * amp + head.armor, GAS);
+    for (const seg of R.segs) {
+      if (!seg.cover || dist(seg.x, seg.y, c.gasX, c.gasY) > reach || !insideCave(c, seg.x, seg.y)) continue;
+      const rate = seg.kind === "head" ? CAVE.gasHead + CAVE.gasHeadRamp * c.gasT : CAVE.gasBody;
+      g.hurtSeg(seg, seg.maxHp * rate * CAVE.gasTick * amp + seg.armor, GAS);
+    }
   }
 
   gasReach(c: Cave): number {

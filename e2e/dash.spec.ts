@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { MOVE } from "../src/config/movement";
-import { STRIKE } from "../src/config/coil";
+import { COIL, STRIKE } from "../src/config/coil";
 import { DASH_GHOST } from "../src/config/r11";
 
 declare global {
@@ -89,7 +89,54 @@ test("空格与触屏冲刺均提速，真实残影位于两侧，耗尽能量�
   })).toBe(false);
 });
 
-test("28 节长蛇收拢后立即松开，整条蛇越过起点，冲到末尾平滑减速", async ({page}) => {
+test("短按收身即松，蛇头缓步牵出，未轮到的尾节留在原位，再按不会跳回旧轨迹", async ({ page, isMobile }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    while (g.run!.segs.length < 13) g.addNormal();
+    for (let i = 0; i < 100; i++) g.updatePlay(1 / 60);
+    g.renderHud();
+  });
+  // 模拟同一帧内收到了按下和放开事件。
+  if (isMobile) await page.locator("#coilBtn").tap();
+  else await page.keyboard.press("KeyF");
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    const h = r.segs[0], tail = r.segs.at(-1)!;
+    const far = Math.hypot(h.x - tail.x, h.y - tail.y);
+    const step = () => g.updatePlay(1 / 60);
+    const headStart = h.x;
+    for (let i = 0; i < 10; i++) step();
+    const near = Math.max(...r.segs.map(s => Math.hypot(s.x - h.x, s.y - h.y)));
+    const pinned = { x: tail.x, y: tail.y };
+    const from = h.x;
+    step();
+    const speed = (h.x - from) * 60;
+    for (let i = 0; i < 20; i++) step();
+    const walk = h.x - headStart;
+    const tailShift = Math.hypot(pinned.x - tail.x, pinned.y - tail.y);
+    const armed = g.coil.s.strikeLeft;
+    const last = r.segs.map(s => ({ x: s.x, y: s.y }));
+    g.input.coil("key");
+    step();
+    const firstFrame = Math.max(...r.segs.map((s,i) => Math.hypot(s.x - last[i].x, s.y - last[i].y)));
+    g.input.coiling = false;
+    for (let i = 0; i < 130; i++) step();
+    return { far, near, speed, tailShift, walk, armed, firstFrame, span: h.x - tail.x, done: !g.coil.unwind };
+  });
+  expect(result.far).toBeGreaterThan(330);
+  expect(result.near).toBeLessThan(80);
+  expect(result.speed).toBeGreaterThan(0);
+  expect(result.speed).toBeLessThan(MOVE.baseSpeed);
+  expect(result.walk).toBeGreaterThan(45);
+  expect(result.walk).toBeLessThan(100);
+  expect(result.tailShift).toBeCloseTo(0);
+  expect(result.armed).toBe(0);
+  expect(result.firstFrame).toBeLessThan(45);
+  expect(result.span).toBeCloseTo(34 + 11 * 28);
+  expect(result.done).toBe(true);
+});
+
+test("28 节长蛇蓄满第一格松开，整条蛇越过起点，冲到末尾平滑减速", async ({page}) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const R = g.run!;
@@ -97,7 +144,14 @@ test("28 节长蛇收拢后立即松开，整条蛇越过起点，冲到末尾�
     R.segs[10].kind = "ultimate";
     const head = R.segs[0], tail = R.segs.at(-1)!;
     g.input.coil("key");
-    for (let i = 0; i < 24 && g.coil.s.phase !== "hold"; i++) g.updatePlay(1 / 60);
+    const labels = () => {
+      g.renderHud();
+      return [document.querySelector(".skill-key.coil em")?.textContent, document.getElementById("coilBtn")?.textContent];
+    };
+    for (let i = 0; i < 23; i++) g.updatePlay(1 / 60);
+    const charging = labels();
+    g.updatePlay(1 / 60);
+    const ready = labels();
     const from = head.x;
     const charge = g.coil.s.charge;
     g.input.coiling = false;
@@ -108,13 +162,15 @@ test("28 节长蛇收拢后立即松开，整条蛇越过起点，冲到末尾�
       if (g.coil.s.phase === "idle") break;
     }
     return {
-      charge, phase: g.coil.s.phase, span: head.x - tail.x,
+      charging, ready, charge, phase: g.coil.s.phase, span: head.x - tail.x,
       tailClearance: tail.x - tail.radius - from - head.radius,
       speed: (head.x - before) * 60,
     };
   });
   expect(result.phase).toBe("idle");
-  expect(result.charge).toBe(0);
+  expect(result.charging).not.toContain("松开弹射");
+  expect(result.ready).toEqual(["松开弹射", "松开弹射"]);
+  expect(result.charge).toBeCloseTo(COIL.holdMax);
   expect(result.span).toBeCloseTo(34 + 26 * 28 + 36);
   expect(result.tailClearance).toBeGreaterThanOrEqual(STRIKE.clearance - 0.01);
   expect(result.speed).toBeCloseTo(MOVE.baseSpeed, -1);
@@ -125,7 +181,7 @@ test("满蓄力高速出击会命中沿途敌人并在坚固岩体前停住", as
     const g = window.__NS.game;
     const head = g.run!.segs[0];
     g.input.coil("key");
-    for (let i = 0; i < 24 && g.coil.s.phase !== "hold"; i++) g.updatePlay(1 / 60);
+    for (let i = 0; i < 24; i++) g.updatePlay(1 / 60);
     const wall = { id: 1, x: head.x + 315, y: head.y - 120, w: 15, h: 240, hp: 100, maxHp: 100, shakeT: 0, indestructible: true };
     g.terrain.walls.push(wall);
     const e = g.spawnEnemy("grunt", false, { x: head.x + 152, y: head.y })!;

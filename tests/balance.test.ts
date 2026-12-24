@@ -21,25 +21,25 @@ import {
 
 const DESIGN_CURVE = [
   { wave: 1, spawn: 0.8, count: 30, hp: 1.0, dmg: 1.0, spd: 1.0, shot: 1.0, elite: 0 },
-  { wave: 2, spawn: 1.21, count: 51, hp: 1.45, dmg: 1.19, spd: 1.03, shot: 0.95, elite: 0 },
-  { wave: 3, spawn: 1.52, count: 70, hp: 1.73, dmg: 1.25, spd: 1.03, shot: 0.95, elite: 0.125 },
-  { wave: 4, spawn: 1.84, count: 92, hp: 2.03, dmg: 1.32, spd: 1.03, shot: 0.95, elite: 0.14 },
-  { wave: 5, spawn: 0.97, count: 52, hp: 2.35, dmg: 1.39, spd: 1.03, shot: 0.95, elite: 0.155 },
-  { wave: 6, spawn: 2.6, count: 101, hp: 3.04, dmg: 1.63, spd: 1.06, shot: 0.9, elite: 0.21 },
-  { wave: 7, spawn: 2.93, count: 126, hp: 3.46, dmg: 1.7, spd: 1.06, shot: 0.9, elite: 0.225 },
-  { wave: 8, spawn: 3.26, count: 153, hp: 3.9, dmg: 1.77, spd: 1.06, shot: 0.9, elite: 0.24 },
-  { wave: 9, spawn: 3.59, count: 183, hp: 4.37, dmg: 1.85, spd: 1.06, shot: 0.9, elite: 0.255 },
-  { wave: 10, spawn: 1.76, count: 97, hp: 4.87, dmg: 1.93, spd: 1.06, shot: 0.9, elite: 0.27 },
-  { wave: 11, spawn: 4.32, count: 173, hp: 5.8, dmg: 2.16, spd: 1.09, shot: 0.86, elite: 0.305 },
-  { wave: 12, spawn: 4.66, count: 205, hp: 6.39, dmg: 2.24, spd: 1.09, shot: 0.86, elite: 0.32 },
-  { wave: 13, spawn: 4.99, count: 240, hp: 7.02, dmg: 2.32, spd: 1.09, shot: 0.86, elite: 0.335 },
-  { wave: 14, spawn: 5.33, count: 277, hp: 7.67, dmg: 2.4, spd: 1.09, shot: 0.86, elite: 0.34 },
-  { wave: 15, spawn: 2.55, count: 140, hp: 8.35, dmg: 2.48, spd: 1.09, shot: 0.86, elite: 0.34 },
-  { wave: 16, spawn: 6.0, count: 246, hp: 9.69, dmg: 2.75, spd: 1.12, shot: 0.82, elite: 0.36 },
-  { wave: 17, spawn: 6.34, count: 285, hp: 10.48, dmg: 2.84, spd: 1.12, shot: 0.82, elite: 0.36 },
-  { wave: 18, spawn: 6.67, count: 327, hp: 11.3, dmg: 2.93, spd: 1.12, shot: 0.82, elite: 0.36 },
-  { wave: 19, spawn: 7.01, count: 371, hp: 12.15, dmg: 3.02, spd: 1.12, shot: 0.82, elite: 0.36 },
-  { wave: 20, spawn: 3.3, count: 182, hp: 13.04, dmg: 3.1, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 2, spawn: 0.95, count: 40, hp: 1.45, dmg: 1.19, spd: 1.03, shot: 0.95, elite: 0 },
+  { wave: 3, spawn: 1.1, count: 51, hp: 1.73, dmg: 1.25, spd: 1.03, shot: 0.95, elite: 0.125 },
+  { wave: 4, spawn: 1.3, count: 65, hp: 2.03, dmg: 1.32, spd: 1.03, shot: 0.95, elite: 0.14 },
+  { wave: 5, spawn: 0.45, count: 24, hp: 2.35, dmg: 1.39, spd: 1.03, shot: 0.95, elite: 0.155 },
+  { wave: 6, spawn: 1.35, count: 53, hp: 3.04, dmg: 1.63, spd: 1.06, shot: 0.9, elite: 0.21 },
+  { wave: 7, spawn: 1.5, count: 65, hp: 3.46, dmg: 1.7, spd: 1.06, shot: 0.9, elite: 0.225 },
+  { wave: 8, spawn: 1.65, count: 78, hp: 3.9, dmg: 1.77, spd: 1.06, shot: 0.9, elite: 0.24 },
+  { wave: 9, spawn: 1.8, count: 92, hp: 4.37, dmg: 1.85, spd: 1.06, shot: 0.9, elite: 0.255 },
+  { wave: 10, spawn: 0.65, count: 36, hp: 4.87, dmg: 1.93, spd: 1.06, shot: 0.9, elite: 0.27 },
+  { wave: 11, spawn: 1.9, count: 76, hp: 5.8, dmg: 2.16, spd: 1.09, shot: 0.86, elite: 0.305 },
+  { wave: 12, spawn: 2, count: 88, hp: 6.39, dmg: 2.24, spd: 1.09, shot: 0.86, elite: 0.32 },
+  { wave: 13, spawn: 2.15, count: 103, hp: 7.02, dmg: 2.32, spd: 1.09, shot: 0.86, elite: 0.335 },
+  { wave: 14, spawn: 2.3, count: 120, hp: 7.67, dmg: 2.4, spd: 1.09, shot: 0.86, elite: 0.34 },
+  { wave: 15, spawn: 0.85, count: 47, hp: 8.35, dmg: 2.48, spd: 1.09, shot: 0.86, elite: 0.34 },
+  { wave: 16, spawn: 2.4, count: 98, hp: 9.69, dmg: 2.75, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 17, spawn: 2.55, count: 115, hp: 10.48, dmg: 2.84, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 18, spawn: 2.7, count: 132, hp: 11.3, dmg: 2.93, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 19, spawn: 2.85, count: 151, hp: 12.15, dmg: 3.02, spd: 1.12, shot: 0.82, elite: 0.36 },
+  { wave: 20, spawn: 1, count: 55, hp: 13.04, dmg: 3.1, spd: 1.12, shot: 0.82, elite: 0.36 },
 ] as const;
 
 describe("1-20 波平衡压测", () => {
@@ -183,14 +183,14 @@ describe("1-20 波平衡压测", () => {
 });
 
 describe("逐波难度曲线定稿", () => {
-  it("1-1 教学关刷怪、血量、伤害、移速、射击间隔与精英率保持改前数值", () => {
+  it("1-1 教学关的基础数值与射击冷却符合新版节奏", () => {
     expect(campaignSpawnRate(0)).toBeCloseTo(0.8, 8);
     expect(scaleHpR5(0)).toBeCloseTo(1, 8);
     expect(scaleDmgR5(0)).toBeCloseTo(1, 8);
     expect(campaignSpdMul(0)).toBe(1);
     expect(campaignShotIntervalMul(0)).toBe(1);
-    expect(enemyShotInterval("shooter", 0)).toBeCloseTo(1.8, 8);
-    expect(enemyShotInterval("sniperE", 0)).toBeCloseTo(2.4, 8);
+    expect(enemyShotInterval("shooter", 0)).toBeCloseTo(2.6, 8);
+    expect(enemyShotInterval("sniperE", 0)).toBeCloseTo(3.4, 8);
     expect(eliteChance(0)).toBe(0);
     expect(eliteChance(1)).toBe(0);
     expect(campaignHpScale(0)).toBe(1);
@@ -214,8 +214,8 @@ describe("逐波难度曲线定稿", () => {
       expect(Math.abs(Math.round(spawned) - row.count), `wave ${row.wave} count ${spawned}`).toBeLessThanOrEqual(1);
       expect(isBossWave(idx)).toBe(row.wave % 5 === 0);
     }
-    expect(enemyShotInterval("shooter", 1)).toBeCloseTo(1.8 * 0.95, 8);
-    expect(enemyShotInterval("sniperE", 19)).toBeCloseTo(2.4 * 0.82, 8);
+    expect(enemyShotInterval("shooter", 1)).toBeCloseTo(2.6 * 0.95, 8);
+    expect(enemyShotInterval("sniperE", 19)).toBeCloseTo(3.4 * 0.82, 8);
   });
 
   it("四大首领血量等于 3500 / 9720 / 21750 / 40300", () => {

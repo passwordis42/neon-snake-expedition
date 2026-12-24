@@ -1,11 +1,6 @@
-.shop-head .bench-open {
-  display: inline-flex; align-items: center; gap: 6px; font-size: 14px; margin: 0;
-  padding: 9px 14px; color: var(--cyan-soft); background: #142d40; border: 1px solid #38798c;
-}
 .shop-head { align-items:center; }
 .shop-panel .shop-seg.boosted { border-top-color: #ffcb55; box-shadow: inset 0 -2px #ffcb55; }
 .shop-seg .boost-note, .station-slot em, .relay-links { color: #ffcb55; font-style: normal; }
-.shop-panel .bench-open:hover { color: var(--void); background: var(--cyan); }
 .shop-panel.workbench { max-width: 1020px; }
 .workbench .shop-body { padding: 12px 3px; }
 .workbench .bench-hint { font-size: 14px; color: var(--cyan-soft); line-height: 1.6; }
@@ -35,14 +30,12 @@
 .unit-offer button:disabled { color: var(--text-2); background: var(--ink-3); opacity: .9; }
 .segchip.boosted { box-shadow: inset 0 -3px #ffcb55; }
 .segchip.support { background: #0e1d2f; }
-.segchip:not(.head) .hp { display: none; }
+
 @media (max-width: 720px), (max-height: 480px) {
   .shop-panel .shop-title-row { gap: 5px 12px; }
   .shop-panel .shop-head { gap: 4px 10px; font-size: 12px; }
   .shop-panel .shop-head span:first-child { font-size: 16px; }
-  .shop-panel .bench-open { font-size: 13px; padding: 7px 10px; }
   .shop-panel .shop-title-row h2 { font-size: 26px; }
-  .shop-panel .shop-head .shop-fault { display: none; }
   .station-grid { grid-template-columns: repeat(auto-fill,minmax(76px,1fr)); gap: 6px; margin: 8px 0 14px; }
   .station-grid .station-slot { font-size: 11px; min-height: 89px; padding: 6px 0; }
   .station-slot .shop-ico { width: 32px; height: 32px; }

@@ -219,8 +219,13 @@ export function pickRift(rng = Math.random): PocketId {
   return RIFT_POCKETS[Math.floor(rng() * RIFT_POCKETS.length) % RIFT_POCKETS.length];
 }
 
-export function pickEvent(rng = Math.random): EventId {
-  return EVENT_IDS[Math.floor(rng() * EVENT_IDS.length) % EVENT_IDS.length];
+export function pickEvent(rng = Math.random, wave = Infinity, room = Infinity): EventId {
+  const pool = EVENT_IDS.filter(id => {
+    if (id === "medic_convoy") return wave >= 6 && room >= EVENT_RULES.medicCount;
+    if (id === "bounty_hunter") return room >= 1;
+    return true;
+  });
+  return pool[Math.floor(rng() * pool.length) % pool.length];
 }
 
 export function eventTriggerDelay(rng = Math.random): number {

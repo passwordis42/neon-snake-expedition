@@ -83,14 +83,14 @@ export interface ShopStock {
 
 /**
  * 新一波只保留锁定商品，普通重绘只补无效空位。主动刷新必须至少换入一件新商品。
- * 留一格帮玩家凑齐同协，再留两格提供同名强化，可以连续买到 Lv5。
+ * 三件中优先补齐同协、新解锁和已有武器的升级。未锁定时始终可轮换。
  */
 export function rollShopStock(
   unlocked: readonly WeaponId[], segs: readonly Armament[], stock: ShopStock,
   mode: "wave" | "render" | "reroll", rng: () => number, recent: readonly WeaponId[] = [],
 ): ShopStock {
   const pool = weaponPool(unlocked, segs);
-  const size = Math.min(5, pool.length);
+  const size = Math.min(3, pool.length);
   const offers = new Array<WeaponId>(size);
   const locked = Array<boolean>(size).fill(false);
   let remaining = size;
@@ -118,7 +118,14 @@ export function rollShopStock(
     .filter((p) => !p.fused && p.count === 2).map((p) => p.parts.find((w) => !w.lv)!.id));
   if (mode === "reroll") add(pool.filter((id) => !stock.offers.includes(id)));
   if (!offers.some((id) => missing.has(id))) add(pool.filter((id) => missing.has(id)));
-  if (mode === "wave" && !offers.some((id) => recent.includes(id))) add(pool.filter((id) => recent.includes(id)));
+  if (mode === "wave") {
+    // 击杀与清场可能同波解锁。先展示刚达成的目标，给已装备武器留一个升级机会。
+    const reserve = pool.some(id => owned.has(id)) && !offers.some(id => owned.has(id)) ? 1 : 0;
+    for (const id of [...recent].reverse()) {
+      if (remaining <= reserve) break;
+      place(id, size);
+    }
+  }
   for (let i = offers.filter((id) => owned.has(id)).length; i < 2; i++) add(pool.filter((id) => owned.has(id)));
 
   while (remaining) add(pool);

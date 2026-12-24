@@ -11,7 +11,7 @@ export class Recordings {
   get(key: Suite): Promise<AudioBuffer> {
     const cached = this.cache.get(key);
     if (cached) return cached;
-    const load = fetch(new URL(`audio/${key}.mp3`, document.baseURI))
+    const load = fetch(new URL(`audio/${key}.mp3${key === "hardware" ? "?v=96" : ""}`, document.baseURI))
       .then((r) => {
         if (!r.ok) throw new Error("Audio " + r.status);
         return r.arrayBuffer();

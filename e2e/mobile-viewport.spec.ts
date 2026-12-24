@@ -97,3 +97,35 @@ test("手机浏览器工具栏伸缩时，画布与触控区同步，菜单和�
   await page.locator('.shop-footer [data-act="leaveShop"]').tap();
   await expect(page.locator(".shop-panel")).toBeHidden();
 });
+
+test("小地图展开、连击放大和长同协提示同时显示时横屏顶栏不重叠", async ({page}, info) => {
+  test.skip(info.project.name !== "mobile-landscape", "验证横屏的紧凑顶栏");
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.app.ticker.stop();
+    g.startRun();
+    g.startWave();
+    g.run!.combo = 125;
+    g.comboGoldPulse = 0.45;
+    g.minimapOpen = true;
+    g.showBanner("同协 · 电弧脉冲 · 脉冲弹带电，命中后跳向附近另一名敌人");
+    g.renderHud();
+  });
+  // 直接定格在放大峰值，避免测试结果取决于截到动画的哪一帧。
+  await page.addStyleTag({content: ".combo-hud.gold-pulse { animation: none; transform: scale(1.12); }"});
+  for (const [width,height] of [[844,390],[740,360],[667,290],[568,320]]) {
+    await page.setViewportSize({width,height});
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise<void>(resolve => requestAnimationFrame(()=> requestAnimationFrame(()=>resolve())));
+    });
+    const gaps = await page.evaluate(() => {
+      const rect = (s:string) => document.querySelector(s)!.getBoundingClientRect();
+      const mid = rect(".hud-tc"), combo = rect(".combo-hud.gold-pulse");
+      return [mid.left - rect(".hud-tl").right, combo.left - mid.right, rect("#minimap").left - combo.right];
+    });
+    expect(Math.min(...gaps), width+"px 横屏间隔 "+gaps.join(", ")).toBeGreaterThan(0);
+  }
+});
