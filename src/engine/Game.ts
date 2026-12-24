@@ -44,17 +44,21 @@ import {
   type WeaponId,
 } from "../config/weapons";
 import { mulberry32 } from "../gameplay/r8";
+import { BRACE, GAS, ROCK } from "../config/caves";
+import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
 import { drawCoil } from "./coilView";
 import { bossExtra, drawFoeTells, separateFoes, updateFoe, updateStrikes, type FoeMind, type Spiral, type Strike } from "./foes";
 import { createDirector, pickSquad, squadSpots, tickDirector, type DirectorState } from "../gameplay/director";
 import { ARMORY, BOSS_EXTRA, DIRECTOR, FOE, DRAFT, PACTS, THREAT, threatDmg, threatHp, weaponSlots, xpToLevel, type PactId } from "../config/threat";
 import type { CombatToastKind, FirstToastKind } from "../config/r14";
+import { Tactics, type FoeNav } from "./tactics";
+import { TerrainMap } from "./terrainMap";
 import { TerrainView, type TerrainActor } from "./terrainView";
 import { ArenaView } from "./arenaView";
 import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
-import { barrelDamage, debrisDamage, emptyTerrain, grassAt, ignite, isCold, isElectric, layoutTerrain, poolAt, pushOutOfWalls, restockTerrain, slamDamage, tickGrass, wallAlive, wallAt, wallBetween, wetMul, type Barrel, type Pool, type Terrain, type Wall } from "../gameplay/terrain";
+import { barrelDamage, debrisDamage, emptyTerrain, grassAt, ignite, isCold, isElectric, layoutTerrain, openGround, poolAt, pushOutOfWalls, restockTerrain, slamDamage, tickGrass, wallAlive, wallAt, wallBetween, wetMul, type Barrel, type Pool, type Terrain, type Wall } from "../gameplay/terrain";
 import { FxSystem } from "./fx";
 import { BLAST_SEG_CAP, COIL } from "../config/coil";
 import { blocksCharge } from "../gameplay/coil";
@@ -338,6 +342,10 @@ import { assetUrl } from "../assets/assetUrl";
 type GameState = "menu" | "play" | "pause" | "ui" | "cutin" | "dying";
 
 export interface Seg {
+  /** 在有顶盖的山洞里，敌方弹体打不到 */
+  cover?: boolean;
+  /** 正贴着岩体 */
+  brace?: boolean;
   id: number;
   kind: SegKind;
   hp: number;
@@ -447,6 +455,7 @@ export interface Enemy {
   /** 潮湿剩余时间 */
   wetT?: number;
   mind?: FoeMind;
+  nav?: FoeNav;
   rushT?: number;
   /** 首领：已施放技能数、在场时间、是否狂暴 */
   skillN?: number;
@@ -674,7 +683,10 @@ export class Game {
   director: DirectorState = createDirector();
   terrain: Terrain = emptyTerrain();
   terrainView = new TerrainView();
+  tactics = new Tactics();
+  terrainMap = new TerrainMap();
   private grassActors: TerrainActor[] = [];
+  private roofAlpha = (c: Cave) => this.tactics.roofAlpha(this, c);
   /** 蛇头所在的地形，决定移速、转向和隐蔽 */
   footing: Footing = { pool: null, ice: false, hidden: false };
   splashT = 0;
@@ -934,6 +946,7 @@ export class Game {
     this.world.addChild(this.fx);
     this.world.addChild(this.fxs.under);
     this.world.addChild(this.actorLayer);
+    this.world.addChild(this.terrainView.roof);
     this.world.addChild(this.fxs.over);
     this.world.addChild(this.dangerFx);
     this.world.addChild(this.headMark);
@@ -1396,6 +1409,7 @@ export class Game {
     if (!weaponsSilent(this)) this.updateWeapons(dt);
     this.updateBullets(dt);
     this.updateRam();
+    this.tactics.update(this, dt);
     this.updateEnemies(dt);
     separateFoes(this);
     updateStrikes(this, dt);
@@ -1853,12 +1867,13 @@ export class Game {
           this.bullets.splice(i, 1);
           continue;
         }
-        if (this.run && underShield(this, b.x, b.y, b.r)) {
+        if (this.tactics.stopsShot(this, b.x, b.y)) dead = true;
+        else if (this.run && underShield(this, b.x, b.y, b.r)) {
           shieldBullet(this, b);
           dead = true;
         } else if (this.run) {
           for (const s of this.run.segs) {
-            if (s.paralyzed && s.kind !== "head") continue;
+            if (s.cover || (s.paralyzed && s.kind !== "head")) continue;
             if (circlesHit(b.x, b.y, b.r, s.x, s.y, s.radius)) {
               if (striking(this)) {
                 dead = true;
@@ -2192,7 +2207,7 @@ export class Game {
   hurtSeg(s: Seg, dmg: number, from = "接触"): void {
     if (!this.run || s.invuln > 0) return;
     if (this.dashHeld && this.run.perks.dashInv) return;
-    if (striking(this) || shieldCovers(this, s.x, s.y, dmg, from)) return;
+    if (striking(this) || (from !== GAS && shieldCovers(this, s.x, s.y, dmg, from))) return;
     if (s.kind === "head") {
       this.run.lastHitSrc = from;
       this.run.lastHitFrom = from;
@@ -2200,6 +2215,7 @@ export class Game {
     }
     const armor = this.save.meta("armor") + (this.run.perks.armor || 0) + s.armor + this.run.nanoArmor * ENDLESS_SHOP.nano.armor + (this.hasPact("bulwark") ? 5 : 0);
     let dealt = Math.max(1, dmg - armor);
+    if (s.brace) dealt *= BRACE.mul;
     dealt = absorbShield(s, dealt);
     if (this.run && this.run.pulseT > 0) dealt *= 1 - SKILLS.pulseDr;
     if (dealt <= 0) {
@@ -2275,7 +2291,6 @@ export class Game {
 
   updateEnemies(dt: number): void {
     if (!this.run) return;
-    const h = this.run.segs[0];
     for (const e of this.enemies) {
       if (e.dead) continue;
       e.flash -= dt;
@@ -2304,12 +2319,9 @@ export class Game {
         e.stunT = (e.stunT || 0) - dt;
         continue;
       }
-      const dx = h.x - e.x;
-      const dy = h.y - e.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const ux = dx / d;
-      const uy = dy / d;
-      e.ang = Math.atan2(dy, dx);
+      const at = this.tactics.guide(this, e, dt);
+      const { ux, uy, d } = at;
+      e.ang = Math.atan2(uy, ux);
       const baseSpd = ENEMY[e.type]?.spd || e.spd;
       const slowMul = e.slowT > 0 ? ((e as Enemy & { slowMul?: number }).slowMul || 0.55) : 1;
       const frenzyMul = e.mutators?.includes("overdrive_frenzy") ? overdriveSpdMul(e.hp, e.maxHp) : 1;
@@ -2326,16 +2338,17 @@ export class Game {
       } else if (e.type === "charger") this.updateCharger(e, dt, ux, uy, d, sp);
       else if (e.type === "summoner") this.updateSummoner(e, dt, ux, uy, d, sp);
       else if (e.type === "medicDrone") {
-        this.updateMedic(e, dt, h.x, h.y);
+        this.updateMedic(e, dt, at.x, at.y);
       } else if (e.type === "goldbug") {
         e.x += (-ux * 0.8 + Math.cos(this.time + e.id)) * sp * dt;
         e.y += (-uy * 0.8 + Math.sin(this.time + e.id)) * sp * dt;
       } else if (e.type === "worm" || (e.boss && e.kind === 3)) {
-        this.moveWorm(e, dt, sp, h.x, h.y);
+        this.moveWorm(e, dt, sp, at.x, at.y);
       } else {
         e.x += ux * sp * dt;
         e.y += uy * sp * dt;
       }
+      this.tactics.keepRoom(this, e);
       this.collideEnemyWalls(e, dt, sp, ux, uy);
       e.x = clamp(e.x, 20, ARENA.width - 20);
       e.y = clamp(e.y, 20, ARENA.height - 20);
@@ -2498,8 +2511,7 @@ export class Game {
       },
       { headX: h.x, headY: h.y, body: this.run.segs.map((s) => ({ x: s.x, y: s.y, radius: s.radius })), enemyR: D.r },
     );
-    const free = pushOutOfWalls(this.terrain, safe.x, safe.y, D.r + 6);
-    const p = { x: free.x, y: free.y };
+    const p = openGround(this.terrain, safe.x, safe.y, D.r + 6);
     const w = this.run.wave;
     const live = this.enemies.filter((e) => !e.dead).length;
     const comp = overflowCompensation(live, this.run.overflowSkip);
@@ -3047,25 +3059,47 @@ export class Game {
   // ---- 可交互地形 ----
 
   buildTerrain(chapter: number): void {
+    const seed = Math.floor((this.run?.daily ? this.runRng() : Math.random()) * 2 ** 31);
+    const rng = mulberry32(seed);
+    const rocks = layoutRocks(chapter, rng);
+    this.clearRocks(rocks);
     const keep = [
       { x: this.station.x, y: this.station.y, r: 210 },
       ...this.hazards.map((h) => ({ x: h.x + h.w / 2, y: h.y + h.h / 2, r: Math.max(h.w, h.h) / 2 + 40 })),
       ...this.gizmos.map((g) => ({ x: g.x, y: g.y, r: 110 })),
     ];
-    const seed = Math.floor((this.run?.daily ? this.runRng() : Math.random()) * 2 ** 31);
-    this.terrain = layoutTerrain(chapter, mulberry32(seed), keep);
+    this.terrain = layoutTerrain(chapter, rng, keep, rocks);
+    this.tactics.reset();
     this.footing = { pool: null, ice: false, hidden: false };
     this.terrainView.build(this.terrain, CHAPTERS[chapter].accent, this.app.renderer.type === RendererType.WEBGL);
   }
 
-  /** 不压在护墙上的随机点。 */
+  /** 机关和危险区避开岩体与山洞，挪到最近的空地。 */
+  clearRocks(rocks: RockLayout): void {
+    // 洞口外的一段也留空，出洞时不会踩进传送门或机关
+    const aprons = rocks.caves.flatMap((c) => c.mouths).map((m): Wall => {
+      const x = m.x + Math.cos(m.ang) * m.r;
+      const y = m.y + Math.sin(m.ang) * m.r;
+      return { id: 0, x: x - m.r, y: y - m.r, w: m.r * 2, h: m.r * 2, round: m.r, hp: 1, maxHp: 1, shakeT: 0 };
+    });
+    const ground = { ...emptyTerrain(), walls: [...rocks.rocks.flatMap((r) => r.walls), ...aprons], caves: rocks.caves };
+    for (const h of this.hazards) {
+      // 喷口会伤人，不能压在贴岩和进洞的路线上
+      const p = openGround(ground, h.x + h.w / 2, h.y + h.h / 2, h.kind === "vent" ? ROCK.ventGap : 64);
+      h.x = p.x - h.w / 2;
+      h.y = p.y - h.h / 2;
+    }
+    for (const g of this.gizmos) Object.assign(g, openGround(ground, g.x, g.y, 64));
+  }
+
+  /** 不压在护墙上、也不在山洞里的随机点。 */
   openSpot(margin: number): { x: number; y: number } {
     let p = { x: 0, y: 0 };
     for (let i = 0; i < 12; i++) {
       p = { x: rnd(margin, ARENA.width - margin), y: rnd(margin, ARENA.height - margin) };
-      if (!wallAt(this.terrain, p.x, p.y, 26)) break;
+      if (!wallAt(this.terrain, p.x, p.y, 26) && !caveAt(this.terrain, p.x, p.y)) return p;
     }
-    return p;
+    return openGround(this.terrain, p.x, p.y, 26);
   }
 
   footingMul(dashing: boolean): number {
@@ -3075,9 +3109,7 @@ export class Game {
   }
 
   canSee(e: Enemy, d: number): boolean {
-    const h = this.run!.segs[0];
-    if (this.footing.hidden && d > GRASS.sight) return false;
-    return !wallBetween(this.terrain, e.x, e.y, h.x, h.y);
+    return this.tactics.sees(this, e, d);
   }
 
   collideHeadWalls(dashing: boolean, strike = false): boolean {
@@ -3085,6 +3117,7 @@ export class Game {
     const h = R.segs[0];
     const hit = pushOutOfWalls(this.terrain, h.x, h.y, h.radius);
     if (!hit.wall) return false;
+    if (!strike && !underShield(this, h.x, h.y) && this.tactics.headBlocked(this, hit, dashing)) return true;
     const solid = blocksCharge(hit.wall);
     if ((dashing || strike) && !solid) {
       if (dashing) R.energy = Math.max(0, R.energy - WALL.ramEnergy);
@@ -3108,17 +3141,24 @@ export class Game {
   }
 
   damageWall(w: Wall, dmg: number, ang: number): void {
-    if (!wallAlive(w)) return;
+    if (!wallAlive(w) || w.indestructible) return;
     w.shakeT = Math.max(w.shakeT, 0.12);
     if (w.hp - dmg <= 0) this.breakWall(w, ang);
     else w.hp -= dmg;
   }
 
-  /** 碎片沿受力方向飞出，隔着墙也能打到后面的敌人。 */
-  breakWall(w: Wall, ang: number): void {
+  /** 碎片沿受力方向飞出，隔着墙也能打到后面的敌人。crush 是首领碾碎岩体，不产生我方碎片。 */
+  breakWall(w: Wall, ang: number, crush = false): void {
+    if (w.indestructible && !crush) return;
     w.hp = 0;
     const x = w.x + w.w / 2;
     const y = w.y + w.h / 2;
+    if (w.indestructible) {
+      this.fxs.shards(x, y, 0x8a8480, 9, 340, 12, ang, 1.4);
+      this.fxs.smoke(x, y, 0x6b6660, 4, 54, 0.45, 0.7);
+      this.addShake(2.5);
+      return;
+    }
     const dmg = debrisDamage(this.run?.wave || 0) * this.dmgMul();
     for (let i = 0; i < WALL.debris; i++) {
       this.spawnBullet(x, y, ang + (i / (WALL.debris - 1) - 0.5) * 1.5 + rnd(-0.08, 0.08), { spd: rnd(420, 660), dmg, r: 6, color: "#a9b8d6", alpha: 0.9, life: rnd(0.28, 0.5), pierce: 1, src: "debris" });
@@ -3254,7 +3294,7 @@ export class Game {
     const hit = pushOutOfWalls(this.terrain, e.x, e.y, e.r);
     if (!hit.wall) return;
     if (e.boss) {
-      this.breakWall(hit.wall, Math.atan2(-hit.ny, -hit.nx));
+      this.breakWall(hit.wall, Math.atan2(-hit.ny, -hit.nx), true);
       return;
     }
     e.x = hit.x;
@@ -3321,7 +3361,8 @@ export class Game {
     actors.length = 0;
     if (this.run) for (const s of this.run.segs) actors.push(s);
     for (const e of this.enemies) if (!e.dead) actors.push(e);
-    this.terrainView.sync(this.terrain, this.time, 1 / 60, { x0: this.cam.x - hw, y0: this.cam.y - hh, x1: this.cam.x + hw, y1: this.cam.y + hh }, actors, this.fxs);
+    this.terrainView.sync(this.terrain, this.time, 1 / 60, { x0: this.cam.x - hw, y0: this.cam.y - hh, x1: this.cam.x + hw, y1: this.cam.y + hh }, actors, this.fxs, this.roofAlpha);
+    this.tactics.draw(this);
     for (const b of this.terrain.barrels) {
       if (b.dead || b.fuse <= 0 || b.mine) continue;
       const k = 1 - b.fuse / BARREL.enemyFuse;
@@ -5705,12 +5746,7 @@ export class Game {
     ctx.fillRect(0, 0, c.width, c.height);
     const kx = c.width / ARENA.width;
     const ky = c.height / ARENA.height;
-    ctx.fillStyle = "#17506b";
-    for (const p of this.terrain.pools) for (const b of p.blobs) ctx.fillRect((b.x - b.r * 0.9) * kx, (b.y - b.r * 0.9) * ky, b.r * 1.8 * kx, b.r * 1.8 * ky);
-    ctx.fillStyle = "#1c4a3c";
-    for (const g of this.terrain.tufts) if (g.state !== "ash") ctx.fillRect(g.x * kx, g.y * ky, 1.4, 1.4);
-    ctx.fillStyle = "#7f8db0";
-    for (const w of this.terrain.walls) if (wallAlive(w)) ctx.fillRect(w.x * kx, w.y * ky, Math.max(1, w.w * kx), Math.max(1, w.h * ky));
+    ctx.drawImage(this.terrainMap.layer(this.terrain, c.width, c.height, this.time), 0, 0);
     ctx.fillStyle = "#ff4d6d";
     for (const e of this.enemies) ctx.fillRect(e.x * kx, e.y * ky, 2, 2);
     ctx.fillStyle = "#3dffd0";
@@ -5863,7 +5899,10 @@ export class Game {
     }
     this.spawnBossParts(e);
     if (e.kind === 1) {
-      for (let i = 0; i < 3; i++) this.hazards.push({ kind: "vent", x: rnd(240, ARENA.width - 240), y: rnd(240, ARENA.height - 240), w: 150, h: 150, t: 0, warn: 1 });
+      for (let i = 0; i < 3; i++) {
+        const p = openGround(this.terrain, rnd(315, ARENA.width - 165), rnd(315, ARENA.height - 165), ROCK.ventGap);
+        this.hazards.push({ kind: "vent", x: p.x - 75, y: p.y - 75, w: 150, h: 150, t: 0, warn: 1 });
+      }
     } else if (e.kind === 2) {
       e.gravT = BOSS_P2.voidNodeEvery;
     } else if (e.kind === 3) {
@@ -6496,7 +6535,8 @@ export class Game {
     if (!this.run) return;
     this.waveEventFired = true;
     const h = this.run.segs[0];
-    this.liveEvent = createEvent(id, clamp(h.x + rnd(-220, 220), 160, ARENA.width - 160), clamp(h.y + rnd(-180, 180), 160, ARENA.height - 160), eventWindow());
+    const at = openGround(this.terrain, clamp(h.x + rnd(-220, 220), 160, ARENA.width - 160), clamp(h.y + rnd(-180, 180), 160, ARENA.height - 160), 60);
+    this.liveEvent = createEvent(id, at.x, at.y, eventWindow());
     this.showBanner(EVENTS[id].name);
     if (id === "energy_surge") this.surgeT = EVENT_RULES.surgeDur;
     if (id === "bounty_hunter") {
@@ -7717,7 +7757,9 @@ export class Game {
     const crash = e.charger.phase === "dash" ? wallAt(this.terrain, e.x + Math.cos(e.charger.dir) * (e.r + 8), e.y + Math.sin(e.charger.dir) * (e.r + 8)) : null;
     if (crash) this.breakWall(crash, e.charger.dir);
     const hitWall = !!crash || e.x <= 24 || e.y <= 24 || e.x >= ARENA.width - 24 || e.y >= ARENA.height - 24;
-    e.charger = tickCharger(e.charger, d, Math.atan2(uy, ux), dt, hitWall && e.charger.phase === "dash");
+    // 隔着墙不起冲，先绕到看得见的位置
+    const far = e.charger.phase === "chase" && !this.canSee(e, d) ? 1e4 : d;
+    e.charger = tickCharger(e.charger, far, Math.atan2(uy, ux), dt, hitWall && e.charger.phase === "dash");
     if (e.charger.phase === "dash") {
       e.x += Math.cos(e.charger.dir) * CHARGER.speed * dt;
       e.y += Math.sin(e.charger.dir) * CHARGER.speed * dt;

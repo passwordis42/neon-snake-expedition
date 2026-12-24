@@ -6,6 +6,7 @@ import { LANE } from "../config/r15";
 import { shieldUp } from "../gameplay/coil";
 import { ARENA, MOVE } from "../config/movement";
 import { BARREL } from "../config/terrain";
+import { caveAt } from "../gameplay/caves";
 import { TAU, angDiff, clamp, dist, rnd } from "../gameplay/math";
 import { wallAlive, wallAt, wallBetween } from "../gameplay/terrain";
 import { enemyShotInterval } from "../gameplay/r5";
@@ -55,9 +56,11 @@ export function mindOf(e: Enemy): FoeMind {
 
 function nearestSeg(g: Game, e: Enemy): { s: Seg; d: number } {
   let s = g.run!.segs[0];
-  let d = dist(e.x, e.y, s.x, s.y);
+  // 藏在洞里的蛇节只有同样进了洞的敌人才够得着
+  const inside = !!caveAt(g.terrain, e.x, e.y);
+  let d = s.cover && !inside ? 1e9 : dist(e.x, e.y, s.x, s.y);
   for (const o of g.run!.segs) {
-    if (o.paralyzed && o.kind !== "head") continue;
+    if ((o.paralyzed && o.kind !== "head") || (o.cover && !inside)) continue;
     const k = dist(e.x, e.y, o.x, o.y);
     if (k < d) {
       d = k;
@@ -130,12 +133,16 @@ function lunge(g: Game, e: Enemy, dt: number, spec: { range: number; aim: number
   move();
 }
 
-function runnerMove(g: Game, e: Enemy, dt: number, sp: number): void {
+function runnerMove(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number): void {
   const R = g.run!;
+  if (g.tactics.lost) {
+    step(e, Math.atan2(uy, ux), sp * Math.hypot(ux, uy), dt);
+    return;
+  }
   const tail = R.segs[Math.max(0, R.segs.length - 1 - (e.id % 4))];
   const side = e.id % 2 ? 1 : -1;
   const d = dist(e.x, e.y, tail.x, tail.y);
-  const a = Math.atan2(tail.y - e.y, tail.x - e.x);
+  const a = g.tactics.heading(g, e, tail.x, tail.y);
   step(e, d < FOE.runner.orbit * 1.6 ? a + side * 0.75 : a, sp, dt);
 }
 
@@ -174,6 +181,7 @@ export function detonate(g: Game, x: number, y: number, r: number, dmg: number, 
 function shooter(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number, d: number): void {
   const m = mindOf(e);
   const sees = g.canSee(e, d);
+  g.tactics.lob(g, e, dt, sees);
   const dir = !sees ? 1 : d < 180 ? -1 : d > 280 ? 1 : 0;
   const strafe = e.id % 2 ? 1 : -1;
   e.x += (ux * dir - (dir === 0 ? uy * strafe * 0.6 : 0)) * sp * dt;
@@ -190,7 +198,8 @@ function shooter(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numb
   if (sees || e.atk > 0.4) e.atk -= dt;
   if (e.atk > 0 || d > 440 || !sees) return;
   e.atk = enemyShotInterval(e.type, g.run!.wave, e.fireMul || 1);
-  const p = leadHead(g, (d / 270) * FOE.shooter.lead);
+  const bare = g.tactics.mark!;
+  const p = bare.kind === "head" ? leadHead(g, (d / 270) * FOE.shooter.lead) : bare;
   m.a = Math.atan2(p.y - e.y, p.x - e.x);
   m.n = g.run!.wave >= FOE.shooter.burstFrom ? FOE.shooter.burst : 1;
   m.t = 0;
@@ -199,6 +208,8 @@ function shooter(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numb
 function sniper(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number, d: number): void {
   const m = mindOf(e);
   const sees = g.canSee(e, d);
+  const bare = g.tactics.mark!;
+  const aim = Math.atan2(bare.y - e.y, bare.x - e.x);
   if (m.phase === "lock") {
     if (!sees) {
       m.phase = "chase";
@@ -206,7 +217,7 @@ function sniper(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
       return;
     }
     m.t -= dt;
-    if (m.t > FOE.sniper.freeze) m.a = Math.atan2(uy, ux);
+    if (m.t > FOE.sniper.freeze) m.a = aim;
     e.ang = m.a;
     if (m.t <= 0) {
       m.phase = "chase";
@@ -223,7 +234,7 @@ function sniper(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   if (e.atk <= 0 && d < 640 && sees) {
     m.phase = "lock";
     m.t = FOE.sniper.lock;
-    m.a = Math.atan2(uy, ux);
+    m.a = aim;
   }
 }
 
@@ -269,14 +280,14 @@ function ghost(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number
   }
   e.x += ux * sp * dt;
   e.y += uy * sp * dt;
-  if (m.cd <= 0 && d > 170) {
+  if (m.cd <= 0 && d > 170 && !g.tactics.lost) {
     m.phase = "fade";
     m.t = FOE.ghost.fade;
     g.fxs.smoke(e.x, e.y, 0xb8b8ff, 6, 28, 0.4, 0.5);
   }
 }
 
-function leech(g: Game, e: Enemy, dt: number, sp: number): void {
+function leech(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number): void {
   const m = mindOf(e);
   const R = g.run!;
   if (m.phase === "latched") {
@@ -306,15 +317,14 @@ function leech(g: Game, e: Enemy, dt: number, sp: number): void {
   let best: Seg | null = null;
   let bd = 1e9;
   for (const s of R.segs) {
-    if (!s.weaponId || s.paralyzed || taken.has(s.id)) continue;
+    if (!s.weaponId || s.paralyzed || s.cover || taken.has(s.id)) continue;
     const d = dist(e.x, e.y, s.x, s.y);
     if (d < bd) {
       bd = d;
       best = s;
     }
   }
-  const t = best || R.segs[0];
-  step(e, Math.atan2(t.y - e.y, t.x - e.x), sp, dt);
+  step(e, best ? g.tactics.heading(g, e, best.x, best.y) : Math.atan2(uy, ux), sp, dt);
   if (best && bd < best.radius + e.r) {
     m.phase = "latched";
     m.seg = best.id;
@@ -371,7 +381,7 @@ export function updateFoe(g: Game, e: Enemy, dt: number, sp: number, ux: number,
       lunge(g, e, dt, FOE.grunt, chase);
       return true;
     case "runner":
-      lunge(g, e, dt, FOE.runner, () => runnerMove(g, e, dt, sp));
+      lunge(g, e, dt, FOE.runner, () => runnerMove(g, e, dt, sp, ux, uy));
       return true;
     case "bomber":
       bomber(g, e, dt, sp, ux, uy);
@@ -389,10 +399,11 @@ export function updateFoe(g: Game, e: Enemy, dt: number, sp: number, ux: number,
       ghost(g, e, dt, sp, ux, uy, d);
       return true;
     case "leech":
-      leech(g, e, dt, sp);
+      leech(g, e, dt, sp, ux, uy);
       return true;
     case "mortar":
-      mortar(g, e, dt, sp, ux, uy, d);
+      // 蛇头进洞后曲射没有目标，只往洞口靠
+      mortar(g, e, dt, sp, ux, uy, g.tactics.cave ? Math.max(d, 800) : d);
       return true;
     case "jammer":
       jammer(g, e, dt, sp, ux, uy, d);
