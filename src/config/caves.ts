@@ -72,6 +72,19 @@ export const HUNT = {
   lobR: 64,
 } as const;
 
+/** 岩边围攻：岩体已经挡掉蛇头一侧的退路，近战敌人只放几个贴身，其余退到外圈等位 */
+export const PRESS = {
+  /** 蛇头离岩面多近算被岩体限制 */
+  gap: 110,
+  /** 同时贴身的近战敌人数 */
+  max: 4,
+  /** 等位的敌人离蛇头多远；要大于爬虫、疾行者的扑击距离 */
+  ring: 210,
+  /** 外圈站位的容差，避免来回抖 */
+  slack: 30,
+  refresh: 0.2,
+} as const;
+
 export type RockKind = "concrete" | "basalt" | "crystal" | "scrap";
 
 export interface RockTheme {

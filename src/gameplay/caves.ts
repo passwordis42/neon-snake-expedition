@@ -1,8 +1,8 @@
 /** 岩体与山洞的生成和查询。只含纯逻辑：洞内判定、洞壁生成、洞口封堵与停留升温。 */
 
-import { CAVE, ROCK, ROCK_PLANS, type CavePlan, type CoverPlan } from "../config/caves";
+import { CAVE, PRESS, ROCK, ROCK_PLANS, type CavePlan, type CoverPlan } from "../config/caves";
 import { ARENA } from "../config/movement";
-import { TAU, clamp } from "./math";
+import { TAU, clamp, dist } from "./math";
 import type { Wall } from "./terrain";
 
 export interface CaveNode {
@@ -299,4 +299,11 @@ export function layoutRocks(chapter: number, rng: () => number): RockLayout {
   }
   for (const c of plan.cover) add(coverWalls(c, rocks.length + 1), "cover");
   return { rocks, caves };
+}
+
+/** 选出能贴身围攻的敌人：离蛇头最近的几个，已经在位的有一点优先，免得频繁换人。 */
+export function pickPressers(foes: { id: number; x: number; y: number; r: number }[], x: number, y: number, held: ReadonlySet<number>): Set<number> {
+  const near = foes.map((e) => ({ id: e.id, d: dist(e.x, e.y, x, y) - e.r - (held.has(e.id) ? PRESS.slack : 0) }));
+  near.sort((a, b) => a.d - b.d);
+  return new Set(near.slice(0, PRESS.max).map((e) => e.id));
 }

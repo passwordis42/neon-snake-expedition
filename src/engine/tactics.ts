@@ -1,9 +1,9 @@
 /** 掩体战术：敌人的索敌、绕路、包抄与投弹，以及山洞的停留、封口和放烟。Game 只负责调用。 */
 
-import { BRACE, BULKY_ROOM, CAVE, GAS, HUNT } from "../config/caves";
+import { BRACE, BULKY_ROOM, CAVE, GAS, HUNT, PRESS } from "../config/caves";
 import { ARENA } from "../config/movement";
 import { GRASS } from "../config/terrain";
-import { breachPoints, caveAt, caveGap, caveStage, heatCaves, insideCave, openMouths, pickBombMouth, setPlug, type Cave } from "../gameplay/caves";
+import { breachPoints, caveAt, caveGap, caveStage, heatCaves, insideCave, openMouths, pickBombMouth, pickPressers, setPlug, type Cave } from "../gameplay/caves";
 import { TAU, clamp, dist } from "../gameplay/math";
 import { NavGrid } from "../gameplay/nav";
 import { clearPath, pushOutOfWalls, rockNear, wallBetween, type WallPush } from "../gameplay/terrain";
@@ -37,6 +37,8 @@ const PHASING = new Set(["ghost", "worm"]);
 const BULKY = new Set(["tank", "shielder"]);
 /** 会绕到前面包抄的轻型敌人；重甲、举盾卫只从后面追，不堵蛇头 */
 const FLANKERS = new Set(["grunt", "runner", "mini", "splitter"]);
+/** 靠贴身伤人的敌人，在岩边要排队围攻 */
+const MELEE = new Set(["grunt", "runner", "mini", "splitter", "tank", "shielder", "charger", "leech", "jammer", "elite_commander"]);
 
 export class Tactics {
   /** 蛇头所在的有顶盖山洞 */
@@ -55,6 +57,10 @@ export class Tactics {
   /** 首领在场时小怪不绕前包抄，压迫交给首领 */
   private boss = false;
   private lobGap = 0;
+  /** 蛇头在岩边或洞里，退路被岩体挡掉一部分 */
+  private tight = false;
+  private pressers = new Set<number>();
+  private pressT = 0;
 
   reset(): void {
     this.cave = null;
@@ -62,6 +68,9 @@ export class Tactics {
     this.mark = null;
     this.refresh = 0;
     this.lobGap = 0;
+    this.tight = false;
+    this.pressers.clear();
+    this.pressT = 0;
   }
 
   update(g: Game, dt: number): void {
@@ -84,6 +93,12 @@ export class Tactics {
     this.mark = bare || h;
     if (!covered) this.lastSeen = { x: h.x, y: h.y };
     this.lobGap = Math.max(0, this.lobGap - dt);
+    this.tight = covered || rockNear(T, h.x, h.y, PRESS.gap);
+    this.pressT -= dt;
+    if (this.tight && this.pressT <= 0) {
+      this.pressT = PRESS.refresh;
+      this.pressers = pickPressers(g.enemies.filter((e) => !e.dead && !e.boss && MELEE.has(e.type)), h.x, h.y, this.pressers);
+    }
     this.refresh -= dt;
     if (this.refresh <= 0 && g.enemies.length) {
       this.refresh = HUNT.refresh / 2;
@@ -115,8 +130,26 @@ export class Tactics {
     return (e.nav ||= { t: (e.id % 8) * 0.02, clear: true, wx: e.x, wy: e.y, blind: 0, lob: HUNT.lobEvery * (0.4 + (e.id % 5) * 0.15) });
   }
 
+  /** 岩边贴身的名额满了，这只敌人要在外圈等位：不靠近，也不扑击、不践踏。 */
+  waits(e: Enemy): boolean {
+    return this.tight && !e.boss && MELEE.has(e.type) && !this.pressers.has(e.id);
+  }
+
   /** 给出这只敌人此刻该往哪走、目标在哪。能直走就直走，被挡住就沿流场绕。 */
   guide(g: Game, e: Enemy, dt: number): Guide {
+    const at = this.chase(g, e, dt);
+    if (!this.waits(e)) return at;
+    const h = g.run!.segs[0];
+    const dx = h.x - e.x;
+    const dy = h.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > PRESS.ring + PRESS.slack) return at;
+    // 站定时仍朝着蛇头；距离报得很远，冲锋者就不会起冲
+    const go = d < PRESS.ring ? -1 : 0.02;
+    return { ux: (dx / d) * go, uy: (dy / d) * go, d: 1e4, x: at.x, y: at.y };
+  }
+
+  private chase(g: Game, e: Enemy, dt: number): Guide {
     const n = this.nav(e);
     const flank = !this.boss && FLANKERS.has(e.type) && e.id % HUNT.flankMod === 1;
     const m = this.mark!;

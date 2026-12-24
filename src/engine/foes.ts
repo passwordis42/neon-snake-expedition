@@ -124,7 +124,7 @@ function lunge(g: Game, e: Enemy, dt: number, spec: { range: number; aim: number
     return;
   }
   const { s, d } = nearestSeg(g, e);
-  if (m.cd <= 0 && d < spec.range && !wallBetween(g.terrain, e.x, e.y, s.x, s.y)) {
+  if (m.cd <= 0 && d < spec.range && !g.tactics.waits(e) && !wallBetween(g.terrain, e.x, e.y, s.x, s.y)) {
     m.phase = "aim";
     m.t = spec.aim;
     m.a = Math.atan2(s.y - e.y, s.x - e.x);
@@ -253,7 +253,7 @@ function tank(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number)
   e.y += uy * sp * dt;
   const wall = wallAt(g.terrain, e.x + ux * (e.r + 6), e.y + uy * (e.r + 6), 2);
   if (wall) g.breakWall(wall, Math.atan2(uy, ux));
-  if (m.cd <= 0 && nearestSeg(g, e).d < FOE.tank.range) {
+  if (m.cd <= 0 && nearestSeg(g, e).d < FOE.tank.range && !g.tactics.waits(e)) {
     m.phase = "aim";
     m.t = FOE.tank.warn + 0.25;
     strike(g, e.x, e.y, FOE.tank.r, FOE.tank.warn, e.dmg * 1.15, 0xb57bff, "重甲践踏");
