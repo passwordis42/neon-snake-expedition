@@ -1,0 +1,193 @@
+/* 测试面板只占边缘，中央窗口给战场和点按布怪。 */
+#weaponRange {
+  --rg-pad: clamp(12px,1.6vw,26px);
+  --btn-h: 42px;
+  position:absolute; z-index:var(--z-hud);
+  inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(306px,26vw,376px);
+  grid-template-rows:auto auto minmax(0,1fr) auto;
+  font-family:var(--font-display); font-size:16px;
+  background:linear-gradient(90deg,#03071055,transparent 25%);
+  isolation:isolate; touch-action:manipulation;
+}
+#weaponRange button, #weaponRange select {
+  margin:0; min-width:0; min-height:var(--btn-h); padding:5px 12px;
+  font:400 16px/1.15 var(--font-display); letter-spacing:0.4px; cursor:pointer;
+  background-color:var(--ink-2); color:var(--text);
+  border:1px solid var(--line); transition:background-color .13s,color .13s;
+}
+#weaponRange button[aria-pressed=true]:not(#rangeSound) {
+  color:var(--cyan-soft); border-color:var(--cyan); background:#0b303b;
+}
+#weaponRange button:focus-visible, #weaponRange select:focus-visible { outline:2px solid var(--cyan); outline-offset:-3px }
+@media(hover:hover) {
+  #weaponRange button:hover, #weaponRange select:hover { border-color:var(--cyan); background-color:#243448; color:var(--cyan-soft) }
+}
+#weaponRange #rangeSpawn { background:var(--acid); color:#0b0e18; border-color:transparent; font-size:20px; letter-spacing:2px }
+#weaponRange #rangeSpawn:hover { background:#fff99b }
+#weaponRange button:active { transform:scale(.97) }
+#weaponRange button:disabled, #weaponRange select:disabled { opacity:.52; cursor:default }
+.rg-head {
+  grid-column:1/-1; display:flex; align-items:center; gap:8px; min-width:0;
+  padding:10px var(--rg-pad); background:#090d17f7; border-bottom:1px solid var(--line);
+}
+.rg-head h1 { display:flex; align-items:center; gap:10px; font-size:30px; letter-spacing:1px; color:var(--acid); line-height:1 }
+.rg-head h1 svg { color:var(--cyan) }
+.rg-safe { font-size:15px; color:var(--cyan-soft); border-left:1px solid var(--line); padding-left:16px; margin-left:8px }
+#weaponRange #rangeSound { margin-left:auto; width:40px; padding:4px }
+#weaponRange #rangeSpeed { font:700 15px var(--font-num); width:66px; padding:4px 2px; color:var(--cyan-soft) }
+#weaponRange #rangeExit { background:#23293b; padding-inline:18px }
+.rg-meter {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,.62fr) auto;
+  align-items:center; gap:4px; padding:13px var(--rg-pad); background:linear-gradient(#070d18ed,#070d1896);
+}
+.rg-meter>div { display:grid; gap:4px; border-left:2px solid #6d80a74a; padding-left:clamp(5px,1vw,16px); min-width:0 }
+.rg-meter>div:first-child { border-left-color:var(--cyan) }
+.rg-meter span { font-size:15px; color:var(--text-2); white-space:nowrap }
+.rg-meter b { font:700 clamp(18px,2.1vw,32px)/1.18 var(--font-num); color:white; font-variant-numeric:tabular-nums; white-space:nowrap }
+#rangeDps { color:var(--cyan-soft) }
+#rangeKills { color:var(--acid) }
+#weaponRange #rangeReset { background:#111a29cc; color:var(--cyan-soft) }
+#rangeField { position:relative; min-height:0; cursor:crosshair; touch-action:none }
+#rangeField>* { pointer-events:none }
+#weaponRange #rangeNumbers {
+  pointer-events:auto; position:absolute; right:var(--rg-pad); top:7px;
+  font-size:14px; padding:5px 9px; min-height:32px; background-color:#10172dca;
+}
+#weaponRange #rangeNumbers[aria-pressed=false] { color:var(--text-2); text-decoration:line-through }
+#weaponRange #rangeNumbers[aria-pressed=true] { background-color:#102130bf }
+.rg-corner { position:absolute; top:6px; left:var(--rg-pad); width:17px; height:17px; border:solid #76fff67a; border-width:2px 0 0 2px }
+.rg-corner+.rg-corner { top:auto; left:auto; right:var(--rg-pad); bottom:6px; transform:rotate(180deg) }
+#rangeStopped, #rangeNotice:not(:empty) { position:absolute; left:50%; transform:translateX(-50%); background:#0a0d19de; padding:6px 18px; border:1px solid #ffe2458c; color:var(--acid); white-space:nowrap }
+#rangeStopped { top:4px; letter-spacing:3px }
+#rangeNotice { bottom:4%; font-size:15px }
+.rg-readout { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:12px var(--rg-pad); background:#0a0f1eca; color:#c0cee5; font-size:15px }
+#rangeLive { color:var(--cyan-soft) }
+.rg-controls {
+  grid-column:2; grid-row:2/-1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain;
+  background:linear-gradient(160deg,#152135f7,#0c101dfc 48%); border-left:1px solid var(--line-hot);
+  padding:var(--rg-pad); display:flex; flex-direction:column; gap:clamp(12px,2.5vh,26px);
+  scrollbar-width:thin; scrollbar-color:#447a89 var(--ink-0);
+}
+.rg-controls section,.rg-kit { display:grid; gap:10px; min-width:0; grid-template-columns:minmax(0,1fr) }
+.rg-label { display:flex; align-items:center; justify-content:space-between; color:var(--text-2); font-size:14px; padding-bottom:4px }
+.rg-label strong { color:var(--cyan); font-size:20px; font-weight:400; letter-spacing:1px }
+.rg-label strong::before { content:""; display:inline-block; width:5px; height:14px; margin-right:9px; background:var(--cyan); transform:skew(-18deg) }
+.rg-controls label { display:flex; align-items:center; position:relative; min-width:0 }
+#weaponRange select { width:100%; color-scheme:dark; appearance:none; padding:6px 23px 6px 10px; text-overflow:ellipsis; border-radius:2px; background-color:#0b111e }
+.rg-controls label::after { content:""; position:absolute; right:11px; top:45%; width:6px; height:6px; border:solid var(--cyan-soft); border-width:0 2px 2px 0; transform:translateY(-50%) rotate(45deg); pointer-events:none }
+#rangeIcon { display:flex; position:absolute; left:10px; pointer-events:none }
+#weaponRange #rangeWeapon { padding-left:55px; min-height:58px; font-size:22px; background:linear-gradient(98deg,#153348,#0b1220); border-color:#2b7281 }
+#weaponRange #rangeTrait { color:#ffe789; font-size:18px }
+#weaponRange option, #weaponRange optgroup { background:var(--ink-1); color:white; font-size:16px }
+.rg-picks,.rg-types,.rg-spawn,.rg-opts { display:grid; min-width:0; gap:6px }
+.rg-name { display:none }
+.rg-picks { grid-auto-flow:column; grid-auto-columns:minmax(0,1fr) }
+#weaponRange .rg-picks button { min-height:35px; padding:3px; font-size:15px }
+#weaponRange .rg-picks button[aria-pressed=true] { color:var(--acid); border-color:#e3ca41; background:#352e1b }
+#rangeDesc { line-height:1.48; font-size:16px; color:#d5deed; min-height:4.44em; text-wrap:pretty }
+.rg-targets { padding-top:clamp(10px,2.6vh,24px); border-top:1px solid var(--line) }
+.rg-types { grid-template-columns:minmax(0,1fr) 64px 100px }
+#weaponRange .rg-types select { padding-left:7px; font-size:15px }
+.rg-spawn { grid-template-columns:1.7fr 1fr }
+.rg-opts { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#weaponRange .rg-opts button { padding:4px 2px; font-size:15px; white-space:nowrap; letter-spacing:0 }
+#weaponRange .rg-opts button[aria-pressed]::before { content:""; display:inline-block; width:6px; height:6px; margin:0 5px 2px 0; border-radius:50%; background:var(--text-3) }
+#weaponRange .rg-opts button[aria-pressed=true]::before { background:var(--cyan); box-shadow:0 0 6px var(--cyan) }
+.rg-help { margin-top:auto; font-size:14px; color:#9eaec8; line-height:1.45 }
+@media (max-height:690px), (max-width:980px) {
+  #weaponRange { --btn-h:36px; --rg-pad:12px }
+  .rg-head { padding-block:6px }
+  .rg-head h1 { font-size:24px }
+  .rg-meter { padding-block:8px }
+  .rg-controls { gap:11px }
+  .rg-controls section,.rg-kit { gap:7px }
+  #weaponRange #rangeWeapon { min-height:42px; font-size:19px }
+  #rangeDesc { min-height:3.9em; line-height:1.3; font-size:15px }
+  .rg-targets { padding-top:10px }
+  .rg-help { display:none }
+  .rg-readout { padding-block:8px; font-size:14px }
+}
+@media (max-width:830px) and (orientation:portrait), (max-width:519px) {
+  #weaponRange { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(110px,1fr) auto auto; --btn-h:39px; --rg-pad:10px; overflow:auto }
+  .rg-head { gap:5px; padding-block:6px }
+  .rg-safe { display:none }
+  .rg-head h1 { font-size:22px; gap:4px; letter-spacing:0 }
+  .rg-head h1 svg { width:19px }
+  #weaponRange .rg-head button { padding:4px 8px; font-size:14px }
+  #weaponRange #rangeSpeed { width:46px; font-size:14px }
+  #weaponRange #rangeSound { width:30px; padding:0 }
+  #weaponRange #rangeExit { padding-inline:8px }
+  .rg-controls { grid-column:1; grid-row:5; gap:8px; padding:10px; border:0; border-top:1px solid var(--line-hot); overflow:visible }
+  .rg-controls section,.rg-kit { gap:6px }
+  .rg-kit { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+  .rg-label { display:none }
+  #rangeIcon { left:5px }
+  #rangeIcon svg { width:26px }
+  #weaponRange #rangeWeapon { padding-left:35px; font-size:17px; min-height:var(--btn-h) }
+  #weaponRange #rangeTrait { font-size:16px }
+  #rangeDesc { min-height:2.7em; font-size:14px; line-height:1.35 }
+  .rg-targets { padding-top:7px; grid-template-columns:1fr .88fr }
+  .rg-types { grid-column:1/-1; grid-template-columns:1fr 70px 104px }
+  .rg-opts { grid-column:1/-1 }
+  .rg-spawn { grid-column:1/-1 }
+  .rg-meter { grid-template-columns:1.1fr 1fr 1fr .54fr auto }
+  .rg-meter span { font-size:12px }
+  .rg-meter b { font-size:clamp(13px,4vw,20px) }
+  #weaponRange #rangeReset { padding:4px 8px; font-size:14px }
+}
+@media (max-height:540px) and (min-width:520px) {
+  #weaponRange { --rg-pad:8px; --btn-h:32px; grid-template-columns:minmax(0,1fr) clamp(258px,36vw,324px) }
+  .rg-controls { padding:8px; gap:6px }
+  .rg-label,.rg-safe,.rg-help { display:none }
+  .rg-controls section,.rg-kit { gap:5px }
+  .rg-kit { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) }
+  #weaponRange #rangeWeapon, #weaponRange #rangeTrait { font-size:15px; min-height:var(--btn-h); padding-left:6px }
+  #rangeIcon { display:none }
+  #rangeDesc { min-height:2.6em; font-size:14px }
+  #weaponRange .rg-picks button { min-height:28px }
+  .rg-targets { padding-top:6px }
+  .rg-types { grid-template-columns:minmax(0,1fr) 56px 85px }
+  #weaponRange .rg-controls .rg-types select, #weaponRange .rg-opts button { font-size:14px; letter-spacing:0 }
+  .rg-head { padding-block:4px }
+  .rg-meter span,.rg-readout { font-size:12px }
+  .rg-meter b { font-size:16px }
+  .rg-meter { padding-block:6px }
+  .rg-readout { padding-block:5px }
+}
+@media (max-width:365px), (max-height:670px) and (max-width:519px) {
+  #weaponRange { --btn-h:33px; --rg-pad:7px }
+  .rg-head h1 { font-size:19px }
+  .rg-head h1 svg { display:none }
+  .rg-controls { gap:4px; padding:6px }
+  .rg-controls section { gap:4px }
+  #weaponRange .rg-picks button { min-height:29px }
+  #weaponRange #rangeWeapon, #weaponRange #rangeTrait { font-size:15px }
+  #weaponRange #rangeSpeed { width:41px }
+  #rangeDesc { font-size:13px }
+  .rg-meter { padding-block:5px }
+  .rg-readout { font-size:12px }
+}
+
+/* 高屏把五个名称同时摊开，矮屏用编号快捷键，完整名称在选择器内。 */
+@media (min-height:705px) and (min-width:831px), (min-height:712px) and (orientation:portrait) {
+  .rg-picks { grid-auto-flow:row; grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .rg-picks .rg-digit { display:none }
+  .rg-picks .rg-name { display:inline }
+}
+@media (max-width:830px) and (orientation:portrait), (max-width:519px), (max-height:540px) {
+  #rangeField::before {
+    content:"不存档"; position:absolute; top:12px; left:calc(var(--rg-pad) + 7px);
+    font-size:12px; color:#bcf4f4; letter-spacing:1px; pointer-events:none;
+  }
+}
+@media (max-height:540px) and (min-width:520px) {
+  #weaponRange .rg-types select { padding-left:4px; padding-right:16px }
+  .rg-controls label::after { right:7px; width:5px; height:5px }
+  .rg-types { grid-template-columns:minmax(0,1fr) 51px 82px }
+}
+@media (max-height:540px) and (max-width:680px) {
+  .rg-meter { grid-template-columns:1.2fr 1fr 1fr .52fr auto }
+  .rg-meter b { font-size:clamp(12px,2.1vw,15px) }
+  #weaponRange #rangeReset { padding-inline:5px; font-size:14px }
+}

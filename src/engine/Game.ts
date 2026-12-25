@@ -81,6 +81,8 @@ import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
 import { fireSuper, scatterCluster, toxicRing } from "./superWeapons";
+import { WeaponRange, rangeUrl } from "./weaponRange";
+import { RANGE_TARGET_CAP } from "./rangeTargets";
 import { onIceDeath, guideCluster, drawIceCluster, drawClusterShot, type ClusterFx } from "./iceCluster";
 import { drawStarPlague } from "./starPlague";
 import { drawWingBlade, drawWingBladeShot, tickCarrierGuard } from "./wingBlade";
@@ -419,6 +421,7 @@ export interface Seg {
 }
 
 export interface Enemy {
+  rangeDummy?: boolean;
   iceBurst?: { damage: number; left: number };
   brandT?: number;
   starMarkT?: number;
@@ -777,7 +780,9 @@ export class Game {
   weather = new WeatherPool(WEATHER.cap);
   aimSmooth: number | null = null;
   registry = new LayeredSpriteRegistry();
-  save = new SaveManager();
+  readonly range = typeof location !== "undefined" && new URLSearchParams(location.search).get("range") === "1"
+    ? new WeaponRange() : null;
+  save = new SaveManager(this.range ? null : undefined);
   private knownWeapons = arsenalFor(this.save.data);
   private newWeapons: WeaponId[] = [];
   audio = new AudioBus();
@@ -954,11 +959,15 @@ export class Game {
     this.viewH = $("app").clientHeight;
     document.documentElement.classList.toggle("touch-ui", this.isTouchUi());
     document.documentElement.style.setProperty("--hangar", `url("${new URL(assetUrl("bg/hangar_hero.webp"), document.baseURI).href}")`);
-    this.bindUi();
     this.audio.bindUnlock();
-    this.showMenu();
-    this.audio.playBgm("menu");
-    this.hideSplash();
+    if (this.range) {
+      this.range.loading();
+    } else {
+      this.bindUi();
+      this.showMenu();
+      this.audio.playBgm("menu");
+      this.hideSplash();
+    }
     this.registry.onTexture = (key, tex) => {
       this.warmJobs.push(() => this.app.renderer.texture.initSource(tex.source));
       if (key.startsWith("tiles/")) this.arenaView.invalidate();
@@ -969,13 +978,16 @@ export class Game {
     void this.registry.worldReady.then(() => this.queueFoeSkins());
     // 菜单先画出来再建渲染器，建渲染器会占住主线程几百毫秒
     await nextPaint();
-    await Promise.all([this.bootRenderer(), modules]);
+    await Promise.all([this.bootRenderer(), modules, this.range ? this.registry.worldReady : undefined]);
     this.exposeDebug();
     const queued = this.queuedAct;
     this.queuedAct = null;
     this.engineReady = true;
     this.applyQuality();
-    if (queued) this.onAct(queued.act, queued.arg);
+    if (this.range) {
+      this.startRun();
+      this.hideSplash();
+    } else if (queued) this.onAct(queued.act, queued.arg);
     void assets.then(() => import("../styles/font-full.css"));
   }
 
@@ -1046,7 +1058,7 @@ export class Game {
     this.app.stage.addChild(this.fxTop);
     this.app.stage.addChild(this.reticleLayer);
     this.app.canvas.addEventListener("webglcontextrestored", () => this.arenaView.invalidate());
-    this.input.attach(this.app.canvas);
+    if (!this.range) this.input.attach(this.app.canvas);
     this.last = performance.now();
     document.getElementById("bossCutin")?.addEventListener("click", () => this.skipBossCutin());
     this.app.ticker.add(() => this.frame());
@@ -1068,6 +1080,10 @@ export class Game {
       this.app.renderer.resize(this.viewW, this.viewH);
     } catch {
       /* renderer may not be ready during boot */
+    }
+    if (this.range) {
+      this.range.fit(this);
+      return;
     }
     this.renderHud();
     this.syncCombatToastDom();
@@ -1110,6 +1126,7 @@ export class Game {
   }
 
   autoPauseForBackground(): void {
+    if (this.range) { this.range.pause(true); return; }
     // 选卡已生效，待合体决定后再结清本次升级。切到后台必须保留这个事务。
     if (this.assembly.active) {
       this.clearCombatInput();
@@ -1133,6 +1150,7 @@ export class Game {
   }
 
   keepPausedAfterShow(): void {
+    if (this.range) return;
     if (this.assembly.active) {
       this.last = performance.now();
       this.assembly.suspended = false;
@@ -1405,13 +1423,17 @@ export class Game {
     // 低帧率下，休整按前台实际耗时计，物理步长仍限制在 50ms。
     const elapsed = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     const real = Math.min(0.05, elapsed);
-    if (this.state === "play" && this.quality.sample(now - this.last)) this.applyQuality();
+    if (this.state === "play" && this.quality.sample(now - this.last, !this.range)) this.applyQuality();
     this.last = now;
     this.hitstop.gate = Math.max(0, this.hitstop.gate - real);
     // 开战后只留很小的预算补冰面，开战前尽快把水面画完
     this.terrainView.step(this.state === "play" ? 1.5 : 7);
     if (this.goLocked) this.syncAssetBar();
     if (this.warmJobs.length) this.tickWarm();
+    if (this.range) {
+      if (this.run && this.state === "play") this.range.frame(this, real);
+      return;
+    }
     if (this.assembly.active) {
       this.assembly.step(elapsed);
       return;
@@ -1728,7 +1750,7 @@ export class Game {
 
   updateWeapons(dt: number): void {
     const R = this.run!;
-    if (R.segs.some(s => s.weaponId && !s.paralyzed)) this.fireSubguns(dt);
+    if (!this.range && R.segs.some(s => s.weaponId && !s.paralyzed)) this.fireSubguns(dt);
     for (let i = 1; i < R.segs.length; i++) {
       const s = R.segs[i];
       if ((s.kind !== "weapon" && s.kind !== "ultimate") || !s.weaponId) continue;
@@ -2191,7 +2213,7 @@ export class Game {
               dead = true;
               break;
             }
-            this.hurtBossPart(part, b.dmg);
+            this.hurtBossPart(part, b.dmg, b.src);
             this.tryStormBurst(b);
             this.fxs.impact(b.x, b.y, Math.atan2(b.vy, b.vx), feelOf(b.src));
             b.hit.add(part.id);
@@ -2315,7 +2337,7 @@ export class Game {
     this.audio.explode(r);
     this.addShake(3 + r * 0.05);
     for (const e of this.enemies) if (!e.dead && touchesEnemy(e, x, y, r)) this.hurtEnemy(e, dmg, { explosive: true, fromX: x, fromY: y, src });
-    for (const p of this.bossParts) if (!p.dead && !p.broken && p.part !== "wreck" && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg);
+    for (const p of this.bossParts) if (!p.dead && !p.broken && p.part !== "wreck" && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg, src);
     this.blastTerrain(x, y, r, dmg);
   }
 
@@ -2337,7 +2359,7 @@ export class Game {
   hurtEnemy(e: Enemy, dmg: number, opt?: HitOpts): void {
     if (e.dead) return;
     if (e.part) {
-      this.hurtBossPart(e, dmg);
+      this.hurtBossPart(e, dmg, opt?.src);
       return;
     }
     const chips = this.run?.chips || [];
@@ -2392,7 +2414,9 @@ export class Game {
         this.impact("boss", 0.04, 5);
       }
     }
-    e.hp -= dmg;
+    // 记录结算后的伤害，训练靶不扣耐久，但照常触发暴击、冻结、灼烧和击中特效。
+    if (this.range) this.range.hit(dmg, opt?.src);
+    if (!e.rangeDummy) e.hp -= dmg;
     const touch = fireContact(opt?.src, opt?.flame, opt?.dot);
     if (touch && dmg > 0) e.fireTouchT = Math.max(e.fireTouchT ?? 0, touch);
     if (opt?.dot) this.dotTick(e, dmg, opt.src);
@@ -2405,7 +2429,7 @@ export class Game {
     if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2, opt?.src);
     if (e.boss) this.maybeEnterBossP2(e);
     if (this.run) this.run.dmgAcc += dmg;
-    if (e.hp <= 0) this.killEnemy(e);
+    if (e.hp <= 0) this.killEnemy(e, opt?.src);
   }
 
   hitAngle(e: Enemy, opt?: HitOpts): number {
@@ -2476,7 +2500,26 @@ export class Game {
     } else this.addShake(e.r > 20 ? 4 : 2.2);
   }
 
-  killEnemy(e: Enemy): void {
+  // 测试场也复用死亡攻击和分裂行为。正常远征保留先结算本次掉落、再处理连锁击杀的顺序。
+  private detonateBomber(e: Enemy): void {
+    if (e.type === "bomber" && !e.mind?.n) this.explode(e.x, e.y, FOE.bomber.deathBlast, e.dmg * 1.6, "bomber");
+  }
+
+  private splitOnDeath(e: Enemy): void {
+    if (e.type === "splitter") for (let i = 0; i < 2; i++) {
+      const a = (e.hitAng ?? 0) + (i ? 1 : -1) * 1.1;
+      const mini = this.spawnEnemy("mini", false, { x: e.x + Math.cos(a) * 20, y: e.y + Math.sin(a) * 20 });
+      if (mini) this.knockEnemy(mini, a, 260);
+    }
+  }
+
+  private clearBossClones(e: Enemy): void {
+    if (e.boss && e.kind === 4) {
+      for (const c of this.enemies) if (c.clone) c.dead = true;
+    }
+  }
+
+  killEnemy(e: Enemy, src?: string): void {
     if (e.dead) return;
     e.dead = true;
     if (e.iceBurst) onIceDeath(this, e);
@@ -2492,6 +2535,14 @@ export class Game {
     }
     if (e.freezeT > 0) shatterIce(this, e);
     this.deathFx(e);
+    if (this.range) {
+      this.detonateBomber(e);
+      this.splitOnDeath(e);
+      this.clearBossClones(e);
+      if (src === this.range.weapon) this.range.kills++;
+      if (e.boss) this.bossParts = [];
+      return;
+    }
     if (this.run) {
       this.run.kills++;
       const kills = ++this.save.data.stats.kills;
@@ -2515,18 +2566,14 @@ export class Game {
       this.run.goldEarned += EVENT_RULES.bountyGold;
       this.liveEvent.done = true;
     }
-    if (e.type === "bomber" && !e.mind?.n) this.explode(e.x, e.y, FOE.bomber.deathBlast, e.dmg * 1.6, "bomber");
+    this.detonateBomber(e);
     if (this.hasPact("blood") && this.run) this.run.segs[0].hp = Math.min(this.run.segs[0].maxHp, this.run.segs[0].hp + 0.6);
     if (this.hasPact("volatile") && !e.boss && Math.random() < 0.22) this.explode(e.x, e.y, 82, 26 * this.dmgMul(), "missile");
     if (!e.noLoot && e.type === "goldbug") {
       for (let i = 0; i < 4; i++) this.pickups.push({ x: e.x + rnd(-30, 30), y: e.y + rnd(-30, 30), kind: "coin", v: comboGoldMul(this.run?.combo || 0) });
       this.dropCrate(e.x, e.y);
     }
-    if (e.type === "splitter") for (let i = 0; i < 2; i++) {
-      const a = (e.hitAng ?? 0) + (i ? 1 : -1) * 1.1;
-      const mini = this.spawnEnemy("mini", false, { x: e.x + Math.cos(a) * 20, y: e.y + Math.sin(a) * 20 });
-      if (mini) this.knockEnemy(mini, a, 260);
-    }
+    this.splitOnDeath(e);
     if (e.mutators?.includes("magnetic_field")) {
       this.magFields.push({ x: e.x, y: e.y, r: MAGNETIC_FIELD.radius, t: MAGNETIC_FIELD.duration });
     }
@@ -2540,9 +2587,7 @@ export class Game {
       if (this.run && heal > 0) applyAppleHeal(this.run.segs, heal);
       this.spawnVfx("heal_pulse", e.x, e.y, 72, 0.4);
     }
-    if (e.boss && e.kind === 4) {
-      for (const c of this.enemies) if (c.clone) c.dead = true;
-    }
+    this.clearBossClones(e);
     if (e.boss) this.onBossDead(e);
     if (this.run?.perks.vamp && Math.random() < 0.04 * (this.run.perks.vamp || 0)) this.run.segs[0].hp = Math.min(this.run.segs[0].maxHp, this.run.segs[0].hp + 3);
   }
@@ -2566,6 +2611,7 @@ export class Game {
   }
 
   hurtSeg(s: Seg, dmg: number, from = "接触"): void {
+    if (this.range) return;
     if (this.phase === "return" || this.phase === "rest") return;
     if (!this.run || isAirborne(s.weaponId) || s.paralyzed || s.invuln > 0 || s.hp <= 0 || !this.run.segs.includes(s)) return;
     if (this.dashHeld && this.run.perks.dashInv) return;
@@ -2697,6 +2743,10 @@ export class Game {
         e.poisonT -= dt;
         e.burnMulT = Math.max(0, (e.burnMulT || 0) - dt);
         if (e.dead) continue;
+      }
+      if (e.rangeDummy || this.range?.stationary) {
+        e.kx = e.ky = 0;
+        continue;
       }
       const pool = e.boss || e.type === "ghost" ? null : poolAt(this.terrain, e.x, e.y);
       const iced = !!pool && pool.iceT > 0;
@@ -2887,11 +2937,11 @@ export class Game {
   spawnEnemy(type: string, elite = false, pos?: { x: number; y: number }): Enemy | null {
     const D = ENEMY[type];
     if (!D || !this.run || this.phase === "cleanup" || this.phase === "return") return null;
-    if (!canSpawnFoe(this.run.wave, type, this.enemies)) return null;
+    if (this.range ? this.enemies.length >= RANGE_TARGET_CAP : !canSpawnFoe(this.run.wave, type, this.enemies)) return null;
     const h = this.run.segs[0];
     const a = this.spawnRng() * Math.PI * 2;
     const raw = pos || { x: clamp(h.x + Math.cos(a) * (420 + this.spawnRng() * 200), 40, ARENA.width - 40), y: clamp(h.y + Math.sin(a) * (420 + this.spawnRng() * 200), 40, ARENA.height - 40) };
-    const safe = pickSafeSpawn(
+    const safe = this.range ? { ...raw, telegraph:false } : pickSafeSpawn(
       raw,
       (i) => {
         const ang = this.spawnRng() * Math.PI * 2;
@@ -2957,7 +3007,7 @@ export class Game {
 
   spawnBoss(kind: number): void {
     if (!this.run) return;
-    if (!this.repairPad?.bay) {
+    if (!this.range && !this.repairPad?.bay) {
       const h = this.run.segs[0];
       // 纵屏在蛇头上/下方保留入口和价签，横屏横向错开首领出生点。
       const vertical = this.viewH > this.viewW;
@@ -3013,7 +3063,7 @@ export class Game {
       const twin: Enemy = { ...e, id: this.run.uid++, x: e.x - 80, y: e.y + 120, hp: e.hp * 0.72, maxHp: e.maxHp * 0.72, clone: false };
       this.enemies.push(twin);
     }
-    this.showBanner((mode === "twin" ? "双子首领 " : mode === "dual" ? "双词条首领 " : "") + B.name + " 降临");
+    if (!this.range) this.showBanner((mode === "twin" ? "双子首领 " : mode === "dual" ? "双词条首领 " : "") + B.name + " 降临");
   }
 
   updatePickups(dt: number): void {
@@ -4276,6 +4326,13 @@ export class Game {
     this.ultFx = null;
     for (let i = 1; i < 40; i++) this.trail.push(segs[0].x - i * 6, segs[0].y);
     this.syncBody();
+    if (this.range) {
+      this.state = "play";
+      this.tactics.reset();
+      this.terrainView.build(this.terrain, CHAPTERS[0].accent, this.app.renderer.type === RendererType.WEBGL);
+      this.range.mount(this);
+      return;
+    }
     if (!point) this.save.data.stats.runs++;
     this.save.persist();
     if (daily) {
@@ -4903,6 +4960,7 @@ export class Game {
           <button class="start-btn" data-act="start" data-hot="1">${canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
           ${canContinue ? '<button class="alt" data-act="newGame">新游戏</button>' : '<button class="alt" disabled>继续游戏</button>'}
         </div>
+        <button class="alt range-entry" data-act="range">武器测试场</button>
         ${endlessOpen ? `<button class="gold endless-btn" data-act="endlessHome">无尽远征</button>` : ""}
         ${this.heatCapsuleHtml()}
         <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
@@ -5485,6 +5543,10 @@ export class Game {
   }
 
   dispatchAct(act: string, arg: string): void {
+    if (act === "range" && this.state === "menu") {
+      location.assign(rangeUrl(true));
+      return;
+    }
     if (act === "char") {
       const id = arg as SnakeId;
       if (!SNAKE_IDS.includes(id) || !document.querySelector(".menu-panel")) return;
@@ -6651,7 +6713,7 @@ export class Game {
       this.showBanner("二阶段预警");
     }
     this.spawnBossParts(e);
-    if (e.kind === 1) {
+    if (e.kind === 1 && !this.range) {
       for (let i = 0; i < 2; i++) {
         const p = openGround(this.terrain, rnd(315, ARENA.width - 165), rnd(315, ARENA.height - 165), ROCK.ventGap);
         this.hazards.push({ kind: "vent", x: p.x - 75, y: p.y - 75, w: 150, h: 150, t: (i * 2.1) / heatMods(this.run?.heat || 0).hazardFreq, warn: 0 });
@@ -6719,7 +6781,7 @@ export class Game {
   }
 
   spawnBossClone(src: Enemy, side: number): Enemy | null {
-    if (!this.run) return null;
+    if (!this.run || (this.range && this.enemies.length >= RANGE_TARGET_CAP)) return null;
     const hp = src.maxHp * BOSS_P2.abyssCloneHpRatio;
     return {
       ...src,
@@ -6736,13 +6798,14 @@ export class Game {
     };
   }
 
-  hurtBossPart(p: Enemy, dmg: number): void {
+  hurtBossPart(p: Enemy, dmg: number, src?: string): void {
     if (p.dead || p.part === "wreck" || p.broken) return;
+    this.range?.hit(dmg, src);
     p.hp -= dmg;
     p.flash = 0.08;
     this.audio.hit("pierce", false);
     const boss = this.enemies.find((e) => e.id === p.parentId);
-    if (p.part === "core" && boss) {
+    if (!this.range && p.part === "core" && boss) {
       p.partHp = (p.partHp || 0) + dmg;
       if ((p.partHp || 0) >= BOSS_P2.beetleCoreHp) {
         p.partHp = 0;
@@ -6750,7 +6813,7 @@ export class Game {
       }
     }
     if (p.hp > 0) return;
-    this.save.data.partsBroken++;
+    if (!this.range) this.save.data.partsBroken++;
     if (this.run) this.run.partsBroken++;
     p.dead = false;
     p.hp = 0;
@@ -6764,6 +6827,13 @@ export class Game {
     this.spawnVfx("explosion_ring", p.x, p.y, 64, 0.3);
     this.burst(p.x, p.y, 0xffd24a, 18, 200);
     this.burst(p.x, p.y, 0xff6a3a, 12, 150);
+    if (p.kind === 1 && boss) boss.fireMul = (boss.fireMul || 1) * (1 - BOSS_P2.furnaceValveSlow);
+    if (p.kind === 2 && boss) {
+      boss.stunT = BOSS_P2.voidStun;
+      boss.gravOn = 0;
+      p.dead = true;
+    }
+    if (this.range) return;
     for (let i = 0; i < 3; i++) this.pickups.push({ x: p.x + rnd(-18, 18), y: p.y + rnd(-12, 12), kind: "coin", v: 1 });
     this.flashPartBreak();
     this.triggerHighlight("part");
@@ -6771,15 +6841,11 @@ export class Game {
     this.showBanner(PART_BREAK.banner);
     this.audio.partBreak();
     if (p.kind === 1) {
-      if (boss) boss.fireMul = (boss.fireMul || 1) * (1 - BOSS_P2.furnaceValveSlow);
       this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
       this.pickups.push({ x: p.x + 10, y: p.y, kind: "coin", v: 1 });
     } else if (p.kind === 2 && boss) {
-      boss.stunT = BOSS_P2.voidStun;
-      boss.gravOn = 0;
       this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
       this.pickups.push({ x: p.x + 12, y: p.y, kind: "apple", v: 1 });
-      p.dead = true;
     } else if (p.kind === 3) {
       this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
       this.pickups.push({ x: p.x + 10, y: p.y, kind: "apple", v: 1 });
@@ -6823,9 +6889,10 @@ export class Game {
         p.y = boss.y - 72;
       }
     }
+    if (this.range?.stationary) return;
     if (boss.p2 && boss.kind === 0) this.tickBeetleP2(boss, dt);
     if (boss.p2 && boss.kind === 2) this.tickVoidP2(boss, dt);
-    if (boss.p2 && boss.kind === 3) {
+    if (!this.range && boss.p2 && boss.kind === 3) {
       const tail = boss.segs?.[boss.segs.length - 1];
       if (tail) this.zones.push({ x: tail.x, y: tail.y, r: 22, t: BOSS_P2.pythonBurn, dps: 10, color: "#ff7a22", kind: "fire" });
     }
@@ -7439,7 +7506,7 @@ export class Game {
   }
 
   applySettings(): void {
-    persistSettings(this.settings);
+    if (!this.range) persistSettings(this.settings);
     this.audio.setVolume(this.settings.volume);
     this.audio.setBgmOn(this.settings.bgm);
     this.audio.setEnabled(this.save.data.sound && this.settings.volume > 0.001);

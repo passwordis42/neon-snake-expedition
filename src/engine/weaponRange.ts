@@ -1,0 +1,359 @@
+import type { Game } from "./Game";
+import { SEG } from "../config/segments";
+import { WEAPONS, type WeaponId } from "../config/weapons";
+import { clearSporeIntake } from "./starPlague";
+import { createToastQueue } from "../gameplay/r14";
+import { clamp } from "../gameplay/math";
+import { RangeMeter } from "../gameplay/rangeMeter";
+import { rangeChoices, rangeHtml } from "../ui/weaponRange";
+import { svgIcon, weaponIcon } from "../ui/icons";
+import { separateFoes, updateStrikes } from "./foes";
+import { RANGE_TARGET_CAP, RANGE_TARGETS, spawnRangeTargets } from "./rangeTargets";
+
+const el = (id: string) => document.getElementById("range" + id)!;
+const select = (id: string) => el(id) as HTMLSelectElement;
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+type Point = { x: number; y: number };
+interface Batch { kind: string; count: number; distance: number; at?: Point }
+
+export function rangeUrl(enter: boolean): string {
+  const url = new URL(location.href);
+  if (enter) url.searchParams.set("range", "1");
+  else url.searchParams.delete("range");
+  return url.href;
+}
+
+/** 测试场有独立的页面和战斗时钟。只跑武器、敌人和特效，永远不推进波次或结算。 */
+export class WeaponRange {
+  weapon: WeaponId = "stormgun";
+  meter = new RangeMeter();
+  kills = 0;
+  paused = false;
+  stationary = false;
+  auto = false;
+  private speed = 1;
+  private halfWidth = 321;
+  private halfHeight = 208;
+  private mounted = false;
+  private demo = true;
+  private layout: Batch[] = [];
+  private refill = 0;
+  private noticeLeft = 0;
+  private hudClock = 0;
+  private readonly anchor: Point = { x: 0, y: 0 };
+
+  loading() {
+    const splash = document.querySelector("#splash span");
+    if (splash) splash.textContent = "正在准备武器测试场";
+  }
+
+  mount(g: Game) {
+    document.title = "武器测试场 · 霓虹蛇";
+    document.getElementById("overlay")!.classList.add("hidden");
+    const panel = document.createElement("div");
+    panel.id = "weaponRange";
+    panel.innerHTML = rangeHtml(RANGE_TARGETS);
+    document.getElementById("app")!.append(panel);
+    const r = g.run!;
+    // 蛇头朝右，尾节在左。只挂一件，杜绝普通节副炮、尾刃与邻接加成混入读数。
+    this.anchor.x = g.station.x - 100;
+    this.anchor.y = g.station.y;
+    r.segs.forEach((s,i) => {
+      Object.assign(s, { x: this.anchor.x + (1-i)*44, y:this.anchor.y, ang:0, aim:0, invuln:0 });
+      if (i > 1) Object.assign(s, { kind:"normal", weaponId:null, superTrait:undefined, mods:undefined });
+    });
+    r.triads = [];
+    delete r.openingDraft;
+    g.settings.hitstop = false;
+    g.settings.shake = "off";
+    g.settings.dmgNumbers = true;
+    g.terrainView.finish();
+    this.mounted = true;
+    select("Weapon").value = this.weapon;
+    select("Weapon").onchange = () => this.equip(g, true);
+    select("Trait").onchange = () => this.equip(g, false);
+    select("Target").onchange = () => {
+      const boss = select("Target").value.startsWith("boss");
+      select("Count").disabled = boss;
+      if (boss) select("Count").value = "1";
+      if (this.demo) this.clear(g);
+      this.refresh(g);
+    };
+    el("Picks").onclick = event => {
+      const item = (event.target as Element).closest<HTMLButtonElement>("button[data-index]");
+      if (item) this.choose(g, Number(item.dataset.index));
+    };
+    el("Spawn").onclick = () => this.spawn(g);
+    el("Clear").onclick = () => this.clear(g);
+    el("Reset").onclick = () => this.replay(g);
+    el("Motion").onclick = () => {
+      this.stationary = !this.stationary;
+      el("Motion").setAttribute("aria-pressed", String(!this.stationary));
+    };
+    el("Auto").onclick = () => {
+      this.auto = !this.auto;
+      this.refill = 0;
+      el("Auto").setAttribute("aria-pressed", String(this.auto));
+    };
+    el("Volley").onclick = () => this.volley(g);
+    el("Pause").onclick = () => this.pause(!this.paused);
+    el("Speed").onclick = () => {
+      this.speed = this.speed === 1 ? 0.5 : this.speed === 0.5 ? 0.25 : 1;
+      el("Speed").textContent = this.speed + "×";
+    };
+    el("Exit").onclick = () => location.replace(rangeUrl(false));
+    const sound = () => {
+      g.audio.setEnabled(g.save.data.sound && g.settings.volume > 0);
+      el("Sound").innerHTML = svgIcon(g.save.data.sound ? "sound" : "mute",18);
+      el("Sound").setAttribute("aria-pressed", String(g.save.data.sound));
+    };
+    el("Sound").onclick = () => { g.save.data.sound = !g.save.data.sound; sound(); };
+    sound();
+    panel.addEventListener("click", ev => {
+      if ((ev.target as Element).closest("button")) g.audio.interact("pickTrait");
+    });
+    panel.addEventListener("change", () => g.audio.interact("pickTrait"));
+    el("Numbers").onclick = () => {
+      g.settings.dmgNumbers = !g.settings.dmgNumbers;
+      el("Numbers").setAttribute("aria-pressed",String(g.settings.dmgNumbers));
+      if (!g.settings.dmgNumbers) g.floats = [];
+    };
+    el("Field").onclick = ev => {
+      if (ev.target !== ev.currentTarget) return;
+      const bounds = g.app.canvas.getBoundingClientRect();
+      this.spawn(g, { x: (ev.clientX - bounds.left - g.world.x) / g.zoom,
+        y: (ev.clientY - bounds.top - g.world.y) / g.zoom });
+    };
+    window.addEventListener("keydown", event => {
+      if (event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.target instanceof HTMLSelectElement && !/^Digit[0-5]$|^Key[PNC]$/.test(event.code)) return;
+      if (/^Digit[0-5]$/.test(event.code)) {
+        event.preventDefault();
+        this.choose(g, Number(event.code.slice(5)));
+      } else if (event.code === "KeyP" || (event.code === "Space" && !(event.target instanceof HTMLButtonElement))) {
+        event.preventDefault();
+        this.pause(!this.paused);
+      } else if (event.code === "KeyN") this.spawn(g);
+      else if (event.code === "KeyC") this.clear(g);
+    });
+    this.fit(g);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => this.fit(g)).observe(el("Field"));
+    this.layout = [{ kind: "dummy", count: 1, distance: 0 }];
+    this.equip(g, true);
+    g.audio.playBgm("combat");
+    if (document.hidden) this.pause(true);
+  }
+
+  fit(g: Game) {
+    if (!this.mounted) return;
+    const field = el("Field").getBoundingClientRect();
+    const app = document.getElementById("app")!.getBoundingClientRect();
+    // 把完整阵地对准可点击的战场，避开横竖屏控制面板。
+    g.zoom = Math.min(1.72, field.width / 642, field.height / 416);
+    if (!(g.zoom > 0)) { g.zoom = 1; return; }
+    this.halfWidth = field.width / (2 * g.zoom);
+    this.halfHeight = field.height / (2 * g.zoom);
+    g.cam.x = this.anchor.x + 113 + (g.viewW/2 - field.left + app.left - field.width/2) / g.zoom;
+    g.cam.y = this.anchor.y + (g.viewH/2 - field.top + app.top - field.height/2) / g.zoom;
+  }
+
+  private choose(g: Game, index: number) {
+    if (!select("Trait").options[index]) return;
+    select("Trait").selectedIndex = index;
+    this.equip(g, false);
+  }
+
+  private equip(g: Game, changed: boolean) {
+    this.weapon = select("Weapon").value as WeaponId;
+    const w = WEAPONS[this.weapon], s = g.run!.segs[1];
+    const traits = rangeChoices(this.weapon), chooser = select("Trait");
+    if (changed) chooser.replaceChildren(...traits.map(t => new Option(t.name,t.id)));
+    const i = chooser.selectedIndex;
+    const choice = traits[i];
+    const kind = w.evo ? "ultimate" : "weapon";
+    Object.assign(s, {
+      kind, weaponId: this.weapon, weaponLv: 1, hp: SEG[kind].hp, maxHp: SEG[kind].hp,
+      radius: SEG[kind].radius, armor: SEG[kind].armor, twin: false,
+      superTrait: w.evo && i ? choice.id : undefined,
+      mods: !w.evo && i ? { damage:0, rate:0, range:0, variant:Number(choice.id) } : undefined,
+    });
+    el("Icon").innerHTML = weaponIcon(this.weapon,34);
+    el("Spec").textContent = (w.evo ? "终极" : "基础 Lv.1") + " · " + (w.range ? "射程 " + w.range : "尾部布雷");
+    el("Picks").innerHTML = traits.map((t,n) =>
+      `<button data-index="${n}" aria-label="${t.name}" title="${t.name}" aria-pressed="${n === i}">${w.evo && n ? `<span class="rg-digit">${n}</span><span class="rg-name">${t.name}</span>` : ["原版","史诗","传奇"][n]}</button>`
+    ).join("");
+    el("Desc").textContent = choice.desc;
+    this.replay(g);
+  }
+
+  private wipe(g: Game) {
+    const r = g.run!, s = r.segs[1];
+    g.enemies = []; g.bossParts = []; g.bullets = []; g.zones = [];
+    g.strikes = []; g.spirals = []; g.hazards = []; g.pickups = [];
+    g.vfx = []; g.floats = []; g.healLinks = []; g.fxs.clear();
+    g.particles.forEachAlive(p => { p.alive = false; });
+    g.bladeClock.clear(); g.contactClock.clear(); g.tactics.reset();
+    clearSporeIntake(s);
+    g.combatToasts = createToastQueue();
+    g.syncCombatToastDom();
+    g.overexpose = g.p2Banner = g.shake = 0;
+    g.p2Shock = null;
+    g.p2CueShown = false;
+    g.time = r.runT = r.dmgAcc = r.ult = 0;
+    for (const seg of r.segs) seg.slowFireT = 0;
+    r.dmgByWeapon = {};
+    r.segs[0].shield = 0;
+    Object.assign(s,{ aim:0, cd:0, slowFireT:0, recoil:0, bladePose:undefined, bladeClockT:0, barrelHeat:0, barrelGrace:0, guardT:0 });
+    this.meter = new RangeMeter();
+    this.kills = this.refill = this.noticeLeft = 0;
+    el("Notice").textContent = "";
+  }
+
+  private clear(g: Game) {
+    this.demo = false;
+    this.layout = [];
+    this.auto = false;
+    el("Auto").setAttribute("aria-pressed","false");
+    this.wipe(g);
+    this.refresh(g);
+  }
+
+  private replay(g: Game) {
+    this.wipe(g);
+    for (const batch of this.layout) this.deploy(g, batch);
+    this.refresh(g);
+  }
+
+  private deploy(g: Game, batch: Batch) {
+    const s = g.run!.segs[1];
+    let at = batch.at;
+    let distance = batch.distance;
+    if (!at && !distance) {
+      if (this.weapon === "mine") {
+        const tail = g.run!.segs.at(-1)!;
+        at = { x:tail.x - 18, y:tail.y };
+      } else if (this.weapon === "thousand") distance = s.superTrait === "blade_extra" ? 168 : 132;
+      else distance = Math.min(184, WEAPONS[this.weapon].range * (this.weapon === "blade" ? 1 : 0.78));
+    }
+    return spawnRangeTargets(g,batch.kind,batch.count,distance,at);
+  }
+
+  private spawn(g: Game, at?: Point) {
+    if (this.demo) {
+      this.demo = false;
+      this.layout = [];
+      this.wipe(g);
+    }
+    const batch: Batch = { kind: select("Target").value, count: Number(select("Count").value),
+      distance: Number(select("Distance").value), at };
+    if (!g.enemies.length) this.layout = [];
+    const added = this.deploy(g, batch);
+    if (added) {
+      this.layout.push({ ...batch, count:added });
+      // 仅保留一场上限的布阵记录，持续补怪时不会无限增长。
+      let excess = this.layout.reduce((sum, b) => sum + b.count, 0) - RANGE_TARGET_CAP;
+      while (excess > 0) {
+        const first = this.layout[0], removed = Math.min(first.count, excess);
+        first.count -= removed;
+        excess -= removed;
+        if (!first.count) this.layout.shift();
+      }
+    }
+    if (added < batch.count) this.notify(batch.kind.startsWith("boss") ? "场内只能有一位首领" : "阵地已满，可先清场");
+    this.refresh(g);
+  }
+
+  private volley(g: Game) {
+    const h = g.run!.segs[0];
+    const before = g.bullets.length;
+    for (const a of [-0.48,-0.24,0,0.24,0.48]) {
+      g.spawnBullet(h.x + Math.cos(a)*300,h.y + Math.sin(a)*300,a+Math.PI,
+        {enemy:true, spd:175, dmg:1, r:7, color:"#ff3568", life:2.8, alpha:1});
+    }
+    if (before === g.bullets.length) this.notify("场上敌弹已满");
+  }
+
+  hit(dmg: number, source?: string) {
+    if (source === this.weapon) this.meter.hit(dmg);
+  }
+
+  pause(value: boolean) {
+    if (!this.mounted) return;
+    this.paused = value;
+    el("Pause").textContent = value ? "继续" : "暂停";
+    el("Pause").setAttribute("aria-pressed", String(value));
+    el("Stopped").hidden = !value;
+  }
+
+  private notify(msg: string) {
+    el("Notice").textContent = msg;
+    this.noticeLeft = 2;
+  }
+
+  private refresh(g: Game) {
+    for (const [id,value] of [["Total",this.meter.total],["Peak",this.meter.peak],["Dps",this.meter.dps]] as const) {
+      const out = el(id);
+      const full = number.format(value);
+      out.title = full;
+      out.textContent = value >= 1e8 ? number.format(value / 1e8) + "亿"
+        : value >= 1e5 ? number.format(value / 1e4) + "万" : value >= 1e4 ? number.format(Math.round(value)) : full;
+    }
+    el("Kills").textContent = String(this.kills);
+    el("Population").textContent = `场上 ${g.enemies.length} / ${RANGE_TARGET_CAP}`;
+    const h = g.run!.segs[0], s = g.run!.segs[1], enemies = g.enemies;
+    const boss = enemies.find(e=>e.boss);
+    el("Live").textContent = boss ? `首领生命 ${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`
+      : s.superTrait === "plague_charge" ? `大招能量 ${Math.round(g.run!.ult)} / 100`
+      : s.superTrait === "plague_shield" ? `蛇头护盾 ${number.format(h.shield ?? 0)} / ${h.shieldMax}`
+      : s.superTrait === "storm_triple" ? `枪管热量 ${Math.round((s.barrelHeat ?? 0)*100)}%`
+      : `目标 ${enemies.length} · ${this.paused ? "暂停" : "自动开火"}`;
+    const near = g.nearest(s.x,s.y,Infinity);
+    const far = near && Math.hypot(near.x-s.x,near.y-s.y) > WEAPONS[this.weapon].range;
+    el("Hint").textContent = s.superTrait === "zero_deep" && enemies.every(e=>e.rangeDummy) ? "刷普通怪测试击杀冰爆"
+      : s.superTrait === "star_pull" && (this.stationary || enemies.every(e=>e.rangeDummy)) ? "开启敌人行动，刷普通怪看牵引"
+      : s.superTrait === "plague_charge" && enemies.length < 3 ? "一次刷 3 个以上的目标看回能"
+      : ["storm_chain","storm_bounce","blade_arc","cluster_swarm","star_satellite","carrier_chain"].includes(s.superTrait ?? "") && enemies.length < 2 ? "多刷几个目标看连锁攻击"
+      : this.weapon === "mine" ? "地雷在尾节附近触发"
+      : s.superTrait === "carrier_guard" || s.superTrait === "zero_guard" ? "点「发射敌弹」测试拦截"
+      : far ? "超出射程，试试近处放怪" : "点按战场指定刷怪位置";
+  }
+
+  frame(g: Game, real: number) {
+    const dt = real * this.speed;
+    if (!this.paused && dt > 0) {
+      const r = g.run!;
+      this.meter.tick(dt);
+      g.time += dt;
+      r.runT += dt;
+      if (this.auto && !g.enemies.length) {
+        this.refill += dt;
+        if (this.refill >= 0.75) { this.refill = 0; this.spawn(g); }
+      } else this.refill = 0;
+      for (const s of r.segs) s.slowFireT = Math.max(0, (s.slowFireT || 0) - dt);
+      g.tickWeaponTraits(dt);
+      g.updateWeapons(dt);
+      g.updateBullets(dt);
+      g.tactics.update(g,dt);
+      g.updateEnemies(dt);
+      if (!this.stationary && !g.enemies.some(e=>e.rangeDummy)) separateFoes(g);
+      // 蛇头和镜头固定，防止逃跑、传送的目标离开可见区域后再也无法命中。
+      const cx = this.anchor.x + 113, cy = this.anchor.y;
+      for (const e of g.enemies) {
+        e.x = clamp(e.x, cx - this.halfWidth + e.r, cx + this.halfWidth - e.r);
+        e.y = clamp(e.y, cy - this.halfHeight + e.r, cy + this.halfHeight - e.r);
+      }
+      if (!g.enemies.length) { g.bladeClock.clear(); g.contactClock.clear(); }
+      updateStrikes(g,dt);
+      g.updateR3(dt);
+      g.tickR14(dt);
+      g.updateFx(dt);
+      for (const seg of r.segs) seg.recoil = Math.max(0, (seg.recoil ?? 0) - dt);
+      // 重力牵引等首领招式不得把固定靶场中的蛇头拖出画面。
+      r.segs[0].x = this.anchor.x + 44;
+      r.segs[0].y = this.anchor.y;
+    }
+    if (this.noticeLeft > 0 && (this.noticeLeft -= real) <= 0) el("Notice").textContent = "";
+    if ((this.hudClock += real) >= 0.1) { this.hudClock = 0; this.refresh(g); }
+    g.renderWorld();
+  }
+}

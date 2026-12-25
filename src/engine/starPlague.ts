@@ -89,6 +89,10 @@ interface Intake {
 }
 const intakes = new WeakMap<Seg, Intake>();
 
+export function clearSporeIntake(s: Seg): void {
+  intakes.delete(s);
+}
+
 export function collectSpore(g: Game, s: Seg, e: Enemy, hit: number): void {
   const shield = s.superTrait === "plague_shield";
   if (!g.run || (!shield && s.superTrait !== "plague_charge") || hit > (shield ? 4 : 3)) return;
