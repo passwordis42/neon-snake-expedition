@@ -24,6 +24,28 @@ export class Input {
   mouseY = 0;
   mouseAim = false;
   touchAim: number | null = null;
+  melee = false;
+  meleeTap = false;
+  private aimCenterT: number | null = null;
+  private mouseButtons = 0;
+
+  /** 右杆停在原点才出刀。拖出内圈立即交还瞄准，松手不改变最后射向。 */
+  aimCenter(radius: number): void {
+    if (radius < .28) this.aimCenterT ??= 0;
+    if (radius >= .42) {
+      this.aimCenterT = null;
+      this.melee = !!(this.mouseButtons & 2);
+    }
+  }
+
+  tickMelee(dt: number): void {
+    if (this.aimCenterT === null || this.aimCenterT >= .25) return;
+    this.aimCenterT += dt;
+    if (this.aimCenterT + 1e-6 >= .25) {
+      this.aimCenterT = .25;
+      this.melee = this.meleeTap = true;
+    }
+  }
   resetSticks?: () => void;
   private keyDash = false;
   get dashing(): boolean { return this.keyDash || this.stickMode === "boost"; }
@@ -149,19 +171,31 @@ export class Input {
     target.addEventListener("dragstart", cancelDrag);
     target.addEventListener("selectstart", cancelDrag);
     target.addEventListener("mousedown", cancelDrag);
-    target.addEventListener("pointermove", aim);
+    // 鼠标按住第一键后再加按另一键时，浏览器可能只派发 pointermove。
+    const buttons = (mask:number) => {
+      if ((mask & 1) && !(this.mouseButtons & 1)) this.coil("pointer");
+      if (!(mask & 1) && this.coilBy === "pointer") this.coiling = false;
+      if ((mask & 2) && !(this.mouseButtons & 2)) this.meleeTap = true;
+      this.mouseButtons = mask;
+      this.melee = !!(mask & 2) || this.aimCenterT === .25;
+    };
+    target.addEventListener("pointermove", (e) => {
+      aim(e);
+      if (e.pointerId === mouseId && enabled() && e.buttons !== this.mouseButtons) buttons(e.buttons);
+    });
     target.addEventListener("pointerdown", (e) => {
-      if (e.pointerType !== "mouse" || e.button !== 0 || !enabled()) return;
+      if (e.pointerType !== "mouse" || ![0,2].includes(e.button) || !enabled()) return;
       e.preventDefault();
       mouseId = e.pointerId;
-      if (e.isTrusted && (e.buttons & 1)) target.setPointerCapture(e.pointerId);
+      if (e.isTrusted && (e.buttons & 3)) target.setPointerCapture(e.pointerId);
       aim(e);
-      this.coil("pointer");
+      buttons(e.buttons || (e.button === 2 ? 2 : 1));
     });
     const release = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || e.pointerId !== mouseId) return;
       mouseId = null;
-      if (this.coilBy === "pointer") this.coiling = false;
+      buttons(0);
+      if (e.type !== "pointerup") this.meleeTap = false;
     };
     target.addEventListener("lostpointercapture", release);
     window.addEventListener("pointerup", release);
@@ -181,6 +215,9 @@ export class Input {
 
   clearAll(): void {
     this.keys.clear();
+    this.melee = this.meleeTap = false;
+    this.mouseButtons = 0;
+    this.aimCenterT = null;
     this.dashing = false;
     this.coiling = false;
     this.coilPressed = false;

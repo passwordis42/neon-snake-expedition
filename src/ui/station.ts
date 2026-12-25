@@ -1,11 +1,12 @@
-import { tailRack } from "./tailRack";
+import { tailOffer, tailSummary } from "./tailRack";
+import { supplyPool } from "../gameplay/supply";
 import { CHAPTERS, chapterOf, isBossWave, POCKETS } from "../config/campaign";
 import { POCKET_GOAL, riftAction } from "../gameplay/pocketFlow";
 import type { Game } from "../engine/Game";
 import { openSockets } from "../gameplay/chipKit";
-import { ROUTES, SCHOOL_NAME } from "../config/r4";
+import { ROUTES } from "../config/r4";
 import { FUSION } from "../config/segments";
-import { WEAPONS, weaponSchool } from "../config/weapons";
+import { WEAPONS } from "../config/weapons";
 import { saleRefund } from "../gameplay/economy";
 import { missingHp } from "../gameplay/heal";
 import { repairCostOf } from "../gameplay/r4";
@@ -16,9 +17,9 @@ import { chipPack } from "./chipPack";
 import { svgIcon } from "./icons";
 import { triadHint, triadPanel } from "./triads";
 import { workshopHtml } from "./workbench";
-import { SUPPORT, SUPPORT_IDS, supportDescription, unitOffer, type SupportId } from "../gameplay/support";
+import { SUPPORT, supportDescription, unitOffer, type SupportId } from "../gameplay/support";
 
-const titles = { tail: "中央补给站", home: "中央补给站", support: "中央补给站", bench: "蛇身编组", fusion: "同协合体", service: "维修与芯片" };
+const titles = { home: "中央补给站", bench: "蛇身编组", fusion: "同协合体", service: "维修与芯片" };
 export type StationView = keyof typeof titles;
 
 function stationLinks(g: Game): string {
@@ -42,88 +43,57 @@ function stationLinks(g: Game): string {
   </nav>`;
 }
 
-function stockSwitch(aux: boolean | "tail", hint: string) {
-  return `<div class="stock-switch" role="group" aria-label="货架分类">
-    <button data-act="shopShelf" data-arg="home" aria-pressed="${!aux}">主武器</button>
-    <button data-act="shopShelf" data-arg="support" aria-pressed="${aux === true}">辅助装备</button>
-    <button data-act="shopShelf" data-arg="tail" aria-pressed="${aux === "tail"}">蛇尾近战</button>
-    <span class="stock-limit">${hint}</span>
-  </div>`;
-}
-
-function supportStock(g: Game): string {
-  const r = g.run!;
-  const d = g.save.data;
-  const limit = g.dailyMods().shopBuyLimit;
-  const limited = limit > 0 && r.shopBuys >= limit;
-  const heavy = r.segs.length - 1 >= g.bodySlots() && !r.segs.some(s => s.kind === "normal");
-  const cards = SUPPORT_IDS.map(id => {
-    const offer = unitOffer(r.segs, id, d.stats.bestWave, d.supportLevels);
-    if (!offer) return "";
-    const { level, owned, index, full, price } = offer;
-    const mod = SUPPORT[id];
-    const slot = r.segs[index];
-    const position = owned ? `第 ${index} 节${slot.paralyzed ? " · 离线" : ""}`
-      : !g.canMountBody() ? "蛇节已满" : heavy ? "替换重甲节" : "占 1 节";
-    const action = owned ? `升级至 Lv.${level + 1}` : "购买";
-    return `<article class="unit-offer" data-arg="${id}" style="--tone:${mod.color}">
-        <canvas class="shop-ico" data-unit="${id}" width="96" height="96"></canvas>
-        <div><b>${mod.name} Lv.${level}</b><small>${position}</small></div>
-        <p>${supportDescription(id,level)}${owned && !full ? `<small>下一级 · ${supportDescription(id,level+1)}</small>` : ""}</p>
-        <div class="unit-actions">
-          <button data-act="${owned ? "upgradeUnit" : "installUnit"}" data-arg="${id}" ${full ? "disabled" : ""}
-            class="${limited || !owned && !g.canMountBody() || price > r.gold ? "unavailable" : ""}">
-            ${full ? "已满级" : limited ? "已达限购" : `${action}　${svgIcon("gold",15)} ${price}`}
-          </button>
-          ${owned ? `<button class="alt" data-act="removeUnit" data-arg="${id}">拆卸</button>` : ""}
-        </div>
-      </article>`;
-  }).join("");
-  const next = SUPPORT_IDS.find(id => d.stats.bestWave < SUPPORT[id].wave);
-  return `<section class="station-stock" aria-label="辅助货架">
-    ${stockSwitch(true, "不占主武器位 · 本局可升至 Lv.5")}
-    <div class="unit-offers">${cards}</div>
-    ${next ? `<p class="stock-next">通过第 ${SUPPORT[next].wave} 波可购买下一种辅助装备</p>` : ""}
-  </section>`;
-}
-
 function stockHtml(g: Game): string {
-  const r = g.run!;
-  const price = shopWeaponPrice(r.wave, r.heat, r.shopDiscount);
-  const guns = r.segs.flatMap(s => s.weaponId ? [WEAPONS[s.weaponId].dmg] : []);
-  const average = guns.length ? guns.reduce((a, b) => a + b, 0) / guns.length : 14;
-  const purchased = r.purchaseWave === r.wave;
-  const offers = purchased ? "" : r.shopOffers.map((id,i) => {
-    const w = WEAPONS[id];
-    const owned = r.segs.find(s => s.weaponId === id && !s.trial);
-    const full = !owned && (g.armoryFull() || !g.canMountBody());
-    const usesHeavy = !owned && r.segs.length - 1 >= g.bodySlots() && !r.segs.some(s => s.kind === "normal");
-    const locked = r.shopLocked[i];
-    const dmg = Math.max(8, Math.round(100 * w.dmg / Math.max(average, w.dmg)));
-    const rate = Math.max(8, Math.min(100, Math.round(63 / Math.max(0.12, w.cd || 0.9))));
-    const preview = owned ? `<span>已装备 Lv${owned.weaponLv}${owned.twin ? " · 双挂" : ""} · 不占新位</span>` : full ? "" : shopPreviewHtml(previewShopPurchase(r.segs, id));
-    return `<article class="card shop-offer${locked ? " locked" : ""}" data-arg="${id}" style="--tone:${w.color}">
-      <div class="shop-art" title="${SCHOOL_NAME[weaponSchool(id)]}"><canvas class="shop-ico" data-weapon="${id}" width="96" height="96"></canvas></div>
-      <div class="offer-info">
-        <div class="nm">${w.name}</div><div class="ds">${w.desc}</div>
-        <button type="button" class="inspect-btn" data-act="inspectW" data-arg="${id}" data-inspect-w="${id}" aria-label="${w.name}详情">i</button>
-      </div>
-      <div class="stat-bars"><span>伤害</span><i style="width:${dmg}%"></i><span>射速</span><i class="rate" style="width:${rate}%"></i></div>
-      <div class="offer-notes">${locked ? '<span class="lock-keep">锁定商品保留至下波</span>' : ""}
-        ${owned ? "" : triadHint(r.triads,id)}${full ? '<span class="slot-full">' + (g.armoryFull() ? "主武器位已满" : "蛇节已装满") + '</span>' : usesHeavy ? "<span>将改造 1 节重甲</span>" : preview}
-      </div>
-      <div class="shop-offer-actions">
-        <button class="buy-btn${full || price > r.gold ? " unavailable" : ""}" data-act="buyW" data-hot="${i+1}" data-arg="${id}">
-          ${owned ? owned.twin ? "强化" : "双挂 / 强化" : "购买"} <span>${svgIcon("gold",15)} ${price}</span>
-        </button>
-        <button class="alt lock-btn" data-act="lockOffer" data-arg="${i}" aria-pressed="${locked}">${svgIcon("lock",13)}${locked ? "已锁定" : "锁定"}</button>
-      </div>
+  const r = g.run!, t=r.tail!;
+  const limit=g.dailyMods().shopBuyLimit;
+  const limited=limit>0 && r.shopBuys>=limit;
+  const heavy=r.segs.length-1>=g.bodySlots() && !r.segs.some(s=>s.kind==="normal");
+  const guns=r.segs.flatMap(s=>s.weaponId?[WEAPONS[s.weaponId].dmg]:[]);
+  const average=guns.length ? guns.reduce((a,b)=>a+b,0)/guns.length : 14;
+  const available=supplyPool(r,g.save.data);
+  const cards=r.shopOffers.map((card,i)=>{
+    const {kind,id}=card;
+    const blocked=kind==="weapon" && r.purchaseWave===r.wave;
+    const disabled=card.sold?"已购入":limited?"已达限购":blocked?"主武器已购":
+      !available.some(item=>item.kind===kind&&item.id===id)?"暂不可用":"";
+    let info: {type:string;name:string;tone:string;art:string;desc:string;note:string;price:number;action:string;act:string};
+    let inspect="", stats="", full=false;
+    if(card.kind==="weapon"){
+      const w=WEAPONS[card.id];
+      const owned=r.segs.find(s=>s.weaponId===id&&!s.trial);
+      full=!owned && (g.armoryFull()||!g.canMountBody());
+      const dmg=Math.max(8,Math.round(100*w.dmg/Math.max(average,w.dmg)));
+      const rate=Math.max(8,Math.min(100,Math.round(63/Math.max(.12,w.cd||.9))));
+      stats=`<div class="stat-bars"><span>伤害</span><i style="width:${dmg}%"></i><span>射速</span><i class="rate" style="width:${rate}%"></i></div>`;
+      inspect=`<button class="inspect-btn" data-act="inspectW" data-arg="${id}" data-inspect-w="${id}" aria-label="${w.name}详情">i</button>`;
+      const preview=owned?`已装备 Lv.${owned.weaponLv} · 不占新位`:full?`<span class="slot-full">${g.armoryFull()?"主武器位已满":"蛇节已装满"}</span>`:heavy?"将替换重甲":shopPreviewHtml(previewShopPurchase(r.segs,card.id));
+      info={type:"主武器",name:w.name,tone:w.color,price:shopWeaponPrice(r.wave,r.heat,r.shopDiscount),
+        art:`<canvas class="shop-ico" data-weapon="${id}" width="96" height="96"></canvas>`,
+        desc:w.desc,note:triadHint(r.triads,card.id)+preview,act:"buyW",action:owned?owned.twin?"强化":"双挂 / 强化":"购买"};
+    } else if(card.kind==="support"){
+      const mod=SUPPORT[card.id];
+      const offer=unitOffer(r.segs,id,g.save.data.stats.bestWave,g.save.data.supportLevels);
+      const owned=!!offer?.owned, level=offer?.level??1;
+      const next=Math.min(5,level+Number(owned&&!card.sold));
+      full=!owned&&!g.canMountBody();
+      info={type:"辅助装备",name:mod.name,tone:mod.color,price:offer?.price??mod.price,
+        art:`<canvas class="shop-ico" data-unit="${id}" width="96" height="96"></canvas>`,
+        desc:supportDescription(card.id,next),note:owned?`第 ${offer!.index} 节 · Lv.${level}`:full?"蛇节已满":heavy?"将替换重甲":"占 1 节 · 不占主武器位",
+        act:owned?"upgradeUnit":"installUnit",action:owned?`升级至 Lv.${next}`:"购买"};
+    } else info=tailOffer(card,t,r.segs.length-1);
+    return `<article class="card supply-card ${kind==="weapon"?"shop-offer":kind==="support"?"unit-offer":"tail-offer"}${disabled?" taken":""}"
+      data-kind="${kind}" data-arg="${id}" style="--tone:${info.tone};--order:${i}">
+      <div class="supply-type">0${i+1}　${info.type}</div>${inspect}
+      <div class="shop-art">${info.art}</div>
+      <div class="offer-info"><div class="nm">${info.name}</div><div class="ds">${info.desc}</div></div>
+      ${stats}<div class="offer-notes">${card.sold?"本次补给已成交":info.note}</div>
+      <button class="buy-btn${full||r.gold<info.price?" unavailable":""}" data-act="${info.act}" data-arg="${id}" ${disabled?"disabled":""}>
+        ${disabled||`${info.action}<span>${svgIcon("gold",15)} ${info.price}</span>`}</button>
     </article>`;
   }).join("");
-  return `<section class="station-stock" aria-label="武器货架">
-    ${stockSwitch(false, "每波限购 1 把 · 同型号可双挂或强化")}
-    ${offers ? `<div class="shop-offers">${offers}</div>` :
-      `<div class="empty-rack"><b>${purchased ? "本波武器已购入" : "已装备所有已解锁型号"}</b><p>${purchased ? "下一波结束后可再次购入武器。" : "达到下一目标后，补给站将开放新型号。"}升级时选择改装卡强化已有武器。</p></div>`}
+  return `<section class="station-stock" aria-label="随机补给">
+    <div class="supply-info"><b>随机补给 ${r.shopOffers.length}/${r.supplySize}</b><small>${r.purchaseWave===r.wave?"本波主武器已购":"主武器每波限购 1 件"}</small>${tailSummary(t,r.segs.length-1)}</div>
+    <div class="supply-grid" style="--slots:${r.supplySize}">${cards||'<p>本波没有可抽取的商品</p>'}</div>
     ${g.arsenalNotice()}
   </section>`;
 }
@@ -159,13 +129,13 @@ function fusionHtml(g: Game): string {
 
 export function stationHtml(g: Game, view: StationView): string {
   const r = g.run!;
-  const home = view === "home" || view === "support" || view === "tail";
+  const home = view === "home";
   const destination = r.pendingRift ? POCKETS[r.pendingRift].name : r.route ? ROUTES[r.route].name : CHAPTERS[chapterOf(r.wave)].name;
   const slot = view === "bench" ? r.segs[g.shopSel] : undefined;
-  const sale = slot?.weaponId && !slot.trial && g.armoryUsed() > 1 ? `<button class="alt sale-btn" data-act="sell">卖出武器 +${saleRefund(slot.weaponLv)} 金币</button>` : "";
+  const sale = slot?.support ? `<button class="alt sale-btn" data-act="removeUnit" data-arg="${slot.support}">拆卸辅助装备</button>` : slot?.weaponId && !slot.trial && g.armoryUsed() > 1 ? `<button class="alt sale-btn" data-act="sell">卖出武器 +${saleRefund(slot.weaponLv)} 金币</button>` : "";
   const quote = shopRerollQuote({ heat: r.heat, paidCount: r.shopRerollN, free: r.shopFreeRefresh, protocol: g.protocolMods() });
   const reroll = shopRerollButtonParts(quote);
-  const body = home ? stationLinks(g) + (view === "tail" ? tailRack(g, stockSwitch("tail", "尾武专位 · 同时装备 1 件")) : view === "support" ? supportStock(g) : stockHtml(g))
+  const body = home ? stationLinks(g) + stockHtml(g)
     : view === "service" ? serviceHtml(g)
     : view === "fusion" ? fusionHtml(g)
     : workshopHtml(r.segs, g.shopSel, r.chips);
@@ -176,12 +146,11 @@ export function stationHtml(g: Game, view: StationView): string {
         <span>${svgIcon("gold",16)} 金币 ${r.gold}</span>
         <span class="${g.armoryFull() ? "alert" : ""}">主武器位 ${g.armoryUsed()}/${g.armorySlots()}</span>
         <span class="${g.canMountBody() ? "" : "alert"}" title="主武器与辅助装备共用蛇节。普通节可直接改装，缺节时自动补节。">蛇节占用 ${g.armoryUsed() + r.segs.filter(s => s.kind === "support").length}/${g.bodySlots()}</span>
-        ${view === "home" ? `<span class="lock-count">锁定 ${r.shopLocked.filter(Boolean).length}</span>` : ""}
       </div>
     </div>
     <div class="shop-body">${body}</div>
     <div class="shop-footer">
-      ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span></button>` : ""}
+      ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.showGold?"整排刷新":reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span></button>` : ""}
       ${sale}
       <button class="alt" data-act="undoShop" ${r.shopUndo ? "" : "disabled"}>撤销上一步</button>
       ${home ? `<button class="alt" data-act="leaveShop">返回地图</button>

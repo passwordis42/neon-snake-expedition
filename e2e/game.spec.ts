@@ -560,8 +560,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.getByRole("button", { name: "均衡推进" }).click();
     if (info.project.name === "desktop") await shot(page, "r4_shop_presets.png");
     await page.locator('[data-act="closeBench"]').click();
-    await expect(page.getByRole("button", { name: "锁定" }).first()).toBeVisible();
-    await page.getByRole("button", { name: "锁定" }).first().click();
+    await expect(page.locator(".supply-grid .supply-card")).toHaveCount(3);
+    await expect(page.locator("[data-act=lockOffer]")).toHaveCount(0);
 
     if (info.project.name === "mobile-compact") {
       await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
@@ -882,7 +882,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await stageSynergyShop(page);
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await expect(page.locator(".shop-head")).toContainText("金币");
-    await expect(page.locator(".shop-head")).toContainText("锁定");
+    await expect(page.locator(".supply-info")).toContainText("随机补给");
     await openPresets(page);
     await expect(page.getByRole("button", { name: "前锋突击" })).toBeVisible();
     await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
@@ -1039,9 +1039,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
       ns.skipToShop();
     });
     await expect(page.getByRole("button", { name: /免费刷新 \(1\)/ })).toBeVisible();
-    await page.getByRole("button", { name: "锁定" }).first().click();
-    await expect(page.locator(".shop-offer.locked")).toBeVisible();
-    await expect(page.locator(".lock-keep")).toContainText("锁定商品保留至下波");
+    await page.locator("[data-act=rerollShop]").click();
+    await expect(page.locator("[data-act=rerollShop]")).toContainText("整排刷新");
+    await expect(page.locator(".supply-grid .supply-card")).toHaveCount(3);
 
     await page.keyboard.press("Enter");
     await expectDirectArrival(page);
@@ -1127,10 +1127,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("button", { name: "均衡推进" })).toBeVisible();
     await page.locator('[data-act="closeBench"]').click();
     await expect(page.locator(".gold-badge").first()).toBeVisible();
-    // 换波随机重抽未锁商品。锁住能触发动能羁绊的霰弹炮，再核对预览是否留存。
-    const lockShotgun = page.locator('.shop-offer[data-arg="shotgun"] .lock-btn');
-    if (await lockShotgun.getAttribute("aria-pressed") !== "true") await lockShotgun.click();
-    await expect(lockShotgun).toHaveAttribute("aria-pressed","true");
+    await expect(page.locator('.shop-offer[data-arg="shotgun"]')).toBeVisible();
     await page.evaluate(() => {
       const ns = (window as unknown as { __NS: { game: { run: { wave: number; shopFreeRefresh: number }; renderShop: () => void } } }).__NS;
       ns.game.run.wave = 5;
@@ -1138,7 +1135,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       ns.game.renderShop();
     });
     await expect(page.getByRole("button", { name: /免费刷新 \(1\)/ })).toBeVisible();
-    await expect(page.locator(".gold-badge").first()).toBeVisible();
+    await expect(page.locator(".supply-card")).toHaveCount(3);
     await page.locator(".shop-panel").evaluate((el) => {
       el.scrollTop = 0;
     });
@@ -1435,10 +1432,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "desktop") {
       await page.setViewportSize({ width: 1280, height: 720 });
       const buy = await page.locator(".shop-offer").first().locator(".buy-btn").boundingBox();
-      const lock = await page.locator(".shop-offer").first().locator(".lock-btn").boundingBox();
-      const reroll = await page.getByRole("button", { name: /刷新商店/ }).boundingBox();
+      const inspect = await page.locator(".shop-offer").first().locator(".inspect-btn").boundingBox();
+      const reroll = await page.locator("[data-act=rerollShop]").boundingBox();
       const next = await page.locator('[data-act="nextWave"]').boundingBox();
-      for (const box of [buy, lock, reroll, next]) {
+      for (const box of [buy, inspect, reroll, next]) {
         expect(box).toBeTruthy();
         expect(box!.y).toBeGreaterThanOrEqual(0);
         expect(box!.y + box!.height).toBeLessThanOrEqual(720);

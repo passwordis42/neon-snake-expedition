@@ -165,7 +165,7 @@ test("诅咒深渊击杀后发特性，回到原战斗或直接开战，增援�
       g.skipBossCutin();
       if (!win) {
         g.updatePocket(45);
-        g.updatePocket(30);
+        g.updatePocket(14);
         g.exitPocket();
         return [g.phase, g.pocket?.type, g.enemies.some(e => e.boss && !e.dead), !!r.reward, g.flight.active];
       }

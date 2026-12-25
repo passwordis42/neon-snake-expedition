@@ -74,6 +74,8 @@ test("主武器仍有空位但蛇身已装满时给出原因，不收金币也�
     Object.assign(r.segs[3], { kind: "support", support: "medic" });
     Object.assign(r.segs[4], { kind: "support", support: "relay" });
     window.__NS.skipToShop();
+    r.shopOffers=[{kind:"weapon",id:"tesla"}];
+    g.renderShop();
     return r.segs.map(s => s.weaponId || s.support || "");
   });
   await expect(page.locator(".shop-head")).toContainText("主武器位 2/3");

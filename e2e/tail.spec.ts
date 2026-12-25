@@ -13,6 +13,7 @@ test.beforeEach(async ({page})=>{
     g.app.ticker.stop();
     Object.assign(g.save.data.stats,{bestWave:20,runs:1,wins:1});
     g.save.data.meta.slots=8;
+    g.save.data.tailResearch=["saber","hammer"];
     g.save.persist();
     g.startRun();
     g.startWave();
@@ -27,14 +28,15 @@ test("尾武换装只有一个专位，升级、撤销、重进和新档限制�
     const g=window.__NS.game;
     g.run!.gold=120;
     window.__NS.skipToShop();
+    g.run!.shopOffers=[{kind:"tail",id:"saber"},{kind:"tail",id:"hammer"},{kind:"mod",id:"wave"}];
+    g.renderShop();
   });
   const press=(act:string,id="")=>page.locator('[data-act="'+act+'"]'+(id?'[data-arg="'+id+'"]':"")).click();
-  await press("shopShelf","tail");
-  await expect(page.locator(".tail-choice button")).toHaveCount(5);
+  await expect(page.locator(".tail-offer")).toHaveCount(3);
   await press("fitTail","saber");
   await press("modTail","wave");
   await press("fitTail","hammer");
-  await expect(page.locator('.tail-choice [aria-pressed="true"]')).toHaveCount(1);
+  await expect(page.locator(".tail-summary")).toContainText("震地重锤");
   await press("undoShop");
   const check=await page.evaluate(()=>{
     const g=window.__NS.game;
@@ -46,15 +48,15 @@ test("尾武换装只有一个专位，升级、撤销、重进和新档限制�
     g.save.data.stats.wins=0;
     g.startRun();
     window.__NS.skipToShop();
-    g.dispatchAct("shopShelf","tail");
+    g.save.data.tailResearch=[];
     g.dispatchAct("fitTail","hammer");
     return {live,gold,restored:res?.run.tail,starter:g.run!.tail?.id};
   });
   expect(check.live).toMatchObject({id:"saber",wave:1});
   expect(check.restored).toEqual(check.live);
-  expect(check.gold).toBe(98);
+  expect(check.gold).toBe(80);
   expect(check.starter).toBe("blade");
-  await expect(page.locator('[data-act="fitTail"][data-arg="hammer"]')).toBeDisabled();
+  await expect(page.locator('[data-act="fitTail"][data-arg="hammer"]')).toHaveCount(0);
 });
 
 test("真身转向触发甩尾，尾武不可损坏，御刃天枢同步追斩",async({page})=>{

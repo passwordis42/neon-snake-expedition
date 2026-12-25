@@ -91,8 +91,8 @@ describe("R8 抽卡去重、连击、破甲与章节首刷", () => {
     const next = grantChapterFreeRefresh(10, 0, 5);
     expect(next.free).toBe(1);
     expect(shopRerollLabel(1, false, 15)).toBe("免费刷新 (1)");
-    expect(shopRerollCost(0, 0)).toBe(15);
-    expect(shopRerollCost(0, 1)).toBe(20);
-    expect(shopRerollCost(0, 2)).toBe(25);
+    expect(shopRerollCost(0, 0)).toBe(5);
+    expect(shopRerollCost(0, 1)).toBe(8);
+    expect(shopRerollCost(0, 2)).toBe(11);
   });
 });

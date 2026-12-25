@@ -60,7 +60,8 @@ test("清场后保留随机战区和已购物品，战斗中刷新回到本波�
     const g=window.__NS.game;
     g.run!.gold=100;
     window.__NS.skipToShop();
-    g.dispatchAct("shopShelf","support");
+    g.run!.shopOffers=[{kind:"support",id:"medic"}];
+    g.renderShop();
     g.installUnit("medic");
     return g.run!.shopOffers;
   });
@@ -111,11 +112,13 @@ test("续玩保留改装和本波限购，旧版未解锁的锁定商品与试�
     r.gold=300;
     r.segs.find(s=>s.weaponId)!.mods={damage:14, rate:16, range:8, variant:3};
     window.__NS.skipToShop();
+    r.shopOffers=[{kind:"weapon",id:"shotgun"},{kind:"weapon",id:"tesla"},{kind:"mod",id:"speed"}];
+    g.renderShop();
     g.dispatchAct("buyW","shotgun");
   });
   await ready(page);
   await page.locator(".start-btn").click();
-  await expect(page.locator(".empty-rack")).toContainText("本波武器已购入");
+  await expect(page.locator(".supply-info")).toContainText("本波主武器已购");
   expect(await page.evaluate(()=>{
     const g=window.__NS.game;
     const r=g.run!;
@@ -133,11 +136,11 @@ test("续玩保留改装和本波限购，旧版未解锁的锁定商品与试�
   })).toEqual([269,1,2,{damage:14,rate:16,range:8,variant:3}]);
   await ready(page);
   await page.locator(".start-btn").click();
-  await expect(page.locator(".shop-offer")).toHaveCount(3);
+  await expect(page.locator(".supply-card")).toHaveCount(3);
   expect(await page.evaluate(()=>{
     const r=window.__NS.game.run!;
-    return [r.shopOffers.sort(),r.segs.flatMap(s=>s.weaponId||[]),r.gold];
-  })).toEqual([["blaster","shotgun","tesla"],["blaster"],269]);
+    return [r.shopOffers.every(c=>c.kind!=="weapon"||["blaster","shotgun","tesla"].includes(c.id)),r.segs.flatMap(s=>s.weaponId||[]),r.gold];
+  })).toEqual([true,["blaster"],269]);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
 });
 

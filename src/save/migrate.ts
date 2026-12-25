@@ -1,6 +1,8 @@
 import { CHIP_IDS, type ChipId } from "../config/chips";
 import { socketsAt, type ChipBag, type Grade } from "../gameplay/chipKit";
 import { SUPPORT_IDS, type SupportId } from "../gameplay/support";
+import type { TailId } from "../gameplay/tail";
+import { parseTailResearch } from "../gameplay/tailResearch";
 import { META } from "../config/meta";
 import type { SnakeId } from "../config/snakes";
 import { defaultAchievements, parseAchievements, type AchievementMap } from "../gameplay/achievements";
@@ -43,6 +45,7 @@ export interface SaveData {
   chipLoadout: ChipId[];
   chipUnread: ChipId[];
   supportLevels: Partial<Record<SupportId, number>>;
+  tailResearch: TailId[];
   eventsDone: number;
   partsBroken: number;
   gloryHeat10: boolean;
@@ -87,6 +90,7 @@ export function defaultSave(): SaveData {
     chipLoadout: [],
     chipUnread: [],
     supportLevels: {},
+    tailResearch: [],
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -163,6 +167,7 @@ export function migrateV2(raw: unknown): SaveData {
     chipLoadout: [],
     chipUnread: [],
     supportLevels: {},
+    tailResearch: [],
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -218,6 +223,7 @@ export function parseV3(raw: unknown): SaveData {
     chipLoadout,
     chipUnread,
     supportLevels,
+    tailResearch: parseTailResearch(s.tailResearch, base.stats.bestWave),
     // 旧工坊未使用的零件按 1:1 折成蛇魂。新存档不再写零件，重复读档不叠加。
     souls: base.souls + Math.floor(nonNeg(s.scrap)),
     eventsDone: Math.max(0, Math.floor(num(s.eventsDone, 0))),

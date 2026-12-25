@@ -52,8 +52,11 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
         ).join("")}
         <label><select id="rangeSpecial" aria-label="专属改装"><option value="0">无专属</option><option value="1">专属 I</option><option value="2">专属 II</option></select></label>
         <label hidden><select id="rangeTail" aria-label="选择尾武">${TAIL_IDS.map(id => `<option value="${id}">${TAILS[id].name}</option>`).join("")}</select></label>
-        <label hidden><select id="rangeWave" aria-label="甩尾剑气">
-          <option value="0">仅近战</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
+        <label hidden><select id="rangeWave" aria-label="近战攻击方式">
+          <option value="0">接触</option><option value="active">主动连击</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
+        </select></label>
+        <label hidden><select id="rangeMeleeSpeed" aria-label="近战攻速">
+          ${[0,1,2,3,4].map(n => `<option value="${n}">攻速+${n*20}%</option>`).join("")}
         </select></label>
       </div>
       <p id="rangeDesc"></p>

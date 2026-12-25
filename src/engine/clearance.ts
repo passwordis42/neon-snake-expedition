@@ -39,7 +39,8 @@ export function recallStraggler(g: Game): void {
 export function clearanceHud(g: Game): string {
   const pk = g.pocket;
   if (pk?.returnT !== undefined) {
-    return `<div class="objective station-guide">清场完成 · ${Math.ceil(pk.returnT)}秒</div>
+    const label = pk.retreat === "boss" ? "首领撤退" : pk.retreat ? "敌军撤退" : "清场完成";
+    return `<div class="objective station-guide">${label} · ${Math.ceil(pk.returnT)}秒</div>
       <div class="objective-hint">拾取掉落后${pocketDestination(pk)}</div>`;
   }
   if (pk && g.phase === "pocket") {
@@ -54,7 +55,10 @@ export function clearanceHud(g: Game): string {
   const angle = target ? Math.atan2(target.y - h.y, target.x - h.x) : 0;
   const arrow = `<i class="objective-arrow" aria-hidden="true" style="transform:rotate(${angle.toFixed(2)}rad)"></i>`;
   if (!returning) {
-    const hint = !pk ? "消灭剩余敌人" : targets.some(e => e.boss) ? "增援结束 · 击败首领与守卫" : "消灭剩余敌人后返航";
+    const boss = targets.some(e => e.boss);
+    const hint = !pk ? "消灭剩余敌人"
+      : pk.timeLeft <= 10 ? (boss ? "首领即将撤退" : "敌军即将撤退")
+      : boss ? "增援结束 · 击败首领与守卫" : "消灭剩余敌人后返航";
     return `<div class="objective cleanup-count">${arrow}剩余 ${targets.length} 只</div><div class="objective-hint">${hint}</div>`;
   }
   if (g.run!.pendingRift) return `<div class="objective station-guide">${arrow}异界裂隙</div>

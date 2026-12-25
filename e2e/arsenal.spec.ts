@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => window.__NS.game.app.ticker.stop());
 });
 
-test("新档只展示三种武器和一套可达成配方，换蛇、试用、货架锁定和旧箱子均无法越过进度", async ({ page }) => {
+test("新档只展示三种武器和一套可达成配方，换蛇、试用、伪造抽卡和旧箱子均无法越过进度", async ({ page }) => {
   await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/20 + 0/9");
   await page.locator('.menu-actions [data-act="codex"]').click();
   await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("击败第 1 章首领");
@@ -38,23 +38,28 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
     r.gold = 500;
     Object.assign(g.save.data.stats, { bestWave: 4, kills: 1300 });
     g.save.data.achievements.flawless_wave.unlocked = true;
-    r.shopOffers = ["frost", "laser"];
-    r.shopLocked = [true, true];
+    r.shopOffers = [{kind:"weapon",id:"frost"}, {kind:"weapon",id:"laser"}];
     g.giveWeapon("blade", 1);
     g.dispatchAct("buyW", "laser");
     const legacyBox = { x: 0, y: 0, kind: "crate" as const, weaponId: "frost", v: 1 };
     g.collect(legacyBox);
     window.__NS.skipToShop();
-    for (let i = 0; i < 12; i++) g.ensureShopOffers(true);
+    let seed=925;
+    g.shopRng=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2**32);
+    const seen=new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      g.ensureShopOffers(true);
+      for (const c of r.shopOffers) if (c.kind==="weapon") seen.add(c.id);
+    }
     const validOffers = [...r.shopOffers];
-    r.shopOffers = ["frost", "laser", "flamer"];
-    for (const id of r.shopOffers) g.dispatchAct("buyW", id);
+    r.shopOffers = [{kind:"weapon",id:"frost"}, {kind:"weapon",id:"laser"}, {kind:"weapon",id:"flamer"}];
+    for (const c of r.shopOffers) g.dispatchAct("buyW", c.id);
     r.shopOffers = validOffers;
     g.dispatchAct("trialStart", "frost");
     g.showInspect("weapon", "laser");
     return {
       start, gold: r.gold, xp: r.xp, details: g.inspectHtml,
-      offers: [...r.shopOffers].sort(), weapons: r.segs.flatMap((s) => s.weaponId || []),
+      offers: [...seen].sort(), weapons: r.segs.flatMap((s) => s.weaponId || []),
     };
   });
   expect(result.start).toEqual(["blaster"]);
@@ -96,7 +101,7 @@ test("首章无伤、累计击杀不越级，过首领后当局货架与断点�
     const point = g.save.resume()!;
     g.startRun(point);
     g.giveWeapon("frost", 1);
-    return [g.unlockedWeapons(), g.run!.segs.map(s=>s.weaponId),g.run!.shopOffers];
+    return [g.unlockedWeapons(), g.run!.segs.map(s=>s.weaponId),g.run!.shopOffers.map(c=>c.id)];
   });
   checkpoint.forEach(items=>expect(items).not.toContain("frost"));
   await page.evaluate(() => window.__NS.game.runEnd(false));

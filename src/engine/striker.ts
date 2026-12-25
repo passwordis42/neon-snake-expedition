@@ -2,6 +2,7 @@ import { type AircraftId, type StrikerId } from "../config/weapons";
 import { dist, segDist } from "../gameplay/math";
 import { newTail, tailStats } from "../gameplay/tail";
 import { feelOf } from "../config/juice";
+import { castDisc, reel, reflect } from "./tailSkills";
 import { drawEdge } from "./tailArt";
 import type { Game, Seg, Enemy } from "./Game";
 
@@ -13,7 +14,7 @@ export function heldBlade(g:Game,s:Seg,id:StrikerId) {
   const kind=id==="valkyrie" ? g.run!.tail?.id ?? "blade" : id==="swift" ? "saber" : id==="maul" ? "hammer" : "saw";
   const a=s.aim+(g.settings.reduceMotion ? 0 : Math.min(1,s.recoil*11)*1.8)-.65;
   const size=id==="valkyrie"?56:33;
-  drawEdge(g,kind,s.x+Math.cos(s.aim)*11,s.y+Math.sin(s.aim)*11,a,size,kind==="hammer"?13:kind==="saber"?7:9,feelOf(id).color);
+  drawEdge(g,kind,s.x+Math.cos(s.aim)*11,s.y+Math.sin(s.aim)*11,a,size,kind==="hammer"?13:kind==="saber"?7:9,feelOf(id).color,s.id);
 }
 
 function arc(g:Game,x:number,y:number,a:number,width:number,color:number) {
@@ -25,7 +26,7 @@ function arc(g:Game,x:number,y:number,a:number,width:number,color:number) {
 export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,dmg:number,area:number):boolean {
   const r=g.run!, d=dist(x,y,t.x,t.y), a=s.aim=Math.atan2(t.y-y,t.x-x);
   const superWing=id==="valkyrie", trait=superWing?s.superTrait:undefined;
-  const rig=r.tail ?? newTail(0);
+  const rig=r.tail ?? newTail();
   const w=tailStats(rig,r.segs.length-1);
   const hammer=id==="maul" || (superWing && rig.id==="hammer");
   const saw=id==="sawwing" || (superWing && rig.id==="saw");
@@ -63,7 +64,21 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
       line(a+.68,118*area,.36,cx-59*area*Math.cos(a+.68),cy-59*area*Math.sin(a+.68));
       line(a-.68,118*area,.36,cx-59*area*Math.cos(a-.68),cy-59*area*Math.sin(a-.68));
     } else if (rig.id==="saber") line(a,len+135*area,.75);
-    else line(a+Math.PI,len,.65,cx,cy);
+    else if (rig.id==="lance") {
+      line(a,len+190*area,.7);
+      g.fxs.beam(x,y,a,len+190*area,5,color,.18);
+    } else if (rig.id==="hook") {
+      pulse(119*area,.55,color);
+      let pulled=0;
+      for(const e of g.enemies) {
+        if(dist(e.x,e.y,cx,cy)<=119*area && reel(g,{x:cx,y:cy},e,86) && ++pulled===2) break;
+      }
+    } else if (rig.id==="disc") {
+      castDisc(g,{x,y},s,a,170*area,18*area,dmg*.36,id);
+    } else if (rig.id==="aegis") {
+      pulse(78*area,.45,color);
+      reflect(g,{x,y},100*area,1,dmg*.65,id);
+    } else line(a+Math.PI,len,.65,cx,cy);
     if (trait==="val_cross") line(a+Math.PI/2,190*area,.7,cx+Math.sin(a)*95*area,cy-Math.cos(a)*95*area);
     if (trait==="val_nova") pulse(108*area,.55,0xff8e44);
     if (trait==="val_leech") {

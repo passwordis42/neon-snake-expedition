@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, triadProgress, type WeaponId } from "../src/config/weapons";
-import { arsenalFor, MILESTONES, rollShopStock, STARTERS, startingWeapons, weaponPool, type ShopStock } from "../src/gameplay/arsenal";
+import { arsenalFor, MILESTONES, STARTERS, startingWeapons, weaponPool } from "../src/gameplay/arsenal";
+import { dealSupply, hasNewSupply, supplyPool, onSale, isSupplyCard, type SupplyCard } from "../src/gameplay/supply";
+import { newTail } from "../src/gameplay/tail";
+import type { Run } from "../src/engine/Game";
 import { mulberry32 } from "../src/gameplay/r8";
 import { defaultSave, migrateV2, parseV3 } from "../src/save/migrate";
 import { arsenalGoalsHtml, arsenalNoticeHtml } from "../src/ui/arsenal";
 import { triadPanel } from "../src/ui/triads";
-
-const empty: ShopStock = { offers: [], locked: [] };
-const starter = { id: 1, weaponId: "blaster" as const, weaponLv: 1 };
-const two = [starter, { id: 2, weaponId: "shotgun" as const, weaponLv: 2 }];
 
 describe("武器永久解锁", () => {
   it("新档只有三件，击杀、清场、章节首领和成就独立判定，老档能直接沿用", () => {
@@ -68,66 +67,76 @@ describe("武器永久解锁", () => {
       expect(pool).not.toContain("blade");
       expect(pool).not.toContain("shotgun");
       expect(pool).toContain("blaster");
+      const cards = pool.map(id=>({kind:"weapon" as const,id}));
       const rng = mulberry32(i);
-      for (let j = 0; j < 12; j++) {
-        const stock = rollShopStock(unlocked, segs, empty, "wave", rng);
-        expect(stock.offers).toHaveLength(Math.min(3, pool.length));
-        expect(new Set(stock.offers).size).toBe(stock.offers.length);
-        expect(stock.offers.every((id) => pool.includes(id))).toBe(true);
+      for (let j=0;j<12;j++) {
+        const hand = dealSupply(cards, 3, [], rng);
+        expect(hand).toHaveLength(Math.min(3, pool.length));
+        expect(new Set(hand.map(c=>c.id)).size).toBe(hand.length);
+        expect(hand.every(c=>c.kind==="weapon" && pool.includes(c.id))).toBe(true);
+      }
+    }
+  });
+});
+
+describe("混合补给卡",()=>{
+  const makeRun=()=>({
+    shopWave:1, wave:1, arsenal:[...STARTERS], purchaseWave:-1,
+    segs:[{}, {kind:"weapon",weaponId:"blaster"}, {}, {}, {}],
+    tail:newTail(["blade","saber","aegis"]),
+  } as unknown as Run);
+  const key=(card:SupplyCard)=>card.kind+"/"+card.id;
+
+  it("先发主武器与非主武器，池子够时整排换新，不重复同一件，不会被同名辅助混淆",()=>{
+    const r=makeRun(), d=defaultSave();
+    r.arsenal=BASE_WEAPON_IDS;
+    d.stats.bestWave=20;
+    const pool=supplyPool(r,d);
+    expect(pool.map(key)).toEqual(expect.arrayContaining(["support/aegis","tail/aegis","mod/speed"]));
+    expect(pool.map(key)).not.toContain("mod/wave");
+    for (const slots of [3,4,5]) {
+      const rng=mulberry32(slots);
+      let hand:SupplyCard[]=[];
+      for(let i=0;i<120;i++) {
+        const next=dealSupply(pool,slots,hand,rng);
+        expect(new Set(next.map(key)).size).toBe(slots);
+        expect(next.some(c=>c.kind==="weapon")).toBe(true);
+        expect(next.some(c=>c.kind!=="weapon")).toBe(true);
+        expect(next.every(c=>!hand.map(key).includes(key(c)))).toBe(true);
+        hand=next;
       }
     }
   });
 
-  it("全部装满时仍可改装，商店重绘不消耗随机数", () => {
-    const never = (): number => { throw new Error("多余随机数"); };
-    const full = STARTERS.map((weaponId) => ({ weaponId, weaponLv: 5 }));
-    expect(rollShopStock(STARTERS, full, empty, "wave", mulberry32(8)).offers.sort()).toEqual(STARTERS);
-    const stock = rollShopStock(BASE_WEAPON_IDS, two, empty, "wave", mulberry32(8));
-    expect(rollShopStock(BASE_WEAPON_IDS, two, stock, "render", never)).toEqual(stock);
+  it("未研发、未抽中、售罄、等级满或上波的牌均不可交易",()=>{
+    const r=makeRun(), d=defaultSave();
+    d.stats.bestWave=20;
+    r.shopOffers=[{kind:"tail",id:"saber"},{kind:"support",id:"aegis"},{kind:"mod",id:"power",sold:true},{kind:"tail",id:"hammer"}];
+    expect(onSale(r,d,"tail","saber")).toBeTruthy();
+    expect(onSale(r,d,"tail","hammer")).toBeUndefined();
+    expect(onSale(r,d,"tail","aegis")).toBeUndefined();
+    expect(onSale(r,d,"mod","power")).toBeUndefined();
+    expect(onSale(r,d,"weapon","tesla")).toBeUndefined();
+    r.tail!.power=4;
+    expect(supplyPool(r,d).map(key)).not.toContain("mod/power");
+    r.wave++;
+    expect(onSale(r,d,"tail","saber")).toBeUndefined();
+    for (const c of [null,{}, {kind:"tail",id:"unknown"}, {kind:"mod",id:"constructor"}, {kind:"weapon",id:"carrier"}]) expect(isSupplyCard(c)).toBe(false);
   });
 
-  it("优先补齐同协和新解锁武器，换波与重掷保留有效锁定，装备后补货", () => {
-    for (let seed = 0; seed < 40; seed++) {
-      const rng = mulberry32(seed);
-      const stock = rollShopStock(BASE_WEAPON_IDS, two, empty, "wave", rng, ["plasma"]);
-      expect(stock).toEqual(rollShopStock(BASE_WEAPON_IDS, two, empty, "wave", mulberry32(seed), ["plasma"]));
-      expect(stock.offers).toHaveLength(3);
-      expect(stock.offers).toEqual(expect.arrayContaining(["tesla", "plasma"]));
-      const slot = stock.offers.findIndex(id => id === "plasma");
-      expect(slot).toBeGreaterThanOrEqual(0);
-      const locked = stock.offers[slot];
-      stock.locked[slot] = true;
-      const rolled = rollShopStock(BASE_WEAPON_IDS, two, stock, "reroll", rng);
-      expect(rolled.offers.some((id) => !stock.offers.includes(id))).toBe(true);
-      expect(rolled.offers[slot]).toBe(locked);
-      const next = rollShopStock(BASE_WEAPON_IDS, two, rolled, "wave", rng);
-      expect(next.offers[slot]).toBe(locked);
-      expect(next.locked[slot]).toBe(true);
-      const maxed = rollShopStock(BASE_WEAPON_IDS, [{ ...starter, weaponId: locked, weaponLv: 5 }], next, "render", rng);
-      expect(maxed.offers[slot]).toBe(locked);
-      expect(maxed.locked[slot]).toBe(true);
-    }
-  });
-
-  it("跨越多个解锁条件时优先安排新品，各次刷新均有变化", () => {
-    const pool: WeaponId[] = [...STARTERS, "flamer", "frost"];
-    const rng = mulberry32(42);
-    let stock = rollShopStock(pool, [starter], empty, "wave", rng, ["flamer", "frost"]);
-    expect(stock.offers).toEqual(expect.arrayContaining(["flamer", "frost"]));
-    const seen = new Set(stock.offers);
-    for (let i = 0; i < 20; i++) {
-      const next = rollShopStock(pool, [starter], stock, "reroll", rng);
-      expect(next.offers.some(id => !stock.offers.includes(id))).toBe(true);
-      next.offers.forEach(id => seen.add(id));
-      stock = next;
-    }
-    expect(seen).toEqual(new Set(pool));
-  });
-
-  it("货架缩短时保留末尾仍有效的锁定，过期和未开放商品一律清除", () => {
-    const offers: WeaponId[] = ["poison", "blaster", "frost", "shotgun", "tesla"];
-    const stock = rollShopStock(STARTERS, [{ ...starter, weaponLv: 5 }], { offers, locked: offers.map(() => true) }, "render", mulberry32(4));
-    expect(stock.offers.sort()).toEqual(STARTERS);
-    expect(stock.locked).toEqual([true, true, true]);
+  it("小卡池尽量换新，无新卡时不可付费空刷，主武器限购后仍可抽近战和辅助",()=>{
+    const r=makeRun(),d=defaultSave();
+    r.tail=newTail();
+    d.stats.bestWave=1;
+    const pool=supplyPool(r,d);
+    const first=dealSupply(pool,5,[],()=>0);
+    expect(first).toHaveLength(5);
+    expect(hasNewSupply(pool,first)).toBe(true);
+    const next=dealSupply(pool,5,first,()=>0);
+    expect(next.some(c=>!first.map(key).includes(key(c)))).toBe(true);
+    r.purchaseWave=r.wave;
+    const after=supplyPool(r,d);
+    expect(after.map(key).sort()).toEqual(["mod/power","mod/speed","support/medic"]);
+    expect(hasNewSupply(after,after)).toBe(false);
   });
 });

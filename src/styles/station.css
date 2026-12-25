@@ -1,10 +1,10 @@
-/* 主页只展示服务入口与三件武器，子页内滚动，返回键始终在面板底部。 */
+/* 主页只展示服务入口与随机补给卡，子页内滚动，返回键始终在面板底部。 */
 .shop-panel:not(.workbench) { max-width: 990px; }
 .shop-panel .shop-title-row { flex: none; padding-bottom: 10px; }
 .shop-panel .shop-body { overscroll-behavior: contain; }
 .shop-panel .shop-footer { flex: none; align-items: center; }
 .next-zone { display: block; color: var(--cyan-soft); font-size: 13px; }
-.station-links, .shop-offers { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.station-links { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .station-links { margin-bottom: 16px; }
 .station-links button {
   display: flex; justify-content: center; align-items: center; gap: 14px;
@@ -19,27 +19,7 @@
 .station-links .available { color: var(--acid); border-color: currentColor; }
 .station-links .offline { color: var(--rose-soft); border-color: currentColor; }
 .station-links button:hover:not(:disabled) { color: var(--void); background: #fff; }
-.shop-offer {
-  --cut: 14px; width: auto; min-height: 0; gap: 10px; padding: 16px;
-  cursor: default; text-align: left; align-items: stretch; border-top: 3px solid var(--tone);
-}
-.shop-offer.locked { --edge: var(--amber); }
-.shop-art { background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 16%,transparent), transparent); }
-.shop-offer .shop-ico { width: 94px; height: 94px; margin: auto; }
-.shop-offer .nm { color: var(--tone); margin-bottom: 4px; }
-.shop-offer .ds { min-height: 2.8em; line-height: 1.4; }
-.shop-offer .inspect-btn { position: absolute; top: 12px; right: 12px; height: 30px; width: 30px; font-size: 16px; }
-.offer-notes { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.offer-notes:empty { display: none; }
-.slot-full { color: var(--rose-soft); font-size: 13px; }
-.shop-offer-actions { margin-top: auto; display: flex; gap: 6px; }
-.shop-offer-actions button { padding: 8px; min-height: 42px; margin: 0; }
-.shop-offer-actions .lock-btn { font-size: 13px; }
-.shop-offer-actions .lock-btn[aria-pressed="true"] { color: var(--amber); }
-.shop-offer-actions .buy-btn { flex: 1; display: flex; align-items: center; justify-content: space-evenly; gap: 6px; }
-.shop-offer-actions .buy-btn.unavailable { background: var(--ink-3); color: var(--text-2); }
-.shop-offer-actions .buy-btn.unavailable:hover { background: var(--text); color: var(--void); }
-
+.slot-full {color:var(--rose-soft)}
 .station-section { padding: 16px; margin-bottom: 14px; background: var(--ink-1); font-size: 14px; }
 .station-section h3 { color: var(--cyan-soft); margin: 0 0 10px; }
 .station-section p { margin: 8px 0; color: var(--text-2); line-height: 1.6; }
@@ -61,35 +41,22 @@
   .shop-panel .shop-footer button { padding: 10px 12px; font-size: 13px; min-height: 40px; }
   .shop-footer .hotkey-cap { display: none; }
   .shop-footer [data-act="leaveShop"] { margin-left: auto; }
-  .station-links, .shop-offers { gap: 7px; }
+  .station-links { gap: 7px; }
   .station-links { margin-bottom: 10px; }
   .station-links button { font-size: 18px; gap: 8px; }
   .station-links .bench-open .shop-ico { height: 42px; width: 42px; }
-  .shop-offer { padding: 10px; gap: 6px; }
-  .shop-offer .nm { font-size: 20px; }
-  .shop-offer .shop-ico { width: 66px; height: 66px; }
-  .shop-offer-actions button { font-size: 13px; padding: 6px 8px; letter-spacing: 0; }
 }
 @media (max-width: 620px), (max-height: 480px) {
   .shop-panel .shop-title-row { padding-bottom: 4px; }
-  .shop-panel .lock-count, .shop-offer .stat-bars, .shop-offer-actions .lock-btn svg { display: none; }
   .shop-head > span { white-space: nowrap; }
   .station-links button { font-size: 17px; padding: 6px 0; letter-spacing: 0; }
   .station-links small { font-size: 11px; }
-  .shop-offer { display: grid; grid-template-columns: 52px 1fr; align-items: center; }
-  .shop-offer .shop-ico { height: 52px; width: 52px; }
-  .shop-offer .inspect-btn { top: 6px; right: 6px; }
-  .shop-offer .offer-info { padding-right: 24px; }
-  .shop-offer .ds { min-height: 0; }
-  .offer-notes, .shop-offer-actions { grid-column: 1/-1; }
-  .shop-offer-actions .lock-btn { min-width: 58px; }
   .station-section { padding: 12px; }
   .station-alert { padding: 14px; }
 }
 @media (max-width: 620px) {
   .station-links button { flex-direction: column; text-align: center; gap: 4px; }
   .station-links .bench-open .shop-ico { width: 36px; height: 36px; }
-  .shop-offers { grid-template-columns: 1fr; }
   .workbench .shop-footer:has(.sale-btn) { display: grid; grid-template-columns: auto 1fr 1fr; }
   .workbench .shop-footer button { margin: 0; padding-inline: 5px; font-size: 12px; letter-spacing: 0; }
   .station-home .shop-footer { display: grid; grid-template-columns: repeat(2,1fr); }
@@ -101,78 +68,88 @@
   .shop-panel .shop-body { padding: 3px 0; }
   .station-links { margin-bottom: 6px; }
   .station-links .bench-open .shop-ico { width: 34px; height: 34px; }
-  .shop-offer { padding: 6px; grid-template-columns: 46px 1fr; grid-template-rows: auto 1fr auto; }
-  .shop-offer .shop-ico { width: 46px; height: 46px; }
-  .shop-offer .ds { font-size: 12px; }
-  .shop-offer .nm { font-size: 17px; }
-  .shop-offer-actions { grid-row: 3; }
-  .shop-offer .inspect-btn { width: 24px; height: 24px; }
 }
 .station-stock .arsenal-notice { margin: 10px 0 2px; justify-content: space-between; font-size: 13px; }
-.shop-offers > .sub { grid-column: 1/-1; }
 @media (max-height: 480px), (max-width: 620px) {
   .station-stock .arsenal-notice { margin-top: 6px; font-size: 12px; }
 }
-@media (max-width: 620px), (max-height: 480px) {
-  .offer-notes { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
+/* 所有商品共用同一排固定卡位。买过的卡留下收据，余下卡片不会拉伸。 */
+.supply-info, .tail-summary, .supply-card .buy-btn { display:flex; align-items:center; }
+.supply-info { gap:12px; margin:0 0 8px; font-size:14px; }
+.supply-info > b { color:var(--cyan-soft); }
+.supply-info small { color:var(--text-2); font-size:13px; }
+.supply-info .tail-summary { margin-left:auto; }
+.supply-grid { display:grid; grid-template-columns:repeat(var(--slots),minmax(0,1fr)); gap:clamp(6px,1vw,14px); }
+.supply-grid > p { grid-column:1/-1; padding-block:14px; }
+.supply-card.card {
+  --cut:14px; --edge:color-mix(in srgb,var(--tone) 50%,#192239);
+  --fill:linear-gradient(155deg,color-mix(in srgb,var(--tone) 10%,#151d30),#101421 58%);
+  text-align:left; width:auto; min-width:0; align-items:stretch; cursor:default;
+  border-top:3px solid var(--tone); padding:14px; gap:9px;
 }
-/* 横屏浏览器地址栏收起前也让购买键排在额外说明之前。 */
-@media (min-width: 621px) and (max-height: 340px) {
-  .shop-offer { grid-template-rows: auto auto 1fr; gap: 4px; }
-  .shop-offer .ds { line-height: 1.25; }
-  .shop-offer-actions { grid-row: 2; }
-  .shop-offer-actions button { min-height: 38px; }
+.supply-type {font:600 13px var(--font-sans); color:var(--text-2)}
+.supply-card .shop-art {
+  display:grid; place-items:center; background:radial-gradient(closest-side,color-mix(in srgb,var(--tone) 18%,transparent),transparent);
 }
-
-.stock-limit { margin: 0 0 8px; color: var(--text-2); font: 600 13px/1.2 var(--font-sans); }
-.empty-rack { padding: clamp(12px, 4vh, 35px) 16px; background: #101928; border-left: 3px solid var(--cyan); }
-.empty-rack b { color: var(--cyan-soft); font: 400 22px/1.2 var(--font-display); }
-.empty-rack p { margin: 6px 0 0; color: var(--text-2); font-size: 14px; }
-
-.shop-footer button:disabled { color: var(--text-3); opacity: .62; cursor: default; }
-
-/* 三类商品共享货架。切换时锁定和武器限购记录保持不变。 */
-.stock-switch {
-  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
-  margin: 0 0 10px; border-bottom: 1px solid var(--line);
+.supply-card .shop-art :is(svg,canvas) { width:90px; height:90px; margin:0; filter:drop-shadow(0 5px 4px #08091799); }
+.supply-card .nm { color:var(--tone); margin-bottom:5px; font-size:22px; }
+.supply-card .ds { line-height:1.45; }
+.supply-card .inspect-btn { position:absolute; right:9px; top:7px; width:30px; height:30px; font-size:16px; margin:0; }
+.supply-card .offer-notes { color:var(--text-2); font-size:12px; line-height:1.4; margin-top:auto; }
+.supply-card .offer-notes:empty { height:0; }
+.supply-card .buy-btn {min-height:42px; padding:6px 10px; justify-content:space-evenly; gap:4px; margin:0; font-size:15px; letter-spacing:0; background:var(--tone); color:#061222;}
+.supply-card .buy-btn span { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; }
+.supply-card .buy-btn.unavailable, .supply-card .buy-btn:disabled { background:#26334a; color:#d1dded; }
+.supply-card .buy-btn:hover:not(:disabled) {background:white; color:#081127}
+.supply-card.taken {opacity:.6;}
+.station-home [data-act="rerollShop"] {color:var(--cyan-soft); border-left:3px solid var(--cyan); margin-right:auto}
+@keyframes offer-in {from{opacity:.3; transform:translateY(8px) scale(.96)}}
+@media(prefers-reduced-motion:no-preference) {
+  .supply-grid.drawing .supply-card { animation:offer-in .18s both; animation-delay:calc(30ms * var(--order)); }
 }
-.stock-switch button {
-  margin: 0; color: var(--text); background: var(--ink-3);
-  padding: 9px 22px; min-height: 36px; font-size: 15px;
+@media(min-height:641px) and (max-height:780px) {
+  .station-home .station-links {margin-bottom:8px}
+  .station-home .station-links button {padding:6px}
+  .supply-card.card { gap:7px; padding:11px; }
+  .supply-card .shop-art :is(svg,canvas) {width:74px;height:74px}
 }
-.stock-switch button[aria-pressed=true] { background: var(--acid); color: var(--void); }
-.stock-switch .stock-limit { margin: 0 0 0 10px; }
-.unit-offers { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
-.unit-offer {
-  --cut: 14px; clip-path: var(--notch-br); border-left: 3px solid var(--tone);
-  background: linear-gradient(110deg,#1c2433,#111420); display: grid;
-  grid-template-columns: 58px 1fr; grid-template-rows: auto 1fr auto; align-items: center;
-  gap: 9px 12px; padding: 14px; color: var(--text);
+@media(max-width:930px),(max-height:640px) {
+  .supply-card.card { padding:9px; gap:6px; }
+  .supply-card .shop-art :is(svg,canvas) {width:64px;height:64px}
+  .supply-card .nm {font-size:18px;letter-spacing:0}
+  .supply-card .buy-btn {font-size:13px; padding:4px;min-height:38px;}
 }
-.unit-offer .shop-ico { width: 58px; height: 58px; }
-.unit-offer b { color: var(--tone); font-size: 17px; }
-.unit-offer p { align-self: start; grid-column: 1/-1; font-size: 14px; line-height: 1.4; }
-.unit-offer small, .stock-next { display: block; margin-top: 4px; font-size: 13px; color: var(--text-2); }
-.unit-actions { grid-column: 1/-1; display: flex; gap: 6px; }
-.unit-actions button { margin: 0; min-height: 40px; font-size: 14px; padding: 8px; letter-spacing: 0; }
-.unit-actions button:first-child { flex: 1; background: var(--tone); }
-.unit-actions button:is(:disabled,.unavailable) { color: var(--text-2); background: var(--ink-3); }
-.unit-actions button:hover:not(:disabled) { color: var(--void); background: var(--text); }
-.stock-next { margin-top: 10px; text-align: center; }
-@media (max-width: 870px), (max-height: 500px) {
-  .stock-switch { margin-bottom: 6px; }
-  .stock-switch button { padding: 6px 12px; font-size: 14px; }
-  .stock-switch .stock-limit { font-size: 12px; }
-  .unit-offers { gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .unit-offer { padding: 9px; gap: 5px 8px; grid-template-columns: 42px 1fr; }
-  .unit-offer .shop-ico { width: 42px; height: 42px; }
-  .unit-offer b { font-size: 15px; }
-  .unit-offer p, .unit-offer small { font-size: 13px; }
+@media(max-height:480px) and (min-width:621px) {
+  .station-home .station-links {margin-bottom:1px}
+  .station-home .station-links button {padding:3px 1px; min-height:40px}
+  .supply-info { margin:0 0 4px; font-size:13px; gap:6px }
+  .supply-info small {font-size:11px}
+  .supply-grid {gap:5px}
+  .supply-card.card { padding:5px; gap:3px; min-height:0; }
+  @supports(grid-template-rows:subgrid) {
+    .supply-card.card {display:grid; grid-row:span 5; grid-template-rows:subgrid; grid-template-columns:minmax(0,1fr)}
+  }
+  .supply-type {font-size:10px}
+  .supply-card .shop-art :is(svg,canvas) {width:36px;height:36px}
+  .supply-card .stat-bars { display:none; }
+  .supply-card .nm { font-size:16px; margin-bottom:2px; }
+  .supply-card .ds, .supply-card .offer-notes {font-size:11px; line-height:1.25}
+  .supply-card .offer-notes {order:5; margin:0;}
+  .supply-card .inspect-btn {width:26px; height:26px; top:3px; right:3px;}
+  .supply-card .buy-btn {margin-top:0; min-height:35px; font-size:12px;}
 }
-@media (max-width: 620px) {
-  .unit-offers { grid-template-columns: 1fr; }
-  .stock-switch button { flex: 1; min-height: 40px; }
-  .stock-switch .stock-limit { width: 100%; margin: 2px 0 4px; }
-  .station-tail .shop-footer, .station-support .shop-footer { display: grid; grid-template-columns: auto auto 1fr; }
-  .station-tail .shop-footer button, .station-support .shop-footer button { padding-inline: 6px; letter-spacing: 0; }
+@media(max-height:365px) and (min-width:621px) {
+  .station-home .station-links small, .station-home .next-zone {display:none}
+  .shop-panel.station-home .station-links button {min-height:32px; height:32px; padding:0}
+  .station-home .shop-body {padding:0}
+  .station-home .shop-footer {padding-block:3px}
+  .station-home .station-links :is(svg,canvas) {width:24px;height:24px}
+  .supply-card .shop-art :is(svg,canvas) {width:32px;height:32px}
+  .supply-card.card {gap:2px;padding:4px}
+}
+@media(max-width:620px) {
+  .supply-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .supply-info {flex-wrap:wrap; gap:4px}
+  .supply-info .tail-summary {margin-left:0}
+  .supply-card .stat-bars {display:none}
 }

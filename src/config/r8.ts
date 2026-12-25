@@ -30,8 +30,8 @@ export const BOSS_WARN = {
 export const CHAPTER_FIRST_SHOP_WAVES = [5, 10, 15] as const;
 
 export const SHOP_REROLL = {
-  base: 15,
-  step: 5,
+  base: 5,
+  step: 3,
 } as const;
 
 export const BOSS_PART_NAME: Record<string, string> = {
