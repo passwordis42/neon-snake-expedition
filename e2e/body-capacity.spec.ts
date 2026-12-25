@@ -85,3 +85,26 @@ test("主武器仍有空位但蛇身已装满时给出原因，不收金币也�
     return [r.gold, r.segs.map(s => s.weaponId || s.support || "")];
   })).toEqual([100, before]);
 });
+
+test("满编祭坛不消耗加节奖励，满级护甲不再抽取，战报保留累计分数", async ({page})=>{
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    g.collect({kind:"gem", x:0, y:0, v:6});
+    const report = g.buildBattleReport();
+    r.perks.armor = 5;
+    const sample = () => {
+      for (let i=0; i<64; i++) {
+        const seq = [0, i/64];
+        g.runRng = () => seq.shift() ?? 0;
+        g.useAltar();
+      }
+      return [r.segs.length-1, r.perks.slot || 0, r.perks.armor];
+    };
+    const full = sample();
+    g.breakSeg(r.segs.at(-1)!);
+    return { report, full, repaired: sample() };
+  });
+  expect(result.report).toContain("得分 6");
+  expect(result.full).toEqual([4,0,5]);
+  expect(result.repaired).toEqual([4,1,5]);
+});

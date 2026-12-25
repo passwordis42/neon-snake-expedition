@@ -1,4 +1,4 @@
-import { FUSION_LEVEL, WEAPONS, type WeaponId } from "../config/weapons";
+import { FUSION_LEVEL, triadProgress, WEAPONS, type WeaponId } from "../config/weapons";
 import { DRAFT } from "../config/threat";
 import { weaponMaxHp } from "../config/segments";
 import { applyBranches } from "./branches";
@@ -121,10 +121,23 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
   const options = guns.map(s => ({ s, stats: ["damage", "rate", "range"] as Upgrade[], variantTaken: false }));
+  // 已凑齐配方时，首张武器卡优先追上未达标的材料。余下选项照常轮换，Lv10 后仍可抽到。
+  const focus = new Set<WeaponId>();
+  if (guns.length >= 3) {
+    const owned = segs.flatMap(s => s.weaponId ? [{ id: s.weaponId, lv: s.weaponLv, trial: s.trial }] : []);
+    for (const combo of triadProgress(owned)) {
+      if (combo.active && !combo.fused) {
+        for (const part of combo.parts) if (part.lv < FUSION_LEVEL) focus.add(part.id);
+      }
+    }
+  }
   let round: typeof options = [];
   while (guns.length && cards.length < Math.min(n, guns.length * 4)) {
     if (!round.length) round = options.slice();
-    const slot = take(round);
+    const prefer = !cards.length && focus.size > 0 && focus.size < guns.length && rng() < DRAFT.fusionFocus;
+    const pool = prefer ? round.filter(o => focus.has(o.s.weaponId!)) : round;
+    const slot = pool[Math.floor(rng() * pool.length)];
+    round.splice(round.indexOf(slot), 1);
     const { s, stats } = slot;
     const tier = tierOf(rng(), odds);
     const mayMutate = tier >= 2 && !slot.variantTaken && !!variants[s.weaponId!] && (s.mods?.variant || 0) < tier + 1;

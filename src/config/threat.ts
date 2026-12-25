@@ -112,6 +112,7 @@ export const DRAFT = {
   /** 武器卡概率按普通、优秀、史诗、传奇的次序，每次独立抽取。 */
   rarity: [55, 29, 13, 3],
   variantChance: 0.5,
+  fusionFocus: 0.7,
 } as const;
 
 export function xpToLevel(level: number): number {

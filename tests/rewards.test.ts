@@ -23,6 +23,19 @@ describe("自动分配升级与清场奖励", () => {
     expect([...targets].sort()).toEqual(["blaster","shotgun","tesla"]);
   });
 
+  it("已凑齐的配方优先强化未达标材料，仍允许继续升十级以上武器，已有同款终极就恢复正常抽取", () => {
+    const guns = [gun("blaster"),gun("shotgun",2),gun("tesla",3)];
+    guns[0].weaponLv = guns[1].weaponLv = 10;
+    const draft = (first: number) => {
+      const values = [first, 0];
+      return rollRewards(guns,{},0,4,true,()=>values.shift() ?? 0).map(c=>c.k === "wup" ? c.weaponId : c.k);
+    };
+    expect(draft(0.69)).toEqual(["tesla","blaster","global","utility"]);
+    expect(draft(0.70)[0]).toBe("blaster");
+    guns.push(gun("stormgun",4));
+    expect(draft(0)[0]).toBe("blaster");
+  });
+
   it("只带终极武器时保底不同的全体卡，满级属性不再占牌位", () => {
     const cards = rollRewards([gun("carrier")], {luck:5, magnet:4, armor:5, scholar:5}, 5, 4, false, () => 0);
     expect(cards.map(c => c.stat)).toEqual(["allDamage","allRate","allRange","gold"]);
