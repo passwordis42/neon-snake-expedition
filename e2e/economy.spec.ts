@@ -23,6 +23,7 @@ test("首两波仅在清场后结算一次，首波零拾取可购修复无人�
     const coins = g.pickups.filter(p => p.kind === "coin" && p.v === 1).length;
     g.updateWave(0.01);
     const cleared = [run.gold, run.goldEarned, g.clearBonus];
+    g.dispatchAct("firstClear", "0");
     Object.assign(run.segs[0], g.station);
     g.updateWave(0.01);
     g.updateWave(12);

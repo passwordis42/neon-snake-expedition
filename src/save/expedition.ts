@@ -11,7 +11,7 @@ import { arsenalFor, STARTERS } from "../gameplay/arsenal";
 import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
-export const STAGES = { wave: "波初", route: "选区", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
+export const STAGES = { wave: "波初", firstClear: "首波奖励", route: "选区", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
 export interface Checkpoint {
   stage: Stage;

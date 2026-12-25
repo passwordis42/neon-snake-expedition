@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
     g.startRun();
     g.startWave();
     g.updateWave(g.waveDur);
+    g.dispatchAct("firstClear", "0");
     g.updateWave(10);
   });
 });

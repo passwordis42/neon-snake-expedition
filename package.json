@@ -1,7 +1,7 @@
 {
   "name": "neon-snake-expedition",
   "private": true,
-  "version": "9.8.0",
+  "version": "9.8.1",
   "type": "module",
   "description": "霓虹蛇·武装远征 v9：开放竞技场日漫机甲战蛇",
   "scripts": {

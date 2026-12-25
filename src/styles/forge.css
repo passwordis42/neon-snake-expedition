@@ -52,50 +52,19 @@
   .forge-card .ds, .forge-name { font-size: 12px; }
 }
 
-.wave-intro:has(.opening-draft) { padding-block: clamp(8px,3dvh,24px); }
-.wave-intro:has(.opening-draft) .wave-title { font-size: clamp(34px,9dvh,76px); }
-.opening-draft { margin: 16px auto; max-width: 740px; color: var(--cyan); font-weight: 700; font-size: 19px; }
-.opening-draft small { display: block; margin-top: 4px; color: var(--text-2); font: 600 13px/1.4 var(--font-sans); }
-.opening-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
-.opening-options button.alt {
-  margin: 0; padding: 12px 6px; letter-spacing: 0; border-top: 3px solid var(--tier);
-  background: #142136; color: var(--text); line-height: 1.35; transition: background .12s;
-}
-.opening-options button b { color: var(--tier); }
-.opening-options button.alt:hover:not(:disabled), .opening-options button.alt[aria-pressed=true] {
-  background: #163544; color: var(--text);
-}
-.opening-options button.alt[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--cyan); }
-.opening-options button[aria-pressed=true] b::before { content: "✓ "; color: var(--cyan); }
 .forge-targets { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; margin-block: 8px; }
 .forge-targets button.alt, .shop-mod .lv-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; margin: 0; min-height: 38px; padding: 6px 10px; letter-spacing: 0; }
 .forge-targets button[aria-pressed=true] { background: var(--cyan); color: var(--void); }
 .shop-mod h2 { font-size: clamp(24px,6vw,46px); letter-spacing: 2px; }
 @media (orientation: portrait) and (max-width: 640px) {
-  .wave-intro:has(.opening-draft) { margin-inline: 0; padding-inline: 4px; }
-  .opening-draft { font-size: 16px; margin: 10px auto; }
-  .opening-options { grid-template-columns: 1fr; gap: 5px; }
-  .opening-options button.alt { padding: 7px 12px; border: 0; border-left: 4px solid var(--tier); }
-  .opening-draft small { font-size: 12px; }
   .forge-targets button.alt { font-size: 12px; padding: 5px; }
   .forge-targets { margin-block: 5px; }
 }
 @media (max-height: 640px) {
-  .wave-intro:has(.opening-draft) .wave-title { font-size: 28px; margin: 2px 0; }
-  .wave-intro:has(.opening-draft) .sub, .wave-intro:has(.opening-draft) .wave-kicker { font-size: 12px; line-height: 1.24; margin-block: 2px; }
-  .wave-intro:has(.opening-draft) .wave-go { min-height: 38px; padding-block: 5px; font-size: 23px; }
-  .opening-draft { margin: 5px auto; font-size: 15px; }
-  .opening-draft small { font-size: 12px; margin-top: 2px; }
-  .opening-options { margin-top: 4px; }
-  .opening-options button.alt { padding: 5px; font-size: 13px; }
   .forge-targets button.alt { padding: 3px 8px; min-height: 32px; font-size: 12px; }
   .forge-targets { margin-block: 3px; }
 }
 @media (orientation: landscape) and (max-height: 390px) {
-  .wave-intro:has(.opening-draft) .arsenal-notice { display: none; }
-  .wave-intro:has(.opening-draft) { padding: 3px; }
-  .opening-draft > div:first-child, .opening-draft > small { display: inline; }
-  .opening-draft > small::before { content: " · "; }
   .forge-panel:has(.forge-targets) h2 { font-size: 22px; }
   .forge-panel:has(.forge-targets) .sub { display: none; }
 }

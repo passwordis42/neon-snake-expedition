@@ -16,14 +16,14 @@ function special(s: DraftSeg, rarity: 2 | 3) {
 }
 
 describe("武器改装", () => {
-  it("开局改装提高高阶概率，幸运优先提升史诗且有上限", () => {
+  it("首波清场改装提高高阶概率，幸运优先提升史诗且有上限", () => {
     expect(cardOdds()).toEqual([55, 29, 13, 3]);
     expect(cardOdds(5)).toEqual([45, 29, 20.5, 5.5]);
     expect(cardOdds(0, true)).toEqual([20, 40, 31, 9]);
     expect(cardOdds(8, true)).toEqual([10, 40, 38.5, 11.5]);
     const segs = [{ id: 9, weaponId: "blaster", weaponLv: 1 }] as DraftSeg[];
-    const draw = (opening: boolean, luck: number) =>
-      rollLevelDraft({ n: 1, opening, luck, segs, rng: () => 0.78 })[0].tier;
+    const draw = (firstClear: boolean, luck: number) =>
+      rollLevelDraft({ n: 1, firstClear, luck, segs, rng: () => 0.78 })[0].tier;
     expect([draw(false, 0), draw(false, 5), draw(true, 0)]).toEqual([1, 2, 2]);
   });
   it("单枪始终能抽到三或四张不重复的卡，试用装备不参与", () => {

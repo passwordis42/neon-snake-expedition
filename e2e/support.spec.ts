@@ -31,6 +31,7 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
     g.startWave();
     g.enemies = [];
     g.updateWave(g.waveDur);
+    g.dispatchAct("firstClear", "0");
     Object.assign(g.run!.segs[0], g.station);
     g.updateWave(0.01);
     g.chooseRoute("repair_zone");

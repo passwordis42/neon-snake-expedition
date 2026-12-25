@@ -48,6 +48,7 @@ test("清场后保留路线选择和已购物品，战斗中刷新回到本波�
     g.enemies=[];
     g.phase="cleanup";
     g.endWave(false);
+    g.dispatchAct("firstClear", "0");
     g.openRouteSelect();
     return g.routeChoices;
   });
