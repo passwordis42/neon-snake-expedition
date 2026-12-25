@@ -123,28 +123,77 @@ test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({
   expect(result.shockwave).toBeGreaterThan(60);
 });
 
-test("开局自选一张高概率改装卡，续档无重复奖励，教学不再投放经验箱", async ({ page }) => {
+test("开战不选卡，首波清场才免费强化，读档保留三选一且只领取一次", async ({ page, isMobile }) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.startRun();
     g.waveGateUntil = 0;
     g.syncAssetBar();
   });
-  await expect(page.locator(".opening-draft")).toContainText("40%");
-  await expect(page.locator(".opening-options button")).toHaveCount(3);
-  await page.locator(".opening-options button").last().click();
-  await expect(page.locator(".opening-options button").last()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".opening-draft, .wave-intro .lv-card, .first-clear")).toHaveCount(0);
   await page.locator(".wave-go").click();
+  const start = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    const level = r.segs.find(s => s.weaponId)!.weaponLv;
+    const crates = g.pickups.filter(p => p.kind === "crate").length;
+    g.enemies = [];
+    g.spawnEnemy("grunt");
+    g.updateWave(g.waveDur);
+    return [level, crates, g.save.resume()!.run.segs.find(s => s.weaponId)!.weaponLv, g.phase];
+  });
+  expect(start).toEqual([1, 0, 1, "cleanup"]);
+  await expect(page.locator(".first-clear")).toHaveCount(0);
+  const paused = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.killEnemy(g.enemies.find(e => !e.dead)!);
+    g.updateWave(0.01);
+    g.updateWave(30);
+    return [g.save.resume()!.stage, g.state, g.routeLeft];
+  });
+  expect(paused).toEqual(["firstClear", "ui", 10]);
+  const cards = page.locator(".first-clear .lv-card");
+  await expect(page.locator(".first-clear")).toContainText("40%");
+  await expect(cards).toHaveCount(3);
+  const options = await cards.allInnerTexts();
+  await page.reload();
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(() => window.__NS.game.app.ticker.stop());
+  await expect(page.locator(".start-btn")).toContainText("首波奖励");
+  await page.locator(".start-btn").click();
+  await expect(cards).toHaveCount(3);
+  expect(await cards.allInnerTexts()).toEqual(options);
+  if (isMobile) await cards.last().tap();
+  else await page.keyboard.press("3");
+  await expect(cards).toHaveCount(0);
+  const reward = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.dispatchAct("firstClear", "2");
+    const saved = g.save.resume()!;
+    const before = [g.state, g.phase, g.routeLeft, g.run!.segs.find(s => s.weaponId)!.weaponLv,
+      saved.stage, saved.run.segs.find(s => s.weaponId)!.weaponLv, saved.run.pendingLv];
+    g.startRun(saved);
+    return before;
+  });
+  expect(reward).toEqual(["play", "return", 10, 2, "route", 2, 0]);
+  await expect(page.locator(".route-panel")).toBeVisible();
+  await expect(cards).toHaveCount(0);
+});
+
+test("已在旧版领取开场改装的远征不会重复领取首波奖励", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
-    const level = g.run!.segs.find(s => s.weaponId)!.weaponLv;
-    const crates = g.pickups.filter(p => p.kind === "crate").length;
-    const saved = g.save.resume()!;
-    g.startRun(saved);
-    return [level, crates, saved.run.segs.find(s => s.weaponId)!.weaponLv];
+    const checkpoint = g.save.resume()!;
+    delete checkpoint.run.openingDraft;
+    checkpoint.run.segs.find(s => s.weaponId)!.weaponLv = 2;
+    g.startRun(checkpoint);
+    g.startWave();
+    g.enemies = [];
+    g.updateWave(g.waveDur);
+    return [g.state, g.phase, g.save.resume()!.stage, g.run!.segs.find(s => s.weaponId)!.weaponLv];
   });
-  expect(result).toEqual([2, 0, 2]);
-  await expect(page.locator(".opening-draft")).toHaveCount(0);
+  expect(result).toEqual(["play", "return", "route", 2]);
+  await expect(page.locator(".first-clear")).toHaveCount(0);
 });
 
 test("切换升级目标不重抽，满十级可拒绝或拼装，连升不会吃掉下一次选择", async ({ page }) => {

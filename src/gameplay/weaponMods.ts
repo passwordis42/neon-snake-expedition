@@ -97,8 +97,8 @@ function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard {
 }
 
 /** 幸运每级把普通卡的 2 个百分点让给史诗和传奇。 */
-export function cardOdds(luck = 0, opening = false) {
-  const [common, fine, epic, legendary] = opening ? [20, 40, 31, 9] : DRAFT.rarity;
+export function cardOdds(luck = 0, firstClear = false) {
+  const [common, fine, epic, legendary] = firstClear ? [20, 40, 31, 9] : DRAFT.rarity;
   const bonus = Math.min(5, Math.max(0, luck));
   return [common - 2 * bonus, fine, epic + 1.5 * bonus, legendary + 0.5 * bonus];
 }
@@ -112,11 +112,11 @@ function tierOf(r: number, odds: number[]): Tier {
   return 3;
 }
 
-type DraftInput = { n: number; segs: readonly DraftSeg[]; luck?: number; opening?: boolean; rng?: () => number };
+type DraftInput = { n: number; segs: readonly DraftSeg[]; luck?: number; firstClear?: boolean; rng?: () => number };
 
 /** 每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
-export function rollLevelDraft({ n, segs, luck, opening, rng = Math.random }: DraftInput): LevelDraftCard[] {
-  const odds = cardOdds(luck, opening);
+export function rollLevelDraft({ n, segs, luck, firstClear, rng = Math.random }: DraftInput): LevelDraftCard[] {
+  const odds = cardOdds(luck, firstClear);
   const guns = segs.filter(s => s.weaponId && !s.trial);
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];

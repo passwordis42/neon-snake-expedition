@@ -638,6 +638,7 @@ export interface Run {
   route: RouteId | null;
   shopWave: number;
   shopModSeed?: number;
+  /** 首波免费强化的随机种子。沿用旧档字段，v9.8.0 已在开场领过的局没有此值。 */
   openingDraft?: number;
   arsenal?: WeaponId[];
   shopOffers: WeaponId[];
@@ -720,8 +721,7 @@ export class Game {
   skins = new SkinShop((key) => this.registry.image(key));
   lvOpts: LevelDraftCard[] = [];
   private readonly lvByGun = new Map<number, LevelDraftCard[]>();
-  private openingOpts: LevelDraftCard[] = [];
-  private openingPick = 0;
+  private firstClearOpts: LevelDraftCard[] = [];
   private shopDraft: LevelDraftCard[] = [];
   strikes: Strike[] = [];
   spirals: Spiral[] = [];
@@ -3977,7 +3977,7 @@ export class Game {
     this.phase = "return";
     this.routeChoices = null;
     this.state = "play";
-    this.savePoint("route");
+    this.savePoint(this.showFirstClearReward() ? "firstClear" : "route");
     const hint = nextChapterHint(this.run.wave - 1);
     if (hint) this.showBanner(hint);
     this.syncBgm();
@@ -4188,9 +4188,9 @@ export class Game {
       $("overlay").style.backgroundImage = "";
       this.phase = "rest";
       this.state = "play";
-      if (point.stage === "route") {
-        this.openRouteSelect(point.routes);
-      }
+      if (point.stage === "firstClear") {
+        if (!this.showFirstClearReward()) this.openRouteSelect();
+      } else if (point.stage === "route") this.openRouteSelect(point.routes);
       else if (point.stage === "hyper") this.openHyperCore();
       else if (point.stage === "victory") this.showVictory(true);
       else this.showShop();
@@ -4266,20 +4266,41 @@ export class Game {
     return arsenalNoticeHtml(this.save.data, [], this.unlockedWeapons());
   }
 
-  private openingHtml(): string {
-    const R = this.run!;
-    this.openingPick = 0;
-    this.openingOpts = [];
-    const gun = R.segs.find(s => s.weaponId && !s.trial);
-    if (R.openingDraft === undefined || !gun) return "";
+  private showFirstClearReward(): boolean {
+    const r = this.run!;
+    if (r.wave !== 1 || r.wavesCleared !== 1 || r.openingDraft === undefined) return false;
+    const gun = r.segs.find(s => s.weaponId && !s.trial);
+    if (!gun) return false;
     const luck = this.save.meta("luck");
     const odds = cardOdds(luck, true);
-    this.openingOpts = rollLevelDraft({ n: 3, segs: [gun], opening: true, luck, rng: mulberry32(R.openingDraft) });
-    return `<section class="opening-draft"><div>起始改装 · ${WEAPONS[gun.weaponId!].name} +1 级</div>
-      <small>任选一项，开始时生效 · 幸运 ${luck} · 史诗及以上 ${odds[2]+odds[3]}%</small>
-      <div class="opening-options">${this.openingOpts.map((o,i) =>
-        `<button class="alt" style="--tier:${RARITY[o.tier].color}" aria-pressed="${i === 0}" data-act="openingPick" data-arg="${i}">
-          <b>${RARITY[o.tier].name}</b> ${o.name}<small>${o.desc}</small></button>`).join("")}</div></section>`;
+    this.firstClearOpts = rollLevelDraft({ n: 3, segs: [gun], firstClear: true, luck, rng: mulberry32(r.openingDraft) });
+    this.phase = "return";
+    this.state = "ui";
+    $("overlay").classList.remove("hidden", "play");
+    $("overlay").innerHTML = `<div class="panel lv-panel forge-panel first-clear">
+      <h2>首波奖励</h2>
+      <div class="sub">免费强化一次 · 三选一 · 史诗及以上 ${odds[2] + odds[3]}%<span class="desk-key"> · 按 1 至 3 选择</span></div>
+      <div class="cards">${this.firstClearOpts.map((o, i) => this.levelCardHtml(o, i, "firstClear")).join("")}</div>
+    </div>`;
+    this.syncTouchChrome();
+    this.paintShopIcons();
+    return true;
+  }
+
+  private claimFirstClear(index: number): void {
+    const r = this.run;
+    const card = this.firstClearOpts[index];
+    if (!r || r.openingDraft === undefined || !card || this.state !== "ui" || this.phase !== "return"
+      || overlayHidden() || !document.querySelector(".first-clear")) return;
+    const gun = r.segs.find(s => String(s.id) === card.id);
+    if (!gun || !applyUpgrade(gun, card)) return;
+    delete r.openingDraft;
+    this.firstClearOpts = [];
+    this.savePoint("route");
+    $("overlay").classList.add("hidden");
+    $("overlay").replaceChildren();
+    this.state = "play";
+    this.syncTouchChrome();
   }
 
   beginWaveIntro(): void {
@@ -4295,7 +4316,6 @@ export class Game {
       <h2 class="wave-title">${boss ? "首领战 " + BOSSES[bossKindFor(w)].name : "波次 " + waveLabel(w)}</h2>
       <div class="sub wave-copy">${boss ? "首领区仅一座维修台。绿圈内盘踞启动，花 12 金，金币不足时消耗 30% 大招。" : "守住 " + waveDuration(w) + " 秒后停止刷怪，清场再选区。"} 轻点盘踞收身，长按至箭头出现再松开弹射。${w === 0 ? "<br>尾刃接触杀敌，不占槽、不会损坏。各节停伤 4 秒后回盾。" : ""}</div>
       ${this.arsenalNotice()}
-      ${this.openingHtml()}
       <button class="wave-go" data-act="go" data-hot="1">开始<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
     </div>`;
     this.waveGateUntil = performance.now() + WAVE_GATE_MS;
@@ -4304,8 +4324,6 @@ export class Game {
 
   startWave(): void {
     if (!this.run) return;
-    delete this.run.openingDraft;
-    this.openingOpts = [];
     this.savePoint("wave");
     this.terrainView.finish();
     const w = this.run.wave;
@@ -4677,7 +4695,7 @@ export class Game {
     const st = this.save.data.stats;
     const point = this.save.resume();
     const canContinue = this.save.hasProgress;
-    const resumeHint = point ? (point.stage === "victory" ? "胜利结算" : "第 " + (point.run.wave + 1) + " 波 · " + STAGES[point.stage]) : canContinue ? "保留解锁 · 从首波出发" : "";
+    const resumeHint = point ? (point.stage === "victory" || point.stage === "firstClear" ? STAGES[point.stage] : "第 " + (point.run.wave + 1) + " 波 · " + STAGES[point.stage]) : canContinue ? "保留解锁 · 从首波出发" : "";
     const cards = SNAKE_IDS.map((id) => {
       const c = SNAKES[id];
       const own = !!this.save.data.chars[id];
@@ -5258,7 +5276,7 @@ export class Game {
       this.queuedAct = { act, arg };
       return;
     }
-    const gated = act === "installUnit" || act === "buyW" || act === "lv" || act === "lvReroll" || act === "lvSkip" || act === "route" || act === "copyReport" || act === "repair";
+    const gated = act === "firstClear" || act === "installUnit" || act === "buyW" || act === "lv" || act === "lvReroll" || act === "lvSkip" || act === "route" || act === "copyReport" || act === "repair";
     // 点选替换件后可立即点槽位，同一芯片的连击才需要过滤。
     if (act === "equipChip") {
       const time = performance.now();
@@ -5410,19 +5428,10 @@ export class Game {
       this.audio.confirm();
       this.chipTarget = null;
       this.showMeta(arg === "bag" || arg === "sockets" ? "chips" : "tree");
-    } else if (act === "openingPick" && this.openingOpts[Number(arg)]) {
-      this.openingPick = Number(arg);
-      document.querySelectorAll<HTMLElement>(".opening-options button").forEach(el =>
-        el.setAttribute("aria-pressed", String(el.dataset.arg === arg)));
+    } else if (act === "firstClear") {
+      this.claimFirstClear(Number(arg));
     } else if (act === "go") {
-      if (this.waveReady()) {
-        const card = this.openingOpts[this.openingPick];
-        if (this.run?.openingDraft !== undefined && card) {
-          const gun = this.run.segs.find(s => String(s.id) === card.id);
-          if (gun) applyUpgrade(gun, card);
-        }
-        this.startWave();
-      }
+      if (this.waveReady() && document.querySelector(".wave-go") && !overlayHidden()) this.startWave();
     } else if (act === "lvTarget" && this.run && document.querySelector(".forge-targets")) {
       const gun = this.run.segs.find(s => String(s.id) === arg && s.weaponId && !s.trial);
       if (!gun || overlayHidden()) return;
