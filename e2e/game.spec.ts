@@ -543,8 +543,11 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.keyboard.down("KeyD");
     await page.waitForTimeout(180);
     await page.keyboard.up("KeyD");
+    // 特写只持续 1.4 秒，慢速环境截屏期间固定该帧，确保点击确实测试跳过特写。
+    await page.evaluate(() => window.__NS.game.app.ticker.stop());
     if (info.project.name === "desktop") await shot(page, "r4_boss_cutin.png");
     await page.locator("#bossCutin").click();
+    await page.evaluate(() => window.__NS.game.app.ticker.start());
     await expect(page.locator("#bossCutin")).toBeHidden();
 
     await page.evaluate(() => {
