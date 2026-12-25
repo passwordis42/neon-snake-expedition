@@ -1,3 +1,4 @@
+import { unlockFromMenu } from "./developer-session";
 import { test, expect } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { ENEMY } from "../src/config/enemies";
@@ -8,6 +9,8 @@ declare global {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await unlockFromMenu(page);
   await page.goto("/?range=1");
   await expect(page.locator("#rangeWeapon")).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { unlockFromMenu } from "./developer-session";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { SAVE_KEY_V2, SAVE_KEY_V3 } from "../src/save/migrate";
@@ -71,6 +72,7 @@ test("有续档时试用未解锁武器，切后台和刷新后仍从原来的�
   expect(original[1]).toBeTruthy();
   expect(original[2]).toBeTruthy();
   await expect(page.locator(".start-btn")).toContainText("第 2 波");
+  await unlockFromMenu(page);
   await page.locator('[data-act="range"]').click();
   await page.waitForURL(url => url.searchParams.get("range") === "1");
   await waitReady(page);
@@ -100,6 +102,8 @@ test("有续档时试用未解锁武器，切后台和刷新后仍从原来的�
 });
 
 test("空档直达测试场，击杀、暂停和离场不会创建存档或续档", async ({ page }) => {
+  await page.goto("/");
+  await unlockFromMenu(page);
   await page.goto("/?range=1");
   await waitReady(page);
   const empty = [null, null, null];
