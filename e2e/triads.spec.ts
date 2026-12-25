@@ -19,6 +19,7 @@ test.beforeEach(async ({ page }) => {
     g.save.data.achievements.flawless_wave.unlocked = true;
     g.save.data.achievements.armor_break.unlocked = true;
     g.save.data.meta.armory = 10;
+    g.save.data.meta.slots = 1;
     g.startRun();
     g.startWave();
   });

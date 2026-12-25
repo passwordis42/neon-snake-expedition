@@ -1,0 +1,40 @@
+import { BODY } from "../config/segments";
+import { WEAPONS, type WeaponId } from "../config/weapons";
+import type { Seg } from "../engine/Game";
+
+/** 仅更新长度贡献的部分。芯片、强化与角色原有耐久保持独立，按血量比例缩放以免装卸刷血。 */
+export function syncBodyHp(head: Pick<Seg, "hp" | "maxHp" | "hpLag" | "bodyHp">, length: number) {
+  const next = BODY.hpPerSegment * length;
+  if (head.bodyHp === next) return;
+  const delta = next - (head.bodyHp ?? 0);
+  const max = Math.max(1, head.maxHp + delta);
+  const old = Math.max(1, head.maxHp);
+  head.hp = Math.min(1, head.hp / old) * max;
+  if (head.hpLag !== undefined) head.hpLag = Math.min(1, head.hpLag / old) * max;
+  head.maxHp = max;
+  head.bodyHp = next;
+}
+
+/** 原有超长编组不拆装备。只有空闲的装甲可复用，并且已装武器与辅助的总数不能继续越过上限。 */
+export function canFitEquipment(segs: readonly Pick<Seg, "kind">[], capacity: number) {
+  return segs.filter(s => s.kind === "weapon" || s.kind === "ultimate" || s.kind === "support").length < capacity;
+}
+
+/** 只迁移老版的单体词条，保留新特性和本局全体增益。重复同款只保留一个实体。 */
+export function normalizeBody(segs: Seg[]): Seg[] {
+  const seen = new Set<WeaponId>();
+  const body = segs.filter(s => {
+    if (!s.weaponId || !WEAPONS[s.weaponId].evo) return true;
+    if (seen.has(s.weaponId)) return false;
+    seen.add(s.weaponId);
+    s.kind = "ultimate";
+    s.weaponLv = 1;
+    s.twin = false;
+    delete s.branch3;
+    delete s.branch5;
+    delete s.mods;
+    return true;
+  });
+  syncBodyHp(body[0], body.length - 1);
+  return body;
+}

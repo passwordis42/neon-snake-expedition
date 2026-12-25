@@ -130,3 +130,49 @@
 .empty-rack p { margin: 6px 0 0; color: var(--text-2); font-size: 14px; }
 
 .shop-footer button:disabled { color: var(--text-3); opacity: .62; cursor: default; }
+
+/* 两类商品共享货架。切换时锁定和武器限购记录保持不变。 */
+.stock-switch {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  margin: 0 0 10px; border-bottom: 1px solid var(--line);
+}
+.stock-switch button {
+  margin: 0; color: var(--text); background: var(--ink-3);
+  padding: 9px 22px; min-height: 36px; font-size: 15px;
+}
+.stock-switch button[aria-pressed=true] { background: var(--acid); color: var(--void); }
+.stock-switch .stock-limit { margin: 0 0 0 10px; }
+.unit-offers { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.unit-offer {
+  --cut: 14px; clip-path: var(--notch-br); border-left: 3px solid var(--tone);
+  background: linear-gradient(110deg,#1c2433,#111420); display: grid;
+  grid-template-columns: 58px 1fr; grid-template-rows: auto 1fr auto; align-items: center;
+  gap: 9px 12px; padding: 14px; color: var(--text);
+}
+.unit-offer .shop-ico { width: 58px; height: 58px; }
+.unit-offer b { color: var(--tone); font-size: 17px; }
+.unit-offer p { align-self: start; grid-column: 1/-1; font-size: 14px; line-height: 1.4; }
+.unit-offer small, .stock-next { display: block; margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.unit-actions { grid-column: 1/-1; display: flex; gap: 6px; }
+.unit-actions button { margin: 0; min-height: 40px; font-size: 14px; padding: 8px; letter-spacing: 0; }
+.unit-actions button:first-child { flex: 1; background: var(--tone); }
+.unit-actions button:is(:disabled,.unavailable) { color: var(--text-2); background: var(--ink-3); }
+.unit-actions button:hover:not(:disabled) { color: var(--void); background: var(--text); }
+.stock-next { margin-top: 10px; text-align: center; }
+@media (max-width: 870px), (max-height: 500px) {
+  .stock-switch { margin-bottom: 6px; }
+  .stock-switch button { padding: 6px 12px; font-size: 14px; }
+  .stock-switch .stock-limit { font-size: 12px; }
+  .unit-offers { gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .unit-offer { padding: 9px; gap: 5px 8px; grid-template-columns: 42px 1fr; }
+  .unit-offer .shop-ico { width: 42px; height: 42px; }
+  .unit-offer b { font-size: 15px; }
+  .unit-offer p, .unit-offer small { font-size: 13px; }
+}
+@media (max-width: 620px) {
+  .unit-offers { grid-template-columns: 1fr; }
+  .stock-switch button { flex: 1; min-height: 40px; }
+  .stock-switch .stock-limit { width: 100%; margin: 2px 0 4px; }
+  .station-support .shop-footer { display: grid; grid-template-columns: auto auto 1fr; }
+  .station-support .shop-footer button { padding-inline: 6px; letter-spacing: 0; }
+}

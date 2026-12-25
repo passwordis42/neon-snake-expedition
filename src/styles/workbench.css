@@ -46,18 +46,6 @@
   .bench-index { font-size: 11px; }
   .bench-caption b { font-size: 11px; letter-spacing: -.3px; }
 }
-.bench-label { font: 400 24px var(--font-display); display: flex; align-items: center; gap: 12px; }
-.bench-label span, .bench-note { font: 400 13px/1.5 var(--font-sans); color: var(--text-3); }
-.unit-offers { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(258px,100%),1fr)); gap: 10px; margin: 10px 0; }
-.unit-offer {
-  display: grid; align-items: center; grid-template-columns: 54px 1fr; gap: 8px 12px;
-  background: linear-gradient(110deg,#1c2433,#111420); border-left: 3px solid var(--tone);
-  padding: 14px;
-}
-.unit-offer b { color: var(--tone); font-size: 16px; }
-.unit-offer p { font-size: 13px; line-height: 1.5; color: var(--text-2); margin-top: 4px; }
-.unit-offer button { grid-column: 1/-1; align-self: end; margin: 0; font-size: 14px; padding: 10px; background: var(--tone); }
-.unit-offer button:disabled { color: var(--text-2); background: var(--ink-3); opacity: .9; }
 .segchip.boosted { box-shadow: inset 0 -3px #ffcb55; }
 .segchip.support { background: #0e1d2f; }
 
@@ -66,11 +54,6 @@
   .shop-panel .shop-head { gap: 4px 10px; font-size: 12px; }
   .shop-panel .shop-head span:first-child { font-size: 16px; }
   .shop-panel .shop-title-row h2 { font-size: 26px; }
-  .unit-offer { padding: 10px; gap: 8px; grid-template-columns: 38px 1fr; }
-  .unit-offer .shop-ico { width: 38px; height: 38px; }
-  .unit-offer button { min-height: 40px; }
   .workbench .shop-body { padding-block: 5px; }
-  .bench-label { font-size: 20px; gap: 8px; }
-  .bench-label span, .bench-note { font-size: 12px; }
   .shop-panel .shop-footer button { padding: 10px 12px; font-size: 13px; }
 }

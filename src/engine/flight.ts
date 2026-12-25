@@ -3,6 +3,7 @@ import { V2_TILES } from "../assets/LayeredSpriteRegistry";
 import { CAMPAIGN, chapterOf, CHAPTERS, POCKETS, type PocketId } from "../config/campaign";
 import { snakeArt, type Pose, type SnakeArt } from "./snakeArt";
 import type { Game } from "./Game";
+import { guardDialogClick } from "./input";
 import "../styles/flight.css";
 
 interface World {
@@ -33,6 +34,7 @@ export class MapFlight {
     this.skip();
     const dialog = document.createElement("dialog");
     dialog.className = "map-flight";
+    guardDialogClick(dialog);
     const ctx = document.createElement("canvas").getContext("2d");
     if (!ctx) return;
     const world = (i: number): World => {

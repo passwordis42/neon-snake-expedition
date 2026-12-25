@@ -8,10 +8,12 @@ import { ROUTE_IDS, type RouteId } from "../config/r4";
 import { WEAPONS, BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { SUPPORT_IDS } from "../gameplay/support";
 import { arsenalFor, STARTERS } from "../gameplay/arsenal";
+import { superTraits } from "../gameplay/superTraits";
+import { normalizeBody } from "../gameplay/bodyCapacity";
 import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
-export const STAGES = { wave: "波初", firstClear: "首波奖励", route: "选区", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
+export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "选区", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
 export interface Checkpoint {
   stage: Stage;
@@ -42,12 +44,17 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
     r.arsenal = unlocked;
     // 早期远征可能没有装配数组，旧图鉴及合法背包由 SaveManager 合并到本地仓库。
     if (data.version === 1 && r.chips === undefined) r.chips = [];
+    if ((data.stage === "waveReward" || data.stage === "trait") && (!r.reward || !Number.isInteger(r.reward.seed)
+        || !Number.isFinite(r.reward.luck) || typeof r.reward.boss !== "boolean" || typeof r.reward.hyper !== "boolean")) return null;
+    if (data.stage === "trait" && (!r.reward?.boss || (r.reward.pocketReturn && r.reward.pocketReturn !== "rest"))) return null;
     const valid = !r.daily && SNAKE_IDS.includes(r.char) && save.chars[r.char] && PROTOCOL_IDS.includes(r.protocol)
       && [r.wave,r.gold,r.uid,r.kills,r.wavesCleared,r.heat,r.runT,r.energy,r.level,r.xp].every(n => Number.isFinite(n) && n >= 0)
       && Number.isSafeInteger(r.wave) && r.heat <= 10 && (!r.route || ROUTE_IDS.includes(r.route))
       && (!discoveries || (Array.isArray(discoveries) && discoveries.every(id => BASE_WEAPON_IDS.includes(id))))
       && (!routes || (routes.length === 2 && routes.every(id => ROUTE_IDS.includes(id))))
-      && Array.isArray(r.segs) && r.segs[0].hp > 0 && r.segs[0].coreCapacity && r.segs.every((s,i) =>
+      && Array.isArray(r.segs) && r.segs[0].hp > 0 && r.segs[0].coreCapacity
+      && (r.segs[0].bodyHp === undefined || (Number.isFinite(r.segs[0].bodyHp) && r.segs[0].bodyHp >= 0 && r.segs[0].bodyHp < r.segs[0].maxHp))
+      && r.segs.every((s,i) =>
         (i === 0 ? s.kind === "head" : ["normal","heavy","weapon","ultimate","support"].includes(s.kind))
         && [s.id,s.hp,s.maxHp,s.shield,s.shieldMax,s.radius,s.cd,s.weaponLv].every(Number.isFinite)
         && (s.kind !== "support" || (s.support && SUPPORT_IDS.includes(s.support)))
@@ -72,6 +79,22 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       Object.assign(s, { kind: "normal", trial: false, weaponId: null, weaponLv: 1, hp, maxHp: hp,
         radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });
     }
+    r.segs = normalizeBody(r.segs);
+    // 同款再合成仍从本局特性表恢复。旧存档没有这个表时，只保留该型号池内的特性。
+    const traits: NonNullable<Run["traits"]> = {};
+    for (const [key, value] of Object.entries(r.traits ?? {})) {
+      const id = key as WeaponId;
+      if (Object.hasOwn(WEAPONS, id) && superTraits(id).some(t => t.id === value)) traits[id] = value;
+    }
+    for (const s of r.segs) {
+      const id = s.weaponId;
+      if (id && WEAPONS[id].evo) {
+        if (s.superTrait && superTraits(id).some(t => t.id === s.superTrait)) traits[id] ??= s.superTrait;
+        s.superTrait = traits[id];
+      } else delete s.superTrait;
+    }
+    if (Object.keys(traits).length) r.traits = traits;
+    else delete r.traits;
     r.pendingBranches = [];
     if (r.shopOffers.some(id => !unlocked.includes(id))) {
       const keep = r.shopOffers.map(id => unlocked.includes(id));

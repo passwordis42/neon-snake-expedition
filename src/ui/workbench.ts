@@ -6,7 +6,7 @@ import type { ChipId } from "../config/chips";
 import { detonateBonus, superconductMul } from "../gameplay/chips";
 import { r34Icon } from "./r34";
 import type { Game, Seg } from "../engine/Game";
-import { supportDescription, amplifierPower, type SupportId, canMount, relayRate, SUPPORT, SUPPORT_IDS } from "../gameplay/support";
+import { supportDescription, amplifierPower, relayRate, SUPPORT } from "../gameplay/support";
 import { unitIcon } from "./supportArt";
 export { unitIcon };
 
@@ -34,7 +34,7 @@ function synergy(segs: Seg[], i: number, chips: readonly ChipId[]) {
 }
 
 function slotHtml(segs: Seg[], s: Seg, i: number, selected: number) {
-  const text = s.support ? "辅助" : s.trial ? "试装" : s.weaponId ? (s.twin ? "双挂 · " : "") + "Lv." + s.weaponLv : "";
+  const text = s.support ? `辅助 Lv.${s.supportLevel ?? 1}` : s.trial ? "试装" : s.weaponId ? (s.twin ? "双挂 · " : "") + "Lv." + s.weaponLv : "";
   const color = s.support ? SUPPORT[s.support].color : s.weaponId ? WEAPONS[s.weaponId].color : "#b4b9d0";
   const name = segmentName(s);
   const part = i ? `第 ${i} 节` : "固定";
@@ -99,27 +99,14 @@ export function paintFormation(g: Game) {
   });
 }
 
-export function workshopHtml(segs: Seg[], selected: number, best: number, gold: number, limited: boolean, chips: readonly ChipId[], levels: Partial<Record<SupportId, number>> = {}) {
-  const unlocked = SUPPORT_IDS.filter(id => best >= SUPPORT[id].wave);
-  const next = SUPPORT_IDS.find(id => !unlocked.includes(id));
-  const cards = unlocked.map(id => {
-    const mod = SUPPORT[id];
-    const mount = segs.findIndex(s => s.support === id);
-    const action = mount >= 0 ? `已装在第 ${mount} 节${segs[mount].paralyzed ? " · 离线" : ""}` : limited ? "本日购买已达上限" :
-      `${gold < mod.price ? "还差 " + (mod.price - gold) : "安装 " + mod.price} 金币`;
-    return `<div class="unit-offer" style="--tone:${mod.color}">
-        <canvas class="shop-ico" data-unit="${id}" width="96" height="96"></canvas>
-        <div><b>${mod.name} Lv.${levels[id] ?? 1}</b><p>${supportDescription(id,levels[id])}</p></div>
-        <button data-act="installUnit" data-arg="${id}" ${canMount(segs,id,best,gold,limited) ? "" : "disabled"}>${action}</button>
-      </div>`;
-  }).join("");
+export function workshopHtml(segs: Seg[], selected: number, chips: readonly ChipId[]) {
   const relay = segs.find(s => s.support === "relay");
   const linked = segs.flatMap((s,i) => relayRate(segs,i) > 1 ? [`第 ${i} 节 ${segmentName(s)}`] : []);
   const linkText = relay ? `<div class="relay-links">${unitIcon("relay",16)} ${relay.paralyzed ? "火控加速器离线，请在维修页修复" : linked.length ? linked.join("、") + ` · 攻速 +${30+5*((relay.supportLevel ?? 1)-1)}%` : "将火控加速器放在两把武器中间"}</div>` : "";
   const slot = segs[selected];
   const lastWeapon = slot?.weaponId && !slot.trial && segs.filter(s => s.weaponId).length === 1;
   const hint = slot ? `已选第 ${selected} 节 · ${segmentName(slot)} · 再点一节交换` : "点击蛇身移动武器，再点另一节交换位置";
-  const info = slot ? [health(slot), modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
+  const info = slot ? [health(slot), slot.support ? supportDescription(slot.support, slot.supportLevel) : modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
   return `<section class="station-formation">
       <div class="bench-hint" role="status">${hint}<small>${slot ? "点原位取消" : "尾刃固定 · 可拖动换位"}</small></div>
       <div class="station-grid" id="shopSegs">
@@ -137,10 +124,5 @@ export function workshopHtml(segs: Seg[], selected: number, best: number, gold: 
           <span class="band-tag rear">尾段 8+ · 射程 +20% · 后排伤害 +18%</span>
         </div>
       </details>
-    </section>
-    <section class="station-support">
-      <div class="bench-label">辅助装备 <span>每件占 1 节，不占主武器位</span></div>
-      <div class="unit-offers">${cards}</div>
-      <div class="bench-note">每种限装一件。可指定普通节，未选时优先改装空闲普通节，没有空位则装在尾部。${next ? "通过第 " + SUPPORT[next].wave + " 波解锁下一件辅助装备。" : ""}</div>
     </section>`;
 }

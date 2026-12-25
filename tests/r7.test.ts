@@ -62,6 +62,8 @@ describe("R7 横幅、羁绊预览、微引导与快捷键", () => {
 
   it("快捷键状态机覆盖三选一、补给站与 Esc 关闭", () => {
     expect(resolveHotkey("choice", "Digit2")).toEqual({ type: "choice", index: 2 });
+    expect(resolveHotkey("choice", "Digit4")).toEqual({ type: "choice", index: 4 });
+    expect(resolveHotkey("choice", "Digit5")).toEqual({ type: "none" });
     expect(resolveHotkey("shop", "KeyR")).toEqual({ type: "shopReroll" });
     expect(resolveHotkey("shop", "Enter")).toEqual({ type: "shopNext" });
     expect(resolveHotkey("shop", "Space")).toEqual({ type: "shopNext" });

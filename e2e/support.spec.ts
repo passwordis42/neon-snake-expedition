@@ -21,7 +21,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("首波回站后可安装修复无人机、撤销和重新装配，下一波按时修复蛇头", async ({ page, isMobile }) => {
-  const press = (act: string) => {
+  const press = async (act: string) => {
+    await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
     const button = page.locator(`[data-act="${act}"]`);
     return isMobile ? button.tap() : button.click();
   };
@@ -31,7 +32,7 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
     g.startWave();
     g.enemies = [];
     g.updateWave(g.waveDur);
-    g.dispatchAct("firstClear", "0");
+    g.dispatchAct("waveReward", "0");
     Object.assign(g.run!.segs[0], g.station);
     g.updateWave(0.01);
     g.chooseRoute("repair_zone");
@@ -39,18 +40,19 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
     return g.run!.gold;
   });
   expect(gold).toBeGreaterThanOrEqual(26);
-  await press("openBench");
+  await page.locator('[data-act="shopShelf"][data-arg="support"]').click();
   await expect(page.locator(".unit-offer")).toHaveCount(1);
   await expect(page.locator(".unit-offer")).toContainText("修复无人机");
-  await expect(page.locator(".station-slot").first()).toBeDisabled();
   await press("installUnit");
-  await expect(page.locator(".station-slot.sel")).toContainText("修复无人机");
-  await expect(page.locator('[data-act="installUnit"]')).toBeDisabled();
+  await expect(page.locator(".unit-offer")).toContainText("升级至 Lv.2");
   await press("undoShop");
-  await expect(page.locator(".station-grid")).not.toContainText("修复无人机");
+  await expect(page.locator('[data-act="installUnit"]')).toBeVisible();
   expect(await page.evaluate(() => window.__NS.game.run!.gold)).toBe(gold);
   await press("installUnit");
-  await expect(page.locator(".station-slot.sel")).toBeInViewport();
+  await press("openBench");
+  await expect(page.locator(".unit-offer")).toHaveCount(0);
+  await expect(page.locator(".station-slot").first()).toBeDisabled();
+  await expect(page.locator(".station-slot:has([data-unit=medic])")).toBeInViewport();
   await press("closeBench");
   const stats = await page.evaluate(() => {
     const g = window.__NS.game;
@@ -70,12 +72,13 @@ test("把火控加速器放在两把超级武器中间，换位和撤销同步�
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.save.data.stats.bestWave = 3;
+    g.save.data.meta.slots = 1;
     g.startRun();
     g.startWave();
     const r = g.run!;
     r.gold = 150;
     r.wave = 3;
-    while (r.segs.length < 6) g.addNormal();
+    while (r.segs.length < 6 && g.addNormal()) {}
     Object.assign(r.segs[1], { kind: "ultimate", weaponId: "stormgun" });
     Object.assign(r.segs[3], { kind: "ultimate", weaponId: "zero" });
     Object.assign(r.segs[2], { kind: "normal", weaponId: null });
@@ -89,13 +92,14 @@ test("把火控加速器放在两把超级武器中间，换位和撤销同步�
     g.updateWeapons(0.1);
     return guns.map(s => 1 - s.cd);
   });
-  await page.locator('[data-act="openBench"]').click();
-  await slot(2).click();
+  await page.locator('[data-act="shopShelf"][data-arg="support"]').click();
   await page.locator('[data-act="installUnit"][data-arg="relay"]').click();
+  await page.locator('[data-act="openBench"]').click();
   await expect(page.locator(".boosted")).toHaveCount(2);
   await expect(page.locator(".relay-links")).toContainText("风暴加特林");
   await expect(page.locator(".relay-links")).toContainText("绝对零度");
   const boosted = await rates();
+  await slot(2).click();
   await slot(5).click();
   await expect(page.locator(".boosted")).toHaveCount(0);
   const base = await rates();
@@ -152,9 +156,9 @@ test("三种辅助装备能同时上场，迟滞力场随所在蛇节移动，�
     g.run!.wave = 3;
     g.run!.gold = 100;
     window.__NS.skipToShop();
-    g.dispatchAct("openBench", "");
+    g.dispatchAct("shopShelf", "support");
     for (const id of ["medic", "relay", "field"]) g.installUnit(id);
-    g.dispatchAct("closeBench", "");
+    g.dispatchAct("shopShelf", "home");
     g.startWave();
     g.terrain = { chapter: 0, walls: [], pools: [], tufts: [], caves: [], rocks: [], barrels: [], grid: new Map() };
     g.enemies = [];
@@ -198,7 +202,7 @@ test("满血无人机持续环绕，辅助节离线后停飞并停止修复", as
     r.gold=100;
     r.wave=1;
     window.__NS.skipToShop();
-    g.dispatchAct("openBench","");
+    g.dispatchAct("shopShelf","support");
     g.installUnit("medic");
     g.startWave();
     const unit=r.segs.find(s=>s.support==="medic")!;
@@ -265,4 +269,75 @@ test("经验块合并播音，箱子、选卡和返回各有独立样本，静�
     } finally { AudioBufferSourceNode.prototype.start = start; }
   });
   expect(result).toEqual({count:6, distinct:6, voiced:6});
+});
+
+test("辅助货架原位升级、满载保护、拆卸撤销与续档，旧工坊等级作保底", async ({page, isMobile}) => {
+  const click = async (action: string, id?: string) => {
+    await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
+    const button = page.locator(`[data-act="${action}"]` + (id ? `[data-arg="${id}"]` : ""));
+    if (isMobile) await button.tap();
+    else await button.click();
+  };
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave = 7;
+    g.save.data.supportLevels = {medic:2};
+    g.startRun();
+    g.startWave();
+    g.run!.wave = 1;
+    g.run!.gold = 300;
+    window.__NS.skipToShop();
+  });
+  await click("shopShelf","support");
+  await expect(page.locator(".unit-offer")).toHaveCount(7);
+  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("Lv.2");
+  for (const id of ["medic","relay","field"]) await click("installUnit",id);
+  await click("installUnit","magnet");
+  await expect(page.getByRole("dialog")).toContainText("蛇节已满");
+  await click("closeAlert");
+  await click("upgradeUnit","medic");
+  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.3");
+  await click("undoShop");
+  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.2");
+  for (let i=0; i<3; i++) await click("upgradeUnit","medic");
+  await expect(page.locator("[data-act=upgradeUnit][data-arg=medic]")).toBeDisabled();
+  const snapshot = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.installUnit("medic",true);
+    g.installUnit("medic");
+    const r = g.run!;
+    const medic = r.segs.find(s => s.support === "medic")!;
+    return [medic.supportLevel, r.gold, r.segs.length, g.armoryUsed(), r.shopBuys, g.save.data.supportLevels.medic];
+  });
+  expect(snapshot).toEqual([5,130,5,1,6,2]);
+  await click("removeUnit","medic");
+  await expect(page.getByRole("dialog")).toContainText("不返还金币");
+  await click("detachUnit","medic");
+  await expect(page.locator("[data-act=installUnit][data-arg=medic]")).toBeVisible();
+  await click("undoShop");
+  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.5");
+  await page.reload();
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.locator(".menu-panel .start-btn").click();
+  await click("shopShelf","support");
+  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.5");
+  await click("shopShelf","home");
+  await expect(page.locator(".shop-offer").first()).toBeVisible();
+  expect(await page.evaluate(() => {
+    const g = window.__NS.game;
+    const gold = g.run!.gold;
+    g.startWave();
+    const h = g.run!.segs[0];
+    h.hp -= 10;
+    const hp = h.hp;
+    g.updateSupport(2);
+    const healed = h.hp - hp;
+    g.startRun();
+    g.run!.gold = 100;
+    g.run!.wave = 1;
+    window.__NS.skipToShop();
+    g.dispatchAct("shopShelf","support");
+    g.installUnit("medic");
+    return [gold, healed, g.run!.segs.find(s => s.support === "medic")!.supportLevel];
+  })).toEqual([130,7,2]);
 });

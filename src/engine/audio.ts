@@ -297,7 +297,7 @@ export class AudioBus {
   confirm(): void { this.cue("accept", 0.24); }
   travel(): void { this.cue("travel", 0.45, 1.28); }
   interact(act: string): void {
-    if (["go","start","confirmNew","nextWave","lv","firstClear","route","dailyStart","settle"].includes(act)) this.confirm();
+    if (["go","start","confirmNew","nextWave","lv","waveReward","pickTrait","route","dailyStart","settle"].includes(act)) this.confirm();
     else if (/^(close|cancel|leave|menu|undo|resume|inspectClose|pauseBack)/.test(act)) this.cue("back", 0.17, 0.78);
     else if (act && !["equipChip","char"].includes(act)) this.cue("switch", 0.33);
   }

@@ -1,3 +1,4 @@
+import { superTraits } from "./superTraits";
 /** R10：每日种子、机关状态机、详情速查与高光反馈 */
 
 import { ARENA } from "../config/movement";
@@ -382,6 +383,8 @@ export function critFloatScale(): number {
 }
 
 interface WeaponDetail {
+  perks?: Record<string, number>;
+  superTrait?: string;
   id: WeaponId;
   lv?: number;
   mods?: WeaponMods;
@@ -393,8 +396,12 @@ export function inspectWeaponCard(input: WeaponDetail) {
   const {id, lv = 1, mods} = input;
   const w = WEAPONS[id];
   const tuning = weaponTuning(input);
+  tuning.dmg *= 1 + (input.perks?.allDamage || 0) / 100;
+  tuning.cd /= 1 + (input.perks?.allRate || 0) / 100;
+  tuning.rangeMul *= 1 + (input.perks?.allRange || 0) / 100;
+  const trait = superTraits(id).find(t => t.id === input.superTrait);
   const active = [
-    modSummary({ weaponId: id, mods }),
+    w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 击败首领可选一次特性") : modSummary({ weaponId: id, mods }),
     input.branch3 ? branchesFor(id, 3).find(b => b.id === input.branch3)?.name : "",
     input.branch5 ? branchesFor(id, 5).find(b => b.id === input.branch5)?.name : "",
   ].filter(Boolean).join(" · ");
@@ -424,7 +431,7 @@ export function inspectWeaponHtml(input: WeaponDetail): string {
       : `<div class="forge-variant">可抽变种 · ${card.variant}</div><div>史诗 · ${variantDesc(input.id)}</div><div>传奇 · ${variantDesc(input.id, 4)}</div>`;
   return `<div class="inspect-card" data-inspect="weapon">
     <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查"}</div>
-    <b>${card.name} · Lv${input.lv ?? 1}</b>
+    <b>${card.name}${ev ? "" : " · Lv" + (input.lv ?? 1)}</b>
     <div>${WEAPONS[input.id].desc}</div>
     <div>预估 DPS ${card.dps} · ${input.id === "mine" ? "爆炸半径" : "射程"} ${card.range}</div>
     <div>羁绊 ${card.school}</div>

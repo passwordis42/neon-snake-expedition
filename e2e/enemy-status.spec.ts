@@ -18,6 +18,7 @@ test("冰火同协跟随目标，刷新、暂停和到期与战斗状态一致",
     g.save.data.achievements.flawless_wave.unlocked = true;
     g.save.data.achievements.armor_break.unlocked = true;
     g.save.data.meta.armory = 4;
+    g.save.data.meta.slots = 3;
     g.startRun();
     g.startWave();
     g.enemies = [];

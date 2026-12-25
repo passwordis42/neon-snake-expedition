@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Run } from "../src/engine/Game";
 import { openSockets, switchChip } from "../src/gameplay/chipKit";
 import {
-  SIGNATURE, importLegacyChips, loadKit, missingSignature, permanentKit, saveKit, upgradeSupport,
+  SIGNATURE, importLegacyChips, loadKit, missingSignature, permanentKit, saveKit,
 } from "../src/gameplay/hangar";
-import { SUPPORT_IDS } from "../src/gameplay/support";
 import { defaultSave, parseV3 } from "../src/save/migrate";
 
 describe("永久机库", () => {
@@ -40,25 +39,16 @@ describe("永久机库", () => {
     expect(d.chipVault).toEqual({heat_core:3,cryo_core:2,blast_core:0});
     expect(d.chipLoadout).toEqual(["heat_core","cryo_core"]);
     expect(d.chipUnread).toEqual(["blast_core"]);
-    expect([d.scrap,d.meta.luck,d.meta.armory]).toEqual([0,5,0]);
+    expect([d.souls,d.meta.luck,d.meta.armory]).toEqual([0,5,0]);
     expect(d.supportLevels).toEqual({relay:5});
   });
 
-  it("工坊按件扣零件，通过指定波次后才可升级，满级不再扣款", () => {
-    const d = defaultSave();
-    d.scrap = 30 * SUPPORT_IDS.length;
-    expect(upgradeSupport(d,"medic")).toBe(false);
-    d.stats.bestWave = 7;
-    expect(upgradeSupport(d,"__proto__")).toBe(false);
-    for (const id of SUPPORT_IDS) {
-      for (let rank = 2; rank <= 5; rank++) {
-        expect(upgradeSupport(d,id)).toBe(true);
-        expect(d.supportLevels[id]).toBe(rank);
-      }
-      expect(upgradeSupport(d,id)).toBe(false);
-    }
-    expect(d.scrap).toBe(0);
-    expect(parseV3(d).supportLevels).toEqual(d.supportLevels);
+  it("旧零件一次性折为等量蛇魂，工坊等级原样保留", () => {
+    const d = parseV3({version:3,souls:18,scrap:31,supportLevels:{relay:3,medic:2}});
+    expect(d.souls).toBe(49);
+    expect(d).not.toHaveProperty("scrap");
+    expect(parseV3(d).souls).toBe(49);
+    expect(parseV3(d).supportLevels).toEqual({relay:3,medic:2});
   });
 
   it("每个非初始机体必须合成自己的超级武器", () => {

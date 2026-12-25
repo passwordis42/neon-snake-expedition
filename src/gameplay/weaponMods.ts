@@ -35,7 +35,7 @@ export interface LevelDraftCard {
   key: string;
 }
 
-// 每个词条和实战中的两档参数一一对应。超级武器重置词条，只抽数值升级。
+// 每个词条和实战中的两档参数一一对应。超级武器不进单件改装池。
 const variants: Partial<Record<WeaponId, [string, string, string]>> = {
   blaster: ["跳弹回路", "命中后弹向另 1 个敌人", "命中后连续弹向另 2 个敌人"],
   shotgun: ["贯穿弹芯", "每颗弹丸可多穿透 1 个目标", "每颗弹丸可多穿透 2 个目标"],
@@ -97,13 +97,13 @@ function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard {
 }
 
 /** 幸运每级把普通卡的 2 个百分点让给史诗和传奇。 */
-export function cardOdds(luck = 0, firstClear = false) {
-  const [common, fine, epic, legendary] = firstClear ? [20, 40, 31, 9] : DRAFT.rarity;
-  const bonus = Math.min(5, Math.max(0, luck));
+export function cardOdds(luck = 0, waveReward = false, runLuck = 0) {
+  const [common, fine, epic, legendary] = waveReward ? [20, 40, 31, 9] : DRAFT.rarity;
+  const bonus = Math.min(5, Math.max(0, luck)) + Math.min(5, Math.max(0, runLuck));
   return [common - 2 * bonus, fine, epic + 1.5 * bonus, legendary + 0.5 * bonus];
 }
 
-function tierOf(r: number, odds: number[]): Tier {
+export function tierOf(r: number, odds: number[]): Tier {
   let point = r * 100;
   for (const tier of [0, 1, 2] as const) {
     point -= odds[tier];
@@ -112,12 +112,12 @@ function tierOf(r: number, odds: number[]): Tier {
   return 3;
 }
 
-type DraftInput = { n: number; segs: readonly DraftSeg[]; luck?: number; firstClear?: boolean; rng?: () => number };
+type DraftInput = { n: number; segs: readonly DraftSeg[]; luck?: number; runLuck?: number; waveReward?: boolean; rng?: () => number };
 
 /** 每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
-export function rollLevelDraft({ n, segs, luck, firstClear, rng = Math.random }: DraftInput): LevelDraftCard[] {
-  const odds = cardOdds(luck, firstClear);
-  const guns = segs.filter(s => s.weaponId && !s.trial);
+export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.random }: DraftInput): LevelDraftCard[] {
+  const odds = cardOdds(luck, waveReward, runLuck);
+  const guns = segs.filter(s => s.weaponId && !s.trial && !WEAPONS[s.weaponId].evo);
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
   const options = guns.map(s => ({ s, stats: ["damage", "rate", "range"] as Upgrade[], variantTaken: false }));
@@ -136,11 +136,11 @@ export function rollLevelDraft({ n, segs, luck, firstClear, rng = Math.random }:
 }
 
 export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: LevelDraftCard): boolean {
-  if (String(s.id) !== card.id || s.weaponId !== card.weaponId || s.weaponLv !== card.lv || s.trial) return false;
+  if (WEAPONS[card.weaponId].evo || String(s.id) !== card.id || s.weaponId !== card.weaponId || s.weaponLv !== card.lv || s.trial) return false;
   if (card.stat === "variant" && card.tier < 2) return false;
   const add = bonuses(card.stat, card.tier);
   const old = s.mods;
-  if (add.variant && (WEAPONS[card.weaponId].evo || (old?.variant || 0) >= add.variant)) return false;
+  if (add.variant && (old?.variant || 0) >= add.variant) return false;
   s.mods = {
     damage: (old?.damage || 0) + add.damage,
     rate: (old?.rate || 0) + add.rate,
@@ -148,7 +148,7 @@ export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: 
     variant: add.variant ?? old?.variant,
   };
   s.weaponLv++;
-  if (!WEAPONS[card.weaponId].evo && s.weaponLv <= FUSION_LEVEL) {
+  if (s.weaponLv <= FUSION_LEVEL) {
     const nextHp = Math.max(s.maxHp, weaponMaxHp(s.weaponLv));
     if (s.hp > 0) s.hp += nextHp - s.maxHp;
     s.maxHp = nextHp;

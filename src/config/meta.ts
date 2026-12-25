@@ -1,3 +1,5 @@
+import { BODY } from "./segments";
+
 export type MetaGroup = "armor" | "fire" | "tactics";
 
 export interface MetaDef {
@@ -29,7 +31,7 @@ export const META: MetaDef[] = [
   { id: "armory", name: "主武器位", desc: "每级 +1 个主武器位（初始 3 个）", max: 10, cost: (l) => 45 + 25 * l, group: "fire" },
   { id: "bag", name: "芯片背包", desc: "解锁装配功能与首个槽位", max: 1, cost: () => 12, group: "armor" },
   { id: "sockets", name: "芯片扩容", desc: "每级 +1 个芯片槽", max: 5, cost: (l) => 50 + 50 * l, group: "armor" },
-  { id: "slots", name: "起始装甲", desc: "开局额外携带 1 节装甲普通节", max: 2, cost: (l) => 160 + l * 160, group: "armor" },
+  { id: "slots", name: "蛇身扩容", desc: `每级增加 1 节起始蛇身与长度上限。每节为蛇头增加 ${BODY.hpPerSegment} 点生命上限，尾节也能装装备。`, max: BODY.max - BODY.base, cost: l => 30 + l * 15, group: "armor" },
   { id: "choice", name: "第三只眼", desc: "升级选项 3 变为 4", max: 1, cost: () => 180, group: "fire" },
   { id: "revive", name: "不死图腾", desc: "每局可复活一次", max: 1, cost: () => 250, group: "armor" },
   { id: "soul", name: "灵魂收割", desc: "蛇魂获取 +20%", max: 3, cost: (l) => 60 + l * 60, group: "tactics" },

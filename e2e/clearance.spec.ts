@@ -47,8 +47,8 @@ test("超时停止刷怪，清场后到中央站选区并进入商店", async ({
     g.updateWave(0.05);
     g.renderHud();
   });
-  await expect(page.locator(".first-clear .lv-card")).toHaveCount(3);
-  await page.locator(".first-clear .lv-card").first().click();
+  await expect(page.locator(".wave-reward .lv-card")).toHaveCount(3);
+  await page.locator(".wave-reward .lv-card").first().click();
   await page.evaluate(() => window.__NS.game.renderHud());
   await expect(page.locator(".route-timer")).toContainText("10 秒后选区");
   await expect(page.locator(".hud-tc")).toContainText("调整蛇节");
@@ -76,7 +76,7 @@ test("清场后才开始选区倒计时，暂停、切后台和详情停表，�
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     g.updateWave(g.waveDur);
-    g.dispatchAct("firstClear", "0");
+    g.dispatchAct("waveReward", "0");
     g.updateWave(2.5);
     g.autoPauseForBackground();
     g.updateWave(30);
@@ -114,6 +114,7 @@ test("首领存活时不强制结束，清完小怪后回收芯片再跃迁", as
     return [before, clearing, g.run!.wavesCleared, g.run!.wave];
   });
   expect(result).toEqual(["fight", ["cleanup", "play", 0], 1, 5]);
+  await page.locator(".wave-reward .lv-card").first().click();
   await expect(page.locator(".map-flight")).toContainText("熔岩锻造厂");
   expect(await page.evaluate(() => Object.keys(window.__NS.game.run!.chipBag ?? {}).length)).toBeGreaterThan(0);
   await expect(page.locator(".route-panel, .chip-panel")).toHaveCount(0);
