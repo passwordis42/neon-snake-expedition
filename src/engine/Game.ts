@@ -353,7 +353,8 @@ import { STAGES, type Checkpoint, type Stage } from "../save/expedition";
 import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
 import { Input } from "./input";
-import { bindDualStick } from "./dualStick";
+import { bindDualStick, drawStickStatus } from "./dualStick";
+import { LandscapeMode } from "./landscape";
 import { beginPen, commitPen, penLayer, type Pen, type PenLayer } from "./shapes";
 import { SpriteBook } from "./spriteBook";
 import { patchHtml } from "./htmlPatch";
@@ -783,6 +784,7 @@ export class Game {
   private newWeapons: WeaponId[] = [];
   audio = new AudioBus();
   input = new Input();
+  readonly landscape = new LandscapeMode();
   trail = new PathTrail();
   state: GameState = "menu";
   run: Run | null = null;
@@ -1083,6 +1085,7 @@ export class Game {
     } catch {
       /* renderer may not be ready during boot */
     }
+    this.landscape.sync(this);
     if (this.range) {
       this.range.fit(this);
       return;
@@ -1101,7 +1104,7 @@ export class Game {
 
   // 自动大招的短暂特写会暂停模拟，保持双手的指针归属，避免特写结束时突然失控。
   acceptsCombatInput(): boolean {
-    return !!this.run && !this.range && (this.state === "play" || (this.state === "cutin" && !!this.cutin)) && !this.overlayBlocksCombat();
+    return !!this.run && !this.range && !this.landscape.blocked && (this.state === "play" || (this.state === "cutin" && !!this.cutin)) && !this.overlayBlocksCombat();
   }
 
   clearCombatInput(): void {
@@ -1206,29 +1209,6 @@ export class Game {
     $("backToShop").onclick = () => {
       if (this.phase === "rest" && this.canAdvanceWave()) this.showShop();
     };
-    $("boostBtn").addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      $("boostBtn").setPointerCapture(e.pointerId);
-      this.input.dashing = true;
-      this.input.dashPressedAt = performance.now() / 1000;
-    });
-    $("boostBtn").addEventListener("pointerup", () => {
-      this.input.dashing = false;
-    });
-    $("boostBtn").addEventListener("pointercancel", () => {
-      this.input.dashing = false;
-    });
-    const coilBtn = $("coilBtn");
-    coilBtn.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      coilBtn.setPointerCapture(e.pointerId);
-      this.input.coil("touch");
-    });
-    const endCoil = () => {
-      if (this.input.coilBy === "touch") this.input.coiling = false;
-    };
-    coilBtn.addEventListener("pointerup", endCoil);
-    coilBtn.addEventListener("pointercancel", endCoil);
     bindDualStick(this);
     window.addEventListener("keydown", (e) => {
       if (this.assembly.active || (e.repeat && /^Digit/.test(e.code))) return;
@@ -1384,8 +1364,10 @@ export class Game {
     // 低帧率下，转场按前台实际耗时计，物理步长仍限制在 50ms。
     const elapsed = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     const real = Math.min(0.05, elapsed);
-    if (this.state === "play" && this.quality.sample(now - this.last, !this.range)) this.applyQuality();
+    const frameMs = now - this.last;
     this.last = now;
+    if (this.landscape.sync(this)) return;
+    if (this.state === "play" && this.quality.sample(frameMs, !this.range)) this.applyQuality();
     this.hitstop.gate = Math.max(0, this.hitstop.gate - real);
     // 开战后只留很小的预算补冰面，开战前尽快把水面画完
     this.terrainView.step(this.state === "play" ? 1.5 : 7);
@@ -1459,6 +1441,7 @@ export class Game {
     // 超时这一帧也不能再通过召唤、分裂或传送门改变需要击败的敌人。
     this.checkWaveDeadline(dt);
     const head = R.segs[0];
+    this.input.tickMoveStick(dt);
     const want = this.input.desiredHeading();
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
     const x0 = head.x;
@@ -4344,6 +4327,7 @@ export class Game {
       this.tactics.reset();
       this.terrainView.build(this.terrain, CHAPTERS[0].accent, this.app.renderer.type === RendererType.WEBGL);
       this.range.mount(this);
+      this.landscape.sync(this);
       return;
     }
     if (!point) this.save.data.stats.runs++;
@@ -4541,12 +4525,14 @@ export class Game {
     this.state = "ui";
     const w = this.run.wave;
     const boss = isBossWave(w);
-    const controls = this.isTouchUi() ? "左半屏移动，右半屏瞄准，松手保持射向。" : "WASD 移动，鼠标瞄准，空格加速。";
+    const touch = this.isTouchUi();
+    const controls = touch ? "横屏握持。左手移动，推到外圈加速。右手瞄准，松手保持射向。" : "WASD 移动，鼠标瞄准，空格加速。";
+    const coilHelp = touch ? "轻点左侧收身。左杆回中停住盘踞，箭头亮后向外推满冲刺，抬手取消。" : "轻点盘踞收身，长按至箭头出现再松开冲刺。";
     $("overlay").classList.remove("hidden", "play");
     $("overlay").innerHTML = `<div class="panel wave-intro">
       <div class="wave-kicker">${this.run.daily ? "今日挑战 · " : ""}${w >= CAMPAIGN ? "无尽模式" : "第 " + (Math.floor(w / WAVES_PER_CH) + 1) + " 章"} · ${CHAPTERS[chapterOf(w)].name}</div>
       <h2 class="wave-title">${boss ? "首领战 " + BOSSES[bossKindFor(w)].name : "波次 " + waveLabel(w)}</h2>
-      <div class="sub wave-copy">${w === 0 ? controls + "<br>" : ""}${boss ? "首领区仅一座维修台。绿圈内盘踞启动，花 12 金，金币不足时消耗 30% 大招。" : "守住 " + waveDuration(w) + " 秒后停止刷怪，清场领奖后进入补给站。"} 轻点盘踞收身，长按至箭头出现再松开冲刺。${w === 0 ? "<br>尾刃接触杀敌，不占槽、不会损坏。各节停伤 4 秒后回盾。" : ""}</div>
+      <div class="sub wave-copy">${w === 0 ? controls + "<br>" : ""}${boss ? "首领区仅一座维修台。绿圈内盘踞启动，花 12 金，金币不足时消耗 30% 大招。" : "守住 " + waveDuration(w) + " 秒后停止刷怪，清场领奖后进入补给站。"} ${coilHelp}${w === 0 ? "<br>尾刃接触杀敌，不占槽、不会损坏。各节停伤 4 秒后回盾。" : ""}</div>
       ${this.arsenalNotice()}
       <button class="wave-go" data-act="go" data-hot="1">开始战斗<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
     </div>`;
@@ -4614,6 +4600,7 @@ export class Game {
     if (w === 0 && !this.tutorialStarted) this.setupWave1Tutorial();
     else if (w !== 0) this.ramLesson = "idle";
     this.resetTrail();
+    this.landscape.sync(this);
   }
 
   tryUlt(): void {
@@ -4887,9 +4874,9 @@ export class Game {
     const touch = this.isTouchUi();
     if (!this.camPadStale || (touch && document.getElementById("touch")?.classList.contains("hidden"))) return;
     this.camPadStale = false;
-    const buttons = [...document.querySelectorAll("#skillArc button, #aimStick")].map((b) => b.getBoundingClientRect());
+    const aim = $("aimStick").getBoundingClientRect();
     const strip = document.querySelector(".segstrip")?.getBoundingClientRect() ?? null;
-    this.camPad = touch ? touchCameraPad(this.viewW, this.viewH, $("stick").getBoundingClientRect(), buttons, strip) : NO_PAD;
+    this.camPad = touch ? touchCameraPad(this.viewW, this.viewH, $("stick").getBoundingClientRect(), [aim], strip) : NO_PAD;
     this.arenaView.apron.visible = touch;
   }
 
@@ -4903,6 +4890,10 @@ export class Game {
   }
 
   showMenu(): void {
+    this.landscape.release();
+    this.cutin = null;
+    this.hideCutinDom();
+    this.skipBossCutin();
     this.assembly.abort();
     this.lvOpts = [];
     this.waveOpts = [];
@@ -4976,7 +4967,7 @@ export class Game {
       </div>
       <div class="menu-foot">
         <div class="sub menu-help desk-help">WASD 或方向键移动，鼠标瞄准，按住空格或 Shift 加速。<br>左键或 F 轻点收身，长按松开冲刺。大招蓄满后遇敌自动释放。</div>
-        <div class="sub menu-help touch-help">左半屏滑动移动，右半屏滑动瞄准，松手保持方向。<br>按住加速。轻点盘踞收身，长按松开冲刺。大招自动释放。</div>
+        <div class="sub menu-help touch-help">横屏游玩。左半屏滑动移动，右半屏滑动瞄准。<br>左杆推满加速，回中停住盘踞，亮起后外推冲刺。</div>
         ${this.gloryBarHtml()}
         <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
       </div>
@@ -5525,7 +5516,7 @@ export class Game {
   }
 
   onAct(act: string, arg: string): void {
-    if (this.flight.active || this.assembly.active) return;
+    if (this.flight.active || this.assembly.active || this.landscape.blocked) return;
     if (!this.engineReady && ENGINE_ACTS.has(act)) {
       this.queuedAct = { act, arg };
       return;
@@ -5539,6 +5530,7 @@ export class Game {
     } else this.lastChipTap = undefined;
     if (gated && !this.guardAction()) return;
     try {
+      if (act === "resume" || act === "nextWave" || act === "leaveShop") this.landscape.request(this);
       this.audio.interact(act);
       this.dispatchAct(act, arg);
     } finally {
@@ -5687,7 +5679,10 @@ export class Game {
     } else if (act === "pickTrait") {
       this.chooseTrait(arg);
     } else if (act === "go") {
-      if (this.waveReady() && document.querySelector(".wave-go") && !overlayHidden()) this.startWave();
+      if (this.waveReady() && document.querySelector(".wave-go") && !overlayHidden()) {
+        this.landscape.request(this);
+        this.startWave();
+      }
     } else if (act === "lvReroll") {
       if (!this.run || !this.lvOpts.length || !document.querySelector(".xp-reward") || overlayHidden()) return;
       const cost = this.rerollPrice();
@@ -6450,7 +6445,7 @@ export class Game {
     patchHtml(hud.bc, `<div class="segstrip formation-minibar">${chips}</div>`);
     this.drawMinimap();
     this.syncRestNextBtn();
-    this.syncTouchSkillReady();
+    if (this.isTouchUi()) drawStickStatus(this);
     this.dockHudChrome();
     this.syncCameraPad();
     this.hints.place(this);
@@ -7119,7 +7114,11 @@ export class Game {
   noteFirstToast(kind: FirstToastKind): void {
     const taken = takeFirstToast(this.firstToasts, kind);
     this.firstToasts = taken.flags;
-    if (taken.show) this.pushCombatToast(kind, taken.text);
+    if (!taken.show) return;
+    const text = this.isTouchUi() && kind === "coil"
+      ? "箭头亮后推满冲刺，抬手取消"
+      : taken.text;
+    this.pushCombatToast(kind, text);
   }
 
   pushCombatToast(kind: CombatToastKind, text: string): void {
@@ -7765,31 +7764,6 @@ export class Game {
     for (const key of Object.keys(this.skillReadyPulse)) {
       this.skillReadyPulse[key] = Math.max(0, (this.skillReadyPulse[key] || 0) - dt);
     }
-  }
-
-  syncTouchSkillReady(): void {
-    if (!this.run) return;
-    const flags = skillReadyFlags({
-      ult: this.run.ult,
-      energy: this.run.energy,
-      energyMax: MOVE.energyMax,
-      dashLocked: this.run.dashLocked,
-    });
-    const boost = document.getElementById("boostBtn");
-    if (boost) {
-      boost.classList.toggle("running", this.dashHeld);
-      boost.classList.toggle("ready", flags.dash);
-      boost.classList.toggle("ready-pulse", this.skillReadyPulse.dash > 0);
-      const label = this.dashHeld ? "加速中" : this.run.dashLocked ? "恢复中" : "加速";
-      if (boost.textContent !== label) boost.textContent = label;
-    }
-    const coil = document.getElementById("coilBtn");
-    if (!coil) return;
-    coil.style.setProperty("--hp", `${Math.round(this.coil.s.hp * 100)}%`);
-    coil.classList.toggle("ready", this.coil.s.phase !== "broken" && this.coil.s.hp >= COIL.startMin);
-    coil.classList.toggle("broken", this.coil.s.phase === "broken");
-    const label = strikeReady(this.coil.s) ? "松开冲刺" : this.coil.s.phase === "broken" ? "破盾" : "盘踞";
-    if (coil.textContent !== label) coil.textContent = label;
   }
 
   markRamEver(): void {
@@ -8633,7 +8607,7 @@ export class Game {
           y: clamp(h.y + Math.sin(a) * TUTORIAL.ramAhead + Math.cos(a) * side, 60, ARENA.height - 60),
         });
       }
-      this.tutorialHint = this.isTouchUi() ? "按住加速键，撞穿敌群" : "按住空格加速，撞穿敌群";
+      this.tutorialHint = this.isTouchUi() ? "左杆推满加速，撞穿敌群" : "按住空格加速，撞穿敌群";
     }
     if (this.tutorialT >= TUTORIAL.coilAt && this.coil.lesson === "idle") {
       this.coil.lesson = "active";
@@ -8643,7 +8617,7 @@ export class Game {
         const a = this.run.heading + off;
         this.spawnEnemy("grunt", false, { x: clamp(h.x + Math.cos(a) * TUTORIAL.coilAhead, 60, ARENA.width - 60), y: clamp(h.y + Math.sin(a) * TUTORIAL.coilAhead, 60, ARENA.height - 60) });
       }
-      this.tutorialHint = this.isTouchUi() ? "轻点盘踞收身" : "轻点左键收身，长按至箭头亮起再松开冲刺";
+      this.tutorialHint = this.isTouchUi() ? "轻点左半屏收身躲弹" : "轻点左键收身，长按至箭头亮起再松开冲刺";
     } else if (this.coil.lesson === "active" && this.tutorialT >= TUTORIAL.coilAt + TUTORIAL.coilHint) {
       this.coil.lesson = "done";
       this.tutorialHint = "";

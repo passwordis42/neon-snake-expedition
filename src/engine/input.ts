@@ -1,5 +1,8 @@
 import { headingFromKeys } from "../gameplay/movement";
 
+/** 进入和退出阈值分开，手指在分界附近轻微抖动时不会反复触发。 */
+const STICK = { center: 0.25, steer: 0.35, hold: 0.15, boost: 0.90, cruise: 0.72 };
+
 /** 触屏选卡在 pointerup 生效，随后浏览器发出的 click 可能落到新打开的对话框。 */
 export function guardDialogClick(dialog: HTMLDialogElement) {
   let pressed = false;
@@ -22,7 +25,9 @@ export class Input {
   mouseAim = false;
   touchAim: number | null = null;
   resetSticks?: () => void;
-  dashing = false;
+  private keyDash = false;
+  get dashing(): boolean { return this.keyDash || this.stickMode === "boost"; }
+  set dashing(held: boolean) { this.keyDash = held; }
   /** 盘踞键是否按住，以及由什么按下：决定出击朝指针还是朝移动方向 */
   coiling = false;
   /** 松开再按可能都发生在两次模拟之间，保留按下边沿。 */
@@ -30,9 +35,87 @@ export class Input {
   coilBy: "pointer" | "key" | "touch" = "key";
   stickX = 0;
   stickY = 0;
-  stickActive = false;
+  stickMode: "idle" | "move" | "boost" | "coil" = "idle";
+  get stickActive(): boolean { return this.stickMode !== "idle"; }
   lastStickAng: number | null = null;
   dashPressedAt = -Infinity;
+  private centerT: number | null = null;
+  private tap = false;
+  private boostBlocked = false;
+  private strikeAngle: number | null = null;
+
+  beginMoveStick(): void {
+    this.stickMode = "move";
+    this.centerT = 0;
+    this.tap = true;
+    this.boostBlocked = false;
+    this.stickX = this.stickY = 0;
+    this.lastStickAng = null;
+  }
+
+  moveStick(x: number, y: number): void {
+    if (!this.stickActive) return;
+    const radius = Math.hypot(x, y);
+    if (radius > STICK.center) this.tap = false;
+    if (radius >= STICK.steer) this.centerT = null;
+    else if (radius <= STICK.center) this.centerT ??= 0;
+    this.stickX = this.centerT === null ? x : 0;
+    this.stickY = this.centerT === null ? y : 0;
+
+    if (this.stickMode === "coil") {
+      if (radius >= STICK.boost) {
+        // 发射方向取越过外圈的这一刻，快速推出又抬指也不丢失。
+        this.strikeAngle = Math.atan2(y, x);
+        this.coiling = false;
+        this.stickMode = "move";
+        this.boostBlocked = true;
+      }
+      return;
+    }
+    if (radius <= STICK.cruise) {
+      this.boostBlocked = false;
+      this.stickMode = "move";
+    } else if (radius >= STICK.boost && !this.boostBlocked) {
+      this.stickMode = "boost";
+    }
+  }
+
+  /** 用战斗时间累计，穿过圆心转向时不会触发盘踞。 */
+  tickMoveStick(dt: number): void {
+    if (this.stickMode !== "move" || this.centerT === null || this.centerT >= STICK.hold || this.coiling) return;
+    this.centerT += dt;
+    if (this.centerT + 1e-6 < STICK.hold) return;
+    this.centerT = STICK.hold;
+    this.tap = false;
+    this.stickMode = "coil";
+    this.coil("touch");
+  }
+
+  /** 破盾或起手被拒后，先离开中心再回中才会重新尝试。 */
+  rejectStickCoil(): void {
+    if (this.stickMode !== "coil") return;
+    this.stickMode = "move";
+    this.coiling = false;
+  }
+
+  endMoveStick(cancelled = false): void {
+    if (cancelled) this.strikeAngle = null;
+    if (!this.stickActive) return;
+    if (this.tap && !cancelled && !this.coiling) this.coil("touch");
+    if (this.coilBy === "touch") {
+      this.coiling = false;
+      if (cancelled) this.coilPressed = false;
+    }
+    this.stickMode = "idle";
+    this.stickX = this.stickY = 0;
+    this.lastStickAng = null;
+  }
+
+  takeStickStrike(): number | null {
+    const angle = this.strikeAngle;
+    this.strikeAngle = null;
+    return angle;
+  }
 
   attach(target: HTMLElement, enabled: () => boolean): void {
     window.addEventListener("keydown", (e) => {
@@ -89,10 +172,7 @@ export class Input {
     this.dashing = false;
     this.coiling = false;
     this.coilPressed = false;
-    this.stickX = 0;
-    this.stickY = 0;
-    this.stickActive = false;
-    this.lastStickAng = null;
+    this.endMoveStick(true);
     this.dashPressedAt = -Infinity;
     this.mouseAim = false;
     this.touchAim = null;

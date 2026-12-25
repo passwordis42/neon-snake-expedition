@@ -122,13 +122,17 @@ export function stopStrike(c: CoilState): void {
   c.regenT = COIL.regenDelay;
 }
 
-export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: StrikeBody = 8, pressedAgain = false, regenMul = 1): CoilEvent | null {
+export function tickCoil(
+  c: CoilState, pressed: boolean, dt: number, body: StrikeBody = 8, pressedAgain = false, regenMul = 1,
+  release: "normal" | "push" | "cancel" = "normal",
+): CoilEvent | null {
   // 触屏轻点的按下、抬起可能都发生在相邻两帧之间。
   const fresh = pressedAgain || (pressed && !c.wasHeld);
   c.wasHeld = pressed;
   if (!pressed || fresh) c.spent = false;
   c.cd = Math.max(0, c.cd - dt);
-  if (pressed) c.grace = 0;
+  // 左杆推出和抬指都是明确操作，取消时不能在暂停宽限期结束后自动发射。
+  if (pressed || release !== "normal") c.grace = 0;
   else if (c.grace > 0) c.grace = Math.max(0, c.grace - dt);
   const held = pressed || c.grace > 0;
 
@@ -187,7 +191,7 @@ export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: Strik
     if (held) return "coiled";
   }
   if (held) return null;
-  if (!strikeReady(c)) {
+  if (release === "cancel" || !strikeReady(c)) {
     c.phase = "idle";
     c.amt = 0;
     c.charge = 0;

@@ -9,7 +9,7 @@ const HINTS: { kind: HintKind; id: string }[] = [
   { kind: "guide", id: "microGuide" },
   { kind: "toast", id: "r14Toast" },
 ];
-const CHROME = ".hud-tl, .hud-tc, .hud-tr, .segstrip, #stick, #aimStick, #skillArc button, #eventBar, #achToast";
+const CHROME = ".hud-tl, .hud-tc, .hud-tr, .segstrip, .combat-stick .stick-ring, .stick-status, #eventBar, #achToast";
 const PLACED = ["left", "top", "bottom", "transform", "width", "max-width"];
 /** 山洞停留计时圈的外沿，画在蛇头周围 */
 const CAVE_RING = 45;
@@ -31,11 +31,11 @@ export class HintLayer {
       return;
     }
     const boxes = (sel: string): ScreenBox[] => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
-    const buttons = boxes("#skillArc button");
+    const [aim] = boxes("#aimStick");
     // 开局头几帧控件还没排好，先用样式表里的位置，等下一次刷新再定
-    if (!buttons.length || !boxes(".segstrip").length) return;
+    if (!aim || !boxes(".segstrip").length) return;
     const chrome = boxes(CHROME);
-    const buttonsLeft = Math.min(...buttons.map((b) => b.left));
+    const buttonsLeft = aim.left;
     const keep = this.snake(g);
     const placed: ScreenBox[] = [];
     for (const { kind, el } of shown) {

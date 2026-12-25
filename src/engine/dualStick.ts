@@ -1,4 +1,6 @@
 import type { Game } from "./Game";
+import { COIL } from "../config/coil";
+import { strikeReady } from "../gameplay/coil";
 
 /** 只在按下时划分左右半屏；跨过中线、按钮或另一根手指后仍由原指针控制。 */
 export function bindDualStick(g: Game): void {
@@ -15,7 +17,7 @@ export function bindDualStick(g: Game): void {
   const input = g.input;
   const owner = (id: number) => move.pointer === id ? move : aim.pointer === id ? aim : null;
 
-  function release(stick: typeof move): void {
+  function release(stick: typeof move, cancelled = true): void {
     if (stick.pointer === null) return;
     const id = stick.pointer;
     stick.pointer = null;
@@ -24,11 +26,12 @@ export function bindDualStick(g: Game): void {
     stick.ring.style.transform = "";
     stick.knob.style.transform = "";
     if (stick === move) {
-      input.stickActive = false;
-      input.stickX = input.stickY = 0;
-      input.lastStickAng = null;
+      input.endMoveStick(cancelled);
+      stick.root.removeAttribute("data-mode");
+      stick.root.style.removeProperty("--charge");
+      document.getElementById("stickStatus")!.textContent = "";
     }
-    // 松开瞄准杆后保留最后的射击方向，方便拇指去按加速或盘踞。
+    // 松开瞄准杆后保留最后的射击方向，再次拖动时可直接换向。
   }
   input.resetSticks = () => { release(move); release(aim); };
 
@@ -37,17 +40,23 @@ export function bindDualStick(g: Game): void {
     if (!(e.target instanceof Element) || !e.target.closest("#stage, .combat-stick")) return;
     const stick = e.clientX < g.viewW / 2 ? move : aim;
     if (stick.pointer !== null) return;
+    g.syncTouchChrome();
+    const box = stick.root.getBoundingClientRect();
+    if (!box.width) return;
     e.preventDefault();
     app.setPointerCapture(e.pointerId);
     stick.pointer = e.pointerId;
     stick.x = e.clientX;
     stick.y = e.clientY;
-    const box = stick.root.getBoundingClientRect();
-    stick.radius = Math.max(28, box.width * 0.36);
+    // 左杆以外圈为速度阈值，右杆保持原来的短行程。
+    stick.radius = box.width * (stick === move ? 0.5 : 0.36);
     stick.ring.style.transform = `translate(${stick.x - box.left - box.width / 2}px, ${stick.y - box.top - box.height / 2}px)`;
     stick.root.classList.add("live");
     if (stick === move) {
-      input.stickActive = true;
+      input.beginMoveStick();
+      // 靠近左边沿落指时，让整条提示仍然落在安全区中。
+      stick.ring.style.setProperty("--label-offset", Math.max(0, box.left + 39 - stick.x) + "px");
+      stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 51);
     } else {
       // 点按时直接朝按下处射击；开始拖动后按相对摇杆位移瞄准。
       const head = g.run.segs[0];
@@ -66,17 +75,43 @@ export function bindDualStick(g: Game): void {
     const scale = d <= 5 ? 0 : Math.min(1, stick.radius / d);
     stick.knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
     if (stick === move) {
-      input.stickX = dx * scale / stick.radius;
-      input.stickY = dy * scale / stick.radius;
+      input.moveStick(dx * scale / stick.radius, dy * scale / stick.radius);
     } else if (scale) {
       input.touchAim = Math.atan2(dy, dx);
     }
   });
   const end = (e: PointerEvent) => {
     const stick = owner(e.pointerId);
-    if (stick) release(stick);
+    if (stick) release(stick, e.type !== "pointerup");
   };
   app.addEventListener("pointerup", end);
   app.addEventListener("pointercancel", end);
   app.addEventListener("lostpointercapture", end);
+}
+
+/** 状态标识贴在浮动圆环外面，让拇指按着中心时仍能看清蓄力进度和释放条件。 */
+export function drawStickStatus(g: Game): void {
+  const root = document.getElementById("stick")!;
+  const label = document.getElementById("stickStatus")!;
+  const c = g.coil.s;
+  let mode = "move", text = "";
+  if (g.input.stickMode === "coil") {
+    if (strikeReady(c)) {
+      mode = "ready";
+      text = "推满冲刺";
+      root.style.removeProperty("--charge");
+    } else if (c.phase === "hold" || c.phase === "gather") {
+      mode = "charge";
+      text = "盘踞蓄力";
+      root.style.setProperty("--charge", Math.min(100, Math.round(c.heldT * 100 / COIL.holdTime)) + "%");
+    } else if (!g.input.coilPressed) {
+      mode = "drained";
+      text = "护盾恢复中";
+    }
+  } else if (g.input.stickMode === "boost") {
+    mode = g.dashHeld ? "boost" : "drained";
+    text = g.dashHeld ? "加速中" : "能量恢复中";
+  }
+  if (label.textContent !== text) label.textContent = text;
+  if (root.dataset.mode !== mode) root.dataset.mode = mode;
 }

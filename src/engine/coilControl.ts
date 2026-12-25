@@ -295,8 +295,11 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   if (c.laid && dist(h.x, h.y, c.at.x, c.at.y) > 60) resetCoil(g, false);
   const wasLow = c.s.hp < COIL.low;
   const wasReady = strikeReady(c.s);
-  const ev = tickCoil(c.s, g.input.coiling, dt, R.segs, g.input.coilPressed, 1 + g.protocolMods().coilRegenAdd);
+  const pushed = g.input.takeStickStrike();
+  const release = g.input.coilBy !== "touch" || g.input.coiling ? "normal" : pushed === null ? "cancel" : "push";
+  const ev = tickCoil(c.s, g.input.coiling, dt, R.segs, g.input.coilPressed, 1 + g.protocolMods().coilRegenAdd, release);
   g.input.coilPressed = false;
+  if (ev === "denied" || c.s.phase === "broken") g.input.rejectStickCoil();
   if (c.lesson === "active" && (ev === "scatter" || ev === "strike")) {
     c.lesson = "done";
     g.tutorialHint = "";
@@ -309,6 +312,7 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   else if (ev === "scatter") beginUnwind(g);
   else if (ev === "strike") {
     c.laid = false;
+    if (release === "push" && pushed !== null) c.aim = pushed;
     launch(g);
   } else if (ev === "break") broken(g);
   for (const p of c.pings) p.t -= dt;

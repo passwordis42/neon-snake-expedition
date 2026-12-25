@@ -43,7 +43,7 @@ async function battleViewport(page: Page, height: number, safeBottom: number) {
     const canvas = g.app.canvas.getBoundingClientRect();
     return [g.viewW, g.viewH, Math.round(canvas.width), Math.round(canvas.height)];
   })).toEqual([width, height, width, height]);
-  await reachable(page, ["#stick", "#aimStick", "#boostBtn", "#coilBtn", ".segstrip"], height - safeBottom);
+  await reachable(page, ["#stick", "#aimStick", ".segstrip"], height - safeBottom);
 }
 
 test("手机浏览器工具栏伸缩时，画布与触控区同步，菜单和补给站底部按钮可用", async ({ page, isMobile, browserName }) => {
@@ -80,7 +80,7 @@ test("手机浏览器工具栏伸缩时，画布与触控区同步，菜单和�
   await toolbar(page, 0);
   await battleViewport(page, height, safe);
   if (landscape) {
-    // 宽屏手机旋转后仍需保留摇杆和技能键。
+    // 宽屏手机旋转后仍需保留双摇杆。
     await page.setViewportSize({ width: 956, height: 440 });
     await battleViewport(page, 440, safe);
     // 旧版在小横屏上会同时应用竖屏网格与横屏按钮偏移。
@@ -90,7 +90,8 @@ test("手机浏览器工具栏伸缩时，画布与触控区同步，菜单和�
   await toolbar(page, bars);
   const reduced = page.viewportSize()!.height - bars;
   await battleViewport(page, reduced, safe);
-  await page.locator("#boostBtn").tap();
+  await expect(page.locator("#skillArc, #boostBtn, #coilBtn")).toHaveCount(0);
+  await page.locator("#stick").tap();
   await page.evaluate(() => window.__NS.skipToShop());
   await expect(page.locator(".shop-footer")).toBeVisible();
   await reachable(page, ['.shop-footer [data-act="nextWave"]', '.shop-footer [data-act="leaveShop"]'], reduced - safe);

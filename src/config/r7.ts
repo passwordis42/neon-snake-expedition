@@ -21,7 +21,7 @@ export const GUIDE_DURATION = 8;
 
 export const GUIDE_COPY = {
   desktop: "WASD/方向键移动 · 鼠标瞄准 · 按住空格加速撞开敌人 · 左键/F 轻点收身，长按松开冲刺",
-  mobile: "左半屏移动，右半屏瞄准\n按住加速，盘踞蓄力冲刺",
+  mobile: "左半屏移动，右半屏瞄准\n推满加速，回中盘踞，亮后外推冲刺",
 } as const;
 
 export const SETTLE_MASK = 0.5;
