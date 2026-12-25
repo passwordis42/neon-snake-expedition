@@ -36,8 +36,10 @@ test.beforeEach(async ({ page }) => {
 test("空格与触屏加速均提速，真实残影位于两侧，耗尽能量、松手或减弱动态会收起", async ({page, isMobile}) => {
   const cdp = isMobile ? await page.context().newCDPSession(page) : null;
   if (cdp) {
-    const b = (await page.locator("#boostBtn").boundingBox())!;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+    const b = (await page.locator("#stick").boundingBox())!;
+    const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + b.width / 2, y }] });
   } else await page.keyboard.down("Space");
   const dash = await page.evaluate(() => {
     const g = window.__NS.game;
@@ -58,7 +60,7 @@ test("空格与触屏加速均提速，真实残影位于两侧，耗尽能量�
   expect(dash.ghosts.length).toBeGreaterThan(jets.length);
   expect(jets.every(p => p.behind > 28 && Math.abs(p.side) > 22 && p.alpha > 0.2)).toBe(true);
   await expect(page.locator(".hud-dash.running")).toContainText("加速中");
-  if (isMobile) await expect(page.locator("#boostBtn.running")).toHaveText("加速中");
+  if (isMobile) await expect(page.locator("#stick[data-mode=boost] #stickStatus")).toHaveText("加速中");
   const faded = await page.evaluate(() => {
     const g = window.__NS.game;
     g.settings.reduceMotion = true;
@@ -98,7 +100,7 @@ test("短按收身即松，蛇头缓步牵出，未轮到的尾节留在原位�
     g.renderHud();
   });
   // 模拟同一帧内收到了按下和放开事件。
-  if (isMobile) await page.locator("#coilBtn").tap();
+  if (isMobile) await page.locator("#stick").tap();
   else await page.keyboard.press("KeyF");
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
@@ -148,7 +150,7 @@ test("28 节长蛇蓄满第一格松开，整条蛇越过起点，冲到末尾�
     g.input.coil("key");
     const labels = () => {
       g.renderHud();
-      return [document.querySelector(".skill-key.coil em")?.textContent, document.getElementById("coilBtn")?.textContent];
+      return document.querySelector(".skill-key.coil em")?.textContent;
     };
     for (let i = 0; i < 23; i++) g.updatePlay(1 / 60);
     const charging = labels();
@@ -171,7 +173,7 @@ test("28 节长蛇蓄满第一格松开，整条蛇越过起点，冲到末尾�
   });
   expect(result.phase).toBe("idle");
   expect(result.charging).not.toContain("松开冲刺");
-  expect(result.ready).toEqual(["松开冲刺", "松开冲刺"]);
+  expect(result.ready).toEqual("松开冲刺");
   expect(result.charge).toBeCloseTo(COIL.holdMax);
   expect(result.span).toBeCloseTo(34 + 26 * 28 + 36);
   expect(result.tailClearance).toBeGreaterThanOrEqual(STRIKE.clearance - 0.01);

@@ -36,8 +36,11 @@ export function hintSlots(kind: HintKind, viewW: number, viewH: number, buttonsL
   const mid = { x: viewW / 2, align: "center", maxW: viewW / 2 } as const;
   const bottom: HintSlot = { id: "bottom", from: "bottom", ...mid };
   if (viewH >= viewW) return [bottom, { id: "top", from: "top", ...mid }];
-  const left: HintSlot = { id: "left", from: "top", x: HINT_GAP.chrome, align: "left", maxW: SIDE_W };
-  const right: HintSlot = { id: "right", from: "top", x: buttonsLeft - HINT_GAP.chrome, align: "right", maxW: SIDE_W };
+  // 窄横屏给蛇头留出中间区域。右侧提示可放在摇杆上方，实际碰到摇杆时由 slotBox 让开。
+  const maxW = Math.min(SIDE_W, Math.floor(viewW / 3));
+  const rightEdge = maxW < SIDE_W ? viewW : buttonsLeft;
+  const left: HintSlot = { id: "left", from: "top", x: HINT_GAP.chrome, align: "left", maxW };
+  const right: HintSlot = { id: "right", from: "top", x: rightEdge - HINT_GAP.chrome, align: "right", maxW };
   return kind === "guide" ? [bottom, left, right] : [left, right, bottom];
 }
 

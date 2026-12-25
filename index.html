@@ -56,15 +56,15 @@
       <div id="eventBar" class="hidden"></div>
       <div id="overlay"></div>
       <div id="touch" class="hidden">
-        <div id="stick" class="combat-stick" aria-label="在左半屏滑动移动">
-          <div class="stick-ring"><div class="stick-knob" id="stickKnob">移动</div></div>
+        <div id="stick" class="combat-stick" aria-label="左杆移动，推满加速，回中盘踞，蓄力后外推冲刺">
+          <div class="stick-ring">
+            <span class="stick-core"></span>
+            <span class="stick-knob" id="stickKnob">移动</span>
+            <span class="stick-status" id="stickStatus"></span>
+          </div>
         </div>
         <div id="aimStick" class="combat-stick" aria-label="在右半屏滑动瞄准">
           <div class="stick-ring"><div class="stick-knob">瞄准</div></div>
-        </div>
-        <div id="skillArc">
-          <button id="coilBtn" type="button" title="左键/F 盘踞，蓄力松开冲刺" aria-label="盘踞">盘踞</button>
-          <button id="boostBtn" type="button" title="Space/Shift 加速" aria-label="加速">加速</button>
         </div>
       </div>
       <button id="pauseBtn" class="icon-btn hidden" type="button" title="暂停" aria-label="暂停"></button>

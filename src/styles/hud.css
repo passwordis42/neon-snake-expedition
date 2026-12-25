@@ -59,7 +59,7 @@
 .skill-key kbd { position: absolute; left: 0; top: 0; padding: 0 6px; font: 700 12px/18px var(--font-num); background: rgba(243, 244, 251, 0.18); color: var(--text); text-shadow: none; }
 .skill-key.ready { color: var(--text); background: rgba(24, 34, 52, 0.92); }
 .skill-key.ready kbd { background: var(--cyan); color: #04181a; }
-.skill-key.ready-pulse, #boostBtn.ready-pulse { animation: skill-ready-pulse 0.35s ease-out; }
+.skill-key.ready-pulse { animation: skill-ready-pulse 0.35s ease-out; }
 @keyframes keypop { 50% { transform: scale(1.12); } }
 @keyframes skill-ready-pulse { 0% { filter: brightness(2.6); } 100% { filter: none; } }
 
@@ -216,32 +216,40 @@
   border: 2px solid var(--accent); clip-path: polygon(45% 0,55% 0,55% 45%,100% 45%,100% 55%,55% 55%,55% 100%,45% 100%,45% 55%,0 55%,0 45%,45% 45%);
 }
 .stick-knob {
-  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
+  position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
   background: #090a12aa; color: var(--accent); font-size: 12px; font-weight: bold; border: 1px solid currentColor;
 }
 .combat-stick.live .stick-ring { opacity: .9; }
 .combat-stick.live .stick-knob { color: #051218; background: var(--accent); border-color: #fff9; }
-#skillArc {
-  position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
-  pointer-events: none; display: flex; gap: 8px;
+.hud-tl:has(.hud-dash.running) .skill-key.dash { background: var(--cyan); color: #04181a; text-shadow: none; box-shadow: inset 0 0 0 3px var(--cyan-soft), 0 0 14px #32e9ff88; }
+#stick { width: clamp(96px, 30dvh, 114px); }
+#stick .stick-ring { border: 1px solid #e7ff6988; box-shadow: inset 0 0 0 5px #effe3c18; }
+#stick .stick-ring::before { inset: 2px; border-width: 3px; }
+.stick-core { position: absolute; width: 26%; aspect-ratio: 1; border: 1px solid #94ffe5; border-radius: 50%; background: #3dffd022; }
+.stick-status {
+  position: absolute; bottom: calc(100% + 16px); left: calc(50% + var(--label-offset, 0px)); transform: translateX(-50%);
+  font: 600 12px/1.2 var(--font-sans); color: var(--accent); background: #040a10ed;
+  white-space: nowrap; padding: 4px 8px; border-bottom: 2px solid var(--accent);
 }
-#skillArc button {
-  pointer-events: auto; width: clamp(46px, 14vw, 56px); aspect-ratio: 1; border-radius: 50%;
-  clip-path: none; padding: 0 5px; margin: 0; font-size: 12px; line-height: 1.2; touch-action: none;
+.stick-ring.hint-below .stick-status { top: calc(100% + 16px); bottom: auto; }
+#stick:not(.live) .stick-status, .stick-status:empty { display: none; }
+#stick[data-mode=boost] { --accent: #5bfbff; }
+#stick[data-mode=charge] { --accent: #7dffcf; }
+#stick[data-mode=ready] { --accent: #f5ff3d; --charge: 100%; }
+#stick[data-mode=drained] { --accent: #ffaf68; }
+#stick:is([data-mode=boost], [data-mode=ready]) .stick-ring {
+  border-color: var(--accent); box-shadow: inset 0 0 0 4px #ffffff24, 0 0 12px var(--accent);
 }
-#boostBtn { background: var(--text); }
-#boostBtn.running, .hud-tl:has(.hud-dash.running) .skill-key.dash { background: var(--cyan); color: #04181a; text-shadow: none; box-shadow: inset 0 0 0 3px var(--cyan-soft), 0 0 14px #32e9ff88; }
-#coilBtn { color: #04181a; background: linear-gradient(0deg, #7dffcf var(--hp, 100%), rgba(125, 255, 207, 0.32) var(--hp, 100%)); }
-#coilBtn.broken { color: #fff; background: var(--rose); }
-@media (orientation: landscape) {
-  #aimStick { right: 78px; }
-  #skillArc { left: auto; right: 10px; bottom: 10px; transform: none; flex-direction: column; }
+#stick:is([data-mode=charge], [data-mode=ready]) .stick-ring::after {
+  content: ""; position: absolute; inset: 7px; border-radius: 50%;
+  background: conic-gradient(var(--accent) var(--charge), #15252fbb 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
 }
 @media (orientation: portrait) {
   html.touch-ui .hud-bc { bottom: 122px; left: 50%; transform: translateX(-50%); max-width: 88%; }
 }
-@media (orientation: landscape) and (min-height: 481px) {
-  html.touch-ui .hud-bc { left: calc(50% - 34px); transform: translateX(-50%); max-width: calc(100% - 316px); }
+@media (orientation: landscape) {
+  html.touch-ui .hud-bc { left: 50%; transform: translateX(-50%); max-width: min(720px, calc(100% - 268px)); }
 }
 
 .inspect-btn { --cut: 0px; pointer-events: auto; width: 20px; height: 20px; padding: 0; margin: 0 0 0 6px; font-size: 12px; line-height: 20px; background: var(--ink-3); color: var(--text); }
@@ -325,7 +333,7 @@
   .banner-line { font-size: clamp(14px, 2.1vw, 18px); letter-spacing: 0.5px; padding: 2px 6px; text-wrap: balance; }
   .hud-bc { bottom: 6px; max-width: 46vw; }
   .segchip { min-height: 42px; flex-basis: 38px; width: 38px; }
-  #microGuide { bottom: 60px; font-size: 12px; }
+  #microGuide { bottom: calc(60px + var(--safe-bottom)); font-size: 12px; }
   #r14Toast { left: 12px; top: 86px; bottom: auto; transform: none; max-width: 250px; font-size: 12px; text-align: left; }
   #bossCutin { height: 130px; }
 }
@@ -334,7 +342,6 @@
   .hud-tl .hud-hp { grid-column: 1 / -1; }
   .hud-tl .hud-ult { grid-column: 2; }
   .hud-tl .hud-label { font-size: 10px; }
-  .hud-bc { left: calc(50% - 40px); max-width: calc(100% - 344px); }
 }
 .touch-ui .desk-key, .touch-ui kbd { display: none !important; }
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (hover: none) and (max-width: 920px) {

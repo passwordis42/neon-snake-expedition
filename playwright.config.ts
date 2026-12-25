@@ -25,7 +25,18 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } },
     },
     {
+      name: "mobile-compact",
+      use: {
+        ...devices["Pixel 7 landscape"],
+        viewport: { width: 667, height: 375 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      // 手机竖握时只显示机库和转屏引导，战斗分别在两种横屏尺寸下验证。
       name: "mobile-portrait",
+      testMatch: /landscape\.spec\.ts$/,
       use: {
         ...devices["Pixel 7"],
         viewport: { width: 390, height: 844 },

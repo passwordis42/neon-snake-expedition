@@ -19,6 +19,13 @@ const LAND = {
   buttonsLeft: 634,
   chrome: [box(8, 8, 236, 53), box(332, 6, 512, 89), box(684, 8, 836, 117), box(336, 339, 508, 384), box(12, 270, 120, 378), box(702, 162, 760, 220), box(634, 236, 692, 294), box(696, 304, 828, 362)],
 };
+const COMPACT = {
+  w: 667,
+  h: 375,
+  buttonsLeft: 557,
+  // 展开小地图的紧凑横屏，左右下角各有一个摇杆。
+  chrome: [box(8, 8, 214, 59), box(253, 6, 414, 83), box(546, 8, 659, 117), box(244, 324, 423, 369), box(10, 248, 123, 361), box(557, 261, 657, 361)],
+};
 type View = typeof PORT;
 const size = (chars: number) => (maxW: number) => {
   const line = Math.floor((maxW - 28) / 12);
@@ -51,6 +58,21 @@ describe("触屏提示落位", () => {
         for (const c of v.chrome) expect(hit(b, c), `${v.w} ${x},${y}`).toBe(false);
       }
       expect(hit(guide.box, toast.box)).toBe(false);
+    }
+  });
+
+  it("紧凑横屏盘踞时，双摇杆与两条提示都能让开护盾", () => {
+    for (const x of [240, COMPACT.w / 2, 427]) {
+      for (const y of [117, 134, 207]) {
+        const keep = [shield(x, y)];
+        const { guide, toast } = lay(COMPACT, keep);
+        for (const b of [guide.box, toast.box]) {
+          // 小屏允许提示贴近护盾，但不能遮住护盾。
+          expect(snakeCost(b, keep), `${x},${y}`).toBeLessThan(keep[0].weight);
+          for (const c of COMPACT.chrome) expect(hit(b, c)).toBe(false);
+        }
+        expect(hit(guide.box, toast.box)).toBe(false);
+      }
     }
   });
 

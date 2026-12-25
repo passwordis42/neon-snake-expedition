@@ -50,7 +50,7 @@ test("鼠标相对蛇头瞄准，转向只跟随键盘，暂停后不会留下�
   expect(await read()).toEqual([null, null, null]);
 });
 
-test("左右半屏同时拖动可越过中线，加速按钮独立，大招特写不夺取摇杆", async ({ page, isMobile, browserName }) => {
+test("左右半屏同时拖动可越过中线，左杆推满自动加速，大招特写不夺取摇杆", async ({ page, isMobile, browserName }) => {
   test.skip(!isMobile || browserName !== "chromium");
   const { width, height } = page.viewportSize()!;
   const cdp = await page.context().newCDPSession(page);
@@ -65,15 +65,15 @@ test("左右半屏同时拖动可越过中线，加速按钮独立，大招特�
   });
   expect(await read()).toEqual({ aim: null, distance: null, move: null, boost: false, live: 0 });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [left, right] });
-  const up = { ...left, y: left.y - 46 }, across = { ...right, x: width * .4 };
+  const up = { ...left, y: left.y - 28 }, across = { ...right, x: width * .4 };
   await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [up, across] });
   const after = await read();
   expect(after.aim).toBeCloseTo(Math.PI);
   expect(after.move).toBeCloseTo(-Math.PI / 2);
   expect(after).toMatchObject({ live: 2, distance: null, boost: false });
-  const b = (await page.locator("#boostBtn").boundingBox())!;
-  const boost = { id: 3, x: b.x + b.width / 2, y: b.y + b.height / 2 };
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [up, across, boost] });
+  await expect(page.locator("#boostBtn, #coilBtn, #skillArc")).toHaveCount(0);
+  const boost = { ...up, y: left.y - 66 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [boost, across] });
   expect(await read()).toEqual({ ...after, boost: true });
   await page.evaluate(() => {
     const g = window.__NS.game, h = g.run!.segs[0];
@@ -101,7 +101,7 @@ test("右半屏点按朝该点开火，松手保持方向，UI 点按不改瞄�
   const tapped = await read();
   expect(tapped[0]).toBeCloseTo(Math.atan2(-44, 76));
   expect(tapped.slice(1)).toEqual([null, false]);
-  await page.locator("#coilBtn").tap();
+  await page.locator("#stick").tap();
   expect(await read()).toEqual(tapped);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [
@@ -112,4 +112,70 @@ test("右半屏点按朝该点开火，松手保持方向，UI 点按不改瞄�
   await expect(page.locator(".combat-stick.live")).toHaveCount(0);
   expect(await read()).toEqual([null, null, false]);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+});
+
+test("两指持续操作，外圈加速，回中蓄力，朝新方向推出冲刺，右手不中断", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const cdp = await page.context().newCDPSession(page);
+  const { width, height } = page.viewportSize()!;
+  const left = { id: 1, x: Math.round(width * .25), y: Math.round(height * .6) };
+  const right = { id: 2, x: Math.round(width * .75), y: Math.round(height * .6) };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [left, right] });
+  const move = async (dx: number, dy: number) => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [
+      { ...left, x: left.x + dx, y: left.y + dy }, { ...right, x: right.x + 48 },
+    ] });
+  };
+  const step = (frames: number) => page.evaluate(n => {
+    const g = window.__NS.game;
+    for (let i = 0; i < n; i++) g.updatePlay(1/60);
+    g.renderHud();
+    return {
+      boost: g.dashHeld, phase: g.coil.s.phase, angle: g.coil.aim, aim: g.manualAim(),
+      x: g.run!.segs[0].x, y: g.run!.segs[0].y, mode: g.input.stickMode,
+    };
+  }, frames);
+  await move(65,0);
+  expect(await step(2)).toMatchObject({ boost:true, phase:"idle", aim:0 });
+  await move(30,0);
+  expect(await step(2)).toMatchObject({ boost:false, phase:"idle", aim:0 });
+  await move(0,0);
+  await step(4);
+  await move(-30,0);
+  expect(await step(12)).toMatchObject({ boost:false, phase:"idle" });
+  await move(0,0);
+  expect(await step(15)).toMatchObject({ boost:false, phase:"gather", aim:0 });
+  await expect(page.locator("#stickStatus")).toHaveText("盘踞蓄力");
+  expect(await step(24)).toMatchObject({ phase:"hold", mode:"coil" });
+  await expect(page.locator("#stickStatus")).toHaveText("推满冲刺");
+  await move(-30,0);
+  const ready = await step(2);
+  expect(Math.abs(ready.angle)).toBeCloseTo(Math.PI);
+  await move(0,-68);
+  const strike = await step(2);
+  expect(strike).toMatchObject({ phase:"strike", boost:false, aim:0 });
+  expect(strike.angle).toBeCloseTo(-Math.PI/2);
+  expect(strike.y).toBeLessThan(ready.y);
+  expect(strike.x).toBeCloseTo(ready.x);
+  await expect(page.locator(".combat-stick.live")).toHaveCount(2);
+  expect((await step(55)).boost).toBe(false);
+  await move(25,0);
+  await move(65,0);
+  expect((await step(2)).boost).toBe(true);
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchEnd", touchPoints:[] });
+  expect(await step(1)).toMatchObject({ boost:false, mode:"idle", aim:0 });
+});
+
+test("盘踞蓄满直接抬手，身体自然展开，不会误冲刺", async ({page, isMobile}) => {
+  test.skip(!isMobile);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchStart",touchPoints:[{id:1,x:150,y:176}]});
+  const step = (frames: number) => page.evaluate(n=>{
+    const g = window.__NS.game;
+    for (let i=0; i<n; i++) g.updatePlay(1/60);
+    return [g.coil.s.phase,!!g.coil.unwind,g.dashHeld];
+  },frames);
+  expect(await step(38)).toEqual(["hold",false,false]);
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+  expect(await step(1)).toEqual(["idle",true,false]);
 });
