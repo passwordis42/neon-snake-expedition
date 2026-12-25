@@ -4,6 +4,7 @@ import { WEAPONS, type WeaponId } from "../config/weapons";
 import { clearSporeIntake } from "./starPlague";
 import { createToastQueue } from "../gameplay/r14";
 import { clamp } from "../gameplay/math";
+import { rangeUrl } from "../gameplay/developerMode";
 import { RangeMeter } from "../gameplay/rangeMeter";
 import { rangeChoices, rangeHtml } from "../ui/weaponRange";
 import { svgIcon, weaponIcon } from "../ui/icons";
@@ -15,13 +16,6 @@ const select = (id: string) => el(id) as HTMLSelectElement;
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 type Point = { x: number; y: number };
 interface Batch { kind: string; count: number; distance: number; at?: Point }
-
-export function rangeUrl(enter: boolean): string {
-  const url = new URL(location.href);
-  if (enter) url.searchParams.set("range", "1");
-  else url.searchParams.delete("range");
-  return url.href;
-}
 
 /** 测试场有独立的页面和战斗时钟。只跑武器、敌人和特效，永远不推进波次或结算。 */
 export class WeaponRange {

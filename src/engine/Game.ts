@@ -81,7 +81,9 @@ import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
 import { fireSuper, scatterCluster, toxicRing } from "./superWeapons";
-import { WeaponRange, rangeUrl } from "./weaponRange";
+import type { WeaponRange } from "./weaponRange";
+import { developerModeEnabled, rangeUrl } from "../gameplay/developerMode";
+import { developerSetting, toggleDeveloperMode } from "../ui/developerMode";
 import { RANGE_TARGET_CAP } from "./rangeTargets";
 import { onIceDeath, guideCluster, drawIceCluster, drawClusterShot, type ClusterFx } from "./iceCluster";
 import { drawStarPlague } from "./starPlague";
@@ -780,10 +782,9 @@ export class Game {
   weather = new WeatherPool(WEATHER.cap);
   aimSmooth: number | null = null;
   registry = new LayeredSpriteRegistry();
-  readonly range = typeof location !== "undefined" && new URLSearchParams(location.search).get("range") === "1"
-    ? new WeaponRange() : null;
-  save = new SaveManager(this.range ? null : undefined);
-  private knownWeapons = arsenalFor(this.save.data);
+  readonly range: WeaponRange | null;
+  save: SaveManager;
+  private knownWeapons: WeaponId[];
   private newWeapons: WeaponId[] = [];
   audio = new AudioBus();
   input = new Input();
@@ -951,6 +952,12 @@ export class Game {
   p2Shock: { x: number; y: number; t: number; max: number } | null = null;
   copyFlashT = 0;
   lastReportText = "";
+
+  constructor(range: WeaponRange | null = null) {
+    this.range = developerModeEnabled() ? range : null;
+    this.save = new SaveManager(this.range ? null : undefined);
+    this.knownWeapons = arsenalFor(this.save.data);
+  }
 
   async boot(): Promise<void> {
     this.audio.setEnabled(this.save.data.sound);
@@ -4960,7 +4967,7 @@ export class Game {
           <button class="start-btn" data-act="start" data-hot="1">${canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
           ${canContinue ? '<button class="alt" data-act="newGame">新游戏</button>' : '<button class="alt" disabled>继续游戏</button>'}
         </div>
-        <button class="alt range-entry" data-act="range">武器测试场</button>
+        ${developerModeEnabled() ? '<button class="alt range-entry" data-act="range">武器测试场</button>' : ""}
         ${endlessOpen ? `<button class="gold endless-btn" data-act="endlessHome">无尽远征</button>` : ""}
         ${this.heatCapsuleHtml()}
         <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
@@ -5543,8 +5550,8 @@ export class Game {
   }
 
   dispatchAct(act: string, arg: string): void {
-    if (act === "range" && this.state === "menu") {
-      location.assign(rangeUrl(true));
+    if (act === "range") {
+      if (this.state === "menu" && developerModeEnabled()) location.assign(rangeUrl(true));
       return;
     }
     if (act === "char") {
@@ -5621,6 +5628,7 @@ export class Game {
       this.showAchievements();
     } else if (act === "claimAchs") this.claimAchievements();
     else if (act === "settings") this.showSettings(this.state === "pause" ? "pause" : "menu");
+    else if (act === "setDeveloper") toggleDeveloperMode();
     else if (act === "setVol") {
       this.settings.volume = Math.max(0, Math.min(1, Number(arg) / 100));
       this.applySettings();
@@ -7641,13 +7649,14 @@ export class Game {
     $("overlay").innerHTML = `<div class="panel evo-panel settings-panel"><div class="evo-sticky"><h2>设置</h2><button class="alt evo-back" data-act="settingsBack">返回<span class="kbd-hint">（Esc）</span></button></div>
       <div class="set-row"><span>音量 ${Math.round(this.settings.volume * 100)}</span><button class="${vol === 40 ? "set-on" : "set-off"}" data-act="setVol" data-arg="40">低</button><button class="${vol === 85 ? "set-on" : "set-off"}" data-act="setVol" data-arg="85">标准</button><button class="${vol === 100 ? "set-on" : "set-off"}" data-act="setVol" data-arg="100">高</button></div>
       <div class="set-row"><span>背景音乐</span><button class="${this.settings.bgm ? "set-on" : "set-off"}" data-act="setBgm">${this.settings.bgm ? "开启" : "关闭"}</button></div>
-      <div class="set-row"><span>画质${this.settings.quality === "auto" ? `（当前${QUALITY_NAME[this.quality.level]}）` : ""}</span>${(["auto", "high", "medium", "low"] as const).map((q) => `<button class="${this.settings.quality === q ? "set-on" : "set-off"}" data-act="setQuality" data-arg="${q}">${QUALITY_NAME[q]}</button>`).join("")}</div>
+      <div class="set-row set-quality"><span>画质${this.settings.quality === "auto" ? `（当前${QUALITY_NAME[this.quality.level]}）` : ""}</span>${(["auto", "high", "medium", "low"] as const).map((q) => `<button class="${this.settings.quality === q ? "set-on" : "set-off"}" data-act="setQuality" data-arg="${q}">${QUALITY_NAME[q]}</button>`).join("")}</div>
       <div class="set-row"><span>屏幕震动</span><button class="${this.settings.shake === "off" ? "set-on" : "set-off"}" data-act="setShake" data-arg="off">关闭</button><button class="${this.settings.shake === "gentle" ? "set-on" : "set-off"}" data-act="setShake" data-arg="gentle">轻柔</button><button class="${this.settings.shake === "standard" ? "set-on" : "set-off"}" data-act="setShake" data-arg="standard">标准</button></div>
       <div class="set-row"><span>顿帧 Hitstop</span><button class="${this.settings.hitstop ? "set-on" : "set-off"}" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>转向手感</span><button class="${this.settings.turnFeel !== "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="standard">标准平滑</button><button class="${this.settings.turnFeel === "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="agile">敏捷响应</button></div>
       <div class="sub turn-feel-hint">${TURN_FEEL_HINT}</div>
       <div class="set-row"><span>减弱动态效果</span><button class="${this.settings.reduceMotion ? "set-on" : "set-off"}" data-act="setMotion">${this.settings.reduceMotion ? "开启" : "关闭"}</button></div>
+      ${developerSetting()}
       ${this.ctrlHelpHtml()}
     </div>`;
   }
