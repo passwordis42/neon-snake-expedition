@@ -144,10 +144,10 @@ export class Quality {
     return Math.max(0.5, Math.min(p.maxRes, dpr * p.resScale));
   }
 
-  sample(ms: number): boolean {
+  sample(ms: number, remember = true): boolean {
     if (this.setting !== "auto" || !this.governor.sample(ms)) return false;
     try {
-      localStorage.setItem(AUTO_KEY, this.governor.level);
+      if (remember) localStorage.setItem(AUTO_KEY, this.governor.level);
     } catch {
       /* 隐私模式下不记忆 */
     }

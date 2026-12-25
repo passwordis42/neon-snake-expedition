@@ -5,14 +5,15 @@ import { defaultSave, SAVE_KEY_V2, SAVE_KEY_V3, loadAndMigrate, persistSave, typ
 export class SaveManager {
   data: SaveData;
 
-  constructor(storage: Storage = localStorage) {
+  // null 用于独立测试场。只创建新的内存角色，连迁移和断点读取都不访问正式存档。
+  constructor(storage: Storage | null = localStorage) {
     this.storage = storage;
-    this.data = loadAndMigrate(storage);
+    this.data = storage ? loadAndMigrate(storage) : defaultSave();
     const legacy = this.resume()?.run;
     if (legacy && importLegacyChips(this.data, legacy)) this.persist();
   }
 
-  private storage: Storage;
+  private readonly storage: Storage | null;
 
   get hasProgress(): boolean {
     const d = this.data;
@@ -22,15 +23,16 @@ export class SaveManager {
       Object.values(d.achievements).some(a => a.unlocked || a.progress));
   }
 
-  resume() { return readCheckpoint(this.storage, this.data); }
+  resume() { return this.storage ? readCheckpoint(this.storage, this.data) : null; }
 
-  checkpoint(point: Checkpoint) { return writeCheckpoint(this.storage, point); }
+  checkpoint(point: Checkpoint) { return this.storage ? writeCheckpoint(this.storage, point) : false; }
 
   finishRun() {
-    try { this.storage.removeItem(RESUME_KEY); } catch { /* 禁用本地存储仍可结算 */ }
+    try { this.storage?.removeItem(RESUME_KEY); } catch { /* 禁用本地存储仍可结算 */ }
   }
 
   resetProgress(): boolean {
+    if (!this.storage) return false;
     const fresh = defaultSave();
     fresh.sound = this.data.sound;
     try {
@@ -47,6 +49,6 @@ export class SaveManager {
   }
 
   persist(): void {
-    persistSave(this.storage, this.data);
+    if (this.storage) persistSave(this.storage, this.data);
   }
 }
