@@ -9,12 +9,12 @@ export interface Pose { x: number; y: number; angle: number }
 const tailId = { neon: "neon", ember: "lava", volt: "thunder", frost: "frost", midas: "gold" };
 
 /** 以相邻两节的间距为单位，复用战场的机体、炮塔轴座和推进器。 */
-export function snakeArt(g: Game) {
-  const { char, segs } = g.run!;
+export function snakeArt(g: Game, segs: readonly (Pick<Seg, "kind"> & Partial<Seg>)[] = g.run!.segs) {
+  const char = g.run?.char ?? g.save.data.char;
   const color = SNAKES[char].color;
   const joint = g.registry.image("segments/seg_joint");
   const thruster = g.registry.image("segments/tail_" + tailId[char]) || g.registry.image("segments/tail_thruster");
-  const parts = segs.map((s: Seg) => {
+  const parts = segs.map(s => {
     const kind = s.kind === "support" ? "normal" : s.kind;
     const plate = kind === "head"
       ? g.registry.image("heads/" + char) || drawHead(char)

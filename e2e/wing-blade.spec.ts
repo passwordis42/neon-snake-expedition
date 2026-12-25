@@ -51,7 +51,7 @@ test("近防以蛇头为中心按半秒扫描，离线停用、空扫不蓄积�
   });
 });
 
-test("八方刃阵增加真实护身碰撞，外放仍六刃，范围升级同步扩大环径", async ({ page }) => {
+test("八方刃阵外放六刃，范围加宽单刃而射程扩大环径", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
     const h = r.segs[0], s = r.segs.find(seg => seg.weaponId)!;
@@ -68,10 +68,16 @@ test("八方刃阵增加真实护身碰撞，外放仍六刃，范围升级同�
     s.superTrait = "blade_extra";
     const expanded = ring();
     g.fireWeapon(s, index, { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 });
+    target.x = s.x + 196;
+    target.hp = target.maxHp;
+    g.bladeClock.clear();
+    const edge = ring();
+    r.perks.allArea = 100;
+    const wide = ring();
     r.perks.allRange = 25;
-    return { basic, expanded, outgoing: g.bullets.length, boosted: ring().slice(0, 2) };
+    return { basic, expanded, edge, wide, outgoing: g.bullets.length, boosted: ring().slice(0, 2) };
   });
-  expect(result).toEqual({ basic: [6, 132, false], expanded: [8, 168, true], outgoing: 6, boosted: [8, 210] });
+  expect(result).toEqual({ basic: [6, 132, false], expanded: [8, 168, true], edge: [8, 168, false], wide: [8, 168, true], outgoing: 6, boosted: [8, 210] });
 });
 
 test("十种千刃与母舰特性在普通和减弱动态模式下都有对应的实战特效", async ({ page }) => {

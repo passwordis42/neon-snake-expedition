@@ -22,7 +22,7 @@ export function fireStorm(g: Game, s: Seg, range: number, dmg: number) {
     const dx = -Math.sin(aim) * side * 7, dy = Math.cos(aim) * side * 7;
     const a = aim + side * spread;
     g.spawnBullet(x + dx, y + dy, a, {
-      src: "stormgun", superTrait: trait, dmg, spd: 800, r: 6, alpha: 1, life: range / 800,
+      src: "stormgun", superTrait: trait, dmg, spd: 800, r: 6 * g.globalArea(), alpha: 1, life: range / 800,
       color: heat >= 0.75 ? "#ff8743" : heat >= 0.5 ? "#ffe05d" : "#c8fbff",
       pierce: 1, arc: trait === "storm_chain" ? 4 : 2, bounce: trait === "storm_bounce" ? 1 : 0,
       split: trait === "storm_split" ? 2 : 0,
@@ -40,7 +40,7 @@ export function stormImpact(g: Game, b: Shot, target?: Enemy) {
   const { x, y, superTrait } = b;
   const angle = Math.atan2(b.vy, b.vx);
   if (superTrait === "storm_burst") {
-    const size = 136 * g.globalRange();
+    const size = 136 * g.globalArea();
     g.fxs.emit("coilCorona","over",x,y,{rot:angle, w0:48, w1:size, life:0.34, color:0xffa837});
     g.fxs.emit("coilFuse","over",x,y,{w0:32, w1:size*0.68, life:0.35, delay:0.035, color:0xffcf50});
   } else if (superTrait === "storm_split") {

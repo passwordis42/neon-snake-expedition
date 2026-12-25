@@ -1,4 +1,4 @@
-/** 17 种基础武器，8 组三件同协与超级武器。站位和邻接独立结算。 */
+/** 20 种基础武器，9 组三件同协与超级武器。站位和邻接独立结算。 */
 
 export type WeaponSchool = "kinetic" | "melee" | "pierce" | "element" | "blast";
 
@@ -20,7 +20,8 @@ export type WeaponFx =
 
 export type WeaponTag = WeaponSchool;
 
-export type AircraftId = "kestrel" | "harrier" | "kite" | "carrier";
+export type StrikerId = "swift" | "sawwing" | "maul" | "valkyrie";
+export type AircraftId = StrikerId | "kestrel" | "harrier" | "kite" | "carrier";
 export type WeaponId =
   | AircraftId
   | "blaster"
@@ -80,6 +81,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   poison: { id: "poison", name: "剧毒瓶", tag: "element", school: "element", fx: "poison", dmg: 18, cd: 1.55, range: 310, desc: "投掷后留持续毒区", color: "#9dff4a" },
   plasma: { id: "plasma", name: "等离子球", tag: "kinetic", school: "kinetic", fx: "plasma", dmg: 34, cd: 1.75, range: 400, desc: "慢速巨型能量球持续碾压", color: "#e070ff" },
   shockwave: { id: "shockwave", name: "震荡波", tag: "blast", school: "blast", fx: "shock", dmg: 34, cd: 1.9, range: 115, desc: "以本节为中心，击退周围敌人", color: "#ffe27a", melee: true },
+  swift: { id: "swift", name: "燕刃突击机", tag: "melee", school: "melee", fx: "orbit", dmg: 13, cd: 0.67, range: 360, desc: "追敌后持刀掠过，沿突进路径切割", color: "#4cffe1", airborne: true, melee: true },
+  sawwing: { id: "sawwing", name: "轮锯猎机", tag: "melee", school: "melee", fx: "orbit", dmg: 5, cd: 0.24, range: 310, desc: "双轮锯贴身环绕，持续切割近敌", color: "#ffb738", airborne: true, melee: true },
+  maul: { id: "maul", name: "破城锤机", tag: "melee", school: "melee", fx: "shock", dmg: 31, cd: 1.42, range: 340, desc: "飞抵敌阵，重锤下砸震击周围敌人", color: "#b49aff", airborne: true, melee: true },
+  valkyrie: { id: "valkyrie", name: "御刃天枢", tag: "melee", school: "melee", fx: "orbit", dmg: 185, cd: 0.72, range: 450, desc: "复制当前尾武飞行斩击，甩尾时同步追击", color: "#ffdc60", airborne: true, evo: true, melee: true },
   kestrel: { id: "kestrel", name: "隼翼截击机", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 7, cd: 0.58, range: 390, desc: "自主追敌免伤 · 双管机炮平行齐射", color: "#55f5ce", airborne: true },
   harrier: { id: "harrier", name: "鹞式轰炸机", tag: "blast", school: "blast", fx: "blast", dmg: 34, cd: 1.4, range: 420, desc: "自主追敌免伤 · 锁定地面延迟空袭", color: "#ffc359", airborne: true },
   kite: { id: "kite", name: "风筝电磁机", tag: "element", school: "element", fx: "lightning", dmg: 12, cd: 1, range: 335, desc: "自主追敌免伤 · 电磁脉冲连跳两次", color: "#9bafff", airborne: true },
@@ -104,7 +109,7 @@ export function weaponSchool(id: WeaponId): WeaponSchool {
 export const BASE_WEAPON_IDS: WeaponId[] = [
   "blaster", "shotgun", "laser", "missile", "tesla", "flamer", "frost",
   "blade", "mine", "sniper", "boomerang", "poison", "plasma", "shockwave",
-  "kestrel", "harrier", "kite",
+  "kestrel", "harrier", "kite", "swift", "sawwing", "maul",
 ];
 
 /** a 为获得同协改造的主武器，也是合体后保留的位置。 */
@@ -128,6 +133,7 @@ export const EVOS: Evolution[] = [
   { a: "sniper", b: "plasma", c: "laser", to: "starbreaker", name: "磁轨伴星", effect: "狙击弹后方跟随一颗贯穿等离子球" },
   { a: "shockwave", b: "poison", c: "mine", to: "plague", name: "腐蚀震波", effect: "震荡波变成毒环，命中后持续侵蚀 3 秒" },
   { a: "kestrel", b: "harrier", c: "kite", to: "carrier", name: "空中编队", effect: "截击机的双管炮弹携带电弧，命中后跳向另一名敌人" },
+  { a: "swift", b: "sawwing", c: "maul", to: "valkyrie", name: "凌空斩阵", effect: "燕刃突击机追加一道反向斩击，造成 65% 伤害" },
 ];
 
 export function ingredients(ev: Evolution): WeaponId[] {
@@ -195,6 +201,8 @@ export function weaponDps(id: WeaponId, lv = 1): number {
       return (dmg * 1.48) / cd;
     case "shockwave":
       return (dmg * 1.55) / cd;
+    case "valkyrie": return dmg * 1.65 / cd;
+    case "maul": return dmg * 1.4 / cd;
     case "carrier":
       return (dmg * 6) / cd;
     case "kestrel":

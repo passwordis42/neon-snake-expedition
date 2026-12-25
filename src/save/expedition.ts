@@ -9,6 +9,7 @@ import { WEAPONS, BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { SUPPORT_IDS } from "../gameplay/support";
 import { arsenalFor, STARTERS } from "../gameplay/arsenal";
 import { superTraits } from "../gameplay/superTraits";
+import { hasRange } from "../gameplay/weaponArea";
 import { normalizeBody } from "../gameplay/bodyCapacity";
 import type { SaveData } from "./migrate";
 
@@ -27,7 +28,7 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
   const { run } = point;
   if (run.daily || run.segs[0]?.hp <= 0) return true;
   try {
-    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: 2, run: { ...run, shopUndo: null, triads: [] } }));
+    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: 3, run: { ...run, shopUndo: null, triads: [] } }));
     return true;
   } catch { return false; }
 }
@@ -35,7 +36,7 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
 export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | null {
   try {
     const data = JSON.parse(storage.getItem(RESUME_KEY) || "null");
-    if (![1, 2].includes(data?.version) || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
+    if (![1, 2, 3].includes(data?.version) || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
     const { run: r, routes, discoveries } = data as Checkpoint;
     // 进行中的远征使用出发时的武器清单，旧档第一次恢复时建立快照。
     const permanent = arsenalFor(save);
@@ -61,6 +62,8 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
         && (s.kind !== "weapon" && s.kind !== "ultimate" || s.weaponId)
         && (!s.weaponId || Object.hasOwn(WEAPONS, s.weaponId))
         && (s.mods === undefined || ([s.mods.damage, s.mods.rate, s.mods.range].every(x => Number.isFinite(x) && x >= 0)
+          && (s.mods.area === undefined || (Number.isFinite(s.mods.area) && s.mods.area >= 0))
+          && (s.mods.special === undefined || [0, 1, 2].includes(s.mods.special))
           && (s.mods.variant === undefined || s.mods.variant === 3 || s.mods.variant === 4))))
       && (r.chipBag === undefined || (r.chipBag && typeof r.chipBag === "object" && !Array.isArray(r.chipBag)
         && Object.entries(r.chipBag).every(([id, tier]) => Object.hasOwn(CHIPS,id) && Number.isInteger(tier) && tier >= 0 && tier <= 3)))
@@ -72,6 +75,14 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       && [r.pendingBranches,r.shopLocked,r.bountyDone].every(Array.isArray)
       && r.perks && r.dmgByWeapon && r.chipPulse;
     if (!valid) return null;
+    // 旧版 range 同时影响距离与范围。只在读旧档时拆分，不让新射程卡重复增加范围。
+    if (data.version < 3) {
+      if (r.perks.allRange) r.perks.allArea ??= r.perks.allRange;
+      for (const s of r.segs) if (s.weaponId && s.mods?.range) {
+        s.mods.area ??= s.mods.range;
+        if (!hasRange(s.weaponId)) s.mods.range = 0;
+      }
+    }
     // 老版商店出现在裂隙回程之后。此时不能再把玩家送进一次裂隙。
     if (r.route === "rift_zone") {
       if (!r.pendingRift || !RIFT_POCKETS.includes(r.pendingRift)) {

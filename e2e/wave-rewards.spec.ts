@@ -150,7 +150,7 @@ test("首领清场卡令第三把武器达标，当场合体先选特性，手�
   await expect(page.locator(".map-flight")).toHaveCount(0);
 });
 
-test("诅咒深渊击杀后发特性，回到原战斗或直接开战，超时不发特性",async ({page})=>{
+test("诅咒深渊击杀后发特性，回到原战斗或直接开战，增援结束不强制退出",async ({page})=>{
   const out = await page.evaluate(()=>{
     const g = window.__NS.game;
     function trip(source: "combat"|"wave", win: boolean) {
@@ -163,10 +163,17 @@ test("诅咒深渊击杀后发特性，回到原战斗或直接开战，超时�
       g.enterPocket("cursed", source);
       g.flight.skip();
       g.skipBossCutin();
-      if (win) g.killEnemy(g.enemies.find(e=>e.boss)!);
-      g.exitPocket();
+      if (!win) {
+        g.updatePocket(45);
+        g.updatePocket(30);
+        g.exitPocket();
+        return [g.phase, g.pocket?.type, g.enemies.some(e => e.boss && !e.dead), !!r.reward, g.flight.active];
+      }
+      g.killEnemy(g.enemies.find(e=>e.boss)!);
+      g.updatePocket(0);
+      g.updatePocket(5);
       g.flight.skip();
-      if (win) g.dispatchAct("lvSkip","");
+      g.dispatchAct("lvSkip","");
       const point = g.save.resume()!;
       const offered = document.querySelector<HTMLDivElement>(".trait-panel .lv-card")?.dataset.key;
       if (point.stage === "trait") g.startRun(point);
@@ -175,7 +182,7 @@ test("诅咒深渊击杀后发特性，回到原战斗或直接开战，超时�
     }
     return [trip("combat",true), trip("wave",true), trip("combat",false)];
   });
-  expect(out).toEqual([["wave",true,"fight","play",2,0,true,"wave"], ["trait",true,"fight","play",2,0,true,"wave"],["wave",false,"fight","play",2,0,true,"wave"]]);
+  expect(out).toEqual([["wave",true,"fight","play",2,0,true,"wave"], ["trait",true,"fight","play",2,0,true,"wave"],["cleanup","cursed",true,false,false]]);
 });
 
 test("第四张升级卡可以键选，长按数字不会代选下一张", async ({page})=>{

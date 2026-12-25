@@ -131,7 +131,7 @@
 
 .shop-footer button:disabled { color: var(--text-3); opacity: .62; cursor: default; }
 
-/* 两类商品共享货架。切换时锁定和武器限购记录保持不变。 */
+/* 三类商品共享货架。切换时锁定和武器限购记录保持不变。 */
 .stock-switch {
   display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
   margin: 0 0 10px; border-bottom: 1px solid var(--line);
@@ -173,6 +173,6 @@
   .unit-offers { grid-template-columns: 1fr; }
   .stock-switch button { flex: 1; min-height: 40px; }
   .stock-switch .stock-limit { width: 100%; margin: 2px 0 4px; }
-  .station-support .shop-footer { display: grid; grid-template-columns: auto auto 1fr; }
-  .station-support .shop-footer button { padding-inline: 6px; letter-spacing: 0; }
+  .station-tail .shop-footer, .station-support .shop-footer { display: grid; grid-template-columns: auto auto 1fr; }
+  .station-tail .shop-footer button, .station-support .shop-footer button { padding-inline: 6px; letter-spacing: 0; }
 }

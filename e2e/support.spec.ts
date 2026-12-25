@@ -259,7 +259,7 @@ test("经验块合并播音，箱子、选卡和返回各有独立样本，静�
       audio.travel();
       const voiced = offsets.length;
       audio.setEnabled(false);
-      audio.experience(true);
+      audio.weaponCrate();
       audio.interact("lv");
       return { count: offsets.length, distinct: new Set(offsets).size, voiced };
     } finally { AudioBufferSourceNode.prototype.start = start; }

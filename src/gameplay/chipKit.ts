@@ -80,7 +80,7 @@ export const BUILD_LINKS = {
   heat_core: ["flamer", "dragon"],
   arc_core: ["kite", "carrier", "tesla", "stormgun"],
   kinetic_core: ["kestrel", "carrier", "blaster", "shotgun", "sniper", "stormgun", "starbreaker"],
-  edge_core: ["blade", "boomerang", "thousand"],
+  edge_core: ["blade", "boomerang", "thousand", "swift", "sawwing", "maul", "valkyrie"],
 } satisfies Partial<Record<ChipId, WeaponId[]>>;
 
 export function linksWeapon(id: ChipId, weapon?: string | null): boolean {

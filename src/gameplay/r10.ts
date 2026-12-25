@@ -3,6 +3,8 @@ import { superTraits } from "./superTraits";
 
 import { ARENA } from "../config/movement";
 import { modSummary, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
+import { areaLabel, areaSize, hasRange } from "./weaponArea";
+import { signature } from "./signature";
 import { branchesFor } from "../config/branches";
 import { CHIPS, CHIP_GROUPS, type ChipId } from "../config/chips";
 import { RARITY } from "../config/perks";
@@ -399,6 +401,7 @@ export function inspectWeaponCard(input: WeaponDetail) {
   tuning.dmg *= 1 + (input.perks?.allDamage || 0) / 100;
   tuning.cd /= 1 + (input.perks?.allRate || 0) / 100;
   tuning.rangeMul *= 1 + (input.perks?.allRange || 0) / 100;
+  tuning.aoeMul *= 1 + (input.perks?.allArea || 0) / 100;
   const trait = superTraits(id).find(t => t.id === input.superTrait);
   const active = [
     w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 击败首领可选一次特性") : modSummary({ weaponId: id, mods }),
@@ -408,7 +411,8 @@ export function inspectWeaponCard(input: WeaponDetail) {
   return {
     name: w.name,
     dps: (weaponDps(id, lv) * tuning.dmg / tuning.cd).toFixed(1),
-    range: String(Math.round((id === "mine" ? 70 : w.range) * tuning.rangeMul)),
+    range: hasRange(id) ? String(Math.round(w.range * tuning.rangeMul)) : "0",
+    area: areaSize(id, tuning.aoeMul),
     school: SCHOOL_NAME[weaponSchool(id)],
     variant: variantName(id),
     active: active || "尚未强化",
@@ -424,6 +428,8 @@ export function inspectChipCard(id: ChipId): { name: string; group: string; desc
 export function inspectWeaponHtml(input: WeaponDetail): string {
   const card = inspectWeaponCard(input);
   const ev = EVOS.find((e) => e.to === input.id);
+  const rank = input.mods?.special || 0;
+  const spec = signature(input.id, rank || 1);
   const details = ev
     ? `<div>合体配方 · ${ingredients(ev).map((id) => WEAPONS[id].name).join(" + ")}</div>`
     : input.mods?.variant
@@ -433,8 +439,9 @@ export function inspectWeaponHtml(input: WeaponDetail): string {
     <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查"}</div>
     <b>${card.name}${ev ? "" : " · Lv" + (input.lv ?? 1)}</b>
     <div>${WEAPONS[input.id].desc}</div>
-    <div>预估 DPS ${card.dps} · ${input.id === "mine" ? "爆炸半径" : "射程"} ${card.range}</div>
+    <div>预估 DPS ${card.dps} · ${hasRange(input.id) ? "射程 " + card.range : input.id === "mine" ? "尾部布雷" : "原地释放"} · ${areaLabel(input.id)} ${card.area}</div>
     <div>羁绊 ${card.school}</div>
+    ${ev ? "" : `<div>${rank ? "专属效果" : "可选专属 · " + spec.name} · ${spec.desc}</div>`}
     <div>${card.active}</div>${details}
   </div>`;
 }

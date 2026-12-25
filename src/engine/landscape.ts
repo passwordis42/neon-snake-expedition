@@ -70,7 +70,8 @@ export class LandscapeMode {
   /** 方向暂挂不修改 play / pause 等原状态，也不提交合体或跳过地图转场。 */
   sync(g: Game): boolean {
     const animation = g.flight.active || g.assembly.active;
-    const block = !!g.run && (g.state === "play" || g.state === "cutin" || animation || !!g.range) && portrait(g);
+    const onField = !!g.run && (g.state === "play" || g.state === "cutin" || animation || !!g.range);
+    const block = (onField || g.touchTutorial.active) && portrait(g);
     if (block !== this.blocked) {
       this.blocked = block;
       g.clearCombatInput();
@@ -156,10 +157,15 @@ export class LandscapeMode {
         <p id="landscape-note">计时已暂停，转到横屏自动继续。</p>
         <p class="landscape-hint" aria-live="polite"></p>
         <button type="button" class="landscape-auto"></button>
-        <button type="button" class="alt">${g.range ? "退出测试场" : g.run?.daily ? "退出每日挑战" : "返回机库"}</button>
+        <button type="button" class="alt">${g.touchTutorial.practice ? "返回设置" : g.range ? "退出测试场" : g.run?.daily ? "退出每日挑战" : "返回机库"}</button>
       </div>`;
     dialog.querySelector<HTMLButtonElement>(".landscape-auto")!.onclick = () => void this.request(g);
     dialog.querySelector<HTMLButtonElement>(".alt")!.onclick = () => {
+      if (g.touchTutorial.practice) {
+        g.touchTutorial.close();
+        this.release();
+        return;
+      }
       if (!g.range) return g.showMenu();
       this.release();
       document.getElementById("rangeExit")?.click();

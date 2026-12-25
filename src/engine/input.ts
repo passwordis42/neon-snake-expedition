@@ -143,15 +143,27 @@ export class Input {
       this.mouseAim = true;
       this.touchAim = null;
     };
+    // 蓄力时拖出画布也保持瞄准，避免浏览器把拖动识别成框选或拖图。
+    let mouseId: number | null = null;
+    const cancelDrag = (e: Event) => { if (enabled() || mouseId !== null) e.preventDefault(); };
+    target.addEventListener("dragstart", cancelDrag);
+    target.addEventListener("selectstart", cancelDrag);
+    target.addEventListener("mousedown", cancelDrag);
     target.addEventListener("pointermove", aim);
     target.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "mouse" || e.button !== 0 || !enabled()) return;
+      e.preventDefault();
+      mouseId = e.pointerId;
+      if (e.isTrusted && (e.buttons & 1)) target.setPointerCapture(e.pointerId);
       aim(e);
       this.coil("pointer");
     });
     const release = (e: PointerEvent) => {
-      if (e.pointerType === "mouse" && this.coilBy === "pointer") this.coiling = false;
+      if (e.pointerType !== "mouse" || e.pointerId !== mouseId) return;
+      mouseId = null;
+      if (this.coilBy === "pointer") this.coiling = false;
     };
+    target.addEventListener("lostpointercapture", release);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     target.addEventListener("contextmenu", (e) => e.preventDefault());

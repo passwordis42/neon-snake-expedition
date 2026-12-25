@@ -25,11 +25,11 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("解锁全部基础武器后图鉴展示八套配方与前后效果", async ({ page }) => {
+test("解锁全部基础武器后图鉴展示九套配方与前后效果", async ({ page }) => {
   await page.evaluate(() => window.__NS.game.togglePause());
   await page.locator('.pause-panel [data-act="codex"]').click();
   await page.locator('[data-act="codexTab"][data-arg="triads"]').click();
-  await expect(page.locator(".codex-card")).toHaveCount(8);
+  await expect(page.locator(".codex-card")).toHaveCount(9);
   for (const ev of EVOS) {
     const card = page.locator(`.codex-card:has([data-weapon="${ev.to}"])`);
     await expect(card).toContainText(ev.effect);
@@ -121,7 +121,7 @@ test("九级材料不能合体，出售后取消同协，补给站合体后不�
   expect(await page.evaluate(() => window.__NS.game.save.data.evos.stormgun)).toBe(true);
 });
 
-test("八组同协和超级武器均有独立战斗效果", async ({ page }) => {
+test("九组同协和超级武器均有独立战斗效果", async ({ page }) => {
   for (const ev of EVOS) {
     const result = await page.evaluate((ev) => {
       const g = window.__NS.game;
@@ -142,7 +142,7 @@ test("八组同协和超级武器均有独立战斗效果", async ({ page }) => 
         g.bullets = [];
         g.zones = [];
         const enemy = g.spawnEnemy("grunt")!;
-        const distance = ev.to === "thousand" ? 195 : 90;
+        const distance = ev.to === "thousand" ? 195 : ev.to === "valkyrie" ? 60 : 90;
         Object.assign(enemy, { x: s.x + distance, y: s.y, hp: 100000, maxHp: 100000, r: 24, armT: 0 });
         const other = g.spawnEnemy("grunt")!;
         Object.assign(other, { x: s.x + distance, y: s.y + 120, hp: 100000, maxHp: 100000, armT: 0 });
@@ -200,6 +200,10 @@ test("八组同协和超级武器均有独立战斗效果", async ({ page }) => 
         expect(a.bullets.some((v) => v.orb)).toBe(true);
         expect(b.bullets).toHaveLength(0);
         expect(b.jump).toBeGreaterThan(0);
+        break;
+      case "valkyrie":
+        expect(a.hit).toBeGreaterThan(0);
+        expect(b.bullets).toHaveLength(0);
         break;
       case "carrier":
         expect(a.bullets.map(v => v.arc)).toEqual([1, 1]);

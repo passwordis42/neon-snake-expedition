@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
+import { learnedControls } from "./learned-controls";
+
+test.beforeEach(learnedControls);
 
 declare global {
   interface Window {

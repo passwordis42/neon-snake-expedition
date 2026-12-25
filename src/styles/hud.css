@@ -198,7 +198,10 @@
 
 /* 触屏 */
 #touch { z-index: var(--z-touch); pointer-events: none; }
-#stage, #stage canvas { touch-action: none; }
+#stage, #stage canvas {
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-user-drag: none; -webkit-touch-callout: none;
+}
 /* 控件的停靠位参与安全区计算。拖动时只平移内部圆环，避免相机跟着手指偏移。 */
 .combat-stick {
   --accent: var(--acid);

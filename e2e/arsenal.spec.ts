@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("新档只展示三种武器和一套可达成配方，换蛇、试用、货架锁定和旧箱子均无法越过进度", async ({ page }) => {
-  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/17 + 0/8");
+  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/20 + 0/9");
   await page.locator('.menu-actions [data-act="codex"]').click();
   await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("击败第 1 章首领");
   await page.locator(".arsenal-goals summary").click();
@@ -59,10 +59,12 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
   });
   expect(result.start).toEqual(["blaster"]);
   expect(result.gold).toBe(500);
-  expect(result.xp).toBeGreaterThan(0);
+  expect(result.xp).toBe(0);
   expect(result.details).toBe("");
   expect(result.offers).toEqual(["blaster", "shotgun", "tesla"]);
-  expect(result.weapons).toEqual(result.start);
+  expect(result.weapons).toHaveLength(2);
+  expect(result.weapons).toContain("blaster");
+  expect(result.weapons.every(id => result.offers.includes(id))).toBe(true);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
   await expect(page.locator(".shop-panel")).not.toContainText("激光炮");
 });

@@ -125,10 +125,12 @@ test("蛇节满载时空投折为金币，保留原有武器和辅助装备", as
     g.startLiveEvent("orbital_drop");
     Object.assign(r.segs[0],{x:g.liveEvent!.x,y:g.liveEvent!.y});
     g.updateR4(4);
-    return [r.gold-gold, r.segs.length, before, modules()];
+    const gun = r.segs.find(s => s.weaponId)!;
+    g.updatePickups(0);
+    return [r.gold-gold, r.segs.length, before, modules(), gun.weaponLv, r.xp];
   });
   const expected = ["head","blaster","medic","field","relay"];
-  expect(result).toEqual([18,5,expected,expected]);
+  expect(result).toEqual([18,5,expected,expected,2,0]);
 });
 
 test("熔核霸王的尾迹按时间结算，离开熔岩不再加伤，重新出发无残留",async ({page})=>{
