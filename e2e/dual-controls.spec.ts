@@ -84,10 +84,45 @@ test("左右半屏同时拖动可越过中线，左杆推满自动加速，大�
     g.updatePlay(1 / 60);
     g.syncTouchChrome();
   });
+  await expect(page.locator("#cutinBanner")).toBeHidden();
+  await page.keyboard.press("KeyQ");
   await expect(page.locator("#cutinBanner")).toBeVisible();
   expect(await read()).toEqual({ ...after, boost: true });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   expect(await read()).toEqual({ ...after, boost: false, move: null, live: 0 });
+});
+
+test("移动中用第二触点放大招，划过大招键不会误触", async ({ page, isMobile, browserName }) => {
+  test.skip(!isMobile || browserName !== "chromium");
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.ult = 100;
+    g.renderHud();
+  });
+  const btn = page.locator("#ultBtn");
+  await expect(btn).toBeEnabled();
+  const box = (await btn.boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  const cdp = await page.context().newCDPSession(page);
+  const button = { id:2, x:box.x + box.width/2, y:box.y + box.height/2 };
+  const left = { id:1, x:width*.22, y:height*.55 };
+  const right = { id:2, x:width*.77, y:height*.5 };
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchStart", touchPoints:[right] });
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchMove", touchPoints:[button] });
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchEnd", touchPoints:[] });
+  await expect(page.locator("#cutinBanner")).toBeHidden();
+  const aim = () => page.evaluate(() => window.__NS.game.manualAim());
+  const before = await aim();
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchStart", touchPoints:[left] });
+  const moved = { ...left, y:left.y-40 };
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchMove", touchPoints:[moved] });
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchStart", touchPoints:[moved,button] });
+  await expect(page.locator("#stick.live")).toBeVisible();
+  await expect(page.locator("#aimStick.live")).toHaveCount(0);
+  await cdp.send("Input.dispatchTouchEvent", { type:"touchEnd", touchPoints:[] });
+  await expect(page.locator("#cutinBanner")).toBeVisible();
+  expect(await aim()).toBe(before);
+  expect(await page.evaluate(() => window.__NS.game.run!.ult)).toBe(0);
 });
 
 test("右半屏点按朝该点开火，松手保持方向，UI 点按不改瞄准，暂停清除双杆", async ({ page, isMobile, browserName }) => {

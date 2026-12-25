@@ -55,7 +55,6 @@ export const MEDIC = {
 
 export const SKILLS = {
   buffer: 0.1,
-  autoUltRadius: 600,
 } as const;
 
 export const BOSS_P2 = {

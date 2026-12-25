@@ -30,6 +30,51 @@
 .hud-dash.running .bar.energy > i { background: var(--acid); }
 .bar.ult > i { background: var(--acid); }
 .hud-ult.full .hud-label { color: var(--acid); }
+/* 桌面紧挨盘踞、加速键。触屏停在右杆外沿，蓄能环随角色大招进度填充。 */
+#ultBtn {
+  --size:74px; --charge:0%; --face:#101724ed; --rim:var(--acid);
+  position:absolute; right:178px; bottom:20px; width:var(--size); height:var(--size);
+  margin:0; padding:0; border:0; touch-action:none; -webkit-touch-callout:none;
+  display:grid; align-content:center; justify-items:center; gap:2px;
+  clip-path:polygon(24% 0,76% 0,100% 24%,100% 76%,76% 100%,24% 100%,0 76%,0 24%);
+  background:conic-gradient(var(--rim) var(--charge), #617286c9 0); color:#c9d5e4;
+  font:700 14px/1.1 var(--font-sans); letter-spacing:0; text-shadow:none; pointer-events:auto;
+}
+#ultBtn::before {
+  content:""; position:absolute; inset:3px; z-index:-1; clip-path:inherit;
+  background:linear-gradient(150deg,#ffffff21 0 24%,transparent 25% 78%,#ffffff18 79%),var(--face);
+}
+#ultBtn > * {pointer-events:none}
+#ultBtn svg {width:calc(var(--size) * .58);height:calc(var(--size) * .32)}
+#ultBtn:disabled svg, #ultBtn:enabled span {display:none}
+#ultBtn b {color:var(--acid);font:700 13px/1.1 var(--font-num),var(--font-sans)}
+#ultBtn kbd {font:700 12px/15px var(--font-num);background:#ffffff2b;padding:0 6px}
+#ultBtn:enabled {--face:var(--acid); --rim:#fffbc8; color:#121005; filter:drop-shadow(0 0 4px #effe3c9c)}
+#ultBtn:enabled kbd {background:#111527; color:var(--acid)}
+#ultBtn:enabled b {color:inherit;font-size:12px}
+@media (min-width:721px) {
+  html:not(.touch-ui) #ultBtn:enabled b::before {content:"释放"}
+}
+#ultBtn:enabled:hover {--face:#fff18d}
+#ultBtn:focus-visible {--rim:var(--cyan)}
+#ultBtn:disabled {pointer-events:none}
+@media (prefers-reduced-motion:no-preference) {
+  #ultBtn:enabled::before {animation:ult-pulse 1.4s ease-in-out infinite}
+}
+@keyframes ult-pulse {50% {box-shadow:inset 0 0 18px 4px #fffccc}}
+@media (max-width:1099px) {
+  #ultBtn {right:150px; --size:62px;font-size:13px}
+}
+@media (max-width:720px) {
+  #ultBtn {right:8px;bottom:62px;--size:54px}
+}
+html.touch-ui #ultBtn {--size:clamp(50px,14vw,62px);font-size:13px}
+@media (orientation:portrait) {
+  html.touch-ui #ultBtn {right:3%;bottom:calc(clamp(60px,11%,116px) + clamp(86px,26vw,110px) + 5px)}
+}
+@media (orientation:landscape) {
+  html.touch-ui #ultBtn {right:calc(20px + clamp(76px,24%,100px));bottom:58px;--size:50px}
+}
 @media (max-width: 380px), (orientation: landscape) and (max-width: 720px) {
   .hud-ult .ult-name { display: none; }
 }

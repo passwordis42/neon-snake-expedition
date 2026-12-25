@@ -1,3 +1,4 @@
+import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
 import { closeGameDialog } from "../ui/gameDialog";
 import { applyReward, drawTraits, rewardSummary, rollRewards, type RewardCard } from "../gameplay/rewards";
 import { collectWeaponCrate, hasFreeMount } from "./weaponCrate";
@@ -235,7 +236,6 @@ import {
   protocolBriefOf,
   releaseGate,
   shouldPlayBossAlarm,
-  snakeRoleOf,
   stayPausedOnShow,
   takeFirstToast,
   tickCombatToast,
@@ -922,6 +922,7 @@ export class Game {
   waveGateUntil = 0;
   goLocked = false;
   hudEls: Record<"tl" | "tc" | "combo" | "map" | "bc", HTMLElement> | null = null;
+  private ultButton?: HTMLButtonElement;
   /** 待预热的贴图和敌人外观，趁空闲逐个上传显存 */
   readonly flight = new MapFlight();
   readonly assembly = new Assembly();
@@ -1124,7 +1125,7 @@ export class Game {
     return true;
   }
 
-  // 自动大招的短暂特写会暂停模拟，保持双手的指针归属，避免特写结束时突然失控。
+  // 大招的短暂特写会暂停模拟，保持双手的指针归属，避免特写结束时突然失控。
   acceptsCombatInput(): boolean {
     return !!this.run && !this.range && (this.state === "play" || (this.state === "cutin" && !!this.cutin)) && !this.overlayBlocksCombat();
   }
@@ -1256,6 +1257,10 @@ export class Game {
         }
       }
       const action = resolveHotkey(ctx, e.code);
+      if (e.code === "KeyQ" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) {
+        this.tryUlt();
+        return;
+      }
       if (e.code === "Escape" || e.code === "KeyP") {
         e.preventDefault();
         if (!this.guardAction()) return;
@@ -1484,15 +1489,6 @@ export class Game {
     if (dashing) this.input.dashPressedAt = -Infinity;
     const wasDash = this.dashHeld;
     this.dashHeld = dashing;
-    if (R.ult >= 100 && !this.range && !this.ultFx && !weaponsSilent(this)) {
-      // 预警中的敌人、远处的敌人和屏外目标都不消耗大招。
-      const halfW = this.viewW / (2 * this.zoom), halfH = this.viewH / (2 * this.zoom);
-      const engaged = this.enemies.some((e) =>
-        !e.dead && (e.armT || 0) <= 0 && dist(e.x, e.y, head.x, head.y) <= SKILLS.autoUltRadius &&
-        Math.abs(e.x - this.cam.x) <= halfW + e.r && Math.abs(e.y - this.cam.y) <= halfH + e.r
-      );
-      if (engaged) this.tryUlt();
-    }
     const prevHeading = R.heading;
     const feel = turnFeelOf(this.settings.turnFeel);
     if (coil !== "free") this.aimSmooth = R.heading;
@@ -4714,7 +4710,7 @@ export class Game {
     const w = this.run.wave;
     const boss = isBossWave(w);
     const touch = this.isTouchUi();
-    const controls = touch ? "竖屏双指操作。左手移动，推满加速。右手滑动瞄准，按住圆心缓行连击。" : "WASD 移动，鼠标瞄准，空格加速，按住右键缓行连击。";
+    const controls = touch ? "竖屏双指操作。左手移动，推满加速。右手滑动瞄准，按住圆心缓行连击。蓄满后点右侧大招键。" : "WASD 移动，鼠标瞄准，空格加速，按住右键缓行连击。蓄满按 Q 释放大招。";
     const coilHelp = touch ? "轻点左侧收身。左杆回中停住盘踞，箭头亮后向外推满冲刺，抬手取消。" : "轻点盘踞收身，长按至箭头出现再松开冲刺。";
     $("overlay").classList.remove("hidden", "play");
     $("overlay").innerHTML = `<div class="panel wave-intro">
@@ -4791,12 +4787,22 @@ export class Game {
     this.resetTrail();
   }
 
+  /** 大招只响应本次主动输入。允许提前清弹，未就绪或非战斗阶段不会缓存按键。 */
+  private canUseUlt(): boolean {
+    return !!this.run && this.run.ult >= 100 && !this.range && !this.touchTutorial.active &&
+      !this.bossCutin && !this.cutin && !this.ultFx && !this.inspectHtml && !weaponsSilent(this) &&
+      this.canResolveField() && this.pocket?.returnT === undefined &&
+      (this.phase === "fight" || this.phase === "pocket" ||
+        (this.phase === "cleanup" && this.pickupT === undefined && this.enemies.some(e => !e.dead)));
+  }
+
   tryUlt(): void {
     const R = this.run;
-    if (!R || this.state !== "play" || R.ult < 100) return;
+    if (!R || !this.canUseUlt()) return;
     R.ult = ultRefundOf(R.chips);
     if (R.ult > 0) this.pulseChip("ult_refund");
-    this.playCutin("自动大招", SNAKES[R.char].ultName, SNAKES[R.char].color);
+    this.playCutin("大招释放", SNAKES[R.char].ultName, SNAKES[R.char].color);
+    this.syncUltButton();
     this.addShake(12);
     this.audio.ult();
     const sc = this.dmgMul();
@@ -5063,8 +5069,9 @@ export class Game {
     if (!this.camPadStale || (touch && document.getElementById("touch")?.classList.contains("hidden"))) return;
     this.camPadStale = false;
     const aim = $("aimStick").getBoundingClientRect();
+    const buttons = this.ultButton ? [aim, this.ultButton.getBoundingClientRect()] : [aim];
     const strip = document.querySelector(".segstrip")?.getBoundingClientRect() ?? null;
-    this.camPad = touch ? touchCameraPad(this.viewW, this.viewH, $("stick").getBoundingClientRect(), [aim], strip) : NO_PAD;
+    this.camPad = touch ? touchCameraPad(this.viewW, this.viewH, $("stick").getBoundingClientRect(), buttons, strip) : NO_PAD;
     if (touch && this.viewH > this.viewW) {
       // 边界处的蛇头也要避开血条和首领信息，不随临时提示反复移动。
       this.camPad.top = $("hud").getBoundingClientRect().top + Math.min(124, Math.round(this.viewH*.19));
@@ -5107,87 +5114,52 @@ export class Game {
     $("restActions").classList.add("hidden");
     $("overlay").classList.remove("hidden", "play");
     $("overlay").classList.add("menu-hangar");
-    $("overlay").style.backgroundImage = `linear-gradient(90deg, rgba(7,8,14,0.94) 22%, rgba(38,8,52,0.62) 58%, rgba(7,8,14,0.9)), linear-gradient(0deg, rgba(7,8,14,0.96), transparent 60%), url("${assetUrl("bg/victory_banner.webp")}")`;
+    $("overlay").style.backgroundImage = "";
     const st = this.save.data.stats;
     const point = this.save.resume();
     const canContinue = this.save.hasProgress;
     const resumeHint = point ? (["victory","firstClear","waveReward","trait"].includes(point.stage) ? STAGES[point.stage] : "第 " + (point.run.wave + 1) + " 波 · " + STAGES[point.stage]) : canContinue ? "保留解锁 · 从首波出发" : "";
-    const cards = SNAKE_IDS.map((id) => {
-      const c = SNAKES[id];
-      const own = !!this.save.data.chars[id];
-      const required = missingSignature(this.save.data, id);
-      const sel = this.save.data.char === id;
-      const portrait = assetUrl(`${PORTRAIT_BY_SNAKE[id]}.webp`);
-      return `<div class="card snake-card ${own ? "" : "lock"} ${sel ? "sel" : ""}" data-act="char" data-arg="${id}" style="--snake:${c.color}">
-        <div class="snake-badge">${snakeIcon(id, 20)}</div>
-        <img class="snake-portrait" alt="${c.name}" src="${portrait}" width="102" height="136" decoding="async" />
-        <div class="snake-meta"><div class="nm">${c.name}</div>
-        <div class="snake-role">${snakeRoleOf(id)}</div>
-        <div class="snake-state${required ? " signature" : ""}">${own ? (sel ? "已选择" : "点击选择") : required ? "先合成" + WEAPONS[required].name : svgIcon("lock", 12) + " " + c.cost + " 蛇魂"}</div></div>
-      </div>`;
-    }).join("");
-    const cur = SNAKES[this.save.data.char];
-    const endlessOpen = this.save.data.stats.wins > 0 || this.save.data.stats.bestWave >= 20;
-    $("overlay").innerHTML = `<div class="panel menu-panel" style="--snake:${cur.color}">
-      <div class="title-row">
-        <div class="title-emblem-wrap"><img class="title-emblem" alt="" role="img" aria-label="霓虹徽章" src="${assetUrl("bg/title_emblem.webp")}" width="96" height="54" decoding="async" /></div>
-        <h1 aria-label="霓虹蛇 · 武装远征">霓虹蛇<i> · </i><small>武装远征</small></h1>
-        <div class="sub menu-lead">每一节身体都是一门炮。冲刺撞穿敌群，用地形反杀。</div>
+    const endlessOpen = st.wins > 0 || st.bestWave >= 20;
+    $("overlay").innerHTML = `<div class="panel menu-panel" data-resume-char="${point?.run.char || ""}">
+      ${launchStage()}
+      <div class="hangar-tools">
+        <div class="bay-funds" title="蛇魂">${svgIcon("soul",21)}<span></span></div>
+        <button data-act="settings" type="button">${bayIcon("settings")}设置</button>
       </div>
-      <img class="menu-hero" alt="" src="${assetUrl(`${PORTRAIT_BY_SNAKE[this.save.data.char]}.webp`)}" width="384" height="512" />
-      <div class="menu-file">
-        <div class="snake-summary" id="snakeSummary"><b>${cur.name}</b><div class="file-role">${snakeRoleOf(this.save.data.char)}</div><div><em>被动</em> ${cur.passive}</div><div><em>大招 ${cur.ultName}</em> ${cur.ultDesc}</div>${this.hangarPreview(this.save.data.char)}</div>
-        ${this.protocolBarHtml()}
-        <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
-      </div>
-      <div class="cards snake-cards" id="snakeCards">${cards}</div>
-      <div class="snake-dots" id="snakeDots">${SNAKE_IDS.map((id) => `<i class="${id === this.save.data.char ? "on" : ""}" data-snake="${id}"></i>`).join("")}</div>
+      ${launchLogo()}
+      <section class="menu-file" aria-label="机体档案">
+        <div class="snake-summary" id="snakeSummary" aria-live="polite"></div>
+        ${roster()}
+      </section>
       <div class="menu-actions">
+        <div class="bay-protocol">${this.protocolBarHtml()}
+          <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
+        </div>
         <div class="save-actions">
-          <button class="start-btn" data-act="start" data-hot="1">${canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
+          <button class="start-btn" data-act="start" data-hot="1"><span>${canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}</span><span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>
           ${canContinue ? '<button class="alt" data-act="newGame">新游戏</button>' : '<button class="alt" disabled>继续游戏</button>'}
         </div>
-        ${developerModeEnabled() ? '<button class="alt range-entry" data-act="range">武器测试场</button>' : ""}
-        ${endlessOpen ? `<button class="gold endless-btn" data-act="endlessHome">无尽远征</button>` : ""}
-        ${this.heatCapsuleHtml()}
-        <button class="alt" data-act="meta">进化树 ${svgIcon("soul")} ${this.save.data.souls}</button>
-        <button class="alt" data-act="labTab" data-arg="tails">近战研发</button>
-        <button class="alt daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
-        <button class="alt" data-act="codex">进化图鉴<span class="arsenal-count" aria-hidden="true">${this.unlockedWeapons().length}/${BASE_WEAPON_IDS.length} + ${EVOS.filter(e => this.save.data.evos[e.to]).length}/${EVOS.length}</span></button>
-        <button class="alt" data-act="achs">成就勋章</button>
-        <button class="alt" data-act="labTab" data-arg="chips">芯片背包${this.save.data.chipUnread.length ? " · " + this.save.data.chipUnread.length : ""}</button>
-        <button class="alt" data-act="settings">设置</button>
+        <div class="launch-options">${this.heatCapsuleHtml()}<span class="launch-pilot"></span></div>
+        <nav class="bay-nav" aria-label="远征整备">
+          ${developerModeEnabled() ? '<button class="range-entry" data-act="range">' + svgIcon("ctrl-radar") + '武器测试场</button>' : ""}
+          ${endlessOpen ? `<button class="endless-btn" data-act="endlessHome">${svgIcon("portal")}无尽远征</button>` : ""}
+          <button data-act="meta">${bayIcon("meta")}进化树</button>
+          <button data-act="labTab" data-arg="tails">${bayIcon("tails")}近战研发</button>
+          <button data-act="labTab" data-arg="chips">${bayIcon("chips")}芯片背包${this.save.data.chipUnread.length ? " · " + this.save.data.chipUnread.length : ""}</button>
+          <button class="daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
+          <button data-act="codex">${bayIcon("codex")}进化图鉴<span class="arsenal-count" aria-hidden="true">${this.unlockedWeapons().length}/${BASE_WEAPON_IDS.length} + ${EVOS.filter(e => this.save.data.evos[e.to]).length}/${EVOS.length}</span></button>
+          <button data-act="achs">${bayIcon("achs")}成就勋章</button>
+        </nav>
       </div>
       <div class="menu-foot">
-        <div class="sub menu-help desk-help">WASD 或方向键移动，鼠标瞄准，按住空格或 Shift 加速。<br>左键或 F 轻点收身，长按松开冲刺。右键挥击，按住缓行连击。</div>
-        <div class="sub menu-help touch-help">左半屏滑动移动，右半屏滑动瞄准。右杆回中按住缓行连击。<br>左杆推满加速，回中停住盘踞，亮起后外推冲刺。</div>
+        <div class="sub menu-help desk-help"><kbd>WASD</kbd> 移动　鼠标瞄准　<kbd>Shift</kbd> 加速　<kbd>F</kbd> 盘踞冲刺　右键连击　<kbd>Q</kbd> 大招</div>
+        <div class="sub menu-help touch-help">左半屏滑动移动，右半屏滑动瞄准。右杆回中按住缓行连击。<br>左杆推满加速，回中停住盘踞，亮起后外推冲刺。点按大招释放。</div>
         ${this.gloryBarHtml()}
-        <div class="stats"><span>远征 ${st.runs}</span><span>通关 ${st.wins}</span><span>最远 ${st.bestWave}</span><span>首领 ${st.bosses}</span><span>击杀 ${st.kills}</span></div>
+        <div class="stats"><span>远征 <b>${st.runs}</b></span><span>通关 <b>${st.wins}</b></span><span>最远 <b>${st.bestWave}</b></span><span>首领 <b>${st.bosses}</b></span><span>击杀 <b>${st.kills}</b></span></div>
       </div>
     </div>`;
-    this.bindSnakePager();
+    showMachine(document.querySelector<HTMLElement>(".menu-panel")!, this.save.data, this.save.data.char);
     this.syncAssetBar();
-  }
-
-  bindSnakePager(): void {
-    const root = document.getElementById("snakeCards");
-    if (!root) return;
-    const sync = () => {
-      const cards = [...root.querySelectorAll<HTMLElement>(".card")];
-      const mid = root.scrollLeft + root.clientWidth / 2;
-      let best = 0;
-      let bd = Infinity;
-      cards.forEach((c, i) => {
-        const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid);
-        if (d < bd) {
-          bd = d;
-          best = i;
-        }
-      });
-      document.querySelectorAll("#snakeDots i").forEach((el, i) => el.classList.toggle("on", i === best));
-    };
-    root.addEventListener("scroll", sync, { passive: true });
-    sync();
   }
 
   showMeta(tab: LabTab = "tree", tailId?: string): void {
@@ -5741,26 +5713,23 @@ export class Game {
       if (this.state === "menu" && developerModeEnabled()) location.assign(rangeUrl(true));
       return;
     }
-    if (act === "char") {
+    if (act === "char" || act === "unlockSnake") {
       const id = arg as SnakeId;
-      if (!SNAKE_IDS.includes(id) || !document.querySelector(".menu-panel")) return;
-      const c = SNAKES[id];
-      if (!this.save.data.chars[id]) {
-        const required = missingSignature(this.save.data, id);
-        if (required || this.save.data.souls < c.cost) {
-          const note = required ? "需先合成超级武器「" + WEAPONS[required].name + "」，再支付 " + c.cost + " 蛇魂。"
-            : "还差 " + (c.cost - this.save.data.souls) + " 蛇魂。";
-          $("snakeSummary").querySelector(".unlock-note")?.remove();
-          $("snakeSummary").insertAdjacentHTML("afterbegin", `<div class="unlock-note" role="status">${c.name} · ${note}</div>`);
-          return;
-        }
-        this.save.data.souls -= c.cost;
-        this.save.data.chars[id] = true;
+      const panel = document.querySelector<HTMLElement>(".menu-panel");
+      if (!SNAKE_IDS.includes(id) || !panel || this.state !== "menu") return;
+      const data = this.save.data;
+      if (act === "unlockSnake") {
+        if (panel.dataset.preview !== id || data.chars[id] || missingSignature(data, id) || data.souls < SNAKES[id].cost) return;
+        data.souls -= SNAKES[id].cost;
+        data.chars[id] = true;
       }
-      this.save.data.char = id;
-      this.save.persist();
+      if (data.chars[id] && data.char !== id) {
+        data.char = id;
+        this.save.persist();
+      }
       this.audio.selectSnake(id);
-      this.showMenu();
+      if (act === "unlockSnake") this.showMenu();
+      else showMachine(panel, data, id);
     } else if (act === "start" && document.querySelector(".menu-panel")) this.startRun(this.save.resume());
     else if (act === "newGame" && this.state === "menu" && document.querySelector(".menu-panel")) {
       $("overlay").innerHTML = `<div class="panel reset-panel" role="alertdialog" aria-labelledby="reset-title">
@@ -6605,6 +6574,7 @@ export class Game {
     this.syncLowHpWarn();
     const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${RARITY[R.chipBag?.[this.chipTip] ?? 0].name} · ${CHIPS[this.chipTip].name}：${chipEffect(this.chipTip, R.chipBag?.[this.chipTip])}</div>` : "";
     const hud = this.hudParts();
+    this.syncUltButton();
     patchHtml(hud.tl, `<div class="hud-kicker">${snakeIcon(R.char, 38)}</div>
         <div class="hud-meter hud-hp ${head.hp < head.maxHp * 0.35 ? "low" : ""}">
           <div class="hud-label"><b>${Math.ceil(Math.max(0, head.hp))}</b> / ${head.maxHp} <span class="head-shield">盾${Math.ceil(head.shield || 0)}/${head.shieldMax}</span></div>
@@ -6616,7 +6586,7 @@ export class Game {
           <div class="bar energy"><i style="width:${barPct(R.energy)}%"></i></div>
         </div>
         <div class="hud-meter hud-ult ${R.ult >= 100 ? "full" : ""}">
-          <div class="hud-label">自动大招 <span class="ult-name">${SNAKES[R.char].ultName}</span> ${Math.floor(R.ult)}%</div>
+          <div class="hud-label">大招 <span class="ult-name">${SNAKES[R.char].ultName}</span> ${Math.floor(R.ult)}%</div>
           <div class="bar ult"><i style="width:${barPct(R.ult)}%"></i></div>
         </div>
         <div class="skill-keys">
@@ -6660,11 +6630,45 @@ export class Game {
     this.hints.place(this);
   }
 
+  private syncUltButton(): void {
+    const btn = this.ultButton;
+    if (!btn || !this.run) return;
+    const charge = Math.floor(this.run.ult);
+    const ready = this.canUseUlt();
+    const name = SNAKES[this.run.char].ultName;
+    const label = ready ? "释放大招 · " + name : name + (charge < 100 ? " · 大招蓄能 " + charge + "%" : " · 暂不可用");
+    if (btn.title === label) return;
+    btn.disabled = !ready;
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.style.setProperty("--charge", barPct(charge) + "%");
+    btn.querySelector("b")!.textContent = ready ? "大招" : charge < 100 ? charge + "%" : "待机";
+  }
+
   /** HUD 骨架只建一次，之后各区块单独更新 */
   hudParts(): Record<"tl" | "tc" | "combo" | "map" | "bc", HTMLElement> {
     if (this.hudEls) return this.hudEls;
     const root = $("hud");
     root.innerHTML = `<div class="hud-tl"></div><div class="hud-tc"></div><div class="hud-tr"><div class="hud-tr-main"><div class="hud-slot"></div><div class="hud-slot"></div></div><div class="hud-tr-actions" id="hudTrActions"></div></div><div class="hud-bc"></div>`;
+    // 固定在 HUD 骨架上。其他区域重绘时，拇指仍可在原按钮上松开。
+    const ult = this.ultButton = document.createElement("button");
+    ult.type = "button";
+    ult.id = "ultBtn";
+    ult.disabled = true;
+    ult.setAttribute("aria-keyshortcuts", "Q");
+    ult.innerHTML = `<kbd>Q</kbd><span>大招</span>
+      <svg aria-hidden="true" viewBox="0 0 40 22" fill="currentColor">
+        <path d="M20 0l6 8-6 14-6-14zM0 3l12 4 2 5-9-3zm40 0l-5 6-9 3 2-5zM6 11l9 3 2 5-7-3zm28 0-4 5-7 3 2-5z"/>
+        <path d="M20 5l2 3-2 7-2-7z" fill="var(--face)"/>
+      </svg><b></b>`;
+    ult.onclick = () => this.tryUlt();
+    // 左手持续推杆时，作为第二个触点的右拇指不一定产生 click。
+    ult.addEventListener("touchend", e => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      if (t && !ult.disabled && ult.contains(document.elementFromPoint(t.clientX, t.clientY))) this.tryUlt();
+    }, { passive: false });
+    root.appendChild(ult);
     this.fieldMarkers.watchHud(root);
     const [combo, map] = root.querySelectorAll<HTMLElement>(".hud-slot");
     const at = (cls: string) => root.querySelector<HTMLElement>(cls)!;
@@ -7103,7 +7107,7 @@ export class Game {
   heatCapsuleHtml(): string {
     const cur = clampHeat(this.save.data.heat);
     const soul = HEAT_LEVELS[cur]?.soul || 0;
-    return `<button type="button" class="alt heat-capsule" data-act="heatModal">${r34Icon("heat_flame", 14)} 远征热度：Heat ${cur}（+${soul}% 蛇魂）</button>`;
+    return `<button type="button" class="alt heat-capsule" data-act="heatModal">${r34Icon("heat_flame", 14)} 远征热度 · Heat ${cur} <span>+${soul}% 蛇魂</span></button>`;
   }
 
   heatPickerHtml(): string {
@@ -8563,7 +8567,12 @@ export class Game {
     const id = (PROTOCOL_IDS as string[]).includes(arg) ? (arg as ProtocolId) : "standard";
     this.save.data.selectedProtocol = id;
     this.save.persist();
-    this.showMenu();
+    document.querySelectorAll<HTMLElement>("#protocolBar [data-act=protocol]").forEach(el => {
+      el.classList.toggle("sel", el.dataset.arg === id);
+      el.setAttribute("aria-pressed", String(el.dataset.arg === id));
+    });
+    const brief = document.getElementById("protocolBrief");
+    if (brief) brief.textContent = protocolBriefOf(id);
   }
 
   guardAction(now = performance.now()): boolean {
@@ -8583,7 +8592,7 @@ export class Game {
     const def = PROTOCOLS[cur] || PROTOCOLS.standard;
     const caps = PROTOCOL_IDS.map((id) => {
       const p = PROTOCOLS[id];
-      return `<button type="button" class="protocol-cap ${cur === id ? "sel" : ""}" data-act="protocol" data-arg="${id}" title="${p.plus}；${p.minus}"><img class="protocol-ico" alt="" src="${assetUrl(`webp/medals/proto_${id}.webp`)}" width="14" height="14" />${p.name}</button>`;
+      return `<button type="button" class="protocol-cap ${cur === id ? "sel" : ""}" data-act="protocol" aria-pressed="${cur === id}" data-arg="${id}" title="${p.plus}；${p.minus}"><img class="protocol-ico" alt="" src="${assetUrl(`webp/medals/proto_${id}.webp`)}" width="14" height="14" />${p.name}</button>`;
     }).join("");
     return `<div class="protocol-bar" id="protocolBar"><span class="protocol-kicker">核心协议</span><span class="protocol-kicker-short">协议</span>${caps}<span class="protocol-hint">${PROTOCOL_BRIEF[cur] || def.plus}</span></div>`;
   }
@@ -8919,12 +8928,6 @@ export class Game {
 
   showRepairRule(): void {
     this.showBanner("尾刃接触杀敌，不占槽，不会损坏。各节停伤 4 秒开始回盾。吃苹果修复离线装备，也可到补给站一键修复。");
-  }
-
-  hangarPreview(id: SnakeId): string {
-    if (id === "volt") return `<div class="sub">预览：相邻两节形成连锁</div>`;
-    if (id === "midas") return `<div class="sub">留够 50 金币，或现在买炮，下波伤害不同</div>`;
-    return "";
   }
 
   exposeDebug(): void {

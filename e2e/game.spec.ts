@@ -2,6 +2,7 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { learnedControls } from "./learned-controls";
+import { R14_TOAST } from "../src/config/r14";
 
 test.beforeEach(learnedControls);
 
@@ -444,7 +445,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     if (info.project.name === "desktop") {
-      await expect(page.getByText("鼠标瞄准，按住空格或 Shift 加速")).toBeVisible();
+      await expect(page.locator(".menu-help.desk-help")).toContainText(/鼠标瞄准.*Shift\s*加速.*Q\s*大招/);
     } else if (info.project.name === "mobile-compact") {
       await expect(page.getByText("左半屏滑动移动，右半屏滑动瞄准")).toBeVisible();
       await expect(page.locator(".desk-help")).toBeHidden();
@@ -481,7 +482,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "desktop") await shot(page, "r3_combat_v2_art.png");
     if (info.project.name === "mobile-compact") {
       await expectTwinSticks(page);
-      await expect(page.locator("#skillQBtn, #skillEBtn, #ultBtn")).toHaveCount(0);
+      await expect(page.locator("#skillQBtn, #skillEBtn")).toHaveCount(0);
+      await expect(page.locator("#ultBtn")).toBeVisible();
       await shot(page, "r3_mobile_combat.png");
     }
 
@@ -622,7 +624,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
-    await expect(page.locator(".title-emblem")).toBeVisible();
+    await expect(page.locator(".title-row h1 svg")).toBeVisible();
+    const { width, height } = page.viewportSize()!;
+    if (height >= 701 && width >= 366) await expect(page.locator(".title-emblem")).toBeVisible();
     await expect(page.locator(".snake-portrait")).toHaveCount(5);
     await expect(page.getByRole("button", { name: "成就勋章" })).toBeVisible();
     await expect(page.getByRole("button", { name: "无尽远征" })).toBeVisible();
@@ -708,7 +712,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
       await expect(cards.nth(i)).toBeVisible();
       const box = await cards.nth(i).boundingBox();
       expect(box).toBeTruthy();
-      expect(box!.height).toBeGreaterThanOrEqual(120);
+      // 改版后的选角使用机甲特写，五个按钮仍须保留独立的触控范围。
+      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
     }
     const startBtn = page.locator(".start-btn");
     await expect(startBtn).toBeVisible();
@@ -968,10 +973,11 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(emblem.src).toContain("title_emblem.webp");
     const portraits = page.locator(".snake-portrait");
     for (let i = 0; i < 5; i++) {
-      const box = await portraits.nth(i).boundingBox();
-      expect(box).toBeTruthy();
-      const ratio = box!.width / Math.max(1, box!.height);
-      expect(Math.abs(ratio - 0.75) / 0.75).toBeLessThanOrEqual(0.15);
+      const image = await portraits.nth(i).evaluate((el: HTMLImageElement) => ({
+        ratio: el.naturalWidth / el.naturalHeight, fit: getComputedStyle(el).objectFit,
+      }));
+      expect(image.ratio).toBeCloseTo(16 / 9);
+      expect(image.fit).toBe("cover");
     }
     if (info.project.name !== "mobile-landscape") {
       const actionBox = await page.locator(".menu-actions").boundingBox();
@@ -1043,6 +1049,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.locator("[data-act=rerollShop]")).toContainText("整排刷新");
     await expect(page.locator(".supply-grid .supply-card")).toHaveCount(3);
 
+    // 自动化在一帧内完成刷新和出发会被判为连击。等刷新操作的保护期结束。
+    await page.waitForFunction(ms => performance.now() - window.__NS.game.actionGate.lastAt >= ms, R14_TOAST.gateMs);
     await page.keyboard.press("Enter");
     await expectDirectArrival(page);
     await page.waitForTimeout(200);
@@ -2452,6 +2460,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     } else {
       await expect(help).toContainText("左半屏滑动移动，右半屏滑动瞄准");
       await expect(help).toContainText(/推满.*加速.*回中.*盘踞.*外推.*冲刺/);
+      await expect(help).toContainText("点按大招释放");
       await expect(help).not.toContainText("WASD");
       if (info.project.name === "mobile-compact") {
         await page.setViewportSize({ width: 390, height: 844 });
