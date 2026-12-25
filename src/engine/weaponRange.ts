@@ -1,6 +1,7 @@
 import type { Game } from "./Game";
 import { SEG } from "../config/segments";
-import { WEAPONS, type WeaponId } from "../config/weapons";
+import { isAirborne, WEAPONS, type WeaponId } from "../config/weapons";
+import { patrolRadius, recallWing } from "./airWing";
 import { clearSporeIntake } from "./starPlague";
 import { createToastQueue } from "../gameplay/r14";
 import { clamp } from "../gameplay/math";
@@ -151,6 +152,13 @@ export class WeaponRange {
     g.cam.y = this.anchor.y + (g.viewH/2 - field.top + app.top - field.height/2) / g.zoom;
   }
 
+  /** 靶场镜头固定，绕到边缘的飞机也要留在可见战场内。 */
+  flightBounds() {
+    const x = this.anchor.x + 113, y = this.anchor.y;
+    return { left:x-this.halfWidth+32, right:x+this.halfWidth-32,
+      top:y-this.halfHeight+32, bottom:y+this.halfHeight-32 };
+  }
+
   private choose(g: Game, index: number) {
     if (!select("Trait").options[index]) return;
     select("Trait").selectedIndex = index;
@@ -172,7 +180,9 @@ export class WeaponRange {
       mods: !w.evo && i ? { damage:0, rate:0, range:0, variant:Number(choice.id) } : undefined,
     });
     el("Icon").innerHTML = weaponIcon(this.weapon,34);
-    el("Spec").textContent = (w.evo ? "终极" : "基础 Lv.1") + " · " + (w.range ? "射程 " + w.range : "尾部布雷");
+    const radius = isAirborne(this.weapon) ? "追击半径 " + Math.round(patrolRadius(g, s))
+      : w.range ? "射程 " + w.range : "尾部布雷";
+    el("Spec").textContent = (w.evo ? "终极" : "基础 Lv.1") + " · " + radius;
     el("Picks").innerHTML = traits.map((t,n) =>
       `<button data-index="${n}" aria-label="${t.name}" title="${t.name}" aria-pressed="${n === i}">${w.evo && n ? `<span class="rg-digit">${n}</span><span class="rg-name">${t.name}</span>` : ["原版","史诗","传奇"][n]}</button>`
     ).join("");
@@ -187,6 +197,7 @@ export class WeaponRange {
     g.vfx = []; g.floats = []; g.healLinks = []; g.fxs.clear();
     g.particles.forEachAlive(p => { p.alive = false; });
     g.bladeClock.clear(); g.contactClock.clear(); g.tactics.reset();
+    recallWing(s);
     clearSporeIntake(s);
     g.combatToasts = createToastQueue();
     g.syncCombatToastDom();
@@ -302,14 +313,15 @@ export class WeaponRange {
       : s.superTrait === "storm_triple" ? `枪管热量 ${Math.round((s.barrelHeat ?? 0)*100)}%`
       : `目标 ${enemies.length} · ${this.paused ? "暂停" : "自动开火"}`;
     const near = g.nearest(s.x,s.y,Infinity);
-    const far = near && Math.hypot(near.x-s.x,near.y-s.y) > WEAPONS[this.weapon].range;
+    const airborne = isAirborne(this.weapon);
+    const far = near && Math.hypot(near.x-s.x,near.y-s.y) > (airborne ? patrolRadius(g, s) : WEAPONS[this.weapon].range);
     el("Hint").textContent = s.superTrait === "zero_deep" && enemies.every(e=>e.rangeDummy) ? "刷普通怪测试击杀冰爆"
       : s.superTrait === "star_pull" && (this.stationary || enemies.every(e=>e.rangeDummy)) ? "开启敌人行动，刷普通怪看牵引"
       : s.superTrait === "plague_charge" && enemies.length < 3 ? "一次刷 3 个以上的目标看回能"
       : ["storm_chain","storm_bounce","blade_arc","cluster_swarm","star_satellite","carrier_chain"].includes(s.superTrait ?? "") && enemies.length < 2 ? "多刷几个目标看连锁攻击"
       : this.weapon === "mine" ? "地雷在尾节附近触发"
       : s.superTrait === "carrier_guard" || s.superTrait === "zero_guard" ? "点「发射敌弹」测试拦截"
-      : far ? "超出射程，试试近处放怪" : "点按战场指定刷怪位置";
+      : far ? "超出射程，试试近处放怪" : airborne ? "飞行武器自动追敌，失去目标后返航" : "点按战场指定刷怪位置";
   }
 
   frame(g: Game, real: number) {

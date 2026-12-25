@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("空格与触屏冲刺均提速，真实残影位于两侧，耗尽能量、松手或减弱动态会收起", async ({page, isMobile}) => {
+test("空格与触屏加速均提速，真实残影位于两侧，耗尽能量、松手或减弱动态会收起", async ({page, isMobile}) => {
   const cdp = isMobile ? await page.context().newCDPSession(page) : null;
   if (cdp) {
     const b = (await page.locator("#boostBtn").boundingBox())!;
@@ -57,8 +57,8 @@ test("空格与触屏冲刺均提速，真实残影位于两侧，耗尽能量�
   expect(jets).toHaveLength(DASH_GHOST.layers * 2);
   expect(dash.ghosts.length).toBeGreaterThan(jets.length);
   expect(jets.every(p => p.behind > 28 && Math.abs(p.side) > 22 && p.alpha > 0.2)).toBe(true);
-  await expect(page.locator(".hud-dash.running")).toContainText("冲刺中");
-  if (isMobile) await expect(page.locator("#boostBtn.running")).toHaveText("冲刺中");
+  await expect(page.locator(".hud-dash.running")).toContainText("加速中");
+  if (isMobile) await expect(page.locator("#boostBtn.running")).toHaveText("加速中");
   const faded = await page.evaluate(() => {
     const g = window.__NS.game;
     g.settings.reduceMotion = true;
@@ -78,7 +78,7 @@ test("空格与触屏冲刺均提速，真实残影位于两侧，耗尽能量�
     return [reduced, ended, g.dashWake.layer.children.length];
   });
   expect(faded).toEqual([[true, 0], [false, true], 0]);
-  await expect(page.locator(".hud-dash.locked")).toContainText("冲刺恢复");
+  await expect(page.locator(".hud-dash.locked")).toContainText("加速恢复");
   if (cdp) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   else await page.keyboard.up("Space");
   expect(await page.evaluate(() => {
@@ -170,8 +170,8 @@ test("28 节长蛇蓄满第一格松开，整条蛇越过起点，冲到末尾�
     };
   });
   expect(result.phase).toBe("idle");
-  expect(result.charging).not.toContain("松开弹射");
-  expect(result.ready).toEqual(["松开弹射", "松开弹射"]);
+  expect(result.charging).not.toContain("松开冲刺");
+  expect(result.ready).toEqual(["松开冲刺", "松开冲刺"]);
   expect(result.charge).toBeCloseTo(COIL.holdMax);
   expect(result.span).toBeCloseTo(34 + 26 * 28 + 36);
   expect(result.tailClearance).toBeGreaterThanOrEqual(STRIKE.clearance - 0.01);

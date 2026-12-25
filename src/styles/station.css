@@ -3,7 +3,7 @@
 .shop-panel .shop-title-row { flex: none; padding-bottom: 10px; }
 .shop-panel .shop-body { overscroll-behavior: contain; }
 .shop-panel .shop-footer { flex: none; align-items: center; }
-.next-zone { margin: 0 auto; color: var(--text-3); font-size: 13px; }
+.next-zone { display: block; color: var(--cyan-soft); font-size: 13px; }
 .station-links, .shop-offers { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .station-links { margin-bottom: 16px; }
 .station-links button {
@@ -59,7 +59,7 @@
 
 @media (max-width: 950px), (max-height: 600px) {
   .shop-panel .shop-footer button { padding: 10px 12px; font-size: 13px; min-height: 40px; }
-  .shop-footer .hotkey-cap, .shop-footer .next-zone { display: none; }
+  .shop-footer .hotkey-cap { display: none; }
   .shop-footer [data-act="leaveShop"] { margin-left: auto; }
   .station-links, .shop-offers { gap: 7px; }
   .station-links { margin-bottom: 10px; }

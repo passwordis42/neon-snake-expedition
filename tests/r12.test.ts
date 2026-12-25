@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MOVE } from "../src/config/movement";
+import { createCoil, tickCoil } from "../src/gameplay/coil";
 import { GRAZE } from "../src/config/r11";
 import { PROTOCOLS } from "../src/config/r12";
 import { parseSettings } from "../src/gameplay/settings";
@@ -23,7 +24,6 @@ import {
   protocolRateMul,
   r12SnakeProtocolReport,
   shopRerollWithProtocol,
-  skillCooldown,
   topWeaponShares,
   turnFeelPreservesCombat,
   turnOmegaMul,
@@ -52,14 +52,18 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(PROTOCOLS.firepower.critAdd).toBe(0.05);
     expect(PROTOCOLS.firepower.headHpAdd).toBe(-0.15);
     expect(PROTOCOLS.firepower.dashRegenAdd).toBe(-0.1);
-    expect(PROTOCOLS.tactical.skillCdAdd).toBe(-0.15);
+    expect(PROTOCOLS.tactical.coilRegenAdd).toBe(0.15);
     expect(PROTOCOLS.tactical.shopRerollAdd).toBe(-0.2);
     expect(PROTOCOLS.tactical.grazeUltCap).toBe(30);
     expect(PROTOCOLS.tactical.dmgAdd).toBe(-0.1);
 
     expect(headHpWithProtocol(180, protocolOf("firepower"))).toBe(153);
     expect(dashRegenWithProtocol(MOVE.dashRegen, protocolOf("firepower"))).toBeCloseTo(MOVE.dashRegen * 0.9);
-    expect(skillCooldown(18, protocolOf("tactical"))).toBeCloseTo(15.3);
+    const coil = createCoil(), tactical = createCoil();
+    coil.hp = tactical.hp = 0;
+    tickCoil(coil, false, 1);
+    tickCoil(tactical, false, 1, 8, false, 1 + protocolOf("tactical").coilRegenAdd);
+    expect(tactical.hp).toBeCloseTo(coil.hp * 1.15);
     expect(shopRerollWithProtocol(40, protocolOf("tactical"))).toBe(32);
     expect(grazeUltCapOf(protocolOf("tactical"))).toBe(30);
     expect(grazeUltCapOf(protocolOf("standard"))).toBe(25);

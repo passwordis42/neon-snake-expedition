@@ -30,9 +30,10 @@ describe("R16 画面与界面可读性", () => {
     expect(`${parts.text} ${parts.cost}`.includes(`${quote.cost} ${quote.cost}`)).toBe(false);
   });
 
-  it("微引导按设备给出冲刺撞击的操作说明", () => {
-    expect(guideCopy(false)).toContain("按住空格冲刺撞开敌人");
-    expect(guideCopy(true)).toContain("按住冲刺撞开敌人");
+  it("微引导按设备给出瞄准与加速的操作说明", () => {
+    expect(guideCopy(false)).toContain("鼠标瞄准 · 按住空格加速撞开敌人");
+    expect(guideCopy(true)).toContain("左半屏移动，右半屏瞄准");
+    expect(guideCopy(true)).toContain("盘踞蓄力冲刺");
   });
 
   it("结算战报去掉 Top 3 已列出的武器", () => {

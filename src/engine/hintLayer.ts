@@ -9,7 +9,7 @@ const HINTS: { kind: HintKind; id: string }[] = [
   { kind: "guide", id: "microGuide" },
   { kind: "toast", id: "r14Toast" },
 ];
-const CHROME = ".hud-tl, .hud-tc, .hud-tr, .segstrip, #stick, #skillArc button, #eventBar, #achToast";
+const CHROME = ".hud-tl, .hud-tc, .hud-tr, .segstrip, #stick, #aimStick, #skillArc button, #eventBar, #achToast";
 const PLACED = ["left", "top", "bottom", "transform", "width", "max-width"];
 /** 山洞停留计时圈的外沿，画在蛇头周围 */
 const CAVE_RING = 45;

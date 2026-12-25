@@ -223,7 +223,6 @@ function broken(g: Game): void {
 export function shieldTake(g: Game, dmg: number, x: number, y: number, charge = 0): void {
   const c = g.coil;
   const h = g.run!.segs[0];
-  const cut = g.run!.pulseT > 0 ? 0.5 : 1;
   const before = chargeLevel(c.s.charge);
   const a = Math.atan2(y - h.y, x - h.x);
   const ex = h.x + Math.cos(a) * c.r;
@@ -231,7 +230,7 @@ export function shieldTake(g: Game, dmg: number, x: number, y: number, charge = 
   c.pings.push({ a, t: 0.28 });
   if (c.pings.length > 8) c.pings.shift();
   g.fxs.sparks(ex, ey, 0xbafcff, 5, 260, a, 1);
-  if (absorb(c.s, (dmg * cut) / shieldCapacity(g), charge)) {
+  if (absorb(c.s, dmg / shieldCapacity(g), charge)) {
     broken(g);
     return;
   }
@@ -296,7 +295,7 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   if (c.laid && dist(h.x, h.y, c.at.x, c.at.y) > 60) resetCoil(g, false);
   const wasLow = c.s.hp < COIL.low;
   const wasReady = strikeReady(c.s);
-  const ev = tickCoil(c.s, g.input.coiling, dt, R.segs, g.input.coilPressed);
+  const ev = tickCoil(c.s, g.input.coiling, dt, R.segs, g.input.coilPressed, 1 + g.protocolMods().coilRegenAdd);
   g.input.coilPressed = false;
   if (c.lesson === "active" && (ev === "scatter" || ev === "strike")) {
     c.lesson = "done";

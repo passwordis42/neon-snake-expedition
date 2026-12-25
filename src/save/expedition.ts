@@ -4,7 +4,7 @@ import { SNAKE_IDS } from "../config/snakes";
 import { CHIPS } from "../config/chips";
 import { PACT_IDS } from "../config/threat";
 import { PROTOCOL_IDS } from "../config/r12";
-import { ROUTE_IDS, type RouteId } from "../config/r4";
+import { RIFT_POCKETS, ROUTE_IDS, type RouteId } from "../config/r4";
 import { WEAPONS, BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { SUPPORT_IDS } from "../gameplay/support";
 import { arsenalFor, STARTERS } from "../gameplay/arsenal";
@@ -13,7 +13,7 @@ import { normalizeBody } from "../gameplay/bodyCapacity";
 import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
-export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "选区", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
+export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "补给站", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
 export interface Checkpoint {
   stage: Stage;
@@ -72,6 +72,13 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       && [r.pendingBranches,r.shopLocked,r.bountyDone].every(Array.isArray)
       && r.perks && r.dmgByWeapon && r.chipPulse;
     if (!valid) return null;
+    // 老版商店出现在裂隙回程之后。此时不能再把玩家送进一次裂隙。
+    if (r.route === "rift_zone") {
+      if (!r.pendingRift || !RIFT_POCKETS.includes(r.pendingRift)) {
+        r.route = null;
+        delete r.pendingRift;
+      }
+    } else delete r.pendingRift;
     // 旧版已购武器保留到本局结束。过期试装还原为普通节，过期货架按当前进度重建。
     for (const s of r.segs) {
       if (!s.trial) continue;

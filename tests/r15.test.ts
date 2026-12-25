@@ -67,11 +67,11 @@ describe("R15 流程与资产", () => {
     expect(next.find((s) => s.id === 3)?.kind).toBe("weapon");
   });
 
-  it("波间裂隙返回休整，战中传送门恢复原波", () => {
+  it("波间裂隙返回开战，战中传送门恢复原波", () => {
     expect(pocketExitPlan({ type: "treasure", t: 0, won: true, source: "wave", wave: 1, waveT: 38, phase: "rest" })).toEqual({
       phase: "rest",
       restoreWave: false,
-      startWave: false,
+      startWave: true,
     });
     expect(pocketExitPlan({ type: "orchard", t: 0, won: false, source: "combat", wave: 3, waveT: 12, phase: "fight" }).restoreWave).toBe(true);
   });

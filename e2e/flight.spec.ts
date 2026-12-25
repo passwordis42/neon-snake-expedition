@@ -74,11 +74,10 @@ test("普通战区也跃迁，往返异界不偷走战斗时间，支持跳过�
     const g = window.__NS.game;
     g.updateWave(g.waveDur);
     g.dispatchAct("waveReward", "0");
-    g.updateWave(10);
     g.chooseRoute("repair_zone");
+    g.dispatchAct("nextWave","");
     const same = g.flight.active && document.querySelector(".map-flight")?.textContent?.includes("维修空投区");
     g.flight.skip();
-    g.startWave();
     g.waveT = 7;
     g.enterPocket("orchard");
     const before = g.pocket!.t;
@@ -146,6 +145,7 @@ test("三种常规战区、四个异界、跨章与无尽的目的地齐全，�
     for (const route of ["repair_zone","black_market_zone","elite_zone"] as const) {
       g.state="ui";
       g.chooseRoute(route);
+      g.dispatchAct("nextWave","");
       routes.push(travel());
     }
     g.state="play";
@@ -160,6 +160,7 @@ test("三种常规战区、四个异界、跨章与无尽的目的地齐全，�
     for (const wave of [5,10,15,20,25]) {
       r.wave=wave;
       g.finishChapter();
+      g.dispatchAct("nextWave","");
       worlds.push(travel());
     }
     g.startEndlessHome();
@@ -172,4 +173,50 @@ test("三种常规战区、四个异界、跨章与无尽的目的地齐全，�
     expect(title).toContain(i%2?"返回主世界":"异界跃迁");
     expect(pad).toBe(i%2===1||i===6);
   });
+});
+
+test("七种特殊战场有独立布局，裂隙回程还原主世界碰撞体、掉落和首领，落地不误触", async ({page})=>{
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!;
+    const info=()=>[g.terrain.district,g.terrain.walls.length,g.terrain.tufts.length,g.terrain.pools.length,g.terrain.barrels.length];
+    const maps=[],roundtrips=[];
+    r.wave=4;
+    for (const route of ["repair_zone","black_market_zone","elite_zone"] as const) {
+      g.chooseRoute(route);
+      g.dispatchAct("nextWave","");
+      g.dispatchAct("nextWave","");
+      g.flight.skip();
+      g.skipBossCutin();
+      maps.push(info());
+      const h=r.segs[0];
+      g.updatePickups(0);
+      if (h.x!==g.station.x || h.y!==g.station.y || g.phase!=="fight" ||
+        g.flight.active || g.enemies.filter(e=>e.boss).length!==1) throw new Error("首领落点/状态异常");
+    }
+    const {terrain,pickups,enemies}=g;
+    const boss = enemies.find(e => e.boss)!;
+    const plate = g.bossParts.find(p => p.parentId === boss.id)!;
+    plate.hp = 17;
+    const orphan = g.makePart({ ...boss, id: -1 }, "carapace", 30, 30, 15, 100);
+    g.bossParts.push(orphan);
+    const h=r.segs[0];
+    h.x-=90;
+    const x=h.x,y=h.y;
+    for(const id of ["treasure","orchard","trial","cursed"] as const) {
+      g.enterPocket(id);
+      g.flight.skip();
+      maps.push(info());
+      if (g.terrain===terrain || g.pickups===pickups || g.hazards.length || g.gizmos.length) throw new Error("沿用了主世界物件");
+      g.exitPocket();
+      g.flight.skip();
+      g.updatePickups(0);
+      roundtrips.push(g.terrain===terrain && g.pickups===pickups && g.enemies===enemies &&
+        g.bossParts.includes(plate) && plate.hp === 17 && !g.bossParts.includes(orphan) &&
+        h.x===x && h.y===y && g.phase==="fight" && !g.flight.active);
+    }
+    return {maps,roundtrips};
+  });
+  expect(result.maps.map(s=>s[0])).toEqual(["repair_zone","black_market_zone","elite_zone","treasure","orchard","trial","cursed"]);
+  expect(new Set(result.maps.slice(3).map(s=>s.slice(1).join(","))).size).toBe(4);
+  expect(result.roundtrips).toEqual([true,true,true,true]);
 });

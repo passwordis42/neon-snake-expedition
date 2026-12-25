@@ -1,6 +1,8 @@
 /** 场地底图：提亮后的地砖、地面涂装、霓虹灯带和光照合成一张不透明贴图，每帧只画一个精灵，省掉全屏混合。 */
 
 import { Container, Graphics, RenderTexture, Sprite, Text, Texture, TilingSprite, type Renderer } from "pixi.js";
+import type { District } from "../gameplay/district";
+import { DISTRICTS, districtTile } from "./districtArt";
 import { ARENA } from "../config/movement";
 
 interface ArenaPalette {
@@ -107,6 +109,7 @@ export class ArenaView {
   private readonly ground = new Sprite(Texture.EMPTY);
   private baked: RenderTexture | null = null;
   private chapter = -1;
+  private district?: District;
 
   constructor() {
     this.ground.position.set(-BAND, -BAND);
@@ -115,12 +118,14 @@ export class ArenaView {
     this.root.addChild(this.apron, this.ground);
   }
 
-  build(renderer: Renderer, chapter: number, tile: CanvasImageSource | null, fallback: Texture, station: { x: number; y: number }): void {
-    if (this.chapter === chapter) return;
+  build(renderer: Renderer, chapter: number, tile: CanvasImageSource | null, fallback: Texture, station: { x: number; y: number }, district?: District): void {
+    if (this.chapter === chapter && this.district === district) return;
+    this.district = district;
     this.chapter = chapter;
-    const p = PALETTES[chapter] || PALETTES[0];
+    const spec = district && DISTRICTS[district];
+    const p = spec ? { ...spec, paint: spec.neon[0], lift: 0 } : PALETTES[chapter] || PALETTES[0];
     const rails = railsOf(p);
-    const floorTex = tile ? liftTile(tile, p.lift) : fallback;
+    const floorTex = district ? Texture.from(districtTile(district, tile)) : tile ? liftTile(tile, p.lift) : fallback;
     const lightTex = Texture.from(lightMap(p, rails));
     const scene = new Container();
     const floor = new TilingSprite({ texture: floorTex, width: ARENA.width, height: ARENA.height });
@@ -137,7 +142,7 @@ export class ArenaView {
     this.ground.texture = this.baked;
     stage.destroy({ children: true });
     lightTex.destroy(true);
-    if (tile) floorTex.destroy(true);
+    if (tile || district) floorTex.destroy(true);
   }
 
   invalidate(): void {

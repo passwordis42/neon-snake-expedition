@@ -43,7 +43,7 @@ async function battleViewport(page: Page, height: number, safeBottom: number) {
     const canvas = g.app.canvas.getBoundingClientRect();
     return [g.viewW, g.viewH, Math.round(canvas.width), Math.round(canvas.height)];
   })).toEqual([width, height, width, height]);
-  await reachable(page, ["#stick", "#boostBtn", "#coilBtn", "#skillQBtn", "#skillEBtn", "#ultBtn", ".segstrip"], height - safeBottom);
+  await reachable(page, ["#stick", "#aimStick", "#boostBtn", "#coilBtn", ".segstrip"], height - safeBottom);
 }
 
 test("手机浏览器工具栏伸缩时，画布与触控区同步，菜单和补给站底部按钮可用", async ({ page, isMobile, browserName }) => {

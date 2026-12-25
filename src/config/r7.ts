@@ -20,8 +20,8 @@ export const ZONE_BANNER: Record<RouteId, string> = {
 export const GUIDE_DURATION = 8;
 
 export const GUIDE_COPY = {
-  desktop: "鼠标/WASD 移动 · 按住空格冲刺撞开敌人 · 左键轻点收身，长按松开弹射 · Q/E/R 技能",
-  mobile: "左侧摇杆移动 · 按住冲刺撞开敌人 · 盘踞轻点收身，长按松开弹射",
+  desktop: "WASD/方向键移动 · 鼠标瞄准 · 按住空格加速撞开敌人 · 左键/F 轻点收身，长按松开冲刺",
+  mobile: "左半屏移动，右半屏瞄准\n按住加速，盘踞蓄力冲刺",
 } as const;
 
 export const SETTLE_MASK = 0.5;

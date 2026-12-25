@@ -84,7 +84,11 @@ test("十种千刃与母舰特性在普通和减弱动态模式下都有对应�
     Object.assign(target, { x: h.x + 120, y: h.y, armT: 0, hp: 1e6, maxHp: 1e6 });
     const seen = new Set<string>(), missing: string[] = [];
     const draw = g.fxs.draw.bind(g.fxs), emit = g.fxs.emit.bind(g.fxs);
-    g.fxs.draw = (...args) => { seen.add(args[0]); draw(...args); };
+    g.fxs.draw = (...args) => {
+      // 甲板上的航标与近防、护航机共享贴图，不能用航标替代实际起飞的机组。
+      if (args[0] !== "wbPod" || args[1] === "body") seen.add(args[0]);
+      draw(...args);
+    };
     g.fxs.emit = (...args) => { if (typeof args[0] === "string") seen.add(args[0]); emit(...args); };
     for (const reduceMotion of [false, true]) {
       g.settings.reduceMotion = reduceMotion;
@@ -105,4 +109,25 @@ test("十种千刃与母舰特性在普通和减弱动态模式下都有对应�
     return missing;
   });
   expect(missing).toEqual([]);
+});
+
+test("追击中的母舰护航炮向小型目标收束，双主炮平行贯穿", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    const s = r.segs.find(seg => seg.weaponId)!;
+    Object.assign(s, { kind:"ultimate", weaponId:"carrier", superTrait:"carrier_escort" });
+    const target = g.spawnEnemy("grunt")!;
+    Object.assign(target, { x:s.x+515, y:s.y, r:10, hp:1e6, maxHp:1e6, armT:0 });
+    for (let i=0; i<120; i++) g.tickWeaponTraits(1/60);
+    g.fireWeapon(s, r.segs.indexOf(s), { dmgMul:1, cdMul:1, rangeMul:1, armor:0, superconduct:false, detonate:false, overload:0 });
+    const shots = g.bullets.slice();
+    for (let i=0; i<22; i++) g.updateBullets(1/60);
+    const [left,a,b,right] = shots;
+    return {
+      parallel: a.vx === b.vx && a.vy === b.vy,
+      wings: left.dmg === a.dmg*0.65 && right.dmg === a.dmg*0.65,
+      hits: shots.filter(b => b.hit.has(target.id) && b.pierce > 0).length,
+    };
+  });
+  expect(result).toEqual({parallel:true, wings:true, hits:4});
 });

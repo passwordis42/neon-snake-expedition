@@ -48,12 +48,10 @@ describe("R3 战术敌兵与精英", () => {
   });
 });
 
-describe("R3 Boss 二阶段与战术技", () => {
-  it("半血阈值与战术技冷却符合规范", () => {
+describe("R3 Boss 二阶段与加速缓冲", () => {
+  it("半血阈值与加速输入缓冲符合规范", () => {
     expect(BOSS_P2.hpRatio).toBe(0.5);
     expect(BOSS_P2.hitstop).toBe(0.055);
-    expect(SKILLS.overclockCd).toBe(18);
-    expect(SKILLS.pulseCd).toBe(22);
     expect(SKILLS.buffer).toBe(0.1);
   });
 

@@ -148,3 +148,47 @@ test("升空蛇节不挡子弹，也不受干扰与水蛭吸附，地面挂架�
   });
   expect(result).toEqual({ control: { latch: false, air: false, ground: true }, passed: 1, hit: true, airSafe: true });
 });
+
+test("隼翼双挂离架追击，手动朝反方向瞄准也从双机开火，装甲留在蛇身", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    g.settings.reduceMotion = true;
+    g.giveWeapon("kestrel", 1);
+    const s = r.segs[1];
+    s.twin = true;
+    const target = g.spawnEnemy("grunt")!;
+    Object.assign(target, { x:s.x + 515, y:s.y, hp:10000, maxHp:10000, armT:0, r:22 });
+    const syn = { dmgMul:1, cdMul:1, rangeMul:1, armor:0, superconduct:false, detonate:false, overload:0 };
+    const tick = (n:number) => { for (let i=0; i<n; i++) g.tickWeaponTraits(1/60); };
+    const pos = new Map<string, {x:number; y:number}>();
+    const put = g.sprites.put.bind(g.sprites);
+    g.sprites.put = (...args) => {
+      pos.set(args[0], { x:args[2], y:args[3] });
+      put(...args);
+    };
+    const dist = (a:{x:number; y:number},b:{x:number; y:number}) => Math.hypot(a.x-b.x,a.y-b.y);
+    const pair = () => {
+      pos.clear();
+      g.renderWorld();
+      return [-10,10].map(side => pos.get(`t${s.id}:${side}`)!);
+    };
+    tick(1);
+    const early = g.fireWeapon(s,1,syn);
+    tick(110);
+    const jets = pair();
+    const hull = dist(pos.get("h"+s.id)!,s);
+    g.fireWeapon(s,1,syn,{manual:true, angle:s.aim+Math.PI});
+    const counts = jets.map(j => g.bullets.filter(b => dist(j,b)<17).length);
+    const aimed = g.bullets.every(b => (target.x-b.x)*b.vx+(target.y-b.y)*b.vy>0);
+    for (let i=0; i<25; i++) g.updateBullets(1/60);
+    g.enemies = [];
+    tick(90);
+    const returned = pair().every(j => dist(s,j)<48);
+    g.enemies = [target];
+    tick(110);
+    g.resetTrail();
+    const reset = pair().every(j => dist(s,j)<48);
+    return {early, hull, launched:jets.every(j=>dist(j,target)<125), counts, aimed, hit:target.hp<target.maxHp, returned, reset};
+  });
+  expect(result).toEqual({ early:false, hull:0, launched:true, counts:[2,2], aimed:true, hit:true, returned:true, reset:true });
+});

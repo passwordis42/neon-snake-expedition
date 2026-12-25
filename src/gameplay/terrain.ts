@@ -4,6 +4,7 @@ import { BARREL, GRASS, TERRAIN_BY_CHAPTER, WALL, WATER } from "../config/terrai
 import { ARENA } from "../config/movement";
 import { caveAt, layoutRocks, resetCaves, type Cave, type RockGroup, type RockLayout } from "./caves";
 import { clamp } from "./math";
+import { layDistrict, type District } from "./district";
 
 export interface Blob {
   x: number;
@@ -63,6 +64,7 @@ export interface Barrel {
 }
 
 export interface Terrain {
+  district?: District;
   chapter: number;
   pools: Pool[];
   tufts: Tuft[];
@@ -389,7 +391,7 @@ const WALL_SHAPES: [number, number, boolean][][] = [
 /** 首个章节在出生点附近各放一处，让玩家第一波就能碰到四种地形。 */
 const SHOWCASE = { water: { x: 430, y: 270 }, grass: { x: -430, y: -230 }, wall: { x: 330, y: -230 }, barrel: { x: -330, y: 240 } };
 
-export function layoutTerrain(chapter: number, rng: () => number, keepouts: readonly Keepout[], layout: RockLayout = layoutRocks(chapter, rng)): Terrain {
+export function layoutTerrain(chapter: number, rng: () => number, keepouts: readonly Keepout[], layout: RockLayout = layoutRocks(chapter, rng), district?: District): Terrain {
   const plan = TERRAIN_BY_CHAPTER[chapter] || TERRAIN_BY_CHAPTER[0];
   const t = emptyTerrain();
   t.chapter = chapter;
@@ -400,7 +402,7 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
   const cx = ARENA.width / 2;
   const cy = ARENA.height / 2;
 
-  const reserved = Object.values(SHOWCASE).map((s) => ({ x: cx + s.x, y: cy + s.y, r: 120 }));
+  const reserved = district ? [] : Object.values(SHOWCASE).map((s) => ({ x: cx + s.x, y: cy + s.y, r: 120 }));
   keep.push(...reserved);
   // 水面和草丛可以挨着岩体，但不能淹掉洞道和洞口
   for (const c of t.caves) {
@@ -408,17 +410,23 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
     for (const m of c.mouths) keep.push({ x: m.x + Math.cos(m.ang) * 70, y: m.y + Math.sin(m.ang) * 70, r: 60 });
   }
 
-  for (let i = 0; i < plan.pools; i++) {
-    const at = i === 0 ? { x: cx + SHOWCASE.water.x, y: cy + SHOWCASE.water.y } : spot(rng, 240, 190, keep);
+  if (district) {
+    t.district = district;
+    for (const r of t.rocks) for (const w of r.walls) keep.push({ x: w.x + w.w / 2, y: w.y + w.h / 2, r: Math.max(w.w, w.h) / 2 + 12 });
+    layDistrict(t, district, keep);
+  }
+  const pocket = district && !district.endsWith("_zone");
+  for (let i = 0; !pocket && i < plan.pools; i++) {
+    const at = i === 0 && !district ? { x: cx + SHOWCASE.water.x, y: cy + SHOWCASE.water.y } : spot(rng, 240, 190, keep);
     if (!at) continue;
     const blobs = blobsAt(rng, at.x, at.y, 4 + Math.floor(rng() * 2), 50, 96);
     const b = bounds(blobs);
-    t.pools.push({ id: i + 1, blobs, ...b, iceT: 0, shockT: 0, shockGate: 0 });
+    t.pools.push({ id: t.pools.length + 1, blobs, ...b, iceT: 0, shockT: 0, shockGate: 0 });
     keep.push({ x: b.x, y: b.y, r: b.reach * 0.75 });
   }
 
-  for (let i = 0; i < plan.fields; i++) {
-    const at = i === 0 ? { x: cx + SHOWCASE.grass.x, y: cy + SHOWCASE.grass.y } : spot(rng, 220, 170, keep);
+  for (let i = 0; !pocket && i < plan.fields; i++) {
+    const at = i === 0 && !district ? { x: cx + SHOWCASE.grass.x, y: cy + SHOWCASE.grass.y } : spot(rng, 220, 170, keep);
     if (!at) continue;
     const blobs = blobsAt(rng, at.x, at.y, 3 + Math.floor(rng() * 2), 80, 126);
     const b = bounds(blobs);
@@ -441,12 +449,13 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
     else t.grid.set(k, [g]);
   }
 
-  for (const r of t.rocks) for (const w of r.walls) keep.push({ x: w.x + w.w / 2, y: w.y + w.h / 2, r: Math.max(w.w, w.h) / 2 + 10 });
+  if (pocket) return t;
+  if (!district) for (const r of t.rocks) for (const w of r.walls) keep.push({ x: w.x + w.w / 2, y: w.y + w.h / 2, r: Math.max(w.w, w.h) / 2 + 10 });
   t.walls.forEach((w, i) => (w.id = i + 1));
   let id = t.walls.length + 1;
   for (let i = 0; i < plan.walls; i++) {
     const shape = WALL_SHAPES[Math.floor(rng() * WALL_SHAPES.length)];
-    const at = i === 0 ? { x: cx + SHOWCASE.wall.x, y: cy + SHOWCASE.wall.y } : spot(rng, 230, 140, keep);
+    const at = i === 0 && !district ? { x: cx + SHOWCASE.wall.x, y: cy + SHOWCASE.wall.y } : spot(rng, 230, 140, keep);
     if (!at) continue;
     for (const [ux, uy, flat] of shape) {
       const w = flat ? WALL.long : WALL.thick;
@@ -459,9 +468,9 @@ export function layoutTerrain(chapter: number, rng: () => number, keepouts: read
   }
 
   for (let i = 0; i < plan.barrels; i++) {
-    const at = i === 0 ? { x: cx + SHOWCASE.barrel.x, y: cy + SHOWCASE.barrel.y } : spot(rng, 150, 46, keep);
+    const at = i === 0 && !district ? { x: cx + SHOWCASE.barrel.x, y: cy + SHOWCASE.barrel.y } : spot(rng, 150, 46, keep);
     if (!at || poolAt(t, at.x, at.y) || caveAt(t, at.x, at.y)) continue;
-    t.barrels.push({ id: i + 1, x: at.x, y: at.y, hp: BARREL.hp, fuse: 0, mine: true, dead: false });
+    t.barrels.push({ id: t.barrels.length + 1, x: at.x, y: at.y, hp: BARREL.hp, fuse: 0, mine: true, dead: false });
     keep.push({ x: at.x, y: at.y, r: 60 });
   }
   return t;

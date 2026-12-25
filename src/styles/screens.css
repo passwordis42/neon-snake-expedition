@@ -5,12 +5,12 @@
 .wave-copy { font-size: 16px; }
 .arsenal-notice { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .arsenal-notice b { color: var(--acid); }
-.wave-intro .arsenal-notice, .route-panel .arsenal-notice { justify-content: center; }
+.wave-intro .arsenal-notice { justify-content: center; }
 .wave-go { --cut: 16px; min-width: 240px; min-height: 60px; font: 400 32px/1 var(--font-display); letter-spacing: 6px; }
 
-/* 抽卡：升级、战区 */
-.lv-panel, .branch-panel, .route-panel { width: 100%; max-width: 1080px; border: 0; clip-path: none; background: none; text-align: center; }
-.lv-panel h2, .branch-panel h2, .route-panel h2 { font-size: 66px; letter-spacing: 6px; color: var(--text); }
+/* 升级抽卡 */
+.lv-panel, .branch-panel { width: 100%; max-width: 1080px; border: 0; clip-path: none; background: none; text-align: center; }
+.lv-panel h2, .branch-panel h2 { font-size: 66px; letter-spacing: 6px; color: var(--text); }
 .lv-card, .branch-card {
   --tier: #8b93b5; --edge: var(--tier); --cut: 20px;
   width: 256px; min-height: 310px; padding: 46px 20px 22px; gap: 12px;
@@ -22,11 +22,11 @@
 .cards .card:nth-child(4) { animation-delay: 0.15s; }
 @keyframes deal { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
 @media (hover: hover) {
-  .lv-card:hover, .branch-card:hover, .route-card:hover { transform: translateY(-8px); --edge: #fff; }
+  .lv-card:hover, .branch-card:hover { transform: translateY(-8px); --edge: #fff; }
 }
 .lv-card .nm, .branch-card .nm { font-size: 34px; color: #fff; }
 .lv-card .ds, .branch-card .ds { font-size: 15px; color: var(--text); }
-.lv-card .hotkey-cap, .branch-card .hotkey-cap, .route-card .hotkey-cap { position: absolute; top: 0; left: 0; z-index: 2; width: 34px; height: 34px; font-size: 18px; background: var(--tier, var(--text)); }
+.lv-card .hotkey-cap, .branch-card .hotkey-cap { position: absolute; top: 0; left: 0; z-index: 2; width: 34px; height: 34px; font-size: 18px; background: var(--tier, var(--text)); }
 .lv-cat { position: absolute; top: 9px; right: 24px; font-size: 14px; font-weight: 700; color: var(--tier); }
 .lv-card .lv-thumb, .lv-ico-frame { width: 108px; height: 108px; display: flex; align-items: center; justify-content: center; color: var(--tier); }
 .lv-ico-frame { background: radial-gradient(circle, color-mix(in srgb, var(--tier) 34%, transparent), transparent 68%); }
@@ -51,16 +51,6 @@
 .branch-thumb { width: 96px !important; height: 96px !important; }
 .branch-pick { width: 100%; margin: auto 0 0; }
 
-.route-panel .cards { gap: 22px; }
-.route-card { --cut: 20px; width: min(440px, 46%); min-height: 0; padding: 0 0 18px; overflow: hidden; gap: 10px; }
-.route-banner { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; }
-.route-banner img { width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(1.2) contrast(1.06); }
-.route-banner-mask { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 46%, #11131f); }
-.route-banner-title { position: absolute; left: 18px; right: 18px; bottom: 6px; text-align: left; font: 400 36px/1.1 var(--font-display); letter-spacing: 1px; text-shadow: 0 1px 6px #000; }
-.route-card > svg, .route-card > .ico { display: none; }
-.route-card .ds { width: 100%; padding: 0 18px; text-align: left; font-size: 15px; font-weight: 600; }
-.route-risk { color: var(--rose-soft) !important; }
-.route-reward { color: var(--green) !important; }
 
 /* 补给站 */
 .shop-panel { --cut: 22px; width: min(1220px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 20px 26px 0; }
@@ -208,8 +198,8 @@
   .evo-sticky { top: -16px; margin: -16px -14px 10px; padding: 14px 24px 8px 14px; }
   .evo-sticky h2 { font-size: 32px; }
   .evo-tree { grid-template-columns: 1fr; }
-  .lv-panel h2, .branch-panel h2, .route-panel h2 { font-size: 42px; letter-spacing: 3px; }
-  .lv-panel, .branch-panel, .route-panel { padding: 8px 0; }
+  .lv-panel h2, .branch-panel h2 { font-size: 42px; letter-spacing: 3px; }
+  .lv-panel, .branch-panel { padding: 8px 0; }
   .lv-panel .cards, .branch-panel .cards { flex-direction: column; align-items: stretch; gap: 10px; }
   .lv-card, .branch-card { width: 100%; min-height: 128px; padding: 14px 16px 14px 104px; align-items: flex-start; text-align: left; gap: 5px; justify-content: center; --cut: 14px; }
   .lv-card .nm, .branch-card .nm { font-size: 26px; }
@@ -218,10 +208,6 @@
   .lv-ico-frame svg { width: 50px; height: 50px; }
   .lv-cat { position: static; order: -1; font-size: 12px; }
   .pact-card .pact-cost { padding-top: 5px; }
-  .route-panel .cards { gap: 10px; }
-  .route-card { width: calc(50% - 5px); }
-  .route-banner-title { font-size: 22px; left: 10px; }
-  .route-card .ds { padding: 0 10px; font-size: 13px; }
   .shop-panel { padding: 12px 12px 0; overflow-x: hidden; max-width: 100%; }
   .shop-footer { margin: 0 -12px; padding: 10px 12px 12px; justify-content: center; }
   .preset-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
@@ -248,22 +234,15 @@
   .settle-panel .evo-sticky h2 { font-size: 36px; }
   .settle-panel .souls { font-size: 26px !important; }
   .settle-panel { max-height: 100%; }
-  .lv-panel h2, .branch-panel h2, .route-panel h2 { font-size: 30px; }
+  .lv-panel h2, .branch-panel h2 { font-size: 30px; }
   .lv-panel .sub { margin-bottom: 4px; }
-  .lv-panel, .branch-panel, .route-panel { padding: 4px 0; }
+  .lv-panel, .branch-panel { padding: 4px 0; }
   .lv-panel .cards, .branch-panel .cards { margin: 6px 0; gap: 10px; }
   .lv-card, .branch-card { width: 210px; min-height: 0; padding: 34px 12px 12px; gap: 5px; }
   .lv-thumb, .lv-ico-frame, .branch-thumb { width: 60px !important; height: 60px !important; }
   .lv-ico-frame svg { width: 42px; height: 42px; }
   .lv-card .nm, .branch-card .nm { font-size: 24px; }
   .lv-card .ds, .branch-card .ds { font-size: 13px; line-height: 1.35; }
-  .route-panel > .sub:not(.arsenal-notice) { display: none; }
-  .route-panel .arsenal-notice { font-size: 13px; margin: 4px 0; }
-  .route-panel .cards { margin: 6px 0; gap: 10px; }
-  .route-card { width: min(310px, 50% - 5px); padding-bottom: 8px; gap: 4px; }
-  .route-banner { height: clamp(50px, var(--safe-height) - 190px, 160px); aspect-ratio: auto; }
-  .route-banner-title { font-size: 24px; }
-  .route-card .ds { font-size: 13px; line-height: 1.3; padding-inline: 10px; }
 }
 
 /* 设置中的开发者开关和密码验证 */

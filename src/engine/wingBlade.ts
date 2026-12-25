@@ -1,6 +1,6 @@
 import { dist2, TAU } from "../gameplay/math";
 import type { Game, Seg } from "./Game";
-import { airPose, ESCORT_ROUND } from "./airWing";
+import { airPose, ESCORT_OFFSET, ESCORT_ROUND } from "./airWing";
 
 const GUARD_PERIOD = 0.5;
 const SENTRIES = 3;
@@ -55,7 +55,7 @@ function drawEscort(g: Game, s: Seg) {
   const { x, y, aim } = airPose(g, s);
   const dx = Math.cos(aim), dy = Math.sin(aim);
   for (const side of [-1, 1]) {
-    const px = x - dy * side * 27, py = y + dx * side * 27;
+    const px = x - dy * side * ESCORT_OFFSET, py = y + dx * side * ESCORT_OFFSET;
     g.fxs.draw("wbPod", "body", px, py, aim, 32, 22, 0x84fff6);
     g.fxs.draw("streak", "over", px-dx*10, py-dy*10, aim, 20, 9, sideGun, 0.84, 0.9);
   }

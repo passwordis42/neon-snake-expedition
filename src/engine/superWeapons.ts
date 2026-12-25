@@ -1,3 +1,4 @@
+import { aimedTarget, impactPoint, type Sight } from "./fireControl";
 import { fireStorm } from "./stormDragon";
 import { iceBeams } from "./iceCluster";
 export { scatterCluster } from "./iceCluster";
@@ -69,7 +70,8 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
   }
 }
 
-function starBeam(g: Game, s: Seg, target: Enemy, range: number, dmg: number, reach: number) {
+function starBeam(g: Game, s: Seg, lock: Enemy | null, range: number, dmg: number, reach: number, sight: Sight | null) {
+  const target = lock ?? impactPoint(s,sight,s.aim,range);
   const { x, y, aim, superTrait: trait } = s;
   const zones = g.zones;
   g.fxs.ring(target.x, target.y, 0xff82ed, 120 * reach, 12, 0.24);
@@ -101,15 +103,15 @@ function starBeam(g: Game, s: Seg, target: Enemy, range: number, dmg: number, re
       e.kx = e.ky = 0;
       if (d > 0) g.knockEnemy(e, Math.atan2(target.y - e.y, target.x - e.x), Math.min(900, d * 7));
     }
-  } else if (trait === "star_mark") {
-    if (!target.dead) target.starMarkT = 1.5;
+  } else if (trait === "star_mark" && lock) {
+    if (!lock.dead) lock.starMarkT = 1.5;
     g.fxs.ring(target.x, target.y, 0xff5da2, 70, target.r, 0.4);
     g.fxs.emit("novaLock", "over", target.x, target.y, {
       w0: target.r * 2.7 + (g.settings.reduceMotion ? 30 : 100), w1: target.r * 2.7 + 29,
-      color: 0xff67b4, life: 0.36, delay: target.dead ? 0.1 : 0,
+      color: 0xff67b4, life: 0.36, delay: lock.dead ? 0.1 : 0,
     });
   } else if (trait === "star_satellite") {
-    const exclude = new Set([target.id]);
+    const exclude = new Set(lock ? [lock.id] : []);
     for (let i = 0; i < 2; i++) {
       const other = g.nearest(target.x, target.y, 310 * reach, false, exclude);
       if (!other) break;
@@ -123,10 +125,13 @@ function starBeam(g: Game, s: Seg, target: Enemy, range: number, dmg: number, re
 }
 
 /** 合体炮台走独立发射逻辑。伤害倍率、冷却、停火状态仍由 Game 和普通武器统一计算。 */
-export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy, range: number, dmg: number): boolean {
+export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, range: number, dmg: number, sight: Sight | null = null): boolean {
   const { x, y, aim, superTrait: trait } = s;
   const reach = g.globalRange();
-  const shot = { src: id, dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait };
+  // 同一轮齐发只锁定一次，侧向弹也沿主炮射向选敌。
+  const guided = id === "cluster" || trait === "dragon_seek";
+  const guidedId = sight && guided ? aimedTarget(g, s, aim, range, 6, 0.48, true)?.id ?? -1 : undefined;
+  const shot = { src: id, dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait, guidedId };
   switch (id) {
     case "stormgun":
       fireStorm(g, s, range, dmg);
@@ -144,7 +149,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy, range: n
       return true;
     }
     case "zero":
-      iceBeams(g, s, target, range, dmg, reach);
+      iceBeams(g, s, target ?? impactPoint(s,sight,aim,range), range, dmg, reach);
       return true;
     case "cluster": {
       const twin = trait === "cluster_twin";
@@ -172,7 +177,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy, range: n
       return true;
     }
     case "starbreaker":
-      starBeam(g, s, target, range, dmg, reach);
+      starBeam(g, s, target, range, dmg, reach, sight);
       return true;
     case "plague":
       toxicRing(g, s, range, dmg, id, 180);

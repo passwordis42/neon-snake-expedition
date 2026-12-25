@@ -37,7 +37,7 @@ test("从第一波连过四章和无尽首领，每波只给一次三选一，�
     return log;
   });
   for(let i=1; i<=25; i++) {
-    expect(log[i-1]).toEqual([i,i,3,`第 ${i} 波 · 清场奖励`,true,i+1,i===25?"hyper":i===20?"victory":i%5===0?"shop":"route"]);
+    expect(log[i-1]).toEqual([i,i,3,`第 ${i} 波 · 清场奖励`,true,i+1,i===25?"hyper":i===20?"victory":"shop"]);
   }
 });
 
@@ -74,7 +74,7 @@ test("同场两把终极分别三选一，半途读档保留选择，下个首�
   expect(old).toEqual(["trait",chosen,1,1]);
   expect(await cards.allInnerTexts()).toEqual(offered);
   await press(3);
-  await expect(page.locator(".map-flight")).toBeVisible();
+  await expect(page.locator(".shop-panel")).toBeVisible();
   const after=await page.evaluate(()=>{
     const g=window.__NS.game;
     g.flight.skip();
@@ -88,7 +88,7 @@ test("同场两把终极分别三选一，半途读档保留选择，下个首�
     g.dispatchAct("waveReward","1");
     return [traits, g.flight.active, g.save.resume()?.stage];
   });
-  expect(after).toEqual([[chosen,expect.stringMatching(/^dragon_/)],true,"shop"]);
+  expect(after).toEqual([[chosen,expect.stringMatching(/^dragon_/)],false,"shop"]);
   await expect(cards).toHaveCount(0);
 });
 
@@ -143,13 +143,14 @@ test("首领清场卡令第三把武器达标，当场合体先选特性，手�
   const choice = page.locator(".trait-panel .lv-card").first();
   if (isMobile) await choice.tap();
   else await choice.click();
+  await page.locator('[data-act="nextWave"]').click();
   await expect(page.locator(".map-flight")).toBeVisible();
   if (isMobile) await page.locator(".map-flight button").tap();
   else await page.locator(".map-flight button").click();
   await expect(page.locator(".map-flight")).toHaveCount(0);
 });
 
-test("诅咒深渊击杀后发特性，回到原战斗或补给站，超时不发特性",async ({page})=>{
+test("诅咒深渊击杀后发特性，回到原战斗或直接开战，超时不发特性",async ({page})=>{
   const out = await page.evaluate(()=>{
     const g = window.__NS.game;
     function trip(source: "combat"|"wave", win: boolean) {
@@ -174,7 +175,7 @@ test("诅咒深渊击杀后发特性，回到原战斗或补给站，超时不�
     }
     return [trip("combat",true), trip("wave",true), trip("combat",false)];
   });
-  expect(out).toEqual([["wave",true,"fight","play",2,0,true,"wave"], ["trait",true,"rest","play",2,0,true,"shop"],["wave",false,"fight","play",2,0,true,"wave"]]);
+  expect(out).toEqual([["wave",true,"fight","play",2,0,true,"wave"], ["trait",true,"fight","play",2,0,true,"wave"],["wave",false,"fight","play",2,0,true,"wave"]]);
 });
 
 test("第四张升级卡可以键选，长按数字不会代选下一张", async ({page})=>{

@@ -17,144 +17,96 @@ test.beforeEach(async ({ page }) => {
     g.startWave();
     g.updateWave(g.waveDur);
     g.dispatchAct("waveReward", "0");
-    g.updateWave(10);
+    g.chooseRoute("repair_zone");
   });
 });
 
-test("路线选完才计时，进店、查看武器和切后台停表，归零直接开战", async ({ page }) => {
-  const initial = await page.evaluate(() => {
+test("补给出发后自动开战，转场结束无需再次确认或等待", async ({page,isMobile}) => {
+  const button = page.locator('[data-act="nextWave"]');
+  await expect(button).toBeInViewport();
+  if (isMobile) await button.tap();
+  else await page.keyboard.press("Enter");
+  await expect(page.locator(".map-flight")).toContainText("维修空投区");
+  expect(await page.evaluate(() => {
     const g = window.__NS.game;
-    g.handleEscapeOrPause("KeyP");
-    g.updateWave(12);
-    return [g.phase, g.state, g.restLeft];
-  });
-  expect(initial).toEqual(["rest", "ui", 10]);
-  await page.locator('[data-act="route"]:not([data-arg="rift_zone"])').first().click();
-  await page.locator(".map-flight button").click();
-  await page.evaluate(() => window.__NS.game.renderHud());
-  await expect(page.locator(".rest-timer")).toHaveText("10 秒后开战");
-  await expect(page.locator("#nextBtn")).toBeVisible();
-  const held = await page.evaluate(() => {
-    const g = window.__NS.game;
-    // 每帧物理时间上限 50ms，低帧率时按前台耗时倒计时。
-    for (let i = 0; i < 16; i++) g.updateWave(0.05, 0.2);
-    g.showInspect("weapon", "blaster");
-    g.updateWave(12);
-    g.hideInspect();
-    g.autoPauseForBackground();
-    g.updateWave(12);
-    g.keepPausedAfterShow();
-    const pause = g.state;
-    g.togglePause();
-    Object.assign(g.run!.segs[0], g.station);
-    g.updatePickups(0);
-    g.updateWave(12);
+    g.updateWave(6);
+    const before = g.waveT;
+    g.flight.step(2);
+    g.updateWave(.1);
     g.renderHud();
-    return { pause, shop: g.state, left: g.restLeft };
-  });
-  expect(held.pause).toBe("pause");
-  expect(held.shop).toBe("ui");
-  expect(held.left).toBeCloseTo(6.8);
-  await page.locator('[data-act="leaveShop"]').click();
-  const onMap = await page.evaluate(() => {
-    const g = window.__NS.game;
-    g.updatePickups(0); // 正在站内也能退出购物
-    g.updateWave(4);
-    g.renderHud();
-    return [g.state, g.hotkeyContext()];
-  });
-  expect(onMap).toEqual(["play", "play"]);
-  await expect(page.locator(".rest-timer.soon")).toHaveText("3 秒后开战");
-  const opened = await page.evaluate(() => {
-    const g = window.__NS.game;
-    g.updateWave(2.79);
-    const before = g.phase;
-    g.updateWave(0.01);
-    g.updateWave(0.05);
-    g.renderHud();
-    return { before, after: g.phase, state: g.state, wave: g.run!.wave, time: g.waveT };
-  });
-  expect(opened).toEqual({ before: "rest", after: "fight", state: "play", wave: 1, time: 0.05 });
-  await expect(page.locator(".rest-timer, .wave-intro")).toHaveCount(0);
+    return [before, g.flight.active, g.state, g.phase, g.waveT, g.save.resume()?.stage];
+  })).toEqual([0,false,"play","fight",.1,"wave"]);
+  await expect(page.locator(".wave-intro, .route-panel, .rest-timer, .shop-panel")).toHaveCount(0);
   await expect(page.locator("#nextBtn")).toBeHidden();
 });
 
-test("每波重新计时，手动按钮和 N 可提前开战，旧按钮与重复按键不能重开", async ({ page, isMobile }) => {
-  const size = page.viewportSize()!;
-  if (isMobile && size.width < size.height) await page.setViewportSize({ width: 320, height: 568 });
-  await page.evaluate(() => {
-    const g = window.__NS.game;
-    g.chooseRoute("repair_zone");
-    g.flight.skip();
-    g.updateWave(7);
+test("返回地图后进中央圈可直接出发，在圈内关闭商店不会误触", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, h = g.run!.segs[0];
+    Object.assign(h,g.station);
+    g.dispatchAct("leaveShop","");
+    g.updatePickups(0);
+    g.updateWave(15);
     g.renderHud();
+    const idle = [g.phase,g.flight.active,document.querySelector(".station-guide")?.textContent];
+    h.x += 110;
+    g.updatePickups(0);
+    h.x -= 110;
+    g.updatePickups(0);
+    return [idle,g.flight.active,g.run!.wave];
   });
-  const meters = await page.locator(".hud-tl").boundingBox();
-  const timer = await page.locator(".rest-timer").boundingBox();
-  expect(meters!.x + meters!.width).toBeLessThan(timer!.x);
-  await page.locator("#nextBtn").click();
-  const second = await page.evaluate(() => {
-    const g = window.__NS.game;
-    g.updateWave(1);
-    document.getElementById("nextBtn")!.click();
-    const elapsed = g.waveT;
-    g.updateWave(g.waveDur);
-    for (const foe of g.enemies) g.killEnemy(foe);
-    g.updateWave(0.05);
-    g.dispatchAct("waveReward", "0");
-    g.updateWave(10);
-    g.chooseRoute("black_market_zone");
-    g.flight.skip();
-    g.renderHud();
-    return [elapsed, g.restLeft];
-  });
-  expect(second).toEqual([1, 10]);
-  await page.keyboard.press("KeyN");
-  await page.evaluate(() => window.__NS.game.updateWave(1));
-  await page.keyboard.press("KeyN");
-  expect(await page.evaluate(() => {
-    const g = window.__NS.game;
-    return [g.phase, g.run!.wave, g.waveT, g.enemies.every((e) => !e.boss)];
-  })).toEqual(["fight", 2, 1, true]);
+  expect(result).toEqual([["rest",false,"中央出发圈"],true,1]);
+  await page.locator(".map-flight button").click();
+  expect(await page.evaluate(() => window.__NS.game.phase)).toBe("fight");
 });
 
-test("异界、加载和首领转场不扣休整时间，重新远征仍由玩家开始", async ({ page }) => {
-  const result = await page.evaluate(() => {
-    const g = window.__NS.game;
-    g.chooseRoute("repair_zone");
-    g.flight.skip();
-    g.enterPocket("trial", "wave");
-    g.updatePocket(0.01);
-    const pocket = [g.phase, g.restLeft, g.flight.active];
-    g.flight.skip();
-    g.exitPocket();
-    g.updateWave(15);
-    const reward = [g.phase, g.state, g.restLeft, g.flight.active];
-    g.flight.skip();
-    g.run!.wave = 4;
-    const ready = g.waveReady;
-    g.waveReady = () => false;
-    g.updateWave(10);
+test("暂停、详情与后台不会触发出发，返回后也可点击 HUD 或按 N", async ({page,isMobile})=>{
+  await page.evaluate(() => {
+    const g=window.__NS.game;
+    g.dispatchAct("leaveShop","");
+    g.autoPauseForBackground();
+    g.updateWave(12);
+    g.keepPausedAfterShow();
+    g.togglePause();
+    g.showInspect("weapon", "blaster");
+    g.updateWave(30);
+    g.hideInspect();
     g.renderHud();
-    const waiting = [g.phase, document.querySelector(".rest-timer")?.textContent];
-    g.waveReady = ready;
-    g.updateWave(0.02);
-    const boss = [g.phase, g.enemies.some((e) => e.boss)];
-    g.skipBossCutin();
-    for (const foe of g.enemies) g.killEnemy(foe);
-    g.updateWave(0.05);
-    const beforePick = [g.flight.active, g.save.resume()?.stage];
-    g.dispatchAct("waveReward", "0");
-    const inTransit = g.flight.active;
-    g.updateWave(20);
-    g.flight.step(2);
-    const next = [g.phase, g.restLeft, g.flight.active];
-    g.enterPocket("orchard", "wave");
-    g.startRun();
-    return { pocket, reward, waiting, boss, beforePick, inTransit, next, reset: [g.state, g.pocket, g.flight.active, g.run!.wave, !!document.querySelector(".wave-intro")] };
   });
-  expect(result).toEqual({
-    pocket: ["pocket", 10, true], reward: ["rest", "play", 10, true], waiting: ["rest", "布置战场"], boss: ["fight", true],
-    beforePick: [false, "waveReward"], inTransit: true, next: ["rest", 10, false], reset: ["ui", null, false, 0, true],
+  await expect(page.locator("#nextBtn")).toBeVisible();
+  if (isMobile) await page.locator("#nextBtn").tap();
+  else await page.keyboard.press("KeyN");
+  await expect(page.locator(".map-flight")).toBeVisible();
+});
+
+test("波间裂隙先落地异界，回程后首帧即推进下一波", async ({page})=>{
+  const result=await page.evaluate(()=>{
+    const g = window.__NS.game;
+    g.chooseRoute("rift_zone");
+    g.dispatchAct("nextWave","");
+    const away = [g.phase, !!g.pocket, g.flight.active];
+    g.flight.skip();
+    g.updatePocket(.1);
+    g.exitPocket();
+    const back = [g.phase, g.flight.active];
+    g.flight.skip();
+    g.updateWave(.1);
+    return [away,back,g.state,g.waveT,g.run!.route,g.save.resume()?.stage];
   });
+  expect(result).toEqual([["pocket",true,true],["fight",true],"play",.1,null,"wave"]);
+});
+
+test("离开后能回店，不重抽地点、不刷新商品和限购", async ({page})=>{
+  const before=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.dispatchAct("leaveShop","");
+    g.renderHud();
+    return [g.run!.route,g.run!.shopOffers,g.run!.purchaseWave];
+  });
+  await page.locator("#backToShop").click();
+  await expect(page.locator(".shop-panel")).toBeVisible();
+  expect(await page.evaluate(()=>{
+    const r=window.__NS.game.run!;
+    return [r.route,r.shopOffers,r.purchaseWave];
+  })).toEqual(before);
 });

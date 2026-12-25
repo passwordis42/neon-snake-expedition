@@ -24,7 +24,7 @@ export interface DailyAffixDef {
 export const DAILY_POSITIVE: DailyAffixDef[] = [
   { id: "ram_surge", name: "冲撞狂潮", desc: "冲刺撞击伤害 +60%", tone: "positive" },
   { id: "chip_start", name: "芯片洪流", desc: "非首领敌人的芯片掉率翻倍", tone: "positive" },
-  { id: "dash_cool", name: "极速超频", desc: "冲刺冷却 -40%", tone: "positive" },
+  { id: "dash_cool", name: "极速超频", desc: "加速能量回满时间 -40%", tone: "positive" },
   { id: "early_fuse", name: "早熟熔炉", desc: "融合门槛降至 6", tone: "positive" },
 ];
 

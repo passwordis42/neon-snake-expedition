@@ -40,7 +40,7 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
   await expect(page.locator(".arsenal-count")).toHaveText("3/17 + 0/8");
 });
 
-test("清场后保留路线选择和已购物品，战斗中刷新回到本波开局，结算清除本局", async ({ page }) => {
+test("清场后保留随机战区和已购物品，战斗中刷新回到本波开局，结算清除本局", async ({ page }) => {
   const choices = await page.evaluate(()=>{
     const g=window.__NS.game;
     g.startRun();
@@ -49,18 +49,15 @@ test("清场后保留路线选择和已购物品，战斗中刷新回到本波�
     g.phase="cleanup";
     g.endWave(false);
     g.dispatchAct("waveReward", "0");
-    g.openRouteSelect();
-    return g.routeChoices;
+    return g.run!.route;
   });
   await ready(page);
-  await expect(page.locator(".start-btn")).toContainText("选区");
+  await expect(page.locator(".start-btn")).toContainText("补给站");
   await page.locator(".start-btn").click();
-  await expect(page.locator(".route-panel")).toBeVisible();
-  expect(await page.evaluate(()=>window.__NS.game.routeChoices)).toEqual(choices);
+  await expect(page.locator(".shop-panel")).toBeVisible();
+  expect(await page.evaluate(()=>window.__NS.game.run!.route)).toEqual(choices);
   const offers = await page.evaluate(()=>{
     const g=window.__NS.game;
-    g.chooseRoute(g.routeChoices!.find(id=>id!=="rift_zone")!);
-    g.flight.skip();
     g.run!.gold=100;
     window.__NS.skipToShop();
     g.dispatchAct("shopShelf","support");
@@ -142,4 +139,27 @@ test("续玩保留改装和本波限购，旧版未解锁的锁定商品与试�
     return [r.shopOffers.sort(),r.segs.flatMap(s=>s.weaponId||[]),r.gold];
   })).toEqual([["blaster","shotgun","tesla"],["blaster"],269]);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
+});
+
+test("旧选区存档自动进入商店，旧裂隙回程不重复进入，未出发的裂隙读档不重抽", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g=window.__NS.game;
+    g.startRun();
+    g.startWave();
+    const legacy=g.save.resume()!;
+    legacy.run.wave=1;
+    g.save.checkpoint({ ...legacy, stage:"route", routes:["repair_zone","black_market_zone"] });
+    g.startRun(g.save.resume());
+    const chosen=g.save.resume()!;
+    const converted=[chosen.stage,chosen.run.route,!!document.querySelector(".route-panel")];
+    g.save.checkpoint({ ...chosen, stage:"shop", run:{...chosen.run, route:"rift_zone"} });
+    g.startRun(g.save.resume());
+    const old=g.run!.route;
+    g.chooseRoute("rift_zone");
+    const planned=g.run!.pendingRift!;
+    g.startRun(g.save.resume());
+    g.dispatchAct("nextWave","");
+    return [converted, old, !!planned, g.pocket?.type===planned, g.phase];
+  });
+  expect(result).toEqual([["shop",expect.stringMatching(/^(repair|black_market)_zone$/),false],null,true,true,"pocket"]);
 });
