@@ -76,12 +76,12 @@ describe("R15 流程与资产", () => {
     expect(pocketExitPlan({ type: "orchard", t: 0, won: false, source: "combat", wave: 3, waveT: 12, phase: "fight" }).restoreWave).toBe(true);
   });
 
-  it("战术协议刷新报价与扣款一致，余额 12 可以刷新一次", () => {
+  it("战术协议刷新报价与扣款一致，余额 4 可以刷新一次", () => {
     const quote = shopRerollQuote({ heat: 0, paidCount: 0, free: 0, protocol: protocolOf("tactical") });
-    expect(quote.cost).toBe(12);
+    expect(quote.cost).toBe(4);
     const paid = applyShopReroll({ gold: 100, free: 0, paidCount: 0, quote });
-    expect(paid.gold).toBe(88);
-    expect(applyShopReroll({ gold: 12, free: 0, paidCount: 0, quote }).ok).toBe(true);
+    expect(paid.gold).toBe(96);
+    expect(applyShopReroll({ gold: 4, free: 0, paidCount: 0, quote }).ok).toBe(true);
   });
 
   it("接触伤害在 30/60/120 Hz 下差距不超过 5%", () => {

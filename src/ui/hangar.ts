@@ -4,9 +4,12 @@ import { openSockets, SOCKET_COUNT } from "../gameplay/chipKit";
 import { permanentKit } from "../gameplay/hangar";
 import type { SaveData } from "../save/migrate";
 import { chipPack } from "./chipPack";
+import { TAILS, type TailId } from "../gameplay/tail";
+import { RESEARCH_COST, RESEARCH_ORDER, researchedTails } from "../gameplay/tailResearch";
+import { tailIcon } from "./tailIcon";
 import "../styles/hangar.css";
 
-export const LAB_TABS = { tree: "进化树", chips: "芯片背包" };
+export const LAB_TABS = { tree: "进化树", tails: "近战研发", chips: "芯片背包" };
 export type LabTab = keyof typeof LAB_TABS;
 
 export function labNav(tab: LabTab, d: SaveData): string {
@@ -30,4 +33,47 @@ export function hangarChips(d: SaveData, target: ChipId | null): string {
       ${full ? "6 槽已开" : (slots ? "解锁第 " + (slots+1) + " 槽" : "解锁背包") + " · " + cost + " 蛇魂"}
     </button></div>
     ${chipPack({ ...kit, segs: [] }, target)}`;
+}
+
+function tailTone(id: TailId): string {
+  return "#" + TAILS[id].color.toString(16).padStart(6, "0");
+}
+
+/** 点选只预览招式，另点「研发」才扣除蛇魂。 */
+export function hangarTails(d: SaveData, touch: boolean, focus?: string): string {
+  const researched = researchedTails(d);
+  const best = d.stats.bestWave;
+  const selected = RESEARCH_ORDER.find(id => id === focus)
+    ?? RESEARCH_ORDER.find(id => !researched.includes(id) && TAILS[id].wave <= best)
+    ?? "blade";
+  const tiles = RESEARCH_ORDER.map(id => {
+    const w = TAILS[id];
+    const learned = researched.includes(id), gated = best < w.wave;
+    const state = learned ? "known" : gated ? "gated" : "ready";
+    const label = learned ? id === "blade" ? "初始" : "已研发" : gated ? `第 ${w.wave} 波` : `${RESEARCH_COST[id]} 蛇魂`;
+    return `<button data-act="viewTail" data-arg="${id}" aria-pressed="${id === selected}"
+      class="tail-model ${state}" style="--tone:${tailTone(id)}">
+      ${tailIcon(id)}<span>${w.name}<small>${label}</small></span></button>`;
+  }).join("");
+  const w = TAILS[selected];
+  const control = touch ? "右杆回中按住 0.25 秒缓行连击，推出恢复瞄准" : "点按鼠标右键挥击一次，按住缓行连击";
+  const cost = RESEARCH_COST[selected], learned = researched.includes(selected);
+  const gated = best < w.wave;
+  const action = learned ? selected === "blade" ? "初始尾武 · 每局自带" : "已研发 · 下局可抽取"
+    : gated ? `需通过第 ${w.wave} 波 · ${cost} 蛇魂`
+    : d.souls < cost ? `还差 ${cost - d.souls} 蛇魂` : `研发 · ${cost} 蛇魂`;
+  return `<section class="tail-lab">
+    <div class="tail-lab-intro"><b>已解锁 ${researched.length}/${RESEARCH_ORDER.length}</b>
+      <span>通过指定波次，花蛇魂研发。新尾武从下一局起加入中央补给站卡池。</span></div>
+    <div class="tail-models" role="group" aria-label="查看尾武技能">${tiles}</div>
+    <section class="tail-design" style="--tone:${tailTone(selected)}" aria-live="polite">
+      <div class="tail-design-hero">${tailIcon(selected)}
+        <div><h3>${w.name}</h3><small>伤害 ${w.damage}　间隔 ${w.period} 秒　长度 ${w.reach}</small></div>
+      </div>
+      <p><b>${w.skill}</b>${w.skillDesc}<small>${control}</small></p>
+      <p><b>甩尾技</b>${w.effect}<small>蛇身满 8 节后，学会甩尾剑气并走 S 形触发</small></p>
+      <button data-act="researchTail" data-arg="${selected}" class="${learned ? "known" : ""}"
+        ${learned || gated || d.souls < cost ? "disabled" : ""}>${action}</button>
+    </section>
+  </section>`;
 }

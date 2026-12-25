@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
+import type { SupportId } from "../src/gameplay/support";
 
 declare global {
   interface Window {
@@ -20,6 +21,17 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => window.__NS.game.app.ticker.stop());
 });
 
+// 固定每手补给，避免随机抽牌与辅助装备本身的测试相互干扰。
+async function offerSupport(page: Page, ...ids: SupportId[]) {
+  await page.evaluate(cards => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    r.shopUndo = null;
+    r.shopOffers = [{ kind:"weapon", id:"shotgun" }, ...cards.map(id => ({kind:"support" as const, id}))];
+    g.renderShop();
+  }, ids);
+}
+
 test("首波回站后可安装修复无人机、撤销和重新装配，下一波按时修复蛇头", async ({ page, isMobile }) => {
   const press = async (act: string) => {
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
@@ -36,11 +48,13 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
     return g.run!.gold;
   });
   expect(gold).toBeGreaterThanOrEqual(26);
-  await page.locator('[data-act="shopShelf"][data-arg="support"]').click();
+  await offerSupport(page,"medic");
   await expect(page.locator(".unit-offer")).toHaveCount(1);
   await expect(page.locator(".unit-offer")).toContainText("修复无人机");
   await press("installUnit");
-  await expect(page.locator(".unit-offer")).toContainText("升级至 Lv.2");
+  await expect(page.locator(".unit-offer")).toContainText("已购入");
+  await expect(page.locator(".unit-offer button")).toBeDisabled();
+  expect(await page.evaluate(() => window.__NS.game.run!.shopOffers[1].sold)).toBe(true);
   await press("undoShop");
   await expect(page.locator('[data-act="installUnit"]')).toBeVisible();
   expect(await page.evaluate(() => window.__NS.game.run!.gold)).toBe(gold);
@@ -88,7 +102,7 @@ test("把火控加速器放在两把超级武器中间，换位和撤销同步�
     g.updateWeapons(0.1);
     return guns.map(s => 1 - s.cd);
   });
-  await page.locator('[data-act="shopShelf"][data-arg="support"]').click();
+  await offerSupport(page,"relay");
   await page.locator('[data-act="installUnit"][data-arg="relay"]').click();
   await page.locator('[data-act="openBench"]').click();
   await expect(page.locator(".boosted")).toHaveCount(2);
@@ -152,9 +166,9 @@ test("三种辅助装备能同时上场，迟滞力场随所在蛇节移动，�
     g.run!.wave = 3;
     g.run!.gold = 100;
     window.__NS.skipToShop();
-    g.dispatchAct("shopShelf", "support");
+    g.run!.shopOffers = [{kind:"support",id:"medic"}, {kind:"support",id:"relay"}, {kind:"support",id:"field"}];
+    g.renderShop();
     for (const id of ["medic", "relay", "field"]) g.installUnit(id);
-    g.dispatchAct("shopShelf", "home");
     g.startWave();
     g.terrain = { chapter: 0, walls: [], pools: [], tufts: [], caves: [], rocks: [], barrels: [], grid: new Map() };
     g.enemies = [];
@@ -198,7 +212,8 @@ test("满血无人机持续环绕，辅助节离线后停飞并停止修复", as
     r.gold=100;
     r.wave=1;
     window.__NS.skipToShop();
-    g.dispatchAct("shopShelf","support");
+    g.run!.shopOffers = [{kind:"support",id:"medic"}];
+    g.renderShop();
     g.installUnit("medic");
     g.startWave();
     const unit=r.segs.find(s=>s.support==="medic")!;
@@ -267,7 +282,7 @@ test("经验块合并播音，箱子、选卡和返回各有独立样本，静�
   expect(result).toEqual({count:6, distinct:6, voiced:6});
 });
 
-test("辅助货架原位升级、满载保护、拆卸撤销与续档，旧工坊等级作保底", async ({page, isMobile}) => {
+test("辅助补给每张限购一次，再次抽到可升级，满载保护、编组拆卸、撤销和续档保留旧工坊等级", async ({page, isMobile}) => {
   const click = async (action: string, id?: string) => {
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
     const button = page.locator(`[data-act="${action}"]` + (id ? `[data-arg="${id}"]` : ""));
@@ -278,25 +293,46 @@ test("辅助货架原位升级、满载保护、拆卸撤销与续档，旧工�
     const g = window.__NS.game;
     g.save.data.stats.bestWave = 7;
     g.save.data.supportLevels = {medic:2};
+    g.save.data.meta.supply = 2;
     g.startRun();
     g.startWave();
     g.run!.wave = 1;
     g.run!.gold = 300;
     window.__NS.skipToShop();
   });
-  await click("shopShelf","support");
-  await expect(page.locator(".unit-offer")).toHaveCount(7);
-  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("Lv.2");
+  const medicCard = page.locator(".unit-offer[data-arg=medic]");
+  const medicSlot = page.locator(".station-slot:has([data-unit=medic])");
+  const level = () => page.evaluate(() => window.__NS.game.run!.segs.find(s => s.support === "medic")?.supportLevel);
+  await offerSupport(page,"medic","relay","field","magnet");
+  await expect(page.locator(".unit-offer")).toHaveCount(4);
+  await expect(page.locator(".supply-card")).toHaveCount(5);
+  await expect(medicCard).toContainText("修复无人机");
+  await expect(medicCard).toContainText("每 2 秒修复 4 点生命");
+  // 未抽到不能通过调用旧接口安装，不能用已消耗的卡继续升级。
+  await page.evaluate(() => window.__NS.game.installUnit("amplifier"));
   for (const id of ["medic","relay","field"]) await click("installUnit",id);
+  await expect(medicCard.locator("button")).toBeDisabled();
+  await page.evaluate(() => window.__NS.game.installUnit("medic", true));
+  expect(await level()).toBe(2);
   await click("installUnit","magnet");
   await expect(page.getByRole("dialog")).toContainText("蛇节已满");
   await click("closeAlert");
+  await offerSupport(page,"medic","amplifier","aegis","servo");
+  await expect(page.locator(".unit-offer")).toHaveCount(4);
+  await expect(medicCard).toContainText("升级至 Lv.3");
   await click("upgradeUnit","medic");
-  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.3");
+  expect(await level()).toBe(3);
+  await expect(medicCard.locator("button")).toBeDisabled();
   await click("undoShop");
-  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.2");
-  for (let i=0; i<3; i++) await click("upgradeUnit","medic");
-  await expect(page.locator("[data-act=upgradeUnit][data-arg=medic]")).toBeDisabled();
+  expect(await level()).toBe(2);
+  await expect(medicCard.locator("button")).toBeEnabled();
+  for (let i=3; i<=5; i++) {
+    if (i>3) await offerSupport(page,"medic","amplifier");
+    await expect(medicCard).toContainText("升级至 Lv."+i);
+    await click("upgradeUnit","medic");
+    expect(await level()).toBe(i);
+  }
+  await expect(medicCard.locator("button")).toBeDisabled();
   const snapshot = await page.evaluate(() => {
     const g = window.__NS.game;
     g.installUnit("medic",true);
@@ -306,18 +342,23 @@ test("辅助货架原位升级、满载保护、拆卸撤销与续档，旧工�
     return [medic.supportLevel, r.gold, r.segs.length, g.armoryUsed(), r.shopBuys, g.save.data.supportLevels.medic];
   });
   expect(snapshot).toEqual([5,130,5,1,6,2]);
+  await click("openBench");
+  await expect(medicSlot).toContainText("辅助 Lv.5");
+  await medicSlot.click();
   await click("removeUnit","medic");
   await expect(page.getByRole("dialog")).toContainText("不返还金币");
   await click("detachUnit","medic");
-  await expect(page.locator("[data-act=installUnit][data-arg=medic]")).toBeVisible();
+  await expect(medicSlot).toHaveCount(0);
   await click("undoShop");
-  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.5");
+  await expect(medicSlot).toContainText("辅助 Lv.5");
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   await page.locator(".menu-panel .start-btn").click();
-  await click("shopShelf","support");
-  await expect(page.locator(".unit-offer[data-arg=medic]")).toContainText("修复无人机 Lv.5");
-  await click("shopShelf","home");
+  await expect(medicCard.locator("button")).toBeDisabled();
+  await expect(medicCard).toContainText("已购入");
+  await click("openBench");
+  await expect(medicSlot).toContainText("辅助 Lv.5");
+  await click("closeBench");
   await expect(page.locator(".shop-offer").first()).toBeVisible();
   expect(await page.evaluate(() => {
     const g = window.__NS.game;
@@ -332,7 +373,8 @@ test("辅助货架原位升级、满载保护、拆卸撤销与续档，旧工�
     g.run!.gold = 100;
     g.run!.wave = 1;
     window.__NS.skipToShop();
-    g.dispatchAct("shopShelf","support");
+    g.run!.shopOffers = [{kind:"support",id:"medic"}];
+    g.renderShop();
     g.installUnit("medic");
     return [gold, healed, g.run!.segs.find(s => s.support === "medic")!.supportLevel];
   })).toEqual([130,7,2]);

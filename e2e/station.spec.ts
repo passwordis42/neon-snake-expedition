@@ -30,10 +30,9 @@ test("主武器满位时可继续双挂同名武器，买新品提示去编组�
       if (!r.segs.some(s => s.weaponId === id)) g.giveWeapon(id, 1);
     }
     const extra = g.unlockedWeapons().find(id => !r.segs.some(s => s.weaponId === id))!;
-    r.shopWave = r.wave;
-    r.shopOffers = ["blaster", extra];
-    r.shopLocked = [false, true];
     window.__NS.skipToShop();
+    r.shopOffers = [{kind:"weapon",id:"blaster"},{kind:"weapon",id:extra},{kind:"support",id:"medic"}];
+    g.renderShop();
     return extra;
   });
   const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
@@ -51,7 +50,6 @@ test("主武器满位时可继续双挂同名武器，买新品提示去编组�
   await expect(page.locator(".unit-offer")).toHaveCount(0);
   const slots = await page.locator(".station-slot").count();
   await press('[data-act="closeBench"]');
-  await press('[data-act="shopShelf"][data-arg="support"]');
   await press('[data-act="installUnit"][data-arg="medic"]');
   await expect(page.locator(".shop-head")).toContainText("主武器位 3/3");
   await expect(page.locator(".shop-head")).toContainText("蛇节占用 4/4");
@@ -68,18 +66,18 @@ test("主武器满位时可继续双挂同名武器，买新品提示去编组�
   expect(await page.evaluate(id => window.__NS.game.run!.segs.some(s => s.weaponId === id), next)).toBe(true);
 });
 
-test("补给最多三件，分页保留锁定与金币，离线状态可在维修页修复并撤销", async ({ page }) => {
+test("初始补给三张，分页保留整手卡与金币，离线状态可在维修页修复并撤销", async ({ page }) => {
   const offers = await page.evaluate(() => {
     const g = window.__NS.game;
     Object.assign(g.run!.segs.find(s => s.weaponId)!, { hp: 0, shield: 0, paralyzed: true });
     window.__NS.skipToShop();
     return g.run!.shopOffers;
   });
-  await expect(page.locator(".shop-offer")).toHaveCount(3);
+  await expect(page.locator(".supply-card")).toHaveCount(3);
   await expect(page.locator(".shop-body > *")).toHaveCount(2);
   await expect(page.locator(".station-links .bench-open")).toBeInViewport();
   await expect(page.locator(".station-links [data-act=openService]")).toContainText("1 节离线");
-  await page.locator(".lock-btn").first().click();
+  await expect(page.locator(".lock-btn")).toHaveCount(0);
   await page.locator("[data-act=openBench]").click();
   await expect(page.locator(".shop-body > *")).toHaveCount(1);
   await expect(page.locator(".station-slot.para")).toContainText("离线");
@@ -95,7 +93,7 @@ test("补给最多三件，分页保留锁定与金币，离线状态可在维�
   await page.locator("[data-act=undoShop]").click();
   await expect(page.locator(".shop-body")).toContainText("1 节离线");
   await page.locator("[data-act=closeBench]").click();
-  await expect(page.locator(".shop-offer.locked")).toHaveCount(1);
+  await expect(page.locator(".supply-card")).toHaveCount(3);
   expect(await page.evaluate(() => {
     const r = window.__NS.game.run!;
     return { gold: r.gold, offers: r.shopOffers };
@@ -116,6 +114,8 @@ test("同型号可双挂或改装，撤销不洗牌，双发共用一节且不�
     g.run!.arsenal = ["blaster", "tesla", "shotgun"];
     g.phase = "rest";
     g.showShop();
+    g.run!.shopOffers=[{kind:"weapon",id:"blaster"},{kind:"support",id:"medic"},{kind:"mod",id:"speed"}];
+    g.renderShop();
   });
   const buy = page.locator('.shop-offer[data-arg="blaster"] .buy-btn');
   const open = async () => {
@@ -127,6 +127,7 @@ test("同型号可双挂或改装，撤销不洗牌，双发共用一节且不�
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.run!.arsenal = ["blaster"];
+    g.run!.shopOffers=[{kind:"weapon",id:"blaster"}];
     g.renderShop();
   });
   await expect(page.locator(".shop-offer")).toHaveCount(1);
@@ -138,7 +139,7 @@ test("同型号可双挂或改装，撤销不洗牌，双发共用一节且不�
   await open();
   expect(await cards.allInnerTexts()).toEqual(draft);
   await cards.first().click();
-  await expect(page.locator(".empty-rack")).toBeVisible();
+  await expect(page.locator(".supply-card.taken")).toBeVisible();
   expect(await page.evaluate(() => window.__NS.game.run!.segs.find(s => s.weaponId)!.weaponLv)).toBe(2);
   await page.locator('[data-act="undoShop"]').click();
   await open();

@@ -1,6 +1,6 @@
 import { achievementById, type AchievementId } from "../config/achievements";
 import { CAMPAIGN, WAVES_PER_CH } from "../config/campaign";
-import { BASE_WEAPON_IDS, triadProgress, type WeaponId } from "../config/weapons";
+import { BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import type { SaveData } from "../save/migrate";
 
 type ArsenalSave = Pick<SaveData, "stats" | "achievements">;
@@ -73,60 +73,4 @@ interface Armament {
 /** 商店只出售已解锁的基础型号，已装备的可双挂或改装。上架、重绘、刷新和成交共用同一份校验。 */
 export function weaponPool(unlocked: readonly WeaponId[], segs: readonly Armament[]): WeaponId[] {
   return BASE_WEAPON_IDS.filter(id => unlocked.includes(id) && !segs.some(s => s.weaponId === id && s.trial));
-}
-
-export interface ShopStock {
-  offers: WeaponId[];
-  locked: boolean[];
-}
-
-/**
- * 新一波只保留锁定商品，普通重绘只补无效空位。主动刷新必须至少换入一件新商品。
- * 优先补齐同协、展示刚解锁的型号。未锁定时始终可轮换。
- */
-export function rollShopStock(
-  unlocked: readonly WeaponId[], segs: readonly Armament[], stock: ShopStock,
-  mode: "wave" | "render" | "reroll", rng: () => number, recent: readonly WeaponId[] = [],
-): ShopStock {
-  const pool = weaponPool(unlocked, segs);
-  const size = Math.min(3, pool.length);
-  const offers = new Array<WeaponId>(size);
-  const locked = Array<boolean>(size).fill(false);
-  let remaining = size;
-  const place = (id: WeaponId, index: number, lock = false) => {
-    const k = pool.indexOf(id);
-    if (k < 0) return;
-    const slot = index < size && !offers[index] ? index : offers.findIndex((v) => !v);
-    if (slot < 0) return;
-    offers[slot] = id;
-    locked[slot] = lock;
-    pool.splice(k, 1);
-    remaining--;
-  };
-  // 货架缩短时，先给末尾锁定的武器留位。
-  stock.offers.forEach((id, i) => { if (stock.locked[i]) place(id, i, true); });
-  if (mode === "render") stock.offers.forEach((id, i) => place(id, i));
-  if (!remaining) return { offers, locked };
-
-  const add = (choices: WeaponId[]) => {
-    if (remaining && choices.length) place(choices[Math.floor(rng() * choices.length)], size);
-  };
-  const equipped = segs.flatMap((s) => s.weaponId && !s.trial ? [{ id: s.weaponId, lv: s.weaponLv }] : []);
-  const missing = new Set(triadProgress(equipped)
-    .filter((p) => !p.fused && p.count === 2).map((p) => p.parts.find((w) => !w.lv)!.id));
-  if (mode === "reroll") add(pool.filter((id) => !stock.offers.includes(id)));
-  if (!offers.some((id) => missing.has(id))) add(pool.filter((id) => missing.has(id)));
-  if (mode === "wave") {
-    for (const id of [...recent].reverse()) {
-      if (!remaining) break;
-      place(id, size);
-    }
-  }
-  // 默认货架为改装留一个位置，其他位置优先补新型号。刷新和锁定仍优先。
-  const owned = (id: WeaponId) => equipped.some(w => w.id === id);
-  const fresh = () => pool.filter(id => !owned(id));
-  while (remaining > 1 && fresh().length) add(fresh());
-  if (remaining && !offers.some(owned)) add(pool.filter(owned));
-  while (remaining) add(pool);
-  return { offers, locked };
 }

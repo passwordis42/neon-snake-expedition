@@ -1,3 +1,4 @@
+import { isSupplyCard } from "../gameplay/supply";
 import type { Run } from "../engine/Game";
 import { SEG, normalMaxHp } from "../config/segments";
 import { SNAKE_IDS } from "../config/snakes";
@@ -28,7 +29,7 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
   const { run } = point;
   if (run.daily || run.segs[0]?.hp <= 0) return true;
   try {
-    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: 3, run: { ...run, shopUndo: null, triads: [] } }));
+    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: 4, run: { ...run, shopUndo: null, triads: [] } }));
     return true;
   } catch { return false; }
 }
@@ -36,7 +37,7 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
 export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | null {
   try {
     const data = JSON.parse(storage.getItem(RESUME_KEY) || "null");
-    if (![1, 2, 3].includes(data?.version) || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
+    if (![1, 2, 3, 4].includes(data?.version) || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
     const { run: r, routes, discoveries } = data as Checkpoint;
     // 进行中的远征使用出发时的武器清单，旧档第一次恢复时建立快照。
     const permanent = arsenalFor(save);
@@ -71,8 +72,7 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       && (r.purchaseWave === undefined || (Number.isSafeInteger(r.purchaseWave) && r.purchaseWave >= -1 && r.purchaseWave <= r.wave))
       && (r.bagUnlocked === undefined || typeof r.bagUnlocked === "boolean")
       && Array.isArray(r.chips) && r.chips.every(id => Object.hasOwn(CHIPS,id)) && r.pacts.every(id => PACT_IDS.includes(id))
-      && r.shopOffers.every(id => BASE_WEAPON_IDS.includes(id))
-      && [r.pendingBranches,r.shopLocked,r.bountyDone].every(Array.isArray)
+      && [r.pendingBranches,r.bountyDone].every(Array.isArray)
       && r.perks && r.dmgByWeapon && r.chipPulse;
     if (!valid) return null;
     // 旧版 range 同时影响距离与范围。只在读旧档时拆分，不让新射程卡重复增加范围。
@@ -114,10 +114,20 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
     if (Object.keys(traits).length) r.traits = traits;
     else delete r.traits;
     r.pendingBranches = [];
-    if (r.shopOffers.some(id => !unlocked.includes(id))) {
-      const keep = r.shopOffers.map(id => unlocked.includes(id));
-      r.shopOffers = r.shopOffers.filter((_, i) => keep[i]);
-      r.shopLocked = r.shopLocked.filter((_, i) => keep[i]);
+    // 旧版分类货架及锁定位置不能当作新版抽卡。保留余额、限购与本波刷新记录。
+    if (data.version < 4 || !Array.isArray(r.shopOffers)) {
+      r.shopOffers = [];
+      delete r.shopModSeed;
+      delete (r as {shopLocked?:unknown}).shopLocked;
+    } else {
+      const seen = new Set<string>();
+      r.shopOffers = r.shopOffers.filter(c => {
+        if (!isSupplyCard(c) || c.kind==="weapon" && !unlocked.includes(c.id)) return false;
+        const key = c.kind + "/" + c.id;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 5);
     }
     data.discoveries = discoveries?.filter(id => unlocked.includes(id));
     return data;

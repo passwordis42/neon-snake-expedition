@@ -6,6 +6,7 @@ import { clearSporeIntake } from "./starPlague";
 import { createToastQueue } from "../gameplay/r14";
 import { clamp } from "../gameplay/math";
 import { rangeUrl } from "../gameplay/developerMode";
+import { tailIcon } from "../ui/tailIcon";
 import { RangeMeter } from "../gameplay/rangeMeter";
 import { areaLabel, areaSize, hasRange } from "../gameplay/weaponArea";
 import { signature } from "../gameplay/signature";
@@ -83,7 +84,7 @@ export class WeaponRange {
     select("Weapon").value = this.weapon;
     select("Weapon").onchange = () => this.equip(g, true);
     select("Trait").onchange = () => this.equip(g, false);
-    for (const id of ["Reach", "Area", "Special", "Tail", "Wave"]) select(id).onchange = () => this.equip(g, false);
+    for (const id of ["Reach", "Area", "Special", "Tail", "Wave", "MeleeSpeed"]) select(id).onchange = () => this.equip(g, false);
     select("Target").onchange = () => {
       const boss = select("Target").value.startsWith("boss");
       select("Count").disabled = boss;
@@ -138,8 +139,8 @@ export class WeaponRange {
     };
     window.addEventListener("keydown", event => {
       if (event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
-      if (event.target instanceof HTMLSelectElement && !/^Digit[0-5]$|^Key[PNC]$/.test(event.code)) return;
-      if (/^Digit[0-5]$/.test(event.code)) {
+      if (event.target instanceof HTMLSelectElement && !/^Digit[0-8]$|^Key[PNC]$/.test(event.code)) return;
+      if (/^Digit[0-8]$/.test(event.code)) {
         event.preventDefault();
         this.choose(g, Number(event.code.slice(5)));
       } else if (event.code === "KeyP" || (event.code === "Space" && !(event.target instanceof HTMLButtonElement))) {
@@ -194,19 +195,21 @@ export class WeaponRange {
     const copy = this.weapon === "valkyrie";
     const tail = select("Tail").value as TailId;
     select("Wave").parentElement!.hidden = !preview;
+    el("Picks").setAttribute("aria-label",preview ? "快速切换尾武" : "快速切换特性");
+    select("MeleeSpeed").parentElement!.hidden = !preview;
     select("Tail").parentElement!.hidden = !preview && !copy;
     select("Tail").setAttribute("aria-label", preview ? "选择尾武" : "御刃天枢复制尾武");
     select("Area").parentElement!.hidden = preview;
-    if (preview || copy) this.tails.equip(g.run!, tail, preview ? Number(select("Wave").value) : 0);
+    if (preview || copy) this.tails.equip(g.run!, tail, preview ? select("Wave").value : "0", preview ? Number(select("MeleeSpeed").value) : 0);
     else g.run!.tail = this.defaultTail;
     if (preview) {
       for (const id of ["Reach", "Special"]) select(id).parentElement!.hidden = true;
       const stats = tailStats(g.run!.tail!, g.run!.segs.length - 1);
-      el("Spec").textContent = `长度 ${stats.reach} · 伤害 ${Math.round(stats.damage)}`;
+      el("Spec").textContent = `长度 ${stats.reach} · 伤害 ${Math.round(stats.damage)} / ${stats.period.toFixed(2)}秒`;
       el("Picks").innerHTML = TAIL_IDS.map((id, n) =>
-        `<button data-index="${n}" aria-label="${TAILS[id].name}" aria-pressed="${tail === id}">${["双月", "长刀", "战斧", "链锯", "重锤"][n]}</button>`
+        `<button data-index="${n}" aria-label="${TAILS[id].name}" aria-pressed="${tail === id}">${tailIcon(id)}<span>${["双月", "长刀", "战斧", "链锯", "重锤","星枪","磁钩","飞轮","棱盾"][n]}</span></button>`
       ).join("");
-      el("Desc").textContent = `12 节自动 S 形摆尾 · ${stats.wave ? stats.effect : "仅测试尾武接触伤害，选择剑气开启甩尾攻击"}`;
+      el("Desc").textContent = `${stats.skill} · ${stats.wave ? stats.effect : stats.skillDesc}`;
       this.replay(g);
       return;
     }
@@ -294,7 +297,7 @@ export class WeaponRange {
     const s = g.run!.segs[1];
     let at = batch.at;
     let distance = batch.distance;
-    if (!at && this.tails.active) at = this.tails.target(this.anchor, distance);
+    if (!at && this.tails.active) at = this.tails.target(this.anchor, distance, g.run!.tail!.wave);
     if (!at && !distance) {
       if (this.weapon === "mine") {
         const tail = g.run!.segs.at(-1)!;
@@ -332,10 +335,11 @@ export class WeaponRange {
   }
 
   private volley(g: Game) {
-    const h = g.run!.segs[0];
+    const h = this.tails.active ? g.run!.segs.at(-1)! : g.run!.segs[0];
+    const offset=this.tails.active ? 204 : 300;
     const before = g.bullets.length;
     for (const a of [-0.48,-0.24,0,0.24,0.48]) {
-      g.spawnBullet(h.x + Math.cos(a)*300,h.y + Math.sin(a)*300,a+Math.PI,
+      g.spawnBullet(h.x + Math.cos(a)*offset,h.y + Math.sin(a)*offset,a+Math.PI,
         {enemy:true, spd:175, dmg:1, r:7, color:"#ff3568", life:2.8, alpha:1});
     }
     if (before === g.bullets.length) this.notify("场上敌弹已满");
@@ -371,8 +375,10 @@ export class WeaponRange {
     const h = g.run!.segs[0], s = g.run!.segs[1], enemies = g.enemies;
     const boss = enemies.find(e=>e.boss);
     if (this.tails.active) {
-      el("Live").textContent = `${TAILS[g.run!.tail!.id].name} · ${this.paused ? "暂停" : "自动摆尾"}`;
-      el("Hint").textContent = "点按尾刃前方刷怪";
+      const rig = g.run!.tail!;
+      el("Live").textContent = `${TAILS[rig.id].name} · ${this.paused ? "暂停" : this.tails.attacking ? "自动连击" : "自动摆尾"}`;
+      el("Hint").textContent = rig.id === "aegis" ? "点「发射敌弹」测试反射" : rig.id === "hook" ? "刷普通移动敌人测试钩锁" :
+        this.tails.attacking ? `${g.isTouchUi()?"右杆回中":"按住右键"} · ${tailStats(rig,12).period.toFixed(2)} 秒/击` : "点按尾刃前方刷怪";
       return;
     }
     el("Live").textContent = boss ? `首领生命 ${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`
@@ -428,7 +434,7 @@ export class WeaponRange {
       g.updateFx(dt);
       for (const seg of r.segs) seg.recoil = Math.max(0, (seg.recoil ?? 0) - dt);
       // 重力牵引等首领招式不得把固定靶场中的蛇头拖出画面。
-      r.segs[0].x = this.anchor.x + (this.tails.active ? -106 : 44);
+      r.segs[0].x = this.anchor.x + (this.tails.active ? this.tails.headX : 44);
       r.segs[0].y = this.anchor.y;
     }
     if (this.noticeLeft > 0 && (this.noticeLeft -= real) <= 0) el("Notice").textContent = "";

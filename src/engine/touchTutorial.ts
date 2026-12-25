@@ -12,7 +12,7 @@ const stages = {
   center: [4, "回到圆心", "沿虚线滑回绿色圆心，停住别松手。"],
   charge: [4, "盘踞蓄力", "按住圆心，等蓄力环充满。"],
   launch: [5, "推出冲刺", "左手朝想去的方向推满。抬手会取消。"],
-  done:   [5, "训练完成", "推满加速，回中蓄力，再推满冲刺。"],
+  done:   [5, "训练完成", "左杆回中蓄力，推满冲刺。右杆按住圆心，缓行连击。"],
 } as const;
 
 export type LessonStage = keyof typeof stages;

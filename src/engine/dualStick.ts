@@ -31,6 +31,12 @@ export function bindDualStick(g: Game): void {
       stick.root.style.removeProperty("--charge");
       document.getElementById("stickStatus")!.textContent = "";
     }
+    if (stick === aim) {
+      input.aimCenter(Infinity);
+      if (cancelled) input.meleeTap = false;
+      aim.root.removeAttribute("data-mode");
+      document.getElementById("aimStatus")!.textContent = "";
+    }
     // 松开瞄准杆后保留最后的射击方向，再次拖动时可直接换向。
   }
   input.resetSticks = () => { release(move); release(aim); };
@@ -58,6 +64,9 @@ export function bindDualStick(g: Game): void {
       stick.ring.style.setProperty("--label-offset", Math.max(0, box.left + 39 - stick.x) + "px");
       stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 51);
     } else {
+      input.aimCenter(0);
+      stick.ring.style.setProperty("--label-offset", Math.min(0,g.viewW - 46 - stick.x) + "px");
+      stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 55);
       // 点按时直接朝按下处射击；开始拖动后按相对摇杆位移瞄准。
       const head = g.run.segs[0];
       const dx = stick.x - (head.x - g.cam.x) * g.zoom - g.viewW / 2;
@@ -76,8 +85,9 @@ export function bindDualStick(g: Game): void {
     stick.knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
     if (stick === move) {
       input.moveStick(dx * scale / stick.radius, dy * scale / stick.radius);
-    } else if (scale) {
-      input.touchAim = Math.atan2(dy, dx);
+    } else {
+      input.aimCenter(d / stick.radius);
+      if (scale && !input.melee) input.touchAim = Math.atan2(dy, dx);
     }
   });
   const end = (e: PointerEvent) => {
@@ -94,6 +104,13 @@ export function drawStickStatus(g: Game): void {
   const root = document.getElementById("stick")!;
   const label = document.getElementById("stickStatus")!;
   const c = g.coil.s;
+  const aim = document.getElementById("aimStick")!;
+  const aimStatus = document.getElementById("aimStatus")!;
+  const melee = g.input.melee && c.phase === "idle" && aim.classList.contains("live");
+  if (melee !== (aim.dataset.mode === "melee")) {
+    aim.dataset.mode = melee ? "melee" : "aim";
+    aimStatus.textContent = melee ? "缓行连击" : "";
+  }
   let mode = "move", text = "";
   if (g.input.stickMode === "coil") {
     if (strikeReady(c)) {
@@ -108,7 +125,7 @@ export function drawStickStatus(g: Game): void {
       mode = "drained";
       text = "护盾恢复中";
     }
-  } else if (g.input.stickMode === "boost") {
+  } else if (g.input.stickMode === "boost" && !melee) {
     mode = g.dashHeld ? "boost" : "drained";
     text = g.dashHeld ? "加速中" : "能量恢复中";
   }

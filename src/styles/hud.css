@@ -210,6 +210,8 @@
 }
 #stick { left: 10px; }
 #aimStick { right: 10px; --accent: var(--cyan); }
+#aimStick[data-mode=melee] { --accent:#ffce54; }
+#aimStick[data-mode=melee] .stick-ring { border-color:var(--accent); box-shadow:inset 0 0 0 4px #ffce5426; }
 .stick-ring {
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   border-radius: 50%; border: 1px solid var(--accent); background: #090a1244; opacity: .64;

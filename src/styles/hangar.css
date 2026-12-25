@@ -16,3 +16,88 @@
   .lab-panel .evo-sticky button { font-size: 14px; padding: 6px 10px; min-height: 34px; }
   .lab-panel .lab-tabs { margin-top: 3px; }
 }
+
+/* 机库只展示研发和试读。装备仍从战场补给中获得。 */
+.menu-actions [data-act="settings"] { grid-column: 1 / -1; text-align: center; }
+.lab-panel[data-tab=tails] .evo-sticky { grid-template-columns: 1fr auto auto; }
+.lab-panel[data-tab=tails] .evo-sticky .sub { grid-area: 1 / 2; color: var(--cyan-soft); font-weight: 700; }
+.tail-lab {
+  display: grid; gap: 14px 18px; grid-template-columns: 1.28fr 1fr;
+  font-size: 14px; line-height: 1.5; color: var(--text-2);
+}
+.tail-lab-intro { grid-column: 1 / -1; display:flex; gap: 14px; align-items: center; }
+.tail-lab-intro b { color:var(--cyan-soft); white-space: nowrap; }
+.tail-models { display:grid; gap:8px; grid-template-columns: repeat(3, minmax(0,1fr)); }
+.tail-model {
+  display:flex; flex-direction:column; gap:3px; justify-content:center; align-items:center;
+  text-align:center; color:var(--text); font-weight:600; background:var(--ink-2);
+  border-left:3px solid var(--ink-3); padding:10px 3px;
+}
+.tail-models svg { width:clamp(52px, 6vw, 82px); aspect-ratio: 1; }
+.tail-model.known { border-color: var(--cyan); }
+.tail-model.ready { border-color: var(--acid); }
+.tail-model.gated svg { filter:saturate(.45); opacity:.7; }
+.tail-model small { display:block; margin-top:3px; color: var(--text-2); font-size:12px; font-weight:500; }
+.tail-model.known small { color:var(--cyan-soft); }
+.tail-model.ready small { color:var(--acid); }
+.tail-model[aria-pressed=true], .tail-models .tail-model:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--tone); color:var(--text); border-color:var(--tone);
+  background:linear-gradient(140deg,color-mix(in srgb,var(--tone) 18%,var(--ink-2)),var(--ink-2));
+}
+.tail-design {
+  display:flex; flex-direction:column; gap:12px; padding:18px; background:var(--ink-1);
+  border-top:3px solid var(--tone); text-align:left; min-width:0;
+}
+.tail-design-hero { display:flex; flex-direction:column; align-items:center; gap:8px; margin:auto 0; text-align:center; }
+.tail-design-hero svg { width:clamp(100px, 12vw, 150px); aspect-ratio:1; background:radial-gradient(closest-side,color-mix(in srgb,var(--tone) 19%,transparent), transparent); }
+.tail-design h3 { margin:0 0 4px; color:var(--tone); font:400 30px/1.12 var(--font-display); }
+.tail-design b { color:var(--text); margin-right:10px; }
+.tail-design p small { display:block; margin-top:4px; }
+.tail-design small { font-size:13px; }
+.tail-design button:disabled { color:var(--text-2); }
+.tail-design button.known { color:var(--cyan-soft); }
+@media (max-height: 660px), (max-width: 840px) {
+  .tail-lab { font-size:13px; gap:10px; grid-template-columns:1.15fr 1fr; }
+  .tail-design { padding:12px; gap:8px; }
+  .tail-design-hero { flex-direction:row; text-align:left; }
+  .tail-design-hero svg { width:78px; flex:none; }
+  .tail-design h3 { font-size:24px; }
+  .tail-design small { font-size:12px; }
+  .tail-models { gap:5px; }
+  .tail-models svg { width:52px; }
+  .tail-model { font-size:13px; }
+}
+@media (max-height: 520px) {
+  .lab-panel[data-tab=tails] .evo-sticky { padding-block:5px; margin-bottom:5px; }
+  .tail-lab { line-height:1.35; font-size:12px; gap:6px; grid-template-columns: 1.1fr 1fr; }
+  .tail-lab-intro { gap:8px; }
+  .tail-models { gap:4px; }
+  .tail-model { gap:1px; padding:3px 0; font-size:12px; }
+  .tail-models svg { width:clamp(30px, 8vh, 44px); }
+  .tail-model small { margin-top:0; font-size:11px; }
+  .tail-design { padding:7px; gap:5px; }
+  .tail-design-hero svg { width:52px; }
+  .tail-design-hero h3 { font-size:21px; }
+  .tail-design button { padding:8px 3px; min-height:36px; font-size:13px; }
+  .tail-design small { font-size:11px; }
+}
+@media (max-width: 580px) {
+  .tail-lab { grid-template-columns:1fr; }
+  .tail-model { padding:5px 0; }
+  .tail-models svg { width:42px; }
+  .tail-design-hero svg { width:54px; }
+  .tail-lab-intro { gap:8px; }
+}
+@media (max-width: 580px) and (max-height: 720px) {
+  .lab-panel[data-tab=tails] { max-height:100%; padding-bottom:10px; }
+  .lab-panel[data-tab=tails] .evo-sticky { padding-block:8px; margin-bottom:6px; }
+  .lab-panel[data-tab=tails] .evo-sticky h2 { font-size:23px; }
+  .lab-panel[data-tab=tails] .evo-sticky button { padding-block:8px; font-size:12px; }
+  .tail-lab { font-size:12px; gap:6px; }
+  .tail-model { flex-direction:row; font-size:12px; min-height:48px; }
+  .tail-model small { font-size:11px; }
+  .tail-models svg { width:28px; }
+  .tail-design { padding:8px; gap:6px; }
+  .tail-design-hero h3 { font-size:22px; }
+  .tail-design p small, .tail-design-hero small { font-size:11px; }
+}

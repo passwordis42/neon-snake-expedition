@@ -17,6 +17,11 @@ export const META_GROUPS: { id: MetaGroup; name: string }[] = [
   { id: "tactics", name: "战术经济" },
 ];
 
+const SUPPLY_UPGRADES = 2;
+export function supplySlots(level: number): number {
+  return 3 + (Number.isFinite(level) ? Math.max(0, Math.min(SUPPLY_UPGRADES, Math.floor(level))) : 0);
+}
+
 export const META: MetaDef[] = [
   { id: "hp", name: "坚韧鳞甲", desc: "蛇头生命与护盾合计 +15", max: 5, cost: (l) => 30 + l * 30, group: "armor" },
   { id: "dmg", name: "锋利獠牙", desc: "全部伤害 +6%", max: 5, cost: (l) => 40 + l * 35, group: "fire" },
@@ -26,6 +31,7 @@ export const META: MetaDef[] = [
   { id: "xp", name: "智慧", desc: "经验获取 +10%", max: 3, cost: (l) => 40 + l * 40, group: "tactics" },
   { id: "magnet", name: "磁场", desc: "拾取范围 +24 px", max: 3, cost: (l) => 30 + l * 30, group: "tactics" },
   { id: "ult", name: "大招充能", desc: "开局大招能量 +20%", max: 3, cost: (l) => 40 + l * 40, group: "fire" },
+  { id: "supply", name: "补给扩容", desc: "中央补给站每次多抽 1 张卡，最多 5 张", max: SUPPLY_UPGRADES, cost: (l) => 50 + l * 50, group: "tactics" },
   { id: "reroll", name: "命运骰子", desc: "每次补给站免费刷新 +1", max: 3, cost: (l) => 40 + l * 40, group: "tactics" },
   { id: "luck", name: "幸运值", desc: "每级强化卡史诗率 +1.5%、传奇率 +0.5%", max: 5, cost: (l) => 35 + l * 35, group: "tactics" },
   { id: "armory", name: "主武器位", desc: "每级 +1 个主武器位（初始 3 个）", max: 10, cost: (l) => 45 + 25 * l, group: "fire" },

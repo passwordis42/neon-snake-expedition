@@ -1,55 +1,59 @@
-import type { Game } from "./Game";
+import { Texture } from "pixi.js";
+import { tailCanvas, tailModel } from "../assets/tailModel";
 import type { TailId } from "../gameplay/tail";
+import type { Game } from "./Game";
 
-const steel = 0x495f81, armor = 0x182641, ice = 0xe8ffff;
-export function drawEdge(g: Game, id:TailId, x:number, y:number, a:number, len:number, radius:number, color:number) {
-  const dx=Math.cos(a), dy=Math.sin(a), f=g.fx;
-  function plate(fill:number, ...p:number[]) {
-    for (let i=0; i<p.length; i+=2) {
-      const u = x + dx*p[i] - dy*p[i+1], v=y + dy*p[i] + dx*p[i+1];
-      if (!i) f.moveTo(u,v); else f.lineTo(u,v);
-    }
-    f.closePath().fill({color:fill}).stroke({color:0x081428,width:1.3});
+/** 尾座与机载武器共用贴图。用挂架编号区分僚机，不能以型号为精灵键。 */
+export function drawEdge(g: Game, id: TailId, x: number, y: number, a: number, len: number,
+  radius: number, color: number, mount = 0) {
+  const t = g.settings.reduceMotion ? 0 : g.run!.runT;
+  const phase = id === "saw" ? Math.floor(t * 18) % 4 : 0;
+  const key = "melee/" + id + phase;
+  if (!g.registry.textures.has(key)) {
+    const texture = Texture.from(tailCanvas(id, phase));
+    texture.source.autoGenerateMipmaps = true;
+    g.registry.textures.set(key, texture);
   }
-  function jewel(t:number,r:number,fill:number) {
-    f.circle(x+t*dx,y+t*dy,r).fill({color:fill}).stroke({width:1.3,color:0x081428});
+  // 刀枪随实际攻击长度伸展。重锤、盾、飞轮按命中半径缩放，余长由伸缩杆补齐。
+  const { contact, halfSpan } = tailModel(id);
+  const pole = id === "disc" || id === "hammer" || id === "aegis";
+  const height = 100 * radius / halfSpan;
+  const slender = id === "saber" || id === "lance";
+  const width = pole ? height : Math.min(len * 100 / contact, height * (slender ? 2.55 : 1.55));
+  const center = len + width * (0.5 - contact / 100);
+  const dx = Math.cos(a), dy = Math.sin(a);
+  const u = x + dx * center, v = y + dy * center;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
+  const rail = Math.max(0, center - width * 0.28);
+  if (rail > 4) {
+    const endX = x + rail * dx, endY = y + rail * dy;
+    const weight = Math.min(9, height * .16);
+    for (const band of [1, .68, .25]) {
+      g.fx.moveTo(x, y).lineTo(endX, endY).stroke({
+        width:weight * band, color:band === 1 ? 0x081426 : band === .68 ? 0x718aad : color,
+      });
+    }
+    if (rail > 26) {
+      const offset = rail * (0.48 + pulse * .3);
+      g.fx.circle(x + dx * offset, y + dy * offset, weight * .63)
+        .fill({ color }).stroke({ color:0x081426, width:1.8 });
+    }
   }
-  const h=radius, shaft=id==="blade"?len*.35:len*.5;
-  g.fxs.draw("glow","under",x+dx*len*.78,y+dy*len*.78,a,len,h*4,color,.48);
-  plate(steel, 0,-3, len-7,-5, len-5,5, 0,3);
-  plate(color, 6,-1, len-10,-2, len-12,1, 6,1);
-  if (id==="saber") {
-    plate(armor,shaft*.48,0,shaft,-h*.65,len*.85,-h*.48,len+3,-h,len*.87,h*.37,shaft*.6,h*.5);
-    plate(color,shaft*.5,4,len*.81,0,len+4,-h,len*.84,h*.66,shaft*.6,h*.65);
-    plate(ice,shaft*.6,h*.48,len*.8,2,len,-h*.55,len*.82,h*.55);
-    plate(steel,shaft*.37,-h,shaft*.67,-h*1.4,shaft*.6,0,shaft*.73,h,shaft*.4,h*.9);
-  } else if (id==="saw") {
-    const step=(len-shaft*.52)/9;
-    const offset=g.settings.reduceMotion ? 0 : g.run!.runT*12%1;
-    for (const side of [-1,1]) for(let i=0;i<8;i++) {
-      const t=shaft*.52+(i+(side===1?offset:1-offset))*step;
-      plate(color,t,side*h*.49,t+step*side,side*h,t+step,side*h*.49);
-    }
-    plate(armor,shaft*.42,0,shaft*.6,-h*.65,len-6,-h*.65,len,0,len-6,h*.65,shaft*.6,h*.65);
-    plate(color,shaft*.6,0,len-10,-3,len-14,2,shaft*.75,3);
-    jewel(len-8,h*.45,steel);
-  } else if (id==="hammer") {
-    const mid=len-10;
-    for(const side of [-1,1]) {
-      plate(steel,mid-13,0,mid-18,h*.8*side,mid+12,h*.9*side,mid+10,0);
-      plate(color,mid-19,h*.67*side,mid+13,h*.7*side,mid+11,h*side,mid-17,h*side);
-      plate(ice,mid-14,h*.72*side,mid+8,h*.75*side,mid+6,h*.88*side,mid-12,h*.89*side);
-    }
-    jewel(mid,10,armor); jewel(mid,6,color); jewel(mid,3,ice);
+  const rot = id === "disc" ? a + t * 6 : a;
+  g.sprites.put("melee:" + mount, key, u, v, rot, width, 1, true, height);
+  g.fxs.draw("glow", "under", u, v, a, width * 1.65, radius * 4.2, color, .35 + .15 * pulse);
+
+  // 动效不改变实际刃尖和碰撞位置。非放大版飞机保留外轮廓。
+  if (len < 40) return;
+  if (id === "aegis" || id === "disc") {
+    const angle = id === "disc" ? rot : a;
+    const half = id === "disc" ? .75 : 1.04;
+    const r = radius + 4 + pulse * 2;
+    g.fx.moveTo(u + r * Math.cos(angle - half), v + r * Math.sin(angle - half))
+      .arc(u, v, r, angle - half, angle + half).stroke({ width:2, color, alpha:.75 });
   } else {
-    const ax=id==="axe";
-    for (const side of [-1,1]) {
-      const r=h*side;
-      plate(steel,shaft,0,len-(ax?26:9),r,len+2,r*.8,len-7,0);
-      plate(color,ax?len-31:shaft-4,r, len-11,r*.5, len+2,0, len-2,r*.76, len-(ax?27:19),r*1.08);
-      plate(ice,len-4,r*.42,len-(ax?21:14),r*.92,len-6,r*.77);
-    }
-    jewel(len-12,6,armor); jewel(len-12,3,ice);
+    const at = len - width * (.09 + .23 * pulse);
+    const size = 8 + 5 * pulse;
+    g.fxs.draw("star", "over", x + dx * at, y + dy * at, a, size * 1.4, size, color, .75);
   }
-  jewel(shaft*.52,5,armor); jewel(shaft*.52,2.8,color);
 }

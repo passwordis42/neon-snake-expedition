@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TAIL_IDS, newSwing, newTail, swingTurn, tailStats } from "../src/gameplay/tail";
+import { TAIL_IDS, TAILS, newSwing, newTail, swingTurn, tailStats } from "../src/gameplay/tail";
 import { BASE_WEAPON_IDS, EVOS } from "../src/config/weapons";
 import { signature } from "../src/gameplay/signature";
 import { superTraits } from "../src/gameplay/superTraits";
@@ -7,16 +7,29 @@ import { airPose, tickWing, wingmates } from "../src/engine/airWing";
 import type { Game, Seg, Enemy } from "../src/engine/Game";
 
 describe("后期近战", () => {
-  it("按进度解锁一个尾武槽，续档不会提前开放新装备", () => {
-    const full = newTail(20);
-    for(const id of TAIL_IDS) expect(newTail(20,{...full,id}).id).toBe(id);
-    expect(newTail(20,{...newTail(4),id:"hammer"}).id).toBe("blade");
-    expect(newTail(15,{id:"hammer",power:99,wave:-1})).toMatchObject({id:"hammer",power:4,wave:0});
-    expect(newTail(14,{id:"hammer"}).id).toBe("blade");
-    expect(newTail(5,{id:"saber"}).id).toBe("saber");
+  it("只开放机库解锁且出发时已有的尾武，旧档不会凭波次提前借用装备", () => {
+    expect(TAIL_IDS).toHaveLength(9);
+    expect(new Set(TAIL_IDS.map(id => TAILS[id].skill))).toHaveLength(TAIL_IDS.length);
+    for(const id of TAIL_IDS) expect(newTail(TAIL_IDS,{id}).id).toBe(id);
+    expect(newTail(TAIL_IDS,{...newTail(),id:"hammer"}).id).toBe("blade");
+    expect(newTail(["hammer"],{id:"hammer",power:99,wave:-1})).toMatchObject({id:"hammer",power:4,wave:0});
+    expect(newTail([],{id:"hammer"}).id).toBe("blade");
+    expect(newTail(["saber"],{id:"saber"}).id).toBe("saber");
+    expect(newTail(["saber"], {unlocked:["blade","hammer"],id:"hammer"}).unlocked).toEqual(["blade"]);
+    expect(newTail(["hook"], {id:"hook",unlocked:["hook","hook"]}).unlocked).toEqual(["blade","hook"]);
+  });
+  it("九件独立攻速，最高四级+80%攻速不改变接触伤害及甩尾冷却", () => {
+    expect(new Set(TAIL_IDS.map(id=>TAILS[id].period)).size).toBe(TAIL_IDS.length);
+    for (const id of TAIL_IDS) {
+      const base=tailStats(newTail(TAIL_IDS,{id}),12);
+      const max=tailStats(newTail(TAIL_IDS,{id,speed:99}),12);
+      expect(max.period).toBeCloseTo(base.period / 1.8);
+      expect(max.damage).toBe(base.damage);
+      expect(max.recovery).toBe(base.recovery);
+    }
   });
   it("蛇越长越容易触发，单向持续旋转、短蛇和迟到的反向不发剑气", () => {
-    const rig={...newTail(20),wave:2};
+    const rig={...newTail(TAIL_IDS),wave:2};
     const short=tailStats(rig,4), long=tailStats(rig,16);
     expect(long.reach).toBeGreaterThan(short.reach);
     expect(long.damage).toBeGreaterThan(short.damage);

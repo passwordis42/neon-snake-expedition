@@ -6,7 +6,7 @@ declare global {
   interface Window { __NS: { game: Game; skipToShop(): void }; }
 }
 
-test("尾武测试自动摆尾，五件武器独立计伤，退出还原原装备，天枢能换复制对象", async ({page}) => {
+test("尾武测试自动摆尾，九件武器独立计伤，退出还原原装备，天枢能换复制对象", async ({page}) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto("/");
@@ -22,7 +22,7 @@ test("尾武测试自动摆尾，五件武器独立计伤，退出还原原装�
   await page.click("#rangeTailMode");
   await expect(page.locator("#rangeTail")).toBeInViewport();
   await expect(page.locator("#rangeWave")).toBeInViewport();
-  await expect(page.locator("#rangePicks button")).toHaveCount(5);
+  await expect(page.locator("#rangePicks button")).toHaveCount(9);
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!, range = g.range!;
     range.pause(false);
@@ -31,7 +31,7 @@ test("尾武测试自动摆尾，五件武器独立计伤，退出还原原装�
     let strikes = 0;
     const shoot = g.audio.shoot.bind(g.audio);
     g.audio.shoot = id => { if (id === "maul" || id === "swift") strikes++; };
-    const all = Array.from({ length: 5 }, (_, i) => {
+    const all = Array.from({ length: 9 }, (_, i) => {
       document.querySelector<HTMLButtonElement>(`#rangePicks [data-index="${i}"]`)!.click();
       const id = r.tail!.id;
       const shots = strikes;
@@ -47,7 +47,7 @@ test("尾武测试自动摆尾，五件武器独立计伤，退出还原原装�
     g.audio.shoot = shoot;
     return all;
   });
-  expect(result.map(v => v.id)).toEqual(["blade", "saber", "axe", "saw", "hammer"]);
+  expect(result.map(v => v.id)).toEqual(["blade", "saber", "axe", "saw", "hammer","lance","hook","disc","aegis"]);
   for (const v of result) {
     expect(v, v.id).toMatchObject({start:0,reset:0,segs:13});
     expect(v.total, v.id).toBeGreaterThan(0);
