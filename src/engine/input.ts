@@ -1,7 +1,9 @@
 import { headingFromKeys } from "../gameplay/movement";
 
 /** 进入和退出阈值分开，手指在分界附近轻微抖动时不会反复触发。 */
-const STICK = { center: 0.25, steer: 0.35, hold: 0.15, boost: 0.90, cruise: 0.72 };
+const STICK = { boost: .96, cruise: .78 };
+/** 相对按下位置计算，避免拇指自然抖动触发冲刺。单位为 CSS 像素。 */
+export const TOUCH_COIL_DEAD = 18;
 
 /** 触屏选卡在 pointerup 生效，随后浏览器发出的 click 可能落到新打开的对话框。 */
 export function guardDialogClick(dialog: HTMLDialogElement) {
@@ -24,6 +26,9 @@ export class Input {
   mouseY = 0;
   mouseAim = false;
   touchAim: number | null = null;
+  touchAiming = false;
+  // 点按可能在两帧之间完成。只保留到下一次战斗更新，不能跨暂停或盘踞蓄积。
+  touchFireTap = false;
   melee = false;
   meleeTap = false;
   private aimCenterT: number | null = null;
@@ -57,20 +62,15 @@ export class Input {
   coilBy: "pointer" | "key" | "touch" = "key";
   stickX = 0;
   stickY = 0;
-  stickMode: "idle" | "move" | "boost" | "coil" = "idle";
+  stickMode: "idle" | "move" | "boost" = "idle";
   get stickActive(): boolean { return this.stickMode !== "idle"; }
   lastStickAng: number | null = null;
   dashPressedAt = -Infinity;
-  private centerT: number | null = null;
-  private tap = false;
-  private boostBlocked = false;
+  touchCoilAngle: number | null = null;
   private strikeAngle: number | null = null;
 
   beginMoveStick(): void {
     this.stickMode = "move";
-    this.centerT = 0;
-    this.tap = true;
-    this.boostBlocked = false;
     this.stickX = this.stickY = 0;
     this.lastStickAng = null;
   }
@@ -78,59 +78,36 @@ export class Input {
   moveStick(x: number, y: number): void {
     if (!this.stickActive) return;
     const radius = Math.hypot(x, y);
-    if (radius > STICK.center) this.tap = false;
-    if (radius >= STICK.steer) this.centerT = null;
-    else if (radius <= STICK.center) this.centerT ??= 0;
-    this.stickX = this.centerT === null ? x : 0;
-    this.stickY = this.centerT === null ? y : 0;
-
-    if (this.stickMode === "coil") {
-      if (radius >= STICK.boost) {
-        // 发射方向取越过外圈的这一刻，快速推出又抬指也不丢失。
-        this.strikeAngle = Math.atan2(y, x);
-        this.coiling = false;
-        this.stickMode = "move";
-        this.boostBlocked = true;
-      }
-      return;
-    }
-    if (radius <= STICK.cruise) {
-      this.boostBlocked = false;
-      this.stickMode = "move";
-    } else if (radius >= STICK.boost && !this.boostBlocked) {
-      this.stickMode = "boost";
-    }
+    this.stickX = x;
+    this.stickY = y;
+    if (radius <= STICK.cruise) this.stickMode = "move";
+    else if (radius >= STICK.boost) this.stickMode = "boost";
   }
 
-  /** 用战斗时间累计，穿过圆心转向时不会触发盘踞。 */
-  tickMoveStick(dt: number): void {
-    if (this.stickMode !== "move" || this.centerT === null || this.centerT >= STICK.hold || this.coiling) return;
-    this.centerT += dt;
-    if (this.centerT + 1e-6 < STICK.hold) return;
-    this.centerT = STICK.hold;
-    this.tap = false;
-    this.stickMode = "coil";
-    this.coil("touch");
-  }
-
-  /** 破盾或起手被拒后，先离开中心再回中才会重新尝试。 */
-  rejectStickCoil(): void {
-    if (this.stickMode !== "coil") return;
-    this.stickMode = "move";
-    this.coiling = false;
-  }
-
-  endMoveStick(cancelled = false): void {
-    if (cancelled) this.strikeAngle = null;
-    if (!this.stickActive) return;
-    if (this.tap && !cancelled && !this.coiling) this.coil("touch");
-    if (this.coilBy === "touch") {
-      this.coiling = false;
-      if (cancelled) this.coilPressed = false;
-    }
+  endMoveStick(): void {
     this.stickMode = "idle";
     this.stickX = this.stickY = 0;
     this.lastStickAng = null;
+  }
+
+  beginTouchCoil(): void {
+    if (this.coiling) return;
+    this.strikeAngle = this.touchCoilAngle = null;
+    this.coil("touch");
+  }
+
+  moveTouchCoil(dx: number, dy: number): void {
+    if (this.coilBy !== "touch" || !this.coiling) return;
+    this.touchCoilAngle = Math.hypot(dx, dy) >= TOUCH_COIL_DEAD ? Math.atan2(dy, dx) : null;
+  }
+
+  endTouchCoil(cancelled = false): void {
+    if (this.coilBy !== "touch") return;
+    // 只在松开时提交最终指向。抬起左手、滑过其他按钮都不影响这次手势。
+    this.strikeAngle = cancelled || !this.coiling ? null : this.touchCoilAngle;
+    this.touchCoilAngle = null;
+    this.coiling = false;
+    if (cancelled) this.coilPressed = false;
   }
 
   takeStickStrike(): number | null {
@@ -221,7 +198,9 @@ export class Input {
     this.dashing = false;
     this.coiling = false;
     this.coilPressed = false;
-    this.endMoveStick(true);
+    this.endMoveStick();
+    this.touchFireTap = this.touchAiming = false;
+    this.touchCoilAngle = this.strikeAngle = null;
     this.dashPressedAt = -Infinity;
     this.mouseAim = false;
     this.touchAim = null;

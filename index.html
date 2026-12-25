@@ -56,13 +56,24 @@
       <div id="eventBar" class="hidden"></div>
       <div id="overlay"></div>
       <div id="touch" class="hidden">
-        <div id="stick" class="combat-stick" aria-label="左杆移动，推满加速，回中盘踞，蓄力后外推冲刺">
+        <div id="stick" class="combat-stick" aria-label="左杆移动，推到外圈加速">
           <div class="stick-ring">
             <span class="stick-core"></span>
             <span class="stick-knob" id="stickKnob">移动</span>
             <span class="stick-status" id="stickStatus"></span>
           </div>
         </div>
+        <button id="coilBtn" type="button" aria-label="盘踞，按住蓄力，拖动选方向，松手冲刺">
+          <span class="coil-face">
+            <svg aria-hidden="true" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M15 14a2 2 0 1 1 2 2 5.5 5.5 0 1 1 4-9 9 9 0 1 1-9-3"/>
+              <path fill="currentColor" stroke="none" d="m14 1 6 3-7 3zM1 11l3-3v7l3 5-5-2zm30 0-3-3v7l-3 5 5-2z"/>
+            </svg>
+            <b>盘踞</b>
+          </span>
+          <i class="coil-vector"></i>
+          <span id="coilStatus"></span>
+        </button>
         <div id="aimStick" class="combat-stick" aria-label="右半屏滑动瞄准，按住圆心缓行连击">
           <div class="stick-ring"><div class="stick-knob">瞄准</div><span class="stick-status" id="aimStatus"></span></div>
         </div>

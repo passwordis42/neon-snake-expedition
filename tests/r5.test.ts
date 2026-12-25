@@ -30,6 +30,12 @@ describe("R5 成就、设置、粒子池与 V5 资源键", () => {
     expect(parseSettings({}).hitstop).toBe(true);
   });
 
+  it("旧设置默认开启手机自动攻击，明确关闭后保留手动选择", () => {
+    expect(parseSettings({}).touchAutoAttack).toBe(true);
+    expect(parseSettings({ touchAutoAttack: "bad" }).touchAutoAttack).toBe(true);
+    expect(parseSettings({ touchAutoAttack: false }).touchAutoAttack).toBe(false);
+  });
+
   it("粒子池容量不超过 180，跳字可合批", () => {
     const pool = new ParticlePool(999);
     expect(pool.cap).toBe(PERF_CAPS.particles);

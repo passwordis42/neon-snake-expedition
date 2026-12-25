@@ -42,6 +42,11 @@ async function play(page: Page) {
   await page.waitForFunction(()=>window.__NS.game.waveT>0);
 }
 
+async function rightFinger(page: Page, button: "#aimStick" | "#coilBtn") {
+  const box = (await page.locator(button).boundingBox())!;
+  return { id:2, x:Math.round(box.x + box.width/2), y:Math.round(box.y + box.height/2) };
+}
+
 for (const embedded of [false,true]) test(embedded ? "模拟内置浏览器无锁屏和指针捕获也能双指竖玩" : "支持全屏的手机直接竖玩，不请求全屏或锁定方向", async ({page})=>{
   await open(page,embedded);
   if (embedded) {
@@ -54,15 +59,33 @@ for (const embedded of [false,true]) test(embedded ? "模拟内置浏览器无�
   }
   await play(page);
   const cdp=await page.context().newCDPSession(page);
-  const left={id:1,x:90,y:650}, right={id:2,x:290,y:650};
+  const left={id:1,x:90,y:650}, right=await rightFinger(page,"#aimStick");
   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[left,right]});
-  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...left,x:155},{...right,y:590}]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...left,x:155},{...right,y:right.y-60}]});
   expect(await page.evaluate(()=>{
     const g=window.__NS.game;
     return [g.input.stickActive,g.input.dashing,g.manualAim()];
   })).toEqual([true,true,-Math.PI/2]);
   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  // 内置浏览器即使没有显式指针捕获，拖出按钮后仍应能向左发射。
+  const coil=await rightFinger(page,"#coilBtn");
+  await page.evaluate(()=>window.__NS.game.app.ticker.stop());
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[coil]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...coil,x:coil.x-120}]});
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    for(let i=0;i<30;i++) g.updatePlay(1/60);
+  });
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.updatePlay(1/60);
+    g.app.ticker.start();
+    return [g.coil.s.phase,Math.abs(g.coil.aim)];
+  })).toEqual(["strike",Math.PI]);
+  // 快速拖出盘踞键后立即暂停，不依赖浏览器合成 click。
   await page.locator("#pauseBtn").tap();
+  await expect(page.locator(".pause-panel")).toBeVisible();
   await page.locator('[data-act="resume"]').tap();
   expect(await page.evaluate(()=>(window as Window & {nativeRequests?:string[]}).nativeRequests)).toEqual([]);
   await expect(page.locator("#aimStick")).toBeVisible();
@@ -72,7 +95,7 @@ test("旋转浏览器清除原触点，回到竖屏仍可继续，手动暂停�
   await open(page);
   await play(page);
   const cdp=await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{id:1,x:82,y:640},{id:2,x:300,y:608}]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{id:1,x:82,y:640},await rightFinger(page,"#aimStick")]});
   await expect(page.locator(".combat-stick.live")).toHaveCount(2);
   await page.setViewportSize({width:844,height:390});
   await expect(page.locator(".combat-stick.live")).toHaveCount(0);

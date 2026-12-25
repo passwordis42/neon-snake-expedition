@@ -131,7 +131,7 @@ export function tickCoil(
   c.wasHeld = pressed;
   if (!pressed || fresh) c.spent = false;
   c.cd = Math.max(0, c.cd - dt);
-  // 左杆推出和抬指都是明确操作，取消时不能在暂停宽限期结束后自动发射。
+  // 右侧盘踞键松开时已经确定发射或取消，取消时不能在暂停宽限期结束后自动发射。
   if (pressed || release !== "normal") c.grace = 0;
   else if (c.grace > 0) c.grace = Math.max(0, c.grace - dt);
   const held = pressed || c.grace > 0;

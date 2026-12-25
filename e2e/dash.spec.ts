@@ -100,7 +100,7 @@ test("短按收身即松，蛇头缓步牵出，未轮到的尾节留在原位�
     g.renderHud();
   });
   // 模拟同一帧内收到了按下和放开事件。
-  if (isMobile) await page.locator("#stick").tap();
+  if (isMobile) await page.locator("#coilBtn").tap();
   else await page.keyboard.press("KeyF");
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;

@@ -12,6 +12,7 @@ test("移动向东、射击向北，保留弹道、齐射和落点，不回头�
     g.terrain.barrels = [];
     const r = g.run!, [head, gun, aux] = r.segs;
     r.heading = 0;
+    g.settings.touchAutoAttack = false;
     g.input.touchAim = -Math.PI / 2;
     const syn = { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 };
     const enemy = (id: number, dy: number) => ({

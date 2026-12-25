@@ -58,11 +58,10 @@ export class TutorialArt {
     c.restore();
   }
 
-  private demo(x: number, y: number, r: number, stage: LessonStage, right: boolean, progress: number, stick: PracticeStick) {
+  private demo(x: number, y: number, r: number, stage: LessonStage, right: boolean, stick: PracticeStick) {
     const c = this.ctx;
-    const active = right === (stage === "aim");
-    const back = stage === "center", hold = stage === "charge";
-    const color = right ? cyan : back || hold ? mint : yellow;
+    const active = right ? stage === "aim" : stage === "move" || stage === "boost";
+    const color = right ? cyan : yellow;
     // 指尖盖住了示范时，移到同一侧的空白处，避免画出两个相交的摇杆。
     if (stick.id !== null) {
       if (!active) return;
@@ -101,10 +100,8 @@ export class TutorialArt {
       const t = this.g.settings.reduceMotion ? 0.55 : (this.time / 1.6) % 1;
       const move = (1 - Math.cos(Math.PI * clamp((t - .10) / .66))) / 2;
       const distance = stage === "move" ? r * .7 : r;
-      if (hold) this.ring(0, 0, r - 5, mint, 5, progress);
-      else if (back) this.path(distance, 0, -distance + 5, 0, mint);
-      else this.path(9, 0, distance - 9, 0, color);
-      const tip = hold ? 0 : distance * (back ? 1 - move : move);
+      this.path(9, 0, distance - 9, 0, color);
+      const tip = distance * move;
       c.translate(tip, 0);
       c.rotate(.32);
       this.ring(0, 0, r * .32, color + "2c", 0);
@@ -119,28 +116,28 @@ export class TutorialArt {
     c.restore();
   }
 
-  private live(s: PracticeStick, right: boolean, stage: LessonStage) {
+  private live(s: PracticeStick, right: boolean) {
     if (s.id === null) return;
     const r = this.radius, color = right ? cyan : yellow;
     const x = s.x + s.dx * r, y = s.y + s.dy * r;
     this.ring(s.x, s.y, r, "#050914c9", 0);
     this.ring(s.x, s.y, r, color, 2);
-    this.ring(s.x, s.y, r / 4, mint, 2);
-    this.ring(s.x, s.y, r / 4, mint + "4d", 0);
-    if (!right && stage === "center" && Math.hypot(s.dx, s.dy) > .32) this.path(x, y, s.x - x, s.y - y, mint);
+    if (!right) this.ring(s.x, s.y, r * .96, yellow + "44", 5);
+    this.ring(s.x, s.y, r / 4, color + "4d", 0);
     this.ring(x, y, 16, color + "a0", 0);
     this.ring(x, y, 16, "#ffffff", 1.5);
   }
 
   draw(stage: LessonStage, elapsed: number, dt: number, move: PracticeStick, aim: PracticeStick,
-    heading: number, angle: number, coil: CoilState, boost: boolean) {
+    heading: number, angle: number, coil: CoilState, boost: boolean, dragAngle: number | null, launch: PracticeStick) {
     const c = this.ctx, w = this.g.viewW, h = this.g.viewH;
     if (!w || !h) return;
     const dpr = Math.min(devicePixelRatio, 2);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.canvas.width = Math.round(w * dpr);
       this.canvas.height = Math.round(h * dpr);
-      this.radius = h > w ? Math.min(55, Math.max(43, w * .13)) : Math.min(57, Math.max(48, h * .15));
+      this.radius = h > w ? (w <= 340 ? 50 : Math.min(71, Math.max(56, w * .16))) :
+        Math.min(65, Math.max(54, h * .16));
     }
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
@@ -149,7 +146,7 @@ export class TutorialArt {
     this.time += dt;
     const done = stage === "done";
     const portrait = h > w;
-    const r = portrait ? this.radius : Math.min(w * .11, h * .175, 89);
+    const r = this.radius;
     const progress = clamp(coil.heldT / COIL.holdTime);
     const y = h * (portrait ? .445 : .55);
     const pitch = portrait ? Math.min(w * .09, h * .053, 44) : Math.min(w * .052, h * .116, 52);
@@ -168,7 +165,7 @@ export class TutorialArt {
       return { x: Math.cos(heading) * len + Math.sin(dir) * pitch * bend,
         y: Math.sin(heading) * len - Math.cos(dir) * pitch * bend, angle: heading - i * 1.08 * bend };
     });
-    if (boost || burst) {
+    if ((boost && moving) || burst) {
       c.save();
       c.rotate(heading);
       c.fillStyle = mint + "99";
@@ -188,14 +185,51 @@ export class TutorialArt {
     if (stage === "charge" || stage === "launch") {
       this.ring(0, 0, pitch * 2, mint + "55", 2);
       this.ring(0, 0, pitch * 2, mint, 4, progress);
+      // 方向预览绘在蛇身外侧，不会被按住按钮的手指遮住。
+      if (dragAngle !== null) {
+        c.save();
+        c.rotate(dragAngle);
+        const edge = pitch * 2 + 6;
+        const span = Math.min(pitch * 1.05, 38);
+        c.fillStyle = stage === "launch" ? yellow : mint;
+        c.beginPath();
+        c.moveTo(edge, -4);
+        c.lineTo(edge + span - 11, -4);
+        c.lineTo(edge + span - 11, -9);
+        c.lineTo(edge + span, 0);
+        c.lineTo(edge + span - 11, 9);
+        c.lineTo(edge + span - 11, 4);
+        c.lineTo(edge, 4);
+        c.fill();
+        c.restore();
+      }
     }
     c.restore();
     if (done) return;
+    // 等待拖动时示范松手方向。只有实际拖出起点后才显示战蛇的冲刺箭头。
+    if (stage === "launch" && dragAngle === null && launch.id !== null) {
+      const slide = this.g.settings.reduceMotion ? .85 : clamp((elapsed % 1.4) / .83);
+      const end = Math.min(85, w - launch.x - 14);
+      this.path(launch.x + 21, launch.y - 26, end - 21, -54, yellow);
+      c.save();
+      c.translate(launch.x + end * slide, launch.y - 80 * slide);
+      c.scale(-.72,.72);
+      c.lineWidth = 3;
+      c.fillStyle = "#081123";
+      c.strokeStyle = "#fff";
+      c.fill(this.hand);
+      c.stroke(this.hand);
+      c.restore();
+    }
     const inset = portrait ? w * .235 : w * .195;
     const padY = portrait ? h * .74 : y;
-    this.demo(inset, padY, r, stage, false, progress, move);
-    this.demo(w - inset, padY, r, stage, true, progress, aim);
-    this.live(move, false, stage);
-    this.live(aim, true, stage);
+    if (stage !== "charge" && stage !== "launch") {
+      this.demo(inset, padY, r, stage, false, move);
+      this.live(move, false);
+    }
+    if (stage === "aim") {
+      this.demo(w - inset, padY, r * .78, stage, true, aim);
+      this.live(aim, true);
+    }
   }
 }

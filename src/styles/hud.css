@@ -30,7 +30,7 @@
 .hud-dash.running .bar.energy > i { background: var(--acid); }
 .bar.ult > i { background: var(--acid); }
 .hud-ult.full .hud-label { color: var(--acid); }
-/* 桌面紧挨盘踞、加速键。触屏停在右杆外沿，蓄能环随角色大招进度填充。 */
+/* 大招与盘踞并列，蓄能环随角色大招进度填充。 */
 #ultBtn {
   --size:74px; --charge:0%; --face:#101724ed; --rim:var(--acid);
   position:absolute; right:178px; bottom:20px; width:var(--size); height:var(--size);
@@ -68,12 +68,64 @@
 @media (max-width:720px) {
   #ultBtn {right:8px;bottom:62px;--size:54px}
 }
+/* 右手两键和射向杆各自拥有触点。留足盘踞键右侧空间，短拖也能向右冲。 */
+#coilBtn, #autoAttackBtn {display:none}
+html.touch-ui #autoAttackBtn {
+  display:flex; margin:0; border:1px solid #8595b7; background:#0d1423e6; color:#f1f3ff;
+  align-items:center; justify-content:center; gap:4px; min-width:74px; height:34px; padding:0 6px;
+  font:700 12px/1 var(--font-sans); white-space:nowrap; letter-spacing:0; clip-path:none;
+  touch-action:none; -webkit-touch-callout:none; pointer-events:auto;
+}
+html.touch-ui #autoAttackBtn::before {
+  content:""; width:8px; height:8px; border-radius:50%; border:1px solid currentColor;
+  background:radial-gradient(circle,currentColor 0 1.5px,transparent 2px);
+}
+html.touch-ui #autoAttackBtn[aria-pressed=true] {
+  color:#61ffdb; border-color:#57d9c5; background:#052c31eb; box-shadow:inset 0 -2px #2ac8ad55;
+}
+html.touch-ui #autoAttackBtn[aria-pressed=true]::before {background:currentColor;box-shadow:0 0 6px #51ffcd}
 html.touch-ui #ultBtn {--size:clamp(50px,14vw,62px);font-size:13px}
+html.touch-ui #coilBtn {
+  --size:clamp(62px,17vw,76px); --rim:#63f5e7; --face:#0b2633ed;
+  --cut:polygon(24% 0,76% 0,100% 24%,100% 76%,76% 100%,24% 100%,0 76%,0 24%);
+  position:absolute; display:grid; place-items:center; width:var(--size); height:var(--size);
+  margin:0; padding:0; border:none; background:transparent; clip-path:none; color:#9ffff3;
+  pointer-events:auto; touch-action:none; -webkit-touch-callout:none; transform:none;
+}
+#coilBtn > *, #coilBtn::before { pointer-events:none; }
+#coilBtn::before {
+  position:absolute; content:""; inset:0; clip-path:var(--cut);
+  background:conic-gradient(#fff343 var(--charge,0%),var(--rim) 0);
+}
+.coil-face {
+  position:absolute; inset:2px; clip-path:var(--cut); display:grid; justify-items:center; align-content:center;
+  gap:2px; background:linear-gradient(144deg,#ffffff27 0 25%,transparent 26% 77%,#ffffff19 78%),var(--face);
+}
+.coil-face svg {width:calc(var(--size)*.45);height:calc(var(--size)*.37)}
+.coil-face b {font:800 13px/1 var(--font-sans)}
+#coilBtn[data-held] .coil-face {inset:5px}
+html.touch-ui #coilBtn[data-mode=ready] {--face:#fcee0a; color:#090e18}
+html.touch-ui #coilBtn[data-mode=drained] {--rim:#99837a; color:#ffbe8d; --face:#301d17dc}
+#coilStatus {
+  position:absolute; bottom:calc(100% + 14px); left:50%; transform:translateX(-50%);
+  background:#041219ed; color:var(--rim); padding:4px 7px; border-bottom:2px solid currentColor;
+  white-space:nowrap; font:700 12px/1.2 var(--font-sans);
+}
+#coilStatus:empty, #coilBtn:not(.directed) .coil-vector {display:none}
+#coilBtn[data-mode=ready] #coilStatus {color:var(--acid)}
+.coil-vector {position:absolute;inset:-11px;transform:rotate(var(--direction,0rad));filter:drop-shadow(0 1px 2px #07080e)}
+.coil-vector::after {
+  content:""; width:10px; height:18px; position:absolute; top:calc(50% - 9px); right:0;
+  clip-path:polygon(0 0,100% 50%,0 100%,25% 50%); background:#fff;
+}
 @media (orientation:portrait) {
-  html.touch-ui #ultBtn {right:3%;bottom:calc(clamp(60px,11%,116px) + clamp(86px,26vw,110px) + 5px)}
+  html.touch-ui :is(#coilBtn,#ultBtn) {bottom:calc(clamp(60px,11%,116px) + clamp(86px,26vw,110px) + 10px)}
+  html.touch-ui #ultBtn {right:3%}
+  html.touch-ui #coilBtn {right:calc(3% + clamp(50px,14vw,62px) + clamp(14px,5vw,24px))}
 }
 @media (orientation:landscape) {
-  html.touch-ui #ultBtn {right:calc(20px + clamp(76px,24%,100px));bottom:58px;--size:50px}
+  html.touch-ui #ultBtn {right:calc(20px + clamp(76px,24%,100px));bottom:60px;--size:50px}
+  html.touch-ui #coilBtn {right:calc(82px + clamp(76px,24%,100px));bottom:60px;--size:56px}
 }
 @media (max-width: 380px), (orientation: landscape) and (max-width: 720px) {
   .hud-ult .ult-name { display: none; }
@@ -272,7 +324,7 @@ html.touch-ui #ultBtn {--size:clamp(50px,14vw,62px);font-size:13px}
 .combat-stick.live .stick-ring { opacity: .9; }
 .combat-stick.live .stick-knob { color: #051218; background: var(--accent); border-color: #fff9; }
 .hud-tl:has(.hud-dash.running) .skill-key.dash { background: var(--cyan); color: #04181a; text-shadow: none; box-shadow: inset 0 0 0 3px var(--cyan-soft), 0 0 14px #32e9ff88; }
-#stick { width: clamp(96px, 30dvh, 114px); }
+#stick { width: clamp(108px, 32vh, 130px); }
 #stick .stick-ring { border: 1px solid #e7ff6988; box-shadow: inset 0 0 0 5px #effe3c18; }
 #stick .stick-ring::before { inset: 2px; border-width: 3px; }
 .stick-core { position: absolute; width: 26%; aspect-ratio: 1; border: 1px solid #94ffe5; border-radius: 50%; background: #3dffd022; }
@@ -284,17 +336,12 @@ html.touch-ui #ultBtn {--size:clamp(50px,14vw,62px);font-size:13px}
 .stick-ring.hint-below .stick-status { top: calc(100% + 16px); bottom: auto; }
 #stick:not(.live) .stick-status, .stick-status:empty { display: none; }
 #stick[data-mode=boost] { --accent: #5bfbff; }
-#stick[data-mode=charge] { --accent: #7dffcf; }
-#stick[data-mode=ready] { --accent: #f5ff3d; --charge: 100%; }
 #stick[data-mode=drained] { --accent: #ffaf68; }
-#stick:is([data-mode=boost], [data-mode=ready]) .stick-ring {
+#stick[data-mode=boost] .stick-ring {
   border-color: var(--accent); box-shadow: inset 0 0 0 4px #ffffff24, 0 0 12px var(--accent);
 }
-#stick:is([data-mode=charge], [data-mode=ready]) .stick-ring::after {
-  content: ""; position: absolute; inset: 7px; border-radius: 50%;
-  background: conic-gradient(var(--accent) var(--charge), #15252fbb 0);
-  mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-}
+#stick .stick-core { width:78%; background:none; border:1px dashed #e3f36652; }
+#stick[data-mode=boost] .stick-core {border-color:#5bfbff8a;}
 @media (orientation: portrait) {
   html.touch-ui .hud-bc { bottom: 122px; left: 50%; transform: translateX(-50%); max-width: 88%; }
 }
@@ -373,6 +420,11 @@ html.touch-ui #ultBtn {--size:clamp(50px,14vw,62px);font-size:13px}
   .hud-tc { top: 6px; max-width: 34%; }
   .hud-tc .boss-hud, .hud-tc .banner-line { max-width: 100%; }
   .hud-tr-main { gap: 8px; }
+  html.touch-ui .hud-tr { display: grid; grid-template-columns: auto auto; justify-items: end; gap: 6px; }
+  html.touch-ui .hud-tr-main { grid-column: 1 / -1; }
+  html.touch-ui #autoAttackBtn { grid-area: 2 / 1; }
+  html.touch-ui .hud-tr-actions { grid-area: 2 / 2; }
+  html.touch-ui :is(#microGuide, #r14Toast) { padding: 5px 8px; line-height: 1.35; }
   .combo-hud, .combo-hud.combo-gold, .combo-hud.combo-rose { font-size: 26px; }
   .combo-hud small, .combo-hud .combo-gold { font-size: 11px; }
   .combo-hud.gold-pulse { transform-origin: right top; }
@@ -428,7 +480,7 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
     width:var(--diameter); bottom:clamp(60px,11%,116px);
     height:var(--diameter); -webkit-touch-callout:none;
   }
-  html.touch-ui #stick {left:calc(23.5% - var(--diameter) / 2)}
+  html.touch-ui #stick {--diameter:clamp(112px,32vw,142px);left:calc(23.5% - var(--diameter) / 2)}
   html.touch-ui #aimStick {right:calc(23.5% - var(--diameter) / 2)}
   html.touch-ui .hud-bc {bottom:6px; max-width:94%}
   html.touch-ui .segchip:not(.normal-count) {flex-basis:38px; width:38px; min-height:42px}
@@ -471,4 +523,9 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
   .touch-ui #restActions {flex-direction:column;width:100%;gap:3px}
   .touch-ui #restActions button {padding-inline:3px;min-height:38px}
   .touch-ui .hud-tc .bounty-hud {min-width:0;max-width:100%;white-space:normal}
+}
+
+@media (orientation:portrait) and (max-width:340px) {
+  html.touch-ui #stick {--diameter:100px}
+  html.touch-ui #autoAttackBtn {min-width:68px; padding:0 4px; font-size:11px;}
 }

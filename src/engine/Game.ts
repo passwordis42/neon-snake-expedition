@@ -754,6 +754,16 @@ function nextPaint(): Promise<void> {
 
 const $ = (id: string) => document.getElementById(id)!;
 
+/** 第二触点或快速滑动后，浏览器可能不合成 click。只处理在原按钮内抬起的手指，并阻止重复点击。 */
+function bindHudTap(btn: HTMLElement, action: () => void): void {
+  btn.onclick = action;
+  btn.addEventListener("touchend", e => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    if (t && !btn.matches(":disabled") && btn.contains(document.elementFromPoint(t.clientX, t.clientY))) action();
+  }, { passive: false });
+}
+
 // 圆形范围与直接碰撞使用相同的多节敌人轮廓。一次攻击对同一个敌人只结算一次。
 function touchesEnemy(e: Enemy, x: number, y: number, r: number): boolean {
   return circlesHit(x, y, r, e.x, e.y, e.r) || !!e.segs?.some(p => circlesHit(x, y, r, p.x, p.y, e.r * 0.8));
@@ -923,6 +933,7 @@ export class Game {
   goLocked = false;
   hudEls: Record<"tl" | "tc" | "combo" | "map" | "bc", HTMLElement> | null = null;
   private ultButton?: HTMLButtonElement;
+  private autoAttackButton?: HTMLButtonElement;
   /** 待预热的贴图和敌人外观，趁空闲逐个上传显存 */
   readonly flight = new MapFlight();
   readonly assembly = new Assembly();
@@ -1222,7 +1233,7 @@ export class Game {
 
   bindUi(): void {
     this.bindInspect();
-    $("pauseBtn").onclick = () => this.togglePause();
+    bindHudTap($("pauseBtn"), () => this.togglePause());
     $("soundBtn").onclick = () => {
       this.save.data.sound = !this.save.data.sound;
       this.audio.setEnabled(this.save.data.sound);
@@ -1476,7 +1487,6 @@ export class Game {
     // 超时这一帧也不能再通过召唤、分裂或传送门改变需要击败的敌人。
     this.checkWaveDeadline(dt);
     const head = R.segs[0];
-    this.input.tickMoveStick(dt);
     this.input.tickMelee(dt);
     const want = this.input.desiredHeading();
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
@@ -1566,7 +1576,11 @@ export class Game {
     this.updateSupport(dt);
     this.tickWeaponTraits(dt);
     if (!weaponsSilent(this) && this.phase !== "return" && this.phase !== "rest" && this.pickupT === undefined) this.updateWeapons(dt);
-    else for (const seg of R.segs) if (seg.bladePose) delete seg.bladePose;
+    else {
+      this.input.touchFireTap = false;
+      this.autoFocus = null;
+      for (const seg of R.segs) if (seg.bladePose) delete seg.bladePose;
+    }
     this.updateBullets(dt);
     // 瞬移之后不沿起点与出口之间的连线造成撞击。
     if (dashing) {
@@ -1667,16 +1681,42 @@ export class Game {
     return m;
   }
 
-  fireSubguns(dt: number, sight = sightFor(this)): void {
+  // 只显示一个准星，优先标记第一座能开火的主炮。锁定信息不写入远征快照。
+  autoFocus: Enemy | null = null;
+
+  private gunReach(id: WeaponId, synergy: number, reach: number): number {
+    return WEAPONS[id].range * synergy * reach * (1 + 0.15 * (this.run!.perks.eagle || 0)) * (this.hasPact("volatile") ? 0.78 : 1);
+  }
+
+  private gunTarget(s: Seg, range: number, auto: boolean): Enemy | null {
+    // 普通节副炮和实弹不能穿墙。电弧与手动瞄准一样，需要可见的首个落点。
+    const id = s.weaponId;
+    const direct = !id || DIRECT_FIRE.has(id) || (auto && id === "tesla");
+    return this.nearest(s.x, s.y, range, direct, undefined, auto);
+  }
+
+  fireSubguns(dt: number, sight = sightFor(this), trigger = true): Enemy | null {
     const R = this.run!;
+    const range = SUBGUN.range * this.globalRange();
+    let focus: Enemy | null = null;
     let delay = 0;
     for (let i = 1; i < R.segs.length; i++) {
       const s = R.segs[i];
       if (s.kind !== "normal" && s.kind !== "heavy") continue;
       s.cd -= dt;
-      if (s.cd > 0) continue;
-      if (!sight || (!sight.manual && !this.enemies.length)) continue;
-      const a = gunAngle(s, sight);
+      if (!trigger) continue;
+      let a: number;
+      if (sight) {
+        if (s.cd > 0 || (!sight.manual && !this.enemies.length)) continue;
+        a = gunAngle(s, sight);
+      } else {
+        if (this.range || (s.cd > 0 && focus)) continue;
+        const target = this.gunTarget(s, range, true);
+        if (!target) continue;
+        focus ??= target;
+        if (s.cd > 0) continue;
+        a = Math.atan2(target.y - s.y, target.x - s.x);
+      }
       const shots = s.kind === "heavy" ? SUBGUN.heavyShots : 1;
       const dmg = SUBGUN.damage * protocolDmgMul(this.dmgMul(), this.protocolMods()) * (s.kind === "heavy" ? heavySubgunMul(s.overclock) : 1);
       const pierce = subgunPierceOf(R.chips);
@@ -1687,7 +1727,7 @@ export class Game {
           r: 4,
           color: "#8aa8a0",
           alpha: SUBGUN.bulletAlpha,
-          life: SUBGUN.range * this.globalRange() / SUBGUN.bulletSpeed,
+          life: range / SUBGUN.bulletSpeed,
           pierce,
           src: "subgun",
         });
@@ -1705,6 +1745,7 @@ export class Game {
       delay += SUBGUN.staggerMs / 1000;
       s.aim = a;
     }
+    return focus;
   }
 
   updateSupport(dt: number): void {
@@ -1730,7 +1771,12 @@ export class Game {
     this.pulseBurst.update(this, dt);
     const R = this.run!;
     const sight = sightFor(this);
-    if (sight && R.segs.some(s => s.weaponId && !s.paralyzed)) this.fireSubguns(dt, sight);
+    // 关闭自动攻击时，松手保留射向但停火，武器冷却照常计时。飞行、环刃等独立武器保留自身机制。
+    const trigger = this.settings.touchAutoAttack || !!this.range || !this.isTouchUi() ||
+      this.input.touchAiming || this.input.touchFireTap || this.input.mouseAim;
+    this.input.touchFireTap = false;
+    this.autoFocus = null;
+    const auxiliary = !this.range && R.segs.some(s => s.weaponId && !s.paralyzed) ? this.fireSubguns(dt, sight, trigger) : null;
     for (let i = 1; i < R.segs.length; i++) {
       const s = R.segs[i];
       if ((s.kind !== "weapon" && s.kind !== "ultimate") || !s.weaponId) continue;
@@ -1757,8 +1803,15 @@ export class Game {
         this.tickBlades(s, i, syn.dmgMul * rearWeaponMul(i) * amplifierPower(R.segs, i), speed);
       }
       if (sight && !isAirborne(s.weaponId)) s.aim = gunAngle(s, sight);
+      const directed = !isAirborne(s.weaponId) && s.weaponId !== "blade" && s.weaponId !== "shockwave" &&
+        s.weaponId !== "mine" && s.weaponId !== "plague";
+      if (directed && !sight && !this.range && !this.autoFocus) {
+        // 仅对准星所在炮台逐帧跟踪。其余炮台在发射时独立索敌，长蛇也不会因瞄点在背后而空转。
+        this.autoFocus = this.gunTarget(s, this.gunReach(s.weaponId, syn.rangeMul, br.rangeMul * this.globalRange()), true);
+        if (this.autoFocus) s.aim = Math.atan2(this.autoFocus.y - s.y, this.autoFocus.x - s.x);
+      }
       s.cd -= dt * rate;
-      if (s.cd > 0) continue;
+      if (s.cd > 0 || (directed && !trigger)) continue;
       const fired = this.fireWeapon(s, i, syn, sight);
       if (fired) {
         s.recoil = JUICE.recoilMs / 1000;
@@ -1772,6 +1825,7 @@ export class Game {
       }
       s.cd = fired ? weaponCooldown(s.weaponId, s.weaponLv) * syn.cdMul * br.cd : 0.12;
     }
+    this.autoFocus ??= auxiliary;
     if (R.perks.drone) {
       (R as Run & { droneT?: number }).droneT = ((R as Run & { droneT?: number }).droneT || 0) - dt;
       if (((R as Run & { droneT?: number }).droneT || 0) <= 0) {
@@ -1825,7 +1879,7 @@ export class Game {
 
   fireWeapon(s: Seg, index: number, syn: ReturnType<typeof computeSynergy>, sight = sightFor(this)): boolean {
     if (!s.twin || isAirborne(s.weaponId) || WEAPONS[s.weaponId!].evo) return this.fireSingle(s, index, syn, sight);
-    const target = sight ? null : this.nearest(s.x, s.y, Infinity, DIRECT_FIRE.has(s.weaponId!));
+    const target = sight ? null : this.gunTarget(s, Infinity, !this.range);
     const aim = sight ? gunAngle(s, sight) : target ? Math.atan2(target.y - s.y, target.x - s.x) : s.ang;
     // 两个独立炮口共用同一节的等级、变种和冷却。光束、闪电等即时攻击也独立结算。
     const barrel = (side: number) => ({ ...s, x: s.x - Math.sin(aim) * side, y: s.y + Math.cos(aim) * side });
@@ -1845,14 +1899,14 @@ export class Game {
     br.aoeMul *= this.globalArea();
     const reach = br.rangeMul * this.globalRange();
     const range = id === "shockwave" ? def.range : id === "plague" ? def.range * br.aoeMul
-      : def.range * syn.rangeMul * reach * (1 + 0.15 * (this.run!.perks.eagle || 0)) * (this.hasPact("volatile") ? 0.78 : 1);
+      : this.gunReach(id, syn.rangeMul, reach);
     const bond = schoolBond(countSchool(this.run!.segs.map((x) => x.weaponId), weaponSchool(id)));
     const dmg = weaponDamage(id, s.weaponLv) * protocolDmgMul(this.dmgMul(), this.protocolMods()) * syn.dmgMul * br.dmg * bond.dmgMul * rearWeaponMul(index) * amplifierPower(this.run!.segs, index);
     if (isAirborne(id)) return fireWing(this, s, id, range, dmg, br.aoeMul, syn);
     const radial = id === "shockwave" || id === "plague";
-    // 只有测试场保留自动瞄准。环形武器检查半径，不改变其它炮台的方向。
+    // 测试场和手机自动模式按炮台索敌。环形武器始终检查半径。
     const near = !sight || radial
-      ? this.nearest(s.x, s.y, id === "shockwave" ? range * br.aoeMul : range, DIRECT_FIRE.has(id)) : null;
+      ? this.gunTarget(s, id === "shockwave" ? range * br.aoeMul : range, !sight && !this.range) : null;
     const parried = id === "shockwave" && s.mods?.special && clearPulse(this, s, range * br.aoeMul);
     if (id !== "mine" && !parried && ((!sight || radial) ? !near : !sight.manual && !this.enemies.length)) return false;
     const aim = s.aim = sight ? gunAngle(s, sight) : near ? Math.atan2(near.y-s.y,near.x-s.x) : s.ang;
@@ -1892,7 +1946,7 @@ export class Game {
         return true;
       }
       case "missile": {
-        const guidedId = sight ? aimedTarget(this, s, aim, range, 6, 0.48, true)?.id ?? -1 : undefined;
+        const guidedId = sight ? aimedTarget(this, s, aim, range, 6, 0.48, true)?.id ?? -1 : this.range ? undefined : near?.id;
         const payload = { spd: 280, dmg, r: 7, color: def.color, alpha: 0.9, life: 2.4 * reach, homing: true, guidedId, aoe: 64 * br.aoeMul, specialRange: 220 * br.aoeMul, ...shot, pierce: br.pierce };
         this.spawnBullet(s.x, s.y, aim, payload);
         for (let i = 0; i < power; i++) {
@@ -2358,11 +2412,11 @@ export class Game {
   }
 
   /** sight 为真时跳过被护墙挡住的目标，直射武器用它避免对着墙开火。 */
-  nearest(x: number, y: number, range: number, sight = false, exclude?: Set<number>): Enemy | null {
+  nearest(x: number, y: number, range: number, sight = false, exclude?: Set<number>, armedOnly = false): Enemy | null {
     let best: Enemy | null = null;
     let bd = range * range;
     for (const e of this.enemies) {
-      if (e.dead || exclude?.has(e.id)) continue;
+      if (e.dead || exclude?.has(e.id) || (armedOnly && (e.armT ?? 0) > 0)) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bd && !(sight && wallBetween(this.terrain, x, y, e.x, e.y))) {
         bd = d;
@@ -4710,8 +4764,8 @@ export class Game {
     const w = this.run.wave;
     const boss = isBossWave(w);
     const touch = this.isTouchUi();
-    const controls = touch ? "竖屏双指操作。左手移动，推满加速。右手滑动瞄准，按住圆心缓行连击。蓄满后点右侧大招键。" : "WASD 移动，鼠标瞄准，空格加速，按住右键缓行连击。蓄满按 Q 释放大招。";
-    const coilHelp = touch ? "轻点左侧收身。左杆回中停住盘踞，箭头亮后向外推满冲刺，抬手取消。" : "轻点盘踞收身，长按至箭头出现再松开冲刺。";
+    const controls = touch ? `左杆推到外圈加速。当前${this.touchAutoAttack() ? "自动攻击" : "手动瞄准，按住射击，松手停火"}，点右上角切换。按住右杆缓行连击，点大招释放。` : "WASD 移动，鼠标瞄准，空格加速，按住右键缓行连击。蓄满按 Q 释放大招。";
+    const coilHelp = touch ? "按住右侧盘踞键，拖动选方向，蓄满松手冲刺。拖回中心松手取消。" : "轻点盘踞收身，长按至箭头出现再松开冲刺。";
     $("overlay").classList.remove("hidden", "play");
     $("overlay").innerHTML = `<div class="panel wave-intro">
       <div class="wave-kicker">${this.run.daily ? "今日挑战 · " : ""}${w >= CAMPAIGN ? "无尽模式" : "第 " + (Math.floor(w / WAVES_PER_CH) + 1) + " 章"} · ${CHAPTERS[chapterOf(w)].name}</div>
@@ -5069,7 +5123,8 @@ export class Game {
     if (!this.camPadStale || (touch && document.getElementById("touch")?.classList.contains("hidden"))) return;
     this.camPadStale = false;
     const aim = $("aimStick").getBoundingClientRect();
-    const buttons = this.ultButton ? [aim, this.ultButton.getBoundingClientRect()] : [aim];
+    const buttons = [aim, $("coilBtn").getBoundingClientRect()];
+    if (this.ultButton) buttons.push(this.ultButton.getBoundingClientRect());
     const strip = document.querySelector(".segstrip")?.getBoundingClientRect() ?? null;
     this.camPad = touch ? touchCameraPad(this.viewW, this.viewH, $("stick").getBoundingClientRect(), buttons, strip) : NO_PAD;
     if (touch && this.viewH > this.viewW) {
@@ -5153,7 +5208,7 @@ export class Game {
       </div>
       <div class="menu-foot">
         <div class="sub menu-help desk-help"><kbd>WASD</kbd> 移动　鼠标瞄准　<kbd>Shift</kbd> 加速　<kbd>F</kbd> 盘踞冲刺　右键连击　<kbd>Q</kbd> 大招</div>
-        <div class="sub menu-help touch-help">左半屏滑动移动，右半屏滑动瞄准。右杆回中按住缓行连击。<br>左杆推满加速，回中停住盘踞，亮起后外推冲刺。点按大招释放。</div>
+        <div class="sub menu-help touch-help">左杆推到外圈加速。自动攻击可切换，右半屏滑动瞄准。<br>按住盘踞，拖动选方向，蓄满松手冲刺。点按大招释放。</div>
         ${this.gloryBarHtml()}
         <div class="stats"><span>远征 <b>${st.runs}</b></span><span>通关 <b>${st.wins}</b></span><span>最远 <b>${st.bestWave}</b></span><span>首领 <b>${st.bosses}</b></span><span>击杀 <b>${st.kills}</b></span></div>
       </div>
@@ -5821,6 +5876,9 @@ export class Game {
     } else if (act === "setQuality") {
       this.settings.quality = arg as QualitySetting;
       this.applySettings();
+      this.showSettings(this.settingsFrom);
+    } else if (act === "setTouchAttack" && this.isTouchUi() && !this.range) {
+      this.toggleTouchAttack();
       this.showSettings(this.settingsFrom);
     } else if (act === "setMotion") {
       this.settings.reduceMotion = !this.settings.reduceMotion;
@@ -6575,6 +6633,7 @@ export class Game {
     const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${RARITY[R.chipBag?.[this.chipTip] ?? 0].name} · ${CHIPS[this.chipTip].name}：${chipEffect(this.chipTip, R.chipBag?.[this.chipTip])}</div>` : "";
     const hud = this.hudParts();
     this.syncUltButton();
+    this.syncAutoAttackButton();
     patchHtml(hud.tl, `<div class="hud-kicker">${snakeIcon(R.char, 38)}</div>
         <div class="hud-meter hud-hp ${head.hp < head.maxHp * 0.35 ? "low" : ""}">
           <div class="hud-label"><b>${Math.ceil(Math.max(0, head.hp))}</b> / ${head.maxHp} <span class="head-shield">盾${Math.ceil(head.shield || 0)}/${head.shieldMax}</span></div>
@@ -6630,6 +6689,30 @@ export class Game {
     this.hints.place(this);
   }
 
+  /** 仅手机远征使用此偏好。键鼠、测试场继续走各自的射击逻辑。 */
+  touchAutoAttack(): boolean {
+    return this.settings.touchAutoAttack && !this.range && this.isTouchUi();
+  }
+
+  private toggleTouchAttack(): void {
+    if (!this.isTouchUi() || this.range) return;
+    this.settings.touchAutoAttack = !this.settings.touchAutoAttack;
+    persistSettings(this.settings);
+    this.input.touchFireTap = false;
+    this.autoFocus = null;
+    this.syncAutoAttackButton();
+  }
+
+  private syncAutoAttackButton(): void {
+    const btn = this.autoAttackButton;
+    if (!btn) return;
+    const on = this.settings.touchAutoAttack;
+    if (btn.getAttribute("aria-pressed") === String(on)) return;
+    btn.setAttribute("aria-pressed", String(on));
+    btn.textContent = on ? "自动攻击" : "手动瞄准";
+    btn.title = on ? "点击切换手动瞄准" : "点击开启自动攻击";
+  }
+
   private syncUltButton(): void {
     const btn = this.ultButton;
     if (!btn || !this.run) return;
@@ -6661,14 +6744,19 @@ export class Game {
         <path d="M20 0l6 8-6 14-6-14zM0 3l12 4 2 5-9-3zm40 0l-5 6-9 3 2-5zM6 11l9 3 2 5-7-3zm28 0-4 5-7 3 2-5z"/>
         <path d="M20 5l2 3-2 7-2-7z" fill="var(--face)"/>
       </svg><b></b>`;
-    ult.onclick = () => this.tryUlt();
-    // 左手持续推杆时，作为第二个触点的右拇指不一定产生 click。
-    ult.addEventListener("touchend", e => {
-      e.preventDefault();
-      const t = e.changedTouches[0];
-      if (t && !ult.disabled && ult.contains(document.elementFromPoint(t.clientX, t.clientY))) this.tryUlt();
-    }, { passive: false });
+    bindHudTap(ult, () => this.tryUlt());
     root.appendChild(ult);
+    const auto = this.autoAttackButton = document.createElement("button");
+    auto.type = "button";
+    auto.id = "autoAttackBtn";
+    auto.setAttribute("aria-label", "自动攻击");
+    const toggle = () => {
+      if (!this.acceptsCombatInput() || this.state !== "play") return;
+      this.toggleTouchAttack();
+      this.audio.interact("select");
+    };
+    bindHudTap(auto, toggle);
+    root.querySelector(".hud-tr")!.appendChild(auto);
     this.fieldMarkers.watchHud(root);
     const [combo, map] = root.querySelectorAll<HTMLElement>(".hud-slot");
     const at = (cls: string) => root.querySelector<HTMLElement>(cls)!;
@@ -7337,7 +7425,7 @@ export class Game {
     this.firstToasts = taken.flags;
     if (!taken.show) return;
     const text = this.isTouchUi() && kind === "coil"
-      ? "箭头亮后推满冲刺，抬手取消"
+      ? "拖动选向，回中取消"
       : taken.text;
     this.pushCombatToast(kind, text);
   }
@@ -7823,6 +7911,7 @@ export class Game {
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel evo-panel settings-panel"><div class="evo-sticky"><h2>设置</h2><button class="alt evo-back" data-act="settingsBack">返回<span class="kbd-hint">（Esc）</span></button></div>
       ${this.isTouchUi() && !this.range ? '<div class="set-row"><span>双指操作教学</span><button class="gold" data-act="practiceSticks">重新练习</button></div>' : ""}
+      ${this.isTouchUi() && !this.range ? `<div class="set-row"><span>自动攻击</span><button class="${this.settings.touchAutoAttack ? "set-on" : "set-off"}" data-act="setTouchAttack" aria-pressed="${this.settings.touchAutoAttack}">${this.settings.touchAutoAttack ? "开启" : "关闭"}</button></div>` : ""}
       <div class="set-row"><span>音量 ${Math.round(this.settings.volume * 100)}</span><button class="${vol === 40 ? "set-on" : "set-off"}" data-act="setVol" data-arg="40">低</button><button class="${vol === 85 ? "set-on" : "set-off"}" data-act="setVol" data-arg="85">标准</button><button class="${vol === 100 ? "set-on" : "set-off"}" data-act="setVol" data-arg="100">高</button></div>
       <div class="set-row"><span>背景音乐</span><button class="${this.settings.bgm ? "set-on" : "set-off"}" data-act="setBgm">${this.settings.bgm ? "开启" : "关闭"}</button></div>
       <div class="set-row set-quality"><span>画质${this.settings.quality === "auto" ? `（当前${QUALITY_NAME[this.quality.level]}）` : ""}</span>${(["auto", "high", "medium", "low"] as const).map((q) => `<button class="${this.settings.quality === q ? "set-on" : "set-off"}" data-act="setQuality" data-arg="${q}">${QUALITY_NAME[q]}</button>`).join("")}</div>
@@ -8873,7 +8962,7 @@ export class Game {
           y: clamp(h.y + Math.sin(a) * TUTORIAL.ramAhead + Math.cos(a) * side, 60, ARENA.height - 60),
         });
       }
-      this.tutorialHint = this.isTouchUi() ? "左杆推满加速，撞穿敌群" : "按住空格加速，撞穿敌群";
+      this.tutorialHint = this.isTouchUi() ? "左杆推到外圈加速，撞穿敌群" : "按住空格加速，撞穿敌群";
     }
     if (this.tutorialT >= TUTORIAL.coilAt && this.coil.lesson === "idle") {
       this.coil.lesson = "active";
@@ -8883,7 +8972,7 @@ export class Game {
         const a = this.run.heading + off;
         this.spawnEnemy("grunt", false, { x: clamp(h.x + Math.cos(a) * TUTORIAL.coilAhead, 60, ARENA.width - 60), y: clamp(h.y + Math.sin(a) * TUTORIAL.coilAhead, 60, ARENA.height - 60) });
       }
-      this.tutorialHint = this.isTouchUi() ? "轻点左半屏收身躲弹" : "轻点左键收身，长按至箭头亮起再松开冲刺";
+      this.tutorialHint = this.isTouchUi() ? "轻点右侧盘踞键收身躲弹" : "轻点左键收身，长按至箭头亮起再松开冲刺";
     } else if (this.coil.lesson === "active" && this.tutorialT >= TUTORIAL.coilAt + TUTORIAL.coilHint) {
       this.coil.lesson = "done";
       this.tutorialHint = "";

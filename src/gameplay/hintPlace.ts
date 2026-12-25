@@ -35,9 +35,14 @@ const SIDE_W = 250;
 export function hintSlots(kind: HintKind, viewW: number, viewH: number, buttonsLeft: number): HintSlot[] {
   const mid = { x: viewW / 2, align: "center", maxW: viewW / 2 } as const;
   const bottom: HintSlot = { id: "bottom", from: "bottom", ...mid };
-  if (viewH >= viewW) return [bottom, { id: "top", from: "top", ...mid }];
+  if (viewH >= viewW) {
+    // 右上角的小地图展开时，左上方仍有空位，不把提示挤到蛇头上。
+    const slots: HintSlot[] = [bottom, { id: "top", from: "top", ...mid }];
+    if (viewH <= 740) slots.push({ id: "left", from: "top", x: HINT_GAP.chrome, align: "left", maxW: Math.floor(viewW * .6) });
+    return slots;
+  }
   // 窄横屏给蛇头留出中间区域。右侧提示可放在摇杆上方，实际碰到摇杆时由 slotBox 让开。
-  const maxW = Math.min(SIDE_W, Math.floor(viewW / 3));
+  const maxW = Math.min(SIDE_W, Math.floor(viewW / 3) - 6);
   const rightEdge = maxW < SIDE_W ? viewW : buttonsLeft;
   const left: HintSlot = { id: "left", from: "top", x: HINT_GAP.chrome, align: "left", maxW };
   const right: HintSlot = { id: "right", from: "top", x: rightEdge - HINT_GAP.chrome, align: "right", maxW };

@@ -18,6 +18,7 @@ test.beforeEach(async ({ page }) => {
     g.enemies = [];
     g.hazards = [];
     g.lootRng = () => .99;
+    g.settings.touchAutoAttack = false;
     g.input.touchAim = 0;
   });
 });

@@ -15,6 +15,44 @@ export function bindDualStick(g: Game): void {
   const move = makeStick("stick");
   const aim = makeStick("aimStick");
   const input = g.input;
+  const coil = document.getElementById("coilBtn")!;
+  let press: {id:number; x:number; y:number} | null = null;
+
+  function finishCoil(cancelled: boolean) {
+    if (!press) return;
+    const id = press.id;
+    press = null;
+    input.endTouchCoil(cancelled);
+    if (coil.hasPointerCapture?.(id)) coil.releasePointerCapture?.(id);
+    delete coil.dataset.held;
+    drawCoilButton(g);
+  }
+
+  coil.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || press || input.coiling || !g.acceptsCombatInput() ||
+        g.state !== "play" || g.bossCutin || g.flight.active) return;
+    e.preventDefault();
+    press = { id:e.pointerId, x:e.clientX, y:e.clientY };
+    try { coil.setPointerCapture?.(press.id); } catch { /* 触摸的隐式捕获仍可用 */ }
+    coil.dataset.held = "true";
+    input.beginTouchCoil();
+    drawCoilButton(g);
+  });
+  // 旧内置浏览器可能不支持显式捕获。拖出按钮甚至越过左杆也只跟踪最初的指针。
+  window.addEventListener("pointermove", e => {
+    if (!press || press.id !== e.pointerId) return;
+    input.moveTouchCoil(e.clientX - press.x, e.clientY - press.y);
+    drawCoilButton(g);
+  });
+  window.addEventListener("pointerup", e => {
+    if (!press || press.id !== e.pointerId) return;
+    input.moveTouchCoil(e.clientX - press.x, e.clientY - press.y);
+    finishCoil(!g.acceptsCombatInput());
+  });
+  const cancel = (e:PointerEvent) => { if (press?.id === e.pointerId) finishCoil(true); };
+  window.addEventListener("pointercancel", cancel);
+  coil.addEventListener("lostpointercapture", cancel);
+  coil.addEventListener("contextmenu", e => e.preventDefault());
   const owner = (id: number) => move.pointer === id ? move : aim.pointer === id ? aim : null;
 
   function release(stick: typeof move, cancelled = true): void {
@@ -26,20 +64,20 @@ export function bindDualStick(g: Game): void {
     stick.ring.style.transform = "";
     stick.knob.style.transform = "";
     if (stick === move) {
-      input.endMoveStick(cancelled);
+      input.endMoveStick();
       stick.root.removeAttribute("data-mode");
-      stick.root.style.removeProperty("--charge");
       document.getElementById("stickStatus")!.textContent = "";
     }
     if (stick === aim) {
+      input.touchAiming = false;
       input.aimCenter(Infinity);
-      if (cancelled) input.meleeTap = false;
+      if (cancelled) input.touchFireTap = input.meleeTap = false;
       aim.root.removeAttribute("data-mode");
       document.getElementById("aimStatus")!.textContent = "";
     }
-    // 松开瞄准杆后保留最后的射击方向，再次拖动时可直接换向。
+    // 手动模式保留最后的射向，自动模式恢复各武器独立寻敌。
   }
-  input.resetSticks = () => { release(move); release(aim); };
+  input.resetSticks = () => { release(move); release(aim); finishCoil(true); };
 
   app.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" || !g.run || !g.acceptsCombatInput()) return;
@@ -74,6 +112,8 @@ export function bindDualStick(g: Game): void {
       if (!portrait) stick.ring.style.setProperty("--label-offset", Math.max(0, box.left + 39 - stick.x) + "px");
       stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 51);
     } else {
+      input.touchAiming = true;
+      input.touchFireTap = !g.touchAutoAttack();
       input.aimCenter(0);
       if (!portrait) stick.ring.style.setProperty("--label-offset", Math.min(0,g.viewW - 46 - stick.x) + "px");
       stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 55);
@@ -114,6 +154,7 @@ export function drawStickStatus(g: Game): void {
   const root = document.getElementById("stick")!;
   const label = document.getElementById("stickStatus")!;
   const c = g.coil.s;
+  drawCoilButton(g);
   const aim = document.getElementById("aimStick")!;
   const aimStatus = document.getElementById("aimStatus")!;
   const melee = g.input.melee && c.phase === "idle" && aim.classList.contains("live");
@@ -122,23 +163,36 @@ export function drawStickStatus(g: Game): void {
     aimStatus.textContent = melee ? "缓行连击" : "";
   }
   let mode = "move", text = "";
-  if (g.input.stickMode === "coil") {
-    if (strikeReady(c)) {
-      mode = "ready";
-      text = "推满冲刺";
-      root.style.removeProperty("--charge");
-    } else if (c.phase === "hold" || c.phase === "gather") {
-      mode = "charge";
-      text = "盘踞蓄力";
-      root.style.setProperty("--charge", Math.min(100, Math.round(c.heldT * 100 / COIL.holdTime)) + "%");
-    } else if (!g.input.coilPressed) {
-      mode = "drained";
-      text = "护盾恢复中";
-    }
-  } else if (g.input.stickMode === "boost" && !melee) {
+  if (g.input.stickMode === "boost" && c.phase === "idle" && !melee) {
     mode = g.dashHeld ? "boost" : "drained";
     text = g.dashHeld ? "加速中" : "能量恢复中";
   }
   if (label.textContent !== text) label.textContent = text;
   if (root.dataset.mode !== mode) root.dataset.mode = mode;
+}
+
+/** 收拢不等于可以发射。方向指示和实战共用同一阈值，回中可安全松手。 */
+function drawCoilButton(g: Game) {
+  const btn = document.getElementById("coilBtn")!;
+  const hint = document.getElementById("coilStatus")!;
+  const s = g.coil.s;
+  const aiming = g.input.touchCoilAngle !== null;
+  const held = !!btn.dataset.held;
+  const charging = held && g.input.coiling && (s.phase === "gather" || s.phase === "hold");
+  const ready = charging && strikeReady(s);
+  const mode = s.phase === "broken" || (s.phase === "idle" && s.hp < COIL.startMin)
+    ? "drained" : ready ? "ready" : held ? "charge" : "idle";
+  const text = !held ? "" : mode === "drained" ? "护盾恢复中" : ready
+    ? aiming ? "松手冲刺" : "拖动选向" : "按住蓄力";
+  if (hint.textContent !== text) hint.textContent = text;
+  if (btn.dataset.mode !== mode) btn.dataset.mode = mode;
+  if (held) {
+    btn.style.setProperty("--charge", Math.min(100, Math.round(s.heldT * 100 / COIL.holdTime)) + "%");
+    btn.classList.toggle("directed", aiming);
+    if (aiming) btn.style.setProperty("--direction", g.input.touchCoilAngle + "rad");
+  } else if (btn.style.length) {
+    btn.classList.remove("directed");
+    btn.style.removeProperty("--charge");
+    btn.style.removeProperty("--direction");
+  }
 }

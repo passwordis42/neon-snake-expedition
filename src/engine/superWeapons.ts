@@ -130,7 +130,8 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
   const reach = g.globalArea();
   // 同一轮齐发只锁定一次，侧向弹也沿主炮射向选敌。
   const guided = id === "cluster" || trait === "dragon_seek";
-  const guidedId = sight && guided ? aimedTarget(g, s, aim, range, 6, 0.48, true)?.id ?? -1 : undefined;
+  const guidedId = !guided || g.range ? undefined :
+    sight ? aimedTarget(g, s, aim, range, 6, 0.48, true)?.id ?? -1 : target?.id;
   const shot = { src: id, dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait, guidedId };
   switch (id) {
     case "stormgun":

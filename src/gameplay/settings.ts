@@ -25,6 +25,7 @@ export function parseSettings(raw: unknown): GameSettings {
     dmgNumbers: s.dmgNumbers !== false,
     turnFeel: s.turnFeel === "agile" ? "agile" : "standard",
     reduceMotion: s.reduceMotion === true,
+    touchAutoAttack: s.touchAutoAttack !== false,
   };
 }
 
