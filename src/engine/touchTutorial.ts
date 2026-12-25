@@ -2,18 +2,19 @@ import { showGameDialog, closeGameDialog } from "../ui/gameDialog";
 import type { Game } from "./Game";
 import { Input, guardDialogClick } from "./input";
 import { createCoil, strikeReady, tickCoil } from "../gameplay/coil";
+import { COIL } from "../config/coil";
 import { TutorialArt } from "./touchTutorialArt";
 import "../styles/touchTutorial.css";
 
-const KEY = "neonSnakeArmed_dualStick_v1";
+const KEY = "neonSnakeArmed_dualStick_v2";
 const stages = {
   move:   [1, "左手移动", "按住左半屏，朝任意方向拖动。"],
-  aim:    [2, "右手瞄准", "左手保持移动，同时滑动右半屏瞄准。"],
-  boost:  [3, "推满加速", "左拇指向外推到黄圈边缘，保持片刻。"],
-  center: [4, "回到圆心", "沿虚线滑回绿色圆心，停住别松手。"],
-  charge: [4, "盘踞蓄力", "按住圆心，等蓄力环充满。"],
-  launch: [5, "推出冲刺", "左手朝想去的方向推满。抬手会取消。"],
-  done:   [5, "训练完成", "左杆回中蓄力，推满冲刺。右杆按住圆心，缓行连击。"],
+  boost:  [2, "推满加速", "推到左摇杆的黄色外圈，保持片刻。回收就能减速。"],
+  aim:    [3, "自动攻击", "默认自动攻击。滑动右半屏可临时瞄准，松手恢复自动。"],
+  coil:   [4, "按住盘踞", "按住右侧「盘踞」键，等蓄力环充满。"],
+  charge: [4, "盘踞蓄力", "保持按住，等盘踞键亮黄。"],
+  launch: [5, "拖动后松手", "向想冲的方向拖动，松手冲刺。拉回原点松手取消。"],
+  done:   [5, "训练完成", "右上角可切换自动攻击。大招充满后，点按「盘踞」旁的大招键释放。"],
 } as const;
 
 export type LessonStage = keyof typeof stages;
@@ -58,8 +59,10 @@ export class TouchTutorial {
 
 class Lesson {
   private readonly dialog = document.createElement("dialog");
+  private readonly coilButton: HTMLButtonElement;
   private readonly move = stick();
   private readonly aim = stick();
+  private readonly launch = stick();
   private readonly input = new Input();
   private readonly art: TutorialArt;
   private readonly cancel = new AbortController();
@@ -77,17 +80,24 @@ class Lesson {
     dialog.innerHTML = `
       <canvas aria-hidden="true"></canvas>
       <div class="lesson-safe">
-        <div class="lesson-meter"><b>双指训练</b><span></span><div>${"<i></i>".repeat(5)}</div></div>
+        <div class="lesson-meter"><b>操作训练</b><span></span><div>${"<i></i>".repeat(5)}</div></div>
         <div class="lesson-copy" aria-live="polite">
           <h2 id="lesson-title" autofocus tabindex="-1"></h2><p></p>
         </div>
         <button type="button" class="alt lesson-leave">${practice ? "返回设置" : "跳过教学"}</button>
+        <button type="button" class="lesson-next" hidden>跳过瞄准</button>
+        <button type="button" class="lesson-coil" hidden>盘踞</button>
         <div class="lesson-footer"><b>左手 · 移动</b><span>练习期间不计时、不消耗资源</span><b>右手 · 瞄准</b></div>
         <button type="button" class="lesson-finish" hidden>${practice ? "完成练习" : "开始战斗"}</button>
       </div>`;
+    this.coilButton = dialog.querySelector<HTMLButtonElement>(".lesson-coil")!;
+    const glyph = document.querySelector("#coilBtn svg");
+    if (glyph) this.coilButton.prepend(glyph.cloneNode(true));
+    this.coilButton.oncontextmenu = e => e.preventDefault();
     guardDialogClick(dialog);
     const leave = dialog.querySelector<HTMLButtonElement>(".lesson-leave")!;
     leave.onclick = () => finish(false);
+    dialog.querySelector<HTMLButtonElement>(".lesson-next")!.onclick = () => this.setStage("coil");
     dialog.querySelector<HTMLButtonElement>(".lesson-finish")!.onclick = () => finish(true);
     dialog.oncancel = e => e.preventDefault();
     window.addEventListener("keydown", e => e.stopImmediatePropagation(), { capture: true, signal: this.cancel.signal });
@@ -111,10 +121,16 @@ class Lesson {
     const [index, title, hint] = stages[stage];
     const dialog = this.dialog;
     dialog.dataset.stage = stage;
-    dialog.querySelector("h2")!.textContent = title;
-    dialog.querySelector("p")!.textContent = hint;
+    const manual = stage === "aim" && !this.g.settings.touchAutoAttack;
+    dialog.querySelector("h2")!.textContent = manual ? "手动瞄准" : title;
+    dialog.querySelector("p")!.textContent = manual ? "右半屏按住开火，拖动瞄准，松手停火。右上角可切换到自动攻击。" : hint;
     dialog.querySelector(".lesson-meter span")!.textContent = "0" + index + " / 05";
     dialog.querySelectorAll("i").forEach((el, n) => el.classList.toggle("lit", n < index));
+    const coiling = stage === "coil" || stage === "charge" || stage === "launch";
+    dialog.querySelector<HTMLButtonElement>(".lesson-next")!.hidden = stage !== "aim";
+    this.coilButton.hidden = !coiling;
+    if (stage === "coil") this.coilButton.style.removeProperty("--charge");
+    dialog.querySelector(".lesson-footer b:last-child")!.textContent = coiling ? "右手 · 盘踞" : "右手 · 瞄准";
     if (stage === "done") {
       dialog.querySelector<HTMLButtonElement>(".lesson-leave")!.hidden = true;
       dialog.querySelector<HTMLButtonElement>(".lesson-finish")!.hidden = false;
@@ -124,31 +140,41 @@ class Lesson {
 
   resetPointers() {
     this.input.clearAll();
-    for (const s of [this.move, this.aim]) {
+    for (const s of [this.move, this.aim, this.launch]) {
       if (s.id !== null && this.dialog.hasPointerCapture?.(s.id)) this.dialog.releasePointerCapture?.(s.id);
       s.id = null;
     }
     this.coil = createCoil();
     this.boosted = 0;
-    if (this.stage === "charge" || this.stage === "launch" || this.stage === "center") this.setStage("boost");
+    if (this.stage === "charge" || this.stage === "launch") this.setStage("coil");
   }
 
   private bind() {
     const dialog = this.dialog;
-    const owner = (id: number) => this.move.id === id ? this.move : this.aim.id === id ? this.aim : null;
+    const owner = (id: number) => this.move.id === id ? this.move : this.aim.id === id ? this.aim :
+      this.launch.id === id ? this.launch : null;
     dialog.onpointerdown = e => {
-      if ((e.target as Element).closest("button") || this.stage === "done") return;
-      const s = e.clientX < this.g.viewW / 2 ? this.move : this.aim;
-      if (s.id !== null) return;
+      const button = (e.target as Element).closest("button");
+      if (this.stage === "done" || button && (!button.classList.contains("lesson-coil") || this.stage !== "coil")) return;
+      const s = button ? this.launch : e.clientX < this.g.viewW / 2 ? this.move : this.aim;
+      if (s.id !== null || s === this.aim && this.stage !== "aim") return;
       e.preventDefault();
       try { dialog.setPointerCapture?.(e.pointerId); } catch { /* 部分内置浏览器仅支持隐式捕获 */ }
       Object.assign(s, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
       if (s === this.move) this.input.beginMoveStick();
+      if (s === this.launch) {
+        this.input.beginTouchCoil();
+        this.setStage("charge");
+      }
     };
     dialog.onpointermove = e => {
       const s = owner(e.pointerId);
       if (!s || this.stage === "done") return;
       const x = e.clientX - s.x, y = e.clientY - s.y;
+      if (s === this.launch) {
+        this.input.moveTouchCoil(x,y);
+        return;
+      }
       const length = Math.hypot(x, y);
       const scale = length <= 5 ? 0 : 1 / Math.max(this.art.radius, length);
       s.dx = x * scale;
@@ -156,10 +182,10 @@ class Lesson {
       if (s === this.move) {
         this.input.moveStick(s.dx, s.dy);
         if (length > 5) this.heading = Math.atan2(y, x);
-        if (this.stage === "move" && this.input.desiredHeading() !== null) this.setStage("aim");
+        if (this.stage === "move" && this.input.desiredHeading() !== null) this.setStage("boost");
       } else if (length > 5) {
         this.angle = Math.atan2(y, x);
-        if (this.stage === "aim" && this.input.stickActive && this.input.desiredHeading() !== null) this.setStage("boost");
+        if (this.stage === "aim") this.setStage("coil");
       }
     };
     const release = (e: PointerEvent) => {
@@ -167,10 +193,11 @@ class Lesson {
       if (!s) return;
       s.id = null;
       if (s === this.move) {
-        this.input.endMoveStick(e.type !== "pointerup" || this.stage !== "launch");
-        // 推出后立刻抬指也要保留这次冲刺，等下一帧按正式逻辑消费。
-        if (this.stage === "center") this.setStage("boost");
+        this.input.endMoveStick();
         this.boosted = 0;
+      } else if (s === this.launch) {
+        if (e.type === "pointerup") this.input.moveTouchCoil(e.clientX - s.x, e.clientY - s.y);
+        this.input.endTouchCoil(e.type !== "pointerup");
       }
     };
     dialog.onpointerup = dialog.onpointercancel = dialog.onlostpointercapture = release;
@@ -182,26 +209,26 @@ class Lesson {
     const input = this.input;
     if (this.stage === "boost") {
       this.boosted = input.dashing ? this.boosted + dt : 0;
-      if (this.boosted >= 0.12) this.setStage("center");
+      if (this.boosted >= 0.12) this.setStage("aim");
     }
-    if (this.stage === "center" || this.stage === "charge" || this.stage === "launch") {
-      input.tickMoveStick(dt);
+    if (this.stage === "charge" || this.stage === "launch") {
       const push = input.takeStickStrike();
       this.coil.hp = 1; // 练习允许无限次尝试。
       const event = tickCoil(this.coil, input.coiling, dt, 3, input.coilPressed, 1,
         input.coiling ? "normal" : push === null ? "cancel" : "push");
       input.coilPressed = false;
+      this.coilButton.style.setProperty("--charge", Math.min(100, Math.round(this.coil.heldT * 100 / COIL.holdTime)) + "%");
       if (event === "strike" && push !== null) {
         this.heading = push;
         this.setStage("done");
       } else if (input.coiling) {
-        if (this.stage === "center") this.setStage("charge");
         if (this.stage === "charge" && strikeReady(this.coil)) this.setStage("launch");
-      } else if (this.stage !== "center") {
+      } else {
         this.coil = createCoil();
-        this.setStage("boost");
+        this.setStage("coil");
       }
     }
-    this.art.draw(this.stage, this.elapsed, dt, this.move, this.aim, this.heading, this.angle, this.coil, input.dashing);
+    this.art.draw(this.stage, this.elapsed, dt, this.move, this.aim, this.heading, this.angle, this.coil,
+      input.dashing, input.touchCoilAngle, this.launch);
   }
 }

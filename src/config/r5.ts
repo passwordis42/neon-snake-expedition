@@ -90,6 +90,7 @@ export interface GameSettings {
   dmgNumbers: boolean;
   turnFeel: TurnFeelSetting;
   reduceMotion: boolean;
+  touchAutoAttack: boolean;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -101,4 +102,5 @@ export const DEFAULT_SETTINGS: GameSettings = {
   dmgNumbers: true,
   turnFeel: "standard",
   reduceMotion: false,
+  touchAutoAttack: true,
 };

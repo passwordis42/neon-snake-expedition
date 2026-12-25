@@ -60,6 +60,7 @@ export function weaponsSilent(g: Game): boolean {
 
 function coilAim(g: Game, want: number | null): number {
   const h = g.run!.segs[0];
+  if (g.input.coilBy === "touch") return g.input.touchCoilAngle ?? g.coil.aim;
   if (g.input.coilBy === "pointer") {
     const x = (g.input.mouseX - g.viewW / 2) / g.zoom + g.cam.x - h.x;
     const y = (g.input.mouseY - g.viewH / 2) / g.zoom + g.cam.y - h.y;
@@ -299,7 +300,7 @@ export function stepCoil(g: Game, want: number | null, dt: number): CoilMode {
   const release = g.input.coilBy !== "touch" || g.input.coiling ? "normal" : pushed === null ? "cancel" : "push";
   const ev = tickCoil(c.s, g.input.coiling, dt, R.segs, g.input.coilPressed, 1 + g.protocolMods().coilRegenAdd, release);
   g.input.coilPressed = false;
-  if (ev === "denied" || c.s.phase === "broken") g.input.rejectStickCoil();
+  if (ev === "denied" || c.s.phase === "broken") g.input.endTouchCoil(true);
   if (c.lesson === "active" && (ev === "scatter" || ev === "strike")) {
     c.lesson = "done";
     g.tutorialHint = "";

@@ -67,7 +67,8 @@ export function drawCoil(g: Game): void {
     if (fill > 0.02) g.strokeArc(d, h.x, h.y, 35, a0, a0 + span * fill, { width: 5.5, color: flash ? 0xffffff : ACID, alpha: 1 });
   }
 
-  if (!ready) return;
+  // 尚未拖出方向时松手只展开，不能让蛇头显示一个会发射的假箭头。
+  if (!ready || (g.input.coilBy === "touch" && g.input.touchCoilAngle === null)) return;
   const reach = coilReach(g);
   const cs = Math.cos(c.aim);
   const sn = Math.sin(c.aim);

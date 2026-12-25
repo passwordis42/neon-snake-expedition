@@ -79,6 +79,8 @@ export class FieldMarkers {
     this.observer?.disconnect();
     if (typeof ResizeObserver === "undefined") return;
     const panels = [...root.querySelectorAll(".hud-tl, .hud-tc, .hud-tr, .hud-bc, #ultBtn")];
+    const coil = document.getElementById("coilBtn");
+    if (coil) panels.push(coil);
     this.observer = new ResizeObserver(() => {
       this.hudBoxes = panels.map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height);
     });

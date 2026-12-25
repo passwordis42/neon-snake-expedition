@@ -9,7 +9,7 @@ const side = { x: 80, y: 106, r: 10 };
 function game(angle: number | null = 0, distance: number | null = null) {
   return {
     run: { segs: [head], heading: Math.PI / 2 }, enemies: [left, side, right],
-    manualAim: () => angle, manualAimDistance: () => distance,
+    manualAim: () => angle, manualAimDistance: () => distance, touchAutoAttack: () => false,
   } as unknown as Game;
 }
 

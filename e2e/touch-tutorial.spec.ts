@@ -5,7 +5,7 @@ declare global {
   interface Window { __NS: { game: Game; skipToShop(): void } }
 }
 
-const key = "neonSnakeArmed_dualStick_v1";
+const key = "neonSnakeArmed_dualStick_v2";
 const lesson = ".touch-lesson";
 const practice = '[data-act="practiceSticks"]';
 const settings = '.menu-panel [data-act="settings"]';
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, isMobile, browserName }) => {
   await open(page);
 });
 
-test("实操过关才开战，单指不能替代双指，提前松开取消，首次出击不扣时间和资源", async ({ page }) => {
+test("教学允许单指依次操作，盘踞需右侧按键，拖出松手才冲刺，首次出击不扣资源", async ({ page }) => {
   await page.locator(".start-btn").tap();
   const snapshot = () => page.evaluate(() => {
     const g = window.__NS.game;
@@ -39,35 +39,41 @@ test("实操过关才开战，单指不能替代双指，提前松开取消，�
   const push = [left[0] + 78, left[1]], aim = [right[0], right[1] - 50];
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...points: number[][]) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x,y],i) => ({ id:i+1, x, y })) });
-  await touch("touchStart", right);
-  await touch("touchMove", aim);
-  await touch("touchEnd");
-  await stage(page, "move");
   await touch("touchStart", left);
+  await touch("touchMove", [left[0]+32, left[1]]);
+  await stage(page, "boost");
   await touch("touchMove", push);
   await stage(page, "aim");
   await touch("touchEnd");
   await touch("touchStart", right);
   await touch("touchMove", aim);
   await touch("touchEnd");
-  await stage(page, "aim");
-  await touch("touchStart", left, right);
-  await touch("touchMove", [left[0]+30, left[1]], right);
-  await touch("touchMove", [left[0]+30, left[1]], aim);
-  await stage(page, "boost");
-  await touch("touchMove", push, aim);
-  await stage(page, "center");
-  await touch("touchMove", left, aim);
-  await stage(page, "charge");
-  await touch("touchEnd");
-  await stage(page, "boost");
-  expect(await flag(page)).toBeNull();
+  await stage(page, "coil");
+
+  // 左杆回中不再触发盘踞。按键提前松开或回到起点松开都可重新练习。
   await touch("touchStart", left);
   await touch("touchMove", push);
-  await stage(page, "center");
   await touch("touchMove", left);
+  await page.waitForTimeout(250);
+  await stage(page, "coil");
+  await touch("touchEnd");
+  const box = (await page.locator(".lesson-coil").boundingBox())!;
+  const pad = [box.x + box.width / 2, box.y + box.height / 2];
+  const drag = [pad[0] - 52, pad[1] - 39];
+  await touch("touchStart", pad);
+  await touch("touchEnd");
+  await stage(page, "coil");
+  await touch("touchStart", pad);
   await stage(page, "launch");
-  await touch("touchMove", push);
+  await touch("touchMove", drag);
+  await touch("touchMove", pad);
+  await touch("touchEnd");
+  await stage(page, "coil");
+  expect(await flag(page)).toBeNull();
+  await touch("touchStart", pad);
+  await stage(page, "launch");
+  await touch("touchMove", drag);
+  await stage(page, "launch");
   await touch("touchEnd");
   await stage(page, "done");
   expect(await snapshot()).toEqual(before);
@@ -78,6 +84,33 @@ test("实操过关才开战，单指不能替代双指，提前松开取消，�
     const g = window.__NS.game;
     return [g.input.stickActive, g.input.dashing, g.input.coiling, g.manualAim()];
   })).toEqual([false, false, false, null]);
+});
+
+test("旧教学用户可跳过瞄准，取消触点不会误冲刺，重练不消耗存档", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("neonSnakeArmed_dualStick_v1", "1"));
+  await open(page);
+  await page.locator(".start-btn").tap();
+  await page.locator(".wave-go").tap();
+  await stage(page, "move");
+  const cdp = await page.context().newCDPSession(page);
+  const size = page.viewportSize()!;
+  const left = { x: size.width * .20, y: size.height * .65, id: 1 };
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[left]});
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[{ ...left, x: left.x+83 }]});
+  await stage(page, "aim");
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+  await page.locator(".lesson-next").tap();
+  await stage(page, "coil");
+  const b = (await page.locator(".lesson-coil").boundingBox())!;
+  const pad = { id:2, x:b.x + b.width/2, y:b.y + b.height/2 };
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[pad]});
+  await stage(page, "launch");
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[{ ...pad, y:pad.y-80 }]});
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchCancel",touchPoints:[]});
+  await stage(page, "coil");
+  expect(await flag(page)).toBeNull();
+  await page.locator(".lesson-leave").tap();
+  expect(await flag(page)).toBe("1");
 });
 
 test("跳过后重进不再提示，清档重新教学，暂停中练习保留本局", async ({ page }) => {

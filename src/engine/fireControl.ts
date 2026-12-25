@@ -26,6 +26,8 @@ export function firstInSight<T extends Point & { r: number; dead?: boolean }>(
 /** 鼠标给出精确落点。摇杆只给角度，取射线上目标的投影作为会聚距离，绝不改动玩家给出的方向。 */
 export function sightFor(g: Game): Sight | null {
   if (g.range || !g.run) return null;
+  // 空瞄点让各炮台按各自射程索敌。右杆接管时保留手动弹道，缓行连击时继续自动掩护。
+  if (g.touchAutoAttack() && (!g.input.touchAiming || g.input.melee)) return null;
   const angle = g.manualAim();
   if (angle === null) return { angle: g.run.heading, manual: false };
   const head = g.run.segs[0], ux = Math.cos(angle), uy = Math.sin(angle);
@@ -58,9 +60,12 @@ export function aimedTarget(g: Game, origin: Point, angle: number, range: number
 /** 白箭头表示移动，青色断线与四角准星表示射向；和世界坐标同步，小屏保持线宽。 */
 export function drawSight(g: Game) {
   if (!g.run || g.range || g.state !== "play" || g.phase === "return" || g.phase === "rest" || g.flight.active) return;
-  const sight = sightFor(g);
-  if (!sight) return;
   const h = g.run.segs[0], pen = g.headMark;
+  const lock = g.autoFocus;
+  const sight = sightFor(g) ?? (lock && !lock.dead && g.enemies.includes(lock) ? {
+    angle: Math.atan2(lock.y - h.y, lock.x - h.x), focus: lock,
+  } : null);
+  if (!sight) return;
   const ux = Math.cos(sight.angle), uy = Math.sin(sight.angle);
   const scale = clamp(1 / g.zoom, 0.7, 1.65);
   const px = g.world.x + h.x*g.zoom, py = g.world.y + h.y*g.zoom;

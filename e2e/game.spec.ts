@@ -93,17 +93,26 @@ async function openGame(page: Page) {
   await page.waitForFunction(() => !!(window as unknown as { __NS?: unknown }).__NS);
 }
 
-/** 双摇杆对称停靠，各占一侧，不能与蛇节、操作提示及另一侧摇杆重叠。 */
+/** 双摇杆和右侧技能按钮分开停靠，避开编队、操作提示及其它触控区。 */
 async function expectTwinSticks(page: Page) {
-  await expect(page.locator("#boostBtn, #coilBtn, #skillArc")).toHaveCount(0);
+  await expect(page.locator("#boostBtn, #skillArc")).toHaveCount(0);
   await expect(page.locator("#touch .combat-stick")).toHaveCount(2);
   await expect(page.locator("#stick")).toBeVisible();
   await expect(page.locator("#aimStick")).toBeVisible();
   const { width, height } = page.viewportSize()!;
-  const [move, aim, strip, guide] = await Promise.all(
-    ["#stick", "#aimStick", ".segstrip", "#microGuide"].map(sel => boxOf(page, sel)),
+  const [move, aim, strip, guide, coil, ult, auto] = await Promise.all(
+    ["#stick", "#aimStick", ".segstrip", "#microGuide", "#coilBtn", "#ultBtn", "#autoAttackBtn"].map(sel => boxOf(page, sel)),
   );
   expect(strip).toBeTruthy();
+  for (const button of [coil, ult, auto]) {
+    expect(button).toBeTruthy();
+    expect(boxesOverlap(button, strip)).toBe(false);
+    expect(boxesOverlap(button, move)).toBe(false);
+    expect(boxesOverlap(button, aim)).toBe(false);
+    expect(boxesOverlap(button, guide)).toBe(false);
+  }
+  expect(coil!.x).toBeGreaterThan(width / 2);
+  expect(boxesOverlap(coil, ult)).toBe(false);
   for (const stick of [move, aim]) {
     expect(stick).toBeTruthy();
     expect(stick!.width).toBeGreaterThanOrEqual(90);
@@ -447,7 +456,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "desktop") {
       await expect(page.locator(".menu-help.desk-help")).toContainText(/鼠标瞄准.*Shift\s*加速.*Q\s*大招/);
     } else if (info.project.name === "mobile-compact") {
-      await expect(page.getByText("左半屏滑动移动，右半屏滑动瞄准")).toBeVisible();
+      await expect(page.locator(".menu-help.touch-help").filter({hasText:"右半屏滑动瞄准"})).toBeVisible();
       await expect(page.locator(".desk-help")).toBeHidden();
     }
     if (info.project.name === "desktop") await shot(page, "r3_home_hangar.png");
@@ -743,7 +752,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       await shot(page, "r6_title_desktop.png");
     }
     if (info.project.name === "mobile-compact") {
-      await expect(page.getByText("左半屏滑动移动，右半屏滑动瞄准")).toBeVisible();
+      await expect(page.locator(".menu-help.touch-help").filter({hasText:"右半屏滑动瞄准"})).toBeVisible();
       await expect(page.locator(".desk-help")).toBeHidden();
       await shot(page, "r6_title_mobile.png");
     }
@@ -881,7 +890,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     }
     if (info.project.name === "mobile-compact") {
       await expect(page.locator("#microGuide")).toBeVisible();
-      await expect(page.locator("#microGuide")).toContainText("右半屏瞄准");
+      await expect(page.locator("#microGuide")).toContainText("切换自动攻击");
       await expectTwinSticks(page);
     }
 
@@ -1113,7 +1122,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     if (info.project.name === "mobile-compact") {
       await expect(page.locator("#microGuide")).toBeVisible();
-      await expect(page.locator("#microGuide")).toContainText("右半屏瞄准");
+      await expect(page.locator("#microGuide")).toContainText("切换自动攻击");
       await expect(page.locator(".segstrip")).toBeVisible();
       await page.waitForTimeout(80);
       const guideBox = await boxOf(page, "#microGuide");
@@ -1649,9 +1658,14 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
     await expect(page.getByText("平滑稳走位 / 敏捷快回转")).toBeVisible();
     if (info.project.name === "desktop") {
+      await expect(page.locator('[data-act="setTouchAttack"]')).toHaveCount(0);
       await expect(page.locator(".settings-panel .ctrl-help.desk-help")).toContainText("鼠标瞄准");
       await expect(page.locator(".settings-panel .ctrl-help.touch-help")).toBeHidden();
     } else {
+      const toggle = page.locator('[data-act="setTouchAttack"]');
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await toggle.tap();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
       await expect(page.locator(".settings-panel .ctrl-help.touch-help")).toBeVisible();
       await expect(page.locator(".settings-panel .ctrl-help.touch-help")).not.toContainText("WASD");
       await expect(page.locator(".settings-panel .ctrl-help.touch-help")).not.toContainText("Space");
@@ -1686,7 +1700,11 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (info.project.name === "desktop") {
       await expect(page.locator(".pause-panel .ctrl-help.desk-help")).toContainText("Esc 暂停");
     } else {
-      await expect(page.locator(".pause-panel .ctrl-help.touch-help")).toContainText("右半屏滑动瞄准");
+      await expect(page.locator("#autoAttackBtn")).toHaveAttribute("aria-pressed", "false");
+      const help = page.locator(".pause-panel .ctrl-help.touch-help");
+      await expect(help).toContainText("切换自动攻击");
+      await expect(help).toContainText("拖动选方向");
+      await expect(help).toContainText("松手取消");
       await expect(page.locator(".pause-panel .ctrl-help.desk-help")).toBeHidden();
     }
     await page.getByRole("button", { name: /继续/ }).click();
@@ -2000,7 +2018,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     expect(swiped.build).toBe(before.build);
   });
 
-  test("盘踞挡弹、触屏外推或鼠标松开出击，破盾后需重新按下", async ({ page }, info) => {
+  test("盘踞挡弹、触屏拖动松手或鼠标松开出击，破盾后需重新按下", async ({ page }, info) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const touch = info.project.name !== "desktop";
@@ -2028,10 +2046,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
       g.enemies = [];
     });
     const move = touch ? await centerOf(page, "#stick") : { x: 0, y: 0 };
-    const aim = touch ? await centerOf(page, "#aimStick") : { x: 0, y: 0 };
+    const coil = touch ? await centerOf(page, "#coilBtn") : { x: 0, y: 0 };
     const fingers = (dx: number, dy: number) => [
-      { id: 1, x: move.x + dx, y: move.y },
-      { id: 2, x: aim.x, y: aim.y + dy },
+      { id: 1, x: move.x, y: move.y + dy },
+      { id: 2, x: coil.x + dx, y: coil.y },
     ];
     const press = async () => {
       if (!touch) return page.mouse.down();
@@ -2045,8 +2063,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
     if (!touch) await page.mouse.move(1100, 360);
     await press();
     await expect.poll(phase).toBe("hold");
-    // 左拇指在中间区域预瞄冲刺，右拇指独立控制射向。
-    if (touch) await cdpTouch(page, "touchMove", fingers(20, -40));
+    // 左拇指仍朝上移动，右拇指拖动盘踞键向右预瞄，松手才冲刺。
+    if (touch) await cdpTouch(page, "touchMove", fingers(26, -40));
     await rig((g) => {
       g.enemies = [];
       const h = g.run.segs[0];
@@ -2059,8 +2077,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect.poll(() => rig((g) => Math.abs(g.coil.aim))).toBeLessThan(0.35);
     const from = await rig((g) => g.run.segs[0].x);
     if (touch) {
-      await cdpTouch(page, "touchMove", fingers(70, -40));
-      expect(await page.evaluate(() => window.__NS.game.manualAim())).toBeCloseTo(-Math.PI / 2);
+      expect(await phase()).toBe("hold");
+      expect(await page.evaluate(() => window.__NS.game.input.desiredHeading())).toBeCloseTo(-Math.PI / 2);
+      expect(await page.evaluate(() => window.__NS.game.manualAim())).toBeNull();
     }
     await release();
     await expect.poll(phase).toBe("idle");
@@ -2214,7 +2233,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         const cx = (h.x - g.cam.x) * g.zoom + g.viewW / 2;
         const cy = (h.y - g.cam.y) * g.zoom + g.viewH / 2;
         const r = g.coil.r * g.zoom;
-        const covered = [...document.querySelectorAll("#stick, #aimStick, .segstrip")]
+        const covered = [...document.querySelectorAll("#stick, #aimStick, .segstrip, #coilBtn, #ultBtn")]
           .filter((el) => {
             const b = el.getBoundingClientRect();
             return b.width > 0 && Math.hypot(Math.max(b.left - cx, 0, cx - b.right), Math.max(b.top - cy, 0, cy - b.bottom)) < r;
@@ -2312,7 +2331,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         const hints = ["microGuide", "r14Toast"].map((id) => document.getElementById(id)!);
         const [a, b] = hints.map(rect);
         const hit = (p: Box, q: Box) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
-        const chrome = [...document.querySelectorAll(".hud-tl, .hud-tc, .banner-line, .minimap, .hud-tr, .segstrip, #stick, #aimStick")];
+        const chrome = [...document.querySelectorAll(".hud-tl, .hud-tc, .banner-line, .minimap, .hud-tr, .segstrip, #stick, #aimStick, #coilBtn, #ultBtn, #autoAttackBtn")];
         const out = {
           phase: g.coil.s.phase,
           shown: hints.every((el) => !el.classList.contains("hidden")),
@@ -2461,8 +2480,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
       await expect(help).toContainText("WASD");
       await expect(help).not.toContainText("摇杆");
     } else {
-      await expect(help).toContainText("左半屏滑动移动，右半屏滑动瞄准");
-      await expect(help).toContainText(/推满.*加速.*回中.*盘踞.*外推.*冲刺/);
+      await expect(help).toContainText(/左杆.*外圈.*加速.*自动攻击.*右半屏滑动瞄准/);
+      await expect(help).toContainText(/按住盘踞.*拖动.*松手.*冲刺/);
       await expect(help).toContainText("点按大招释放");
       await expect(help).not.toContainText("WASD");
       if (info.project.name === "mobile-compact") {
