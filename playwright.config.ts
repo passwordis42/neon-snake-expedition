@@ -34,9 +34,8 @@ export default defineConfig({
       },
     },
     {
-      // 手机竖握时只显示机库和转屏引导，战斗分别在两种横屏尺寸下验证。
+      // 手机竖屏参与完整回归。仍验证浏览器自然旋转后的可用性。
       name: "mobile-portrait",
-      testMatch: /landscape\.spec\.ts$/,
       use: {
         ...devices["Pixel 7"],
         viewport: { width: 390, height: 844 },

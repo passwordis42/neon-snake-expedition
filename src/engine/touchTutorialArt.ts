@@ -68,7 +68,9 @@ export class TutorialArt {
       if (!active) return;
       r *= .74;
       const upper = stick.y > this.g.viewH * .50;
-      y = this.g.viewH * (upper ? .34 : .70);
+      const portrait = this.g.viewH > this.g.viewW;
+      y = this.g.viewH * (upper ? (portrait ? .51 : .34) : .70);
+      if (portrait) x = this.g.viewW * (right ? .85 : .15);
       if (Math.hypot(stick.x - x, stick.y - y) < r + this.radius + 12) {
         x = this.g.viewW * (right ? .89 : .11);
         if (Math.abs(x - stick.x) < r) x = this.g.viewW * (right ? .73 : .27);
@@ -138,7 +140,7 @@ export class TutorialArt {
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.canvas.width = Math.round(w * dpr);
       this.canvas.height = Math.round(h * dpr);
-      this.radius = Math.min(57, Math.max(48, h * .15));
+      this.radius = h > w ? Math.min(55, Math.max(43, w * .13)) : Math.min(57, Math.max(48, h * .15));
     }
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
@@ -146,10 +148,11 @@ export class TutorialArt {
     c.lineJoin = "round";
     this.time += dt;
     const done = stage === "done";
-    const r = Math.min(w * .11, h * .175, 89);
+    const portrait = h > w;
+    const r = portrait ? this.radius : Math.min(w * .11, h * .175, 89);
     const progress = clamp(coil.heldT / COIL.holdTime);
-    const y = h * .55;
-    const pitch = Math.min(w * .052, h * .116, 52);
+    const y = h * (portrait ? .445 : .55);
+    const pitch = portrait ? Math.min(w * .09, h * .053, 44) : Math.min(w * .052, h * .116, 52);
     const moving = move.id !== null && stage !== "charge" && stage !== "launch" && !done;
     const rate = clamp(dt * 8);
     this.x += ((moving ? move.dx : 0) * pitch - this.x) * rate;
@@ -188,8 +191,10 @@ export class TutorialArt {
     }
     c.restore();
     if (done) return;
-    this.demo(w * .195, y, r, stage, false, progress, move);
-    this.demo(w * .805, y, r, stage, true, progress, aim);
+    const inset = portrait ? w * .235 : w * .195;
+    const padY = portrait ? h * .74 : y;
+    this.demo(inset, padY, r, stage, false, progress, move);
+    this.demo(w - inset, padY, r, stage, true, progress, aim);
     this.live(move, false, stage);
     this.live(aim, true, stage);
   }

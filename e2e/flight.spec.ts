@@ -73,6 +73,7 @@ test("普通战区也跃迁，往返异界不偷走战斗时间，支持跳过�
   const start = await page.evaluate(() => {
     const g = window.__NS.game;
     g.updateWave(g.waveDur);
+    g.updateWave(5);
     g.dispatchAct("waveReward", "0");
     g.chooseRoute("repair_zone");
     g.dispatchAct("nextWave","");

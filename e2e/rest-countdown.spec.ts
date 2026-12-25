@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
     g.startRun();
     g.startWave();
     g.updateWave(g.waveDur);
+    g.updateWave(5);
     g.dispatchAct("waveReward", "0");
     g.chooseRoute("repair_zone");
   });

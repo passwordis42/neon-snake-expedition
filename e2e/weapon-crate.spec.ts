@@ -67,3 +67,33 @@ test("精英、金币虫遵守掉落开关，精英金币虫不会重复发箱",
   });
   expect(result).toEqual([0, 1, 2, 2]);
 });
+
+test("中期延后定时补给并降低精英掉箱，黄金甲虫和异界宝库保留奖励", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.wave = 6; // 第 7 波
+    g.startWave();
+    const crates = () => g.pickups.filter(p => p.kind === "crate").length;
+    const kill = (type: string, roll: number) => {
+      g.lootRng = () => roll;
+      const foe = g.spawnEnemy(type)!;
+      foe.elite = true;
+      g.killEnemy(foe);
+      return crates();
+    };
+    g.updateWave(9.5);
+    const early = crates();
+    g.updateWave(.5);
+    const timer = [early, crates(), g.crateT];
+    g.enemies = [];
+    const kills = [kill("grunt", .17), kill("grunt", .1699), kill("goldbug", .99)];
+    g.enterPocket("treasure");
+    g.flight.skip();
+    return {timer, kills, treasure:[crates(), kill("grunt", .24)]};
+  });
+  expect(result.timer.slice(0, 2)).toEqual([0, 1]);
+  expect(result.timer[2]).toBeGreaterThanOrEqual(32);
+  expect(result.timer[2]).toBeLessThan(44);
+  expect(result.kills).toEqual([1, 2, 3]);
+  expect(result.treasure).toEqual([1, 2]);
+});

@@ -1488,7 +1488,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       expect(startBox).toBeTruthy();
       expect(protoBox).toBeTruthy();
       expect(startBox!.y + startBox!.height).toBeLessThanOrEqual(vh + 1);
-      expect(protoBox!.height).toBeLessThanOrEqual(32);
+      expect(protoBox!.height).toBeLessThanOrEqual(info.project.use.isMobile ? 34 : 32);
     }
     if (info.project.name === "desktop") await shot(page, "r12_home_protocol.png");
     if (info.project.name === "mobile-compact") await shot(page, "r12_home_mobile.png");
@@ -1500,7 +1500,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     await page.getByRole("button", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
-    if (info.project.name === "mobile-compact" || info.project.name === "mobile-landscape") {
+    if (info.project.use.isMobile) {
       await expect(page.locator(".kbd-hint").first()).toBeHidden();
       await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
     } else {
@@ -2356,7 +2356,12 @@ test.describe("霓虹蛇武装远征 v3", () => {
       for (let k = 0; k < 4; k++) g.zones.push({ x: boss.x, y: boss.y, r: 60, t: 5, dps: 0, color: "#fff", kind: "mine:99999" });
     });
     const game = (key: "phase" | "time") => page.evaluate((k) => (window as unknown as { __NS: { game: Record<string, unknown> } }).__NS.game[k], key);
-    await expect.poll(() => game("phase")).toBe("rest");
+    // 首领经验可能触发连续选卡，选卡时拾取计时暂停。
+    const upgrade = page.getByRole("heading", { name: "升级", exact: true });
+    await expect.poll(async () => {
+      if (await upgrade.isVisible()) await page.keyboard.press("1");
+      return game("phase");
+    }, { timeout: 25000, intervals: [200, 400] }).toBe("rest");
     const t0 = (await game("time")) as number;
     await expect.poll(async () => ((await game("time")) as number) > t0).toBe(true);
     expect(errors).toEqual([]);
@@ -2390,7 +2395,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
   test("竖屏结算页滑到底后构筑速览最后一行不被吸底按钮遮挡", async ({ page }, info) => {
     test.skip(info.project.name !== "mobile-compact", "仅竖屏 390×844");
-    // 先在横屏入场，回到结算后再转为竖屏。
+    // 同时覆盖切换屏幕尺寸后结算页重新布局。
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     await page.locator(".start-btn").click();

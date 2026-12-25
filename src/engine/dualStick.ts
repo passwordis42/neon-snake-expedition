@@ -21,7 +21,7 @@ export function bindDualStick(g: Game): void {
     if (stick.pointer === null) return;
     const id = stick.pointer;
     stick.pointer = null;
-    if (app.hasPointerCapture(id)) app.releasePointerCapture(id);
+    if (app.hasPointerCapture?.(id)) app.releasePointerCapture?.(id);
     stick.root.classList.remove("live");
     stick.ring.style.transform = "";
     stick.knob.style.transform = "";
@@ -50,22 +50,32 @@ export function bindDualStick(g: Game): void {
     const box = stick.root.getBoundingClientRect();
     if (!box.width) return;
     e.preventDefault();
-    app.setPointerCapture(e.pointerId);
+    // 某些内置浏览器只支持触摸的隐式捕获。仍然可以通过冒泡接收该手指的移动。
+    try { app.setPointerCapture?.(e.pointerId); } catch { /* 继续使用隐式捕获 */ }
     stick.pointer = e.pointerId;
     stick.x = e.clientX;
     stick.y = e.clientY;
     // 左杆以外圈为速度阈值，右杆保持原来的短行程。
     stick.radius = box.width * (stick === move ? 0.5 : 0.36);
+    const portrait = g.viewH > g.viewW;
+    if (portrait) {
+      // 窄屏双指接近中线时，两个提示各留在所属半区。
+      const inset = 47;
+      const center = g.viewW / 2;
+      const x = stick === move ? Math.max(inset, Math.min(center-inset, stick.x))
+        : Math.max(center+inset, Math.min(g.viewW-inset, stick.x));
+      stick.ring.style.setProperty("--label-offset", (x-stick.x)+"px");
+    }
     stick.ring.style.transform = `translate(${stick.x - box.left - box.width / 2}px, ${stick.y - box.top - box.height / 2}px)`;
     stick.root.classList.add("live");
     if (stick === move) {
       input.beginMoveStick();
       // 靠近左边沿落指时，让整条提示仍然落在安全区中。
-      stick.ring.style.setProperty("--label-offset", Math.max(0, box.left + 39 - stick.x) + "px");
+      if (!portrait) stick.ring.style.setProperty("--label-offset", Math.max(0, box.left + 39 - stick.x) + "px");
       stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 51);
     } else {
       input.aimCenter(0);
-      stick.ring.style.setProperty("--label-offset", Math.min(0,g.viewW - 46 - stick.x) + "px");
+      if (!portrait) stick.ring.style.setProperty("--label-offset", Math.min(0,g.viewW - 46 - stick.x) + "px");
       stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 55);
       // 点按时直接朝按下处射击；开始拖动后按相对摇杆位移瞄准。
       const head = g.run.segs[0];

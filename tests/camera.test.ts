@@ -22,6 +22,13 @@ describe("镜头边界", () => {
     expect(clampCamera(1800, 1200, 390, 844, 0.92, pad)).toEqual({ x: 1800, y: 1200 });
   });
 
+  it("竖屏顶部为首领血条、波次提示和刘海让位，不改变场地内部相机", () => {
+    const pad = { ...NO_PAD, top: 152, bottom: 194 };
+    const top = clampCamera(1600, 0, 390, 844, .75, pad);
+    expect((48-top.y)*.75+422).toBeCloseTo(188);
+    expect(clampCamera(1600, 1100, 390, 844, .75, pad)).toEqual({x:1600,y:1100});
+  });
+
   it("横屏从左右两侧让位，底部只让蛇节条；没有蛇节条也不出错", () => {
     const stick = box(12, 270, 108, 108);
     const buttons = [box(640, 238, 56, 56), box(782, 322, 56, 56)];

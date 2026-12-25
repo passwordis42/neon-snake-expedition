@@ -1,3 +1,4 @@
+import { showGameDialog, closeGameDialog } from "../ui/gameDialog";
 import type { Game } from "./Game";
 import { Input, guardDialogClick } from "./input";
 import { createCoil, strikeReady, tickCoil } from "../gameplay/coil";
@@ -51,9 +52,7 @@ export class TouchTutorial {
       }
       this.close();
       if (!practice) g.startWave();
-      else if (!g.run) g.landscape.release();
     });
-    g.landscape.sync(g);
   }
 }
 
@@ -93,7 +92,7 @@ class Lesson {
     dialog.oncancel = e => e.preventDefault();
     window.addEventListener("keydown", e => e.stopImmediatePropagation(), { capture: true, signal: this.cancel.signal });
     document.getElementById("app")!.append(dialog);
-    dialog.showModal();
+    showGameDialog(dialog);
     this.art = new TutorialArt(g, dialog.querySelector("canvas")!);
     this.setStage("move");
     this.bind();
@@ -102,7 +101,7 @@ class Lesson {
 
   dispose() {
     this.cancel.abort();
-    this.dialog.close();
+    closeGameDialog(this.dialog);
     this.dialog.remove();
   }
 
@@ -125,7 +124,10 @@ class Lesson {
 
   resetPointers() {
     this.input.clearAll();
-    this.move.id = this.aim.id = null;
+    for (const s of [this.move, this.aim]) {
+      if (s.id !== null && this.dialog.hasPointerCapture?.(s.id)) this.dialog.releasePointerCapture?.(s.id);
+      s.id = null;
+    }
     this.coil = createCoil();
     this.boosted = 0;
     if (this.stage === "charge" || this.stage === "launch" || this.stage === "center") this.setStage("boost");
@@ -135,11 +137,11 @@ class Lesson {
     const dialog = this.dialog;
     const owner = (id: number) => this.move.id === id ? this.move : this.aim.id === id ? this.aim : null;
     dialog.onpointerdown = e => {
-      if ((e.target as Element).closest("button") || this.stage === "done" || this.g.landscape.blocked) return;
+      if ((e.target as Element).closest("button") || this.stage === "done") return;
       const s = e.clientX < this.g.viewW / 2 ? this.move : this.aim;
       if (s.id !== null) return;
       e.preventDefault();
-      dialog.setPointerCapture(e.pointerId);
+      try { dialog.setPointerCapture?.(e.pointerId); } catch { /* 部分内置浏览器仅支持隐式捕获 */ }
       Object.assign(s, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
       if (s === this.move) this.input.beginMoveStick();
     };

@@ -5,11 +5,21 @@ import { BOUNTY } from "../src/config/r11";
 import { DRAFT } from "../src/config/threat";
 import { SNAKES } from "../src/config/snakes";
 import { simulateCampaign } from "../src/gameplay/balance";
-import { clearReward, coinDropChance, creditCoin, saleRefund, startingGold } from "../src/gameplay/economy";
+import { clearReward, coinDropChance, cratePace, creditCoin, saleRefund, startingGold } from "../src/gameplay/economy";
 import { shopWeaponPrice } from "../src/gameplay/r15";
 import { SUPPORT } from "../src/gameplay/support";
 
 describe("关卡经济", () => {
+  it("仅第二、三章降低定时箱与精英掉箱，第 6、15 波平滑过渡，异界和无尽沿用原值", () => {
+    const normal = { first: 6, gap: [20, 28], elite: .25 };
+    const transition = { first: 8, gap: [26, 36], elite: .21 };
+    const middle = { first: 10, gap: [32, 44], elite: .17 };
+    for (let w = 1; w <= 40; w++) {
+      expect(cratePace(w - 1)).toEqual(w < 6 || w > 15 ? normal : w === 6 || w === 15 ? transition : middle);
+      expect(cratePace(w - 1, true)).toEqual(normal);
+    }
+  });
+
   it("新号首波保底能买修复无人机，前两波常规预期各约一件，中后期不因怪量激增而失衡", () => {
     const initial = startingGold(0, 0);
     expect(initial + clearReward(0, false, false)).toBe(SUPPORT.medic.price);

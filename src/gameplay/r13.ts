@@ -212,7 +212,8 @@ export function runR13Stress(frames = R13_PERF.frames): R13StressResult {
 export function isTouchUiHint(): boolean {
   if (typeof window === "undefined") return false;
   const coarse = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
-  if (!coarse) return false;
+  // 部分内置浏览器不报告 coarse，仍会提供多点触控能力。
+  if (!coarse && !(window.navigator?.maxTouchPoints > 0 && !window.matchMedia?.("(hover: hover)")?.matches)) return false;
   return window.innerWidth < 900 || Boolean(window.matchMedia?.("(hover: none)")?.matches);
 }
 

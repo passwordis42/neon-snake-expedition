@@ -1,3 +1,4 @@
+import { showGameDialog, closeGameDialog } from "../ui/gameDialog";
 import { ROUTES, type RouteId } from "../config/r4";
 import { V2_TILES } from "../assets/LayeredSpriteRegistry";
 import { CAMPAIGN, chapterOf, CHAPTERS, POCKETS, type PocketId } from "../config/campaign";
@@ -68,7 +69,7 @@ export class MapFlight {
     };
     this.close = () => {
       window.removeEventListener("keydown",key,true);
-      dialog.close();
+      closeGameDialog(dialog);
       dialog.remove();
       g.clearCombatInput();
       this.paint = this.close = undefined;
@@ -77,7 +78,7 @@ export class MapFlight {
     dialog.addEventListener("cancel", () => this.skip());
     window.addEventListener("keydown", key, true);
     document.getElementById("app")!.append(dialog);
-    dialog.showModal();
+    showGameDialog(dialog);
     g.clearCombatInput();
     g.audio.travel();
     let time = 0, ready = false;

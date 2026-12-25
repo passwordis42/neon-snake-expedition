@@ -17,6 +17,9 @@
   --fill: linear-gradient(180deg, color-mix(in srgb, var(--tier) 26%, #0d0f19), #0d0f19 56%);
   animation: deal 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .lv-card, .branch-card { --fill: linear-gradient(180deg, #202a42, #0d0f19 56%); }
+}
 .cards .card:nth-child(2) { animation-delay: 0.05s; }
 .cards .card:nth-child(3) { animation-delay: 0.1s; }
 .cards .card:nth-child(4) { animation-delay: 0.15s; }

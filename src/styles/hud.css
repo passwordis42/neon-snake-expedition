@@ -375,3 +375,55 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
   min-width: 52px;
   background: linear-gradient(90deg, var(--cyan) var(--xp), #38617770 var(--xp)) left bottom / 100% 2px no-repeat;
 }
+
+/* 竖屏双摇杆在左右拇指自然落点，底部武装条留在手势安全区内。 */
+@media (orientation:portrait) {
+  html.touch-ui #touch {--diameter:clamp(86px,26vw,110px)}
+  html.touch-ui :is(#stick,#aimStick) {
+    width:var(--diameter); bottom:clamp(60px,11%,116px);
+    height:var(--diameter); -webkit-touch-callout:none;
+  }
+  html.touch-ui #stick {left:calc(23.5% - var(--diameter) / 2)}
+  html.touch-ui #aimStick {right:calc(23.5% - var(--diameter) / 2)}
+  html.touch-ui .hud-bc {bottom:6px; max-width:94%}
+  html.touch-ui .segchip:not(.normal-count) {flex-basis:38px; width:38px; min-height:42px}
+  html.touch-ui .segstrip {touch-action:pan-x}
+  html.touch-ui .stick-status {bottom:calc(100% + 7px)}
+  html.touch-ui .stick-ring.hint-below .stick-status {top:calc(100% + 7px)}
+  html.touch-ui .stick-knob {width:40px;height:40px}
+  html.touch-ui #aimStick .stick-ring::after {content:"";position:absolute;inset:37%;border-radius:50%;border:1px solid #79faff88;z-index:-1}
+}
+@media (orientation:portrait) and (max-width:720px) {
+  .touch-ui .hud-tl {width:min(37%,166px);left:6px;top:6px;row-gap:2px}
+  .touch-ui .hud-tl .hud-label {font-size:10px;line-height:1.25}
+  .touch-ui .hud-label b {font-size:13px}
+  .touch-ui .hud-tl .head-shield {margin-right:3px}
+  .touch-ui .hud-ult .ult-name {display:none}
+  .touch-ui .hud-res {font-size:12px;gap:6px}
+  .touch-ui .chip-tray, .touch-ui .synergy-bar {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;touch-action:pan-x}
+  .touch-ui .chip-tray > *, .touch-ui .syn-chip {flex-shrink:0;white-space:nowrap}
+  .touch-ui .chip-tray:empty, .touch-ui .synergy-bar:empty {display:none}
+  .touch-ui .hud-tr {right:6px; top:6px; gap:4px;max-width:24%}
+  .touch-ui .hud-tr-main {flex-direction:column-reverse;align-items:flex-end;gap:4px}
+  .touch-ui .hud-tr-actions {gap:3px}
+  .touch-ui .hud-tr :is(.icon-btn,.map-toggle) {width:clamp(32px,9.5vw,40px);height:36px}
+  .touch-ui .hud-tr .minimap {width:22vw;height:auto}
+  .touch-ui .hud-tr .combo-hud {font-size:20px;letter-spacing:0;transform-origin:right top}
+  .touch-ui .hud-tr .combo-hud small {display:none}
+  .touch-ui .hud-tr .combo-gold {font-size:10px}
+  .touch-ui .hud-tc, .touch-ui .hud-tc:has(.boss-hud) {
+    top:7px;left:56.5%;width:34%;max-width:none;gap:4px;
+  }
+  .touch-ui .wave-pill {white-space:normal;text-wrap:balance;line-height:1.28}
+  .touch-ui .hud-tc .objective {font-size:clamp(13px,3.6vw,16px)}
+  .touch-ui .hud-tc .objective-hint {max-width:100%;white-space:normal;text-wrap:balance}
+  .touch-ui .hud-tc .wave-time.named {letter-spacing:0;font-size:16px;white-space:normal}
+  .touch-ui .hud-tc .boss-hud {width:100%;max-width:none;grid-template-columns:minmax(0,1fr);gap:3px}
+  .touch-ui .boss-hud .bar.boss-main {height:8px}
+  .touch-ui .boss-part {font-size:10px;gap:4px}
+  .touch-ui .boss-part .bar {height:4px}
+  .touch-ui .banner-line, .touch-ui .combo-toast {font-size:14px;line-height:1.2;letter-spacing:0;padding:2px;text-wrap:balance}
+  .touch-ui #restActions {flex-direction:column;width:100%;gap:3px}
+  .touch-ui #restActions button {padding-inline:3px;min-height:38px}
+  .touch-ui .hud-tc .bounty-hud {min-width:0;max-width:100%;white-space:normal}
+}
