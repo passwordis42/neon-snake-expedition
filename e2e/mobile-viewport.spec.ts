@@ -74,7 +74,7 @@ test("手机浏览器工具栏伸缩时，画布与触控区同步，菜单和�
     await reachable(page, [selector], height - bars - safe);
     await page.locator(selector).tap();
   };
-  await tapVisible('.menu-actions [data-act="settings"]');
+  await tapVisible('.menu-panel [data-act="settings"]');
   await page.locator('[data-act="settingsBack"]').tap();
   await tapVisible(".start-btn");
   await tapVisible(".wave-go");

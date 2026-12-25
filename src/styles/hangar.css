@@ -18,7 +18,6 @@
 }
 
 /* 机库只展示研发和试读。装备仍从战场补给中获得。 */
-.menu-actions [data-act="settings"] { grid-column: 1 / -1; text-align: center; }
 .lab-panel[data-tab=tails] .evo-sticky { grid-template-columns: 1fr auto auto; }
 .lab-panel[data-tab=tails] .evo-sticky .sub { grid-area: 1 / 2; color: var(--cyan-soft); font-weight: 700; }
 .tail-lab {

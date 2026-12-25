@@ -4,7 +4,7 @@ import { test, expect, type Page } from "@playwright/test";
 export async function unlockFromMenu(page: Page) {
   const password = process.env.NEON_DEV_PASSWORD;
   test.skip(!password, "需通过 NEON_DEV_PASSWORD 提供开发者密码");
-  await page.locator('.menu-actions [data-act="settings"]').click();
+  await page.locator('.menu-panel [data-act="settings"]').click();
   await page.locator('[data-act="setDeveloper"]').click();
   const dialog = page.locator(".developer-dialog");
   await dialog.locator("input").fill(password!);

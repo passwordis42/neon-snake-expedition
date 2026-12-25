@@ -19,7 +19,7 @@ test.beforeEach(async ({page}) => {
   });
 });
 
-test("只显示两种手动技能，旧快捷键无效，大招蓄满后遇敌自动释放", async ({ page }) => {
+test("满能量遇敌保持蓄能，按 Q 才消耗并伤害目标，护盾与超频键不再生效", async ({ page }) => {
   await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
     r.ult = 100;
@@ -27,11 +27,12 @@ test("只显示两种手动技能，旧快捷键无效，大招蓄满后遇敌�
     r.segs[0].shield = 0;
     g.renderHud();
   });
-  for (const key of ["KeyQ", "KeyE", "KeyR"]) await page.keyboard.press(key);
+  for (const key of ["KeyE", "KeyR"]) await page.keyboard.press(key);
   await page.mouse.click(280, 210, { button: "right" });
   await expect(page.locator(".skill-key")).toHaveCount(2);
-  await expect(page.locator("#skillQBtn,#skillEBtn,#ultBtn")).toHaveCount(0);
-  await expect(page.locator(".hud-ult")).toContainText("自动大招");
+  await expect(page.locator("#skillQBtn,#skillEBtn")).toHaveCount(0);
+  await expect(page.locator("#ultBtn")).toBeEnabled();
+  await expect(page.locator(".hud-ult")).toContainText("大招");
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!, h = r.segs[0];
     const keys = [r.ult, r.segs[1].cd, h.shield];
@@ -55,8 +56,56 @@ test("只显示两种手动技能，旧快捷键无效，大招蓄满后遇敌�
     g.updatePlay(1/60);
     return { keys, empty, far, hidden, warning, ult: r.ult, hp: target.hp };
   });
-  expect(result).toMatchObject({ keys: [100, 2, 0], empty: 100, far: 100, hidden: 100, warning: 100, ult: 0 });
-  expect(result.hp).toBeLessThan(1000);
+  expect(result).toMatchObject({ keys: [100, 2, 0], empty: 100, far: 100, hidden: 100, warning: 100, ult: 100, hp: 1000 });
+  await page.keyboard.press("KeyQ");
+  const cast = await page.evaluate(() => {
+    const g = window.__NS.game;
+    return { energy:g.run!.ult, hp:g.enemies[0].hp, state:g.state };
+  });
+  expect(cast).toMatchObject({ energy:0, state:"cutin" });
+  expect(cast.hp).toBeLessThan(result.hp);
+  await expect(page.locator("#ultBtn")).toBeDisabled();
+});
+
+test("不足、长按、暂停、清场拾取期间都不会误放大招，战斗中可主动点按", async ({ page, isMobile }) => {
+  const btn = page.locator("#ultBtn");
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.ult = 99;
+    g.renderHud();
+  });
+  await expect(btn).toBeDisabled();
+  await page.keyboard.down("KeyQ");
+  const energy = () => page.evaluate(() => window.__NS.game.run!.ult);
+  expect(await energy()).toBe(99);
+  await page.evaluate(() => window.__NS.game.run!.ult = 100);
+  await page.keyboard.down("KeyQ");
+  await page.keyboard.up("KeyQ");
+  expect(await energy()).toBe(100);
+  await page.evaluate(() => window.__NS.game.togglePause());
+  await page.keyboard.press("KeyQ");
+  expect(await energy()).toBe(100);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.togglePause();
+    g.phase = "cleanup";
+    g.pickupT = 5;
+    g.renderHud();
+  });
+  await expect(btn).toBeDisabled();
+  await page.keyboard.press("KeyQ");
+  expect(await energy()).toBe(100);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.pickupT = undefined;
+    g.phase = "fight";
+    g.renderHud();
+  });
+  await expect(btn).toBeEnabled();
+  if (isMobile) await btn.tap();
+  else await btn.click();
+  expect(await energy()).toBe(0);
+  await expect(page.locator("#cutinBanner")).toBeVisible();
 });
 
 test("首领场只设一座维修台，路过免费、启动扣费、离开暂停、耗尽撤场",async ({page})=>{
@@ -181,6 +230,7 @@ test("其他四名角色的被动和大招在战场生效",async ({page})=>{
     g.tryUlt();
     const nova=e.hp<hp;
     g.state="play"; // 跳过前一名角色的大招特写。
+    g.cutin=null;
     r.char="volt";
     g.giveWeapon("shotgun",1);
     r.segs[1].cd=3;
@@ -195,6 +245,8 @@ test("其他四名角色的被动和大招在战场生效",async ({page})=>{
     g.tryUlt();
     const storm=g.ultFx?.type;
     g.state="play";
+    g.cutin=null;
+    g.ultFx=null;
     r.char="frost";
     g.ramHit(e,10);
     hp=e.hp;
@@ -204,6 +256,7 @@ test("其他四名角色的被动和大招在战场生效",async ({page})=>{
     g.tryUlt();
     const ice=[e.freezeT,e.vulnT];
     g.state="play";
+    g.cutin=null;
     r.char="midas";
     r.gold=0;
     r.coinCarry=0;

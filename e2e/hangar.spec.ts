@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
+import { SNAKES, SNAKE_IDS } from "../src/config/snakes";
 
 declare global {
   interface Window {
@@ -15,6 +16,106 @@ async function ready(page: Page) {
 test.beforeEach(async ({page}) => {
   await page.goto("/");
   await ready(page);
+});
+
+test("五种机体可逐一预览，锁定机体不改存档，出击仍用已装配角色", async ({page}, info) => {
+  const cards = page.locator(".snake-card");
+  await expect(cards).toHaveCount(SNAKE_IDS.length);
+  const saved = () => page.evaluate(() => localStorage.getItem("neonSnakeArmed_v3"));
+  const before = await saved();
+  for (const id of SNAKE_IDS) {
+    const card = page.locator(`.snake-card[data-arg="${id}"]`);
+    if (id !== "neon") {
+      if (info.project.use.hasTouch) await card.tap();
+      else await card.click();
+    }
+    await expect(page.locator(".hangar-stage")).toHaveAttribute("data-snake", id);
+    await expect(page.locator(".snake-card.sel")).toHaveAttribute("data-arg", id);
+    await expect(page.locator('.snake-card[aria-pressed="true"]')).toHaveAttribute("data-arg", id);
+    await expect(page.locator(".snake-card.equipped")).toHaveAttribute("data-arg", "neon");
+    const hero = page.locator(".hangar-stage img.menu-hero");
+    await expect(hero).toBeVisible();
+    await expect.poll(() => hero.evaluate((el: HTMLImageElement) =>
+      el.complete && el.naturalWidth > 0 ? el.currentSrc : "")).toContain(`cutins/${id}.webp`);
+    await expect(page.locator("#snakeSummary")).toContainText(SNAKES[id].name);
+    if (id !== "neon") {
+      await expect(page.locator("#snakeSummary .unlock-note")).toBeVisible();
+      await expect(page.locator('[data-act="unlockSnake"]')).toHaveCount(0);
+    }
+  }
+  if (!info.project.use.hasTouch) {
+    await cards.last().press("ArrowRight");
+    await expect(cards.first()).toBeFocused();
+    await expect(page.locator(".hangar-stage")).toHaveAttribute("data-snake","neon");
+    await cards.first().press("ArrowLeft");
+    await expect(cards.last()).toBeFocused();
+  }
+  expect(await saved()).toEqual(before);
+  await expect(page.locator(".launch-pilot")).toContainText("出战 · 霓虹零号机");
+  await page.locator(".start-btn").click();
+  expect(await page.evaluate(() => window.__NS.game.run?.char)).toBe("neon");
+  await expect(page.locator(".hangar-fx")).toHaveCount(0);
+});
+
+test("续局标明断点机体，切换装配不替换局内角色", async ({page}) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.startRun();
+    g.run!.wave = 2;
+    g.save.checkpoint({stage:"wave", run:g.run!});
+    g.save.data.chars.ember = true;
+    g.save.persist();
+    g.showMenu();
+  });
+  await page.locator('.snake-card[data-arg="ember"]').click();
+  await expect(page.locator(".start-btn")).toContainText("继续游戏");
+  await expect(page.locator(".launch-pilot")).toContainText("续局 · 霓虹零号机");
+  await page.locator(".start-btn").click();
+  expect(await page.evaluate(() => {
+    const g = window.__NS.game;
+    return [g.run?.char, g.run?.wave, g.save.data.char];
+  })).toEqual(["neon", 2, "ember"]);
+});
+
+test("桌面和竖屏的选角、出击和设置按钮首屏可点", async ({page}, info) => {
+  test.skip(!["desktop", "mobile-portrait"].includes(info.project.name));
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  const controls = page.locator('.menu-panel :is(.snake-card, .start-btn, [data-act="settings"])');
+  await expect(controls).toHaveCount(7);
+  // 视觉上位于屏幕内也可能被动画层挡住，直接核对浏览器命中结果。
+  await expect.poll(() => controls.evaluateAll(nodes => nodes.filter(el => {
+    const box = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return !hit || !el.contains(hit) || box.left < -1 || box.top < -1 ||
+      box.right > innerWidth + 1 || box.bottom > innerHeight + 1;
+  }).map(el => el.className))).toEqual([]);
+});
+
+// 缩小采样，避免在轮询过程中反复传回整屏图像。
+async function effectFrame(page: Page) {
+  return page.locator(".hangar-fx").evaluate((fx: HTMLCanvasElement) => {
+    const sample = document.createElement("canvas");
+    sample.width = 64;
+    sample.height = 36;
+    sample.getContext("2d")!.drawImage(fx, 0, 0, sample.width, sample.height);
+    return sample.toDataURL();
+  });
+}
+
+test("机库特效持续渲染，开启减少动态效果后静止且仍可换机", async ({page}, info) => {
+  test.skip(!["desktop", "mobile-portrait"].includes(info.project.name));
+  await expect(page.locator(".hangar-fx")).toBeVisible();
+  const initial = await effectFrame(page);
+  await expect.poll(async () => (await effectFrame(page)) !== initial).toBe(true);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.reload();
+  await ready(page);
+  await page.locator('.snake-card[data-arg="frost"]').click();
+  await expect(page.locator("#snakeSummary")).toContainText(SNAKES.frost.name);
+  await expect(page.locator(".hangar-stage")).toHaveAttribute("data-snake", "frost");
+  const still = await effectFrame(page);
+  await page.waitForTimeout(350);
+  expect((await effectFrame(page)) === still).toBe(true);
 });
 
 test("拾取即保存，解锁背包后跨局携带，扩容只在机库生效", async ({page}) => {
@@ -77,16 +178,37 @@ test("进化树保留成长与芯片入口，角色须先合成专属超级武�
     g.showMenu();
   });
   const ember = page.locator('.snake-card[data-arg="ember"]');
-  await expect(ember).toContainText("先合成龙息炮");
   await ember.click();
+  await expect(page.locator("#snakeSummary .unlock-note")).toContainText("龙息炮");
+  const unlock = page.locator('#snakeSummary [data-act="unlockSnake"]');
+  await expect(unlock).toHaveCount(0);
   expect(await page.evaluate(() => window.__NS.game.save.data.souls)).toBe(1000);
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.save.data.evos.dragon = true;
+    g.save.data.souls = 149;
     g.showMenu();
   });
   await ember.click();
-  await expect(ember).toContainText("已选择");
+  await expect(unlock).toHaveCount(0);
+  expect(await page.evaluate(() => window.__NS.game.save.data.souls)).toBe(149);
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.souls = 1000;
+    g.showMenu();
+  });
+  await ember.click();
+  await ember.click();
+  await expect(unlock).toBeEnabled();
+  expect(await page.evaluate(() => window.__NS.game.save.data.souls)).toBe(1000);
+  await unlock.click();
+  await expect(ember).toHaveClass(/equipped/);
+  await expect(unlock).toHaveCount(0);
+  expect(await page.evaluate(() => window.__NS.game.save.data.souls)).toBe(850);
+  await page.locator('.snake-card[data-arg="neon"]').click();
+  await expect(page.locator(".snake-card.equipped")).toHaveAttribute("data-arg", "neon");
+  await ember.click();
+  await expect(ember).toHaveClass(/equipped/);
   await page.locator('.menu-panel [data-act="meta"]').click();
   for (const id of ["armory","luck"]) await page.locator(`[data-act="buyMeta"][data-arg="${id}"]`).click();
   await expect(page.locator('[data-act="labTab"]')).toHaveCount(3);

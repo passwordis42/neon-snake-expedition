@@ -8,7 +8,7 @@ declare global {
 const key = "neonSnakeArmed_dualStick_v1";
 const lesson = ".touch-lesson";
 const practice = '[data-act="practiceSticks"]';
-const settings = '.menu-actions [data-act="settings"]';
+const settings = '.menu-panel [data-act="settings"]';
 const flag = (page: Page) => page.evaluate(key => localStorage.getItem(key), key);
 const stage = (page: Page, id: string) => expect(page.locator(lesson)).toHaveAttribute("data-stage", id);
 

@@ -45,7 +45,7 @@ async function play(page: Page) {
 for (const embedded of [false,true]) test(embedded ? "模拟内置浏览器无锁屏和指针捕获也能双指竖玩" : "支持全屏的手机直接竖玩，不请求全屏或锁定方向", async ({page})=>{
   await open(page,embedded);
   if (embedded) {
-    await page.locator('.menu-actions [data-act="settings"]').tap();
+    await page.locator('.menu-panel [data-act="settings"]').tap();
     await page.locator('[data-act="practiceSticks"]').tap();
     await expect(page.locator(".touch-lesson.inline-modal")).toBeVisible();
     await page.locator(".lesson-leave").tap();
@@ -117,7 +117,7 @@ test("竖屏大招特写与合体正常播放",async({page})=>{
   const elapsed=await page.evaluate(()=>{
     const g=window.__NS.game;
     g.app.ticker.stop();
-    g.playCutin("自动大招","测试","#fff");
+    g.playCutin("大招释放","测试","#fff");
     const t=g.cutin!.t;
     g.last=performance.now()-100;
     g.frame();
