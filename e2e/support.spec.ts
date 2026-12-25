@@ -44,6 +44,7 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
     g.startWave();
     g.enemies = [];
     g.updateWave(g.waveDur);
+    g.updateWave(5);
     g.dispatchAct("waveReward", "0");
     return g.run!.gold;
   });

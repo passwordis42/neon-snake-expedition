@@ -1,5 +1,17 @@
 import { WAVES_PER_CH } from "../config/campaign";
 import { ELITE } from "../config/r3";
+import { THREAT } from "../config/threat";
+
+type CratePace = { first: number; gap: readonly [number, number]; elite: number };
+const normalCrates: CratePace = { first: 6, gap: THREAT.crateGap, elite: ELITE.crateChance };
+const transitionCrates: CratePace = { first: 8, gap: [26, 36], elite: 0.21 };
+const midCrates: CratePace = { first: 10, gap: [32, 44], elite: 0.17 };
+
+/** 波次从 0 计。只调主线中段的定时箱和精英掉箱，异界及事件固定奖励沿用原规则。 */
+export function cratePace(wave: number, pocket = false): CratePace {
+  if (pocket || wave < WAVES_PER_CH || wave >= 3 * WAVES_PER_CH) return normalCrates;
+  return wave === WAVES_PER_CH || wave === 3 * WAVES_PER_CH - 1 ? transitionCrates : midCrates;
+}
 
 export function startingGold(savings: number, characterBonus: number): number {
   return 2 + savings * 3 + characterBonus;

@@ -84,7 +84,7 @@ export class Tactics {
       s.brace = !s.cover && rockNear(T, s.x, s.y, s.radius + BRACE.gap);
     }
     this.cave = h.cover ? caveAt(T, h.x, h.y) : null;
-    if (g.phase === "fight" || g.phase === "cleanup") this.tickCaves(g, dt);
+    if (g.phase === "fight" || (g.phase === "cleanup" && g.pickupT === undefined && g.pocket?.returnT === undefined)) this.tickCaves(g, dt);
 
     const covered = !!this.cave;
     const bare = covered ? null : h;

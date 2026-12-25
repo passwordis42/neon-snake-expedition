@@ -116,7 +116,7 @@
   .rg-readout { padding-block:8px; font-size:14px }
 }
 @media (max-width:830px) and (orientation:portrait), (max-width:519px) {
-  #weaponRange { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(110px,1fr) auto auto; --btn-h:39px; --rg-pad:10px; overflow:auto }
+  #weaponRange { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(110px,1fr) auto auto; --btn-h:39px; --rg-pad:10px }
   .rg-head { gap:5px; padding-block:6px }
   .rg-safe { display:none }
   .rg-head h1 { font-size:22px; gap:4px; letter-spacing:0 }
@@ -125,7 +125,11 @@
   #weaponRange #rangeSpeed { width:46px; font-size:14px }
   #weaponRange #rangeSound { width:30px; padding:0 }
   #weaponRange #rangeExit { padding-inline:8px }
-  .rg-controls { grid-column:1; grid-row:5; gap:8px; padding:10px; border:0; border-top:1px solid var(--line-hot); overflow:visible }
+  /* 浏览器工具栏占去高度时，仅滚动下方控件，保持点按布怪的战场坐标不动。 */
+  .rg-controls { grid-column:1; grid-row:5; gap:8px; padding:10px; border:0; border-top:1px solid var(--line-hot) }
+  .rg-controls section { flex-shrink:0 }
+  #rangeStopped { top:50%; transform:translate(-50%,-50%) }
+  #rangeNotice:not(:empty) { width:max-content; max-width:94%; white-space:normal; text-align:center; font-size:13px; padding:4px 8px }
   .rg-controls section,.rg-kit { gap:6px }
   .rg-kit { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
   .rg-label { display:none }

@@ -111,19 +111,18 @@ test("跳过后重进不再提示，清档重新教学，暂停中练习保留�
   await stage(page, "move");
 });
 
-test("机库可独立练习，转屏时暂停，竖屏返回设置不创建存档", async ({ page }) => {
+test("机库可独立练习，自由转屏后仍能教学，返回设置不创建存档", async ({ page }) => {
   const size = page.viewportSize()!;
   await page.locator(settings).tap();
   await page.locator(practice).tap();
   await stage(page, "move");
   await page.setViewportSize({ width: size.height, height: size.width });
-  await expect(page.locator(".landscape-guide")).toBeVisible();
-  await expect(page.locator(".landscape-guide .alt")).toHaveText("返回设置");
+  await expect(page.locator(".landscape-guide")).toHaveCount(0);
+  await expect(page.locator(".lesson-leave")).toHaveText("返回设置");
   await page.setViewportSize(size);
   await expect(page.locator(".landscape-guide")).toHaveCount(0);
   await stage(page, "move");
-  await page.setViewportSize({ width: size.height, height: size.width });
-  await page.locator(".landscape-guide .alt").tap();
+  await page.locator(".lesson-leave").tap();
   await expect(page.locator(".settings-panel")).toBeVisible();
   await expect(page.locator(lesson)).toHaveCount(0);
   expect(await flag(page)).toBeNull();

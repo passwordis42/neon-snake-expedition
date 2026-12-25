@@ -1,3 +1,4 @@
+import { showGameDialog, closeGameDialog } from "./gameDialog";
 import { developerModeEnabled, disableDeveloperMode, enableDeveloperMode } from "../gameplay/developerMode";
 import { guardDialogClick } from "../engine/input";
 import { svgIcon } from "./icons";
@@ -39,7 +40,7 @@ export function toggleDeveloperMode(): void {
   const input = dialog.querySelector("input")!;
   const error = dialog.querySelector<HTMLElement>("#developer-error")!;
   const submit = dialog.querySelector<HTMLButtonElement>('[type="submit"]')!;
-  const open = () => dialog.open && dialog.isConnected && row.isConnected;
+  const open = () => dialog.hasAttribute("open") && dialog.isConnected && row.isConnected;
   const reject = (message: string) => {
     input.readOnly = false;
     input.value = "";
@@ -50,8 +51,8 @@ export function toggleDeveloperMode(): void {
   input.oninput = () => { error.textContent = ""; input.removeAttribute("aria-invalid"); };
   // 密码输入不触发暂停、静音、战术键等全局快捷键。Esc 仍由原生弹窗处理。
   dialog.onkeydown = e => e.stopPropagation();
-  dialog.onclose = () => { input.value = ""; dialog.remove(); };
-  dialog.querySelector("button")!.onclick = () => dialog.close();
+  dialog.addEventListener("close", () => { input.value = ""; dialog.remove(); }, { once:true });
+  dialog.querySelector("button")!.onclick = () => closeGameDialog(dialog);
   dialog.querySelector("form")!.onsubmit = async e => {
     e.preventDefault();
     if (submit.disabled) return;
@@ -62,7 +63,7 @@ export function toggleDeveloperMode(): void {
       const ok = await enableDeveloperMode(input.value, open);
       if (!open()) return;
       if (ok) {
-        dialog.close();
+        closeGameDialog(dialog);
         refresh();
       } else reject("密码错误，请重新输入");
     } catch {
@@ -74,5 +75,5 @@ export function toggleDeveloperMode(): void {
     }
   };
   row.after(dialog);
-  dialog.showModal();
+  showGameDialog(dialog);
 }

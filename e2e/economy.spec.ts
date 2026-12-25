@@ -22,6 +22,7 @@ test("首两波仅在清场后结算一次，首波零拾取可购修复无人�
     g.killEnemy(bug);
     const coins = g.pickups.filter(p => p.kind === "coin" && p.v === 1).length;
     g.updateWave(0.01);
+    g.updateWave(5);
     const cleared = [run.gold, run.goldEarned, g.clearBonus];
     g.dispatchAct("waveReward", "0");
     g.chooseRoute("black_market_zone");
@@ -55,6 +56,7 @@ test("首两波仅在清场后结算一次，首波零拾取可购修复无人�
     g.updateWave(g.waveDur);
     for (const enemy of g.enemies) g.killEnemy(enemy);
     g.updateWave(0.01);
+    g.updateWave(5);
     return { beforeClear, coins, cleared, bought, cap, rollback, paid, sold, undone, second: [run.gold, run.goldEarned, run.wavesCleared] };
   });
   expect(result).toEqual({

@@ -1,3 +1,4 @@
+import { showGameDialog, closeGameDialog } from "../ui/gameDialog";
 import { drawTurret } from "../assets/procedural";
 import { findEvolution, ingredients, WEAPONS, type Evolution, type WeaponId } from "../config/weapons";
 import type { Game } from "./Game";
@@ -54,7 +55,7 @@ export class Assembly {
       el.onclick = () => this.play(g, el.dataset.fuse as WeaponId);
     });
     dialog.querySelector<HTMLButtonElement>(".alt")!.onclick = () => this.skip();
-    dialog.showModal();
+    showGameDialog(dialog);
   }
 
   play(g: Game, id: WeaponId) {
@@ -68,7 +69,7 @@ export class Assembly {
       <canvas width="1040" height="540"></canvas><button class="alt">跳过动画 ›</button>`;
     const skip = dialog.querySelector("button")!;
     skip.onclick = () => this.skip();
-    if (!dialog.open) dialog.showModal();
+    showGameDialog(dialog);
     skip.focus();
     this.commit = () => g.confirmEvolve(id);
     this.elapsed = 0;
@@ -93,7 +94,7 @@ export class Assembly {
 
   abort() {
     this.suspended = false;
-    this.dialog?.close();
+    closeGameDialog(this.dialog);
     this.dialog?.remove();
     this.dialog = this.commit = this.done = this.draw = undefined;
   }

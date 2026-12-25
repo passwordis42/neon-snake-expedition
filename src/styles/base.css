@@ -116,3 +116,10 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .asset-bar { position: absolute; inset: auto 0 0 0; height: 4px; background: rgba(0, 0, 0, 0.28); pointer-events: none; }
 .asset-bar i { display: block; height: 100%; background: var(--rose); transition: width 160ms linear; }
 .asset-bar em { position: absolute; right: 16px; bottom: 9px; font: 600 12px/1 var(--font-num); letter-spacing: 0; }
+
+/* 仅在内置浏览器不支持原生模态层时启用。 */
+.dialog-veil { position:fixed; inset:0; z-index:90; background:#030613d9; touch-action:none; }
+dialog.inline-modal[open] {
+  position:fixed; inset:0; z-index:91; display:block; pointer-events:auto;
+}
+dialog.inline-modal:is(.assembly,.station-alert,.developer-dialog) { height:fit-content; }

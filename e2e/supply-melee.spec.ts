@@ -26,6 +26,38 @@ test.beforeEach(async ({page}) => {
   });
 });
 
+test("竖屏补给首屏可选三件，滚到第五件购买时底栏保持可用", async ({page,isMobile}) => {
+  const viewport=page.viewportSize()!;
+  test.skip(!isMobile || viewport.width>viewport.height);
+  await page.evaluate(()=>{
+    window.__NS.skipToShop();
+    const g=window.__NS.game;
+    g.run!.shopOffers=[
+      {kind:"weapon",id:"shotgun"}, {kind:"tail",id:"lance"}, {kind:"mod",id:"speed"},
+      {kind:"support",id:"medic"}, {kind:"mod",id:"power"},
+    ];
+    g.renderShop();
+  });
+  const items=page.locator(".supply-card .buy-btn");
+  const next=page.locator(".shop-footer [data-act=nextWave]");
+  await expect(items).toHaveCount(5);
+  for(const [width,height] of [[320,568],[375,667],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await page.locator(".shop-body").evaluate(el=>{ el.scrollTop=0 });
+    for(let i=0;i<3;i++) await expect(items.nth(i)).toBeInViewport({ratio:.99});
+    await expect(next).toBeInViewport({ratio:.99});
+    expect(await page.locator(".shop-body").evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+    const before=await next.boundingBox();
+    await items.last().scrollIntoViewIfNeeded();
+    await expect(items.last()).toBeInViewport({ratio:.99});
+    expect(await next.boundingBox()).toEqual(before);
+  }
+  await items.last().tap();
+  await expect(items.last()).toContainText("已购入");
+  await page.locator(".shop-footer [data-act=undoShop]").tap();
+  await expect(items.last()).toBeEnabled();
+});
+
 test("补给扩容五张，整排付费刷新，编组返回和续局不重发", async ({page,isMobile}) => {
   await page.evaluate(() => window.__NS.skipToShop());
   const read = () => page.evaluate(() => {

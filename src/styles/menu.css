@@ -123,14 +123,17 @@
   .menu-panel h1 small { font-size: 22px; letter-spacing: 7px; }
   .menu-lead, .menu-foot .stats, .menu-foot .glory-bar, .menu-help.desk-help { display: none; }
   .menu-hero { position: absolute; right: 0; top: 60px; width: auto; height: calc(202px + var(--hero-space)); z-index: 0; }
-  .menu-file { align-self: stretch; margin-top: var(--hero-space); padding-left: 12px; }
+  .menu-file {
+    align-self: stretch; margin-top: var(--hero-space); padding-left: 12px;
+    background: linear-gradient(90deg, transparent 30%, #090b19b8 68%, transparent 100%);
+  }
   .menu-file .snake-summary { font-size: 12px; line-height: 1.45; max-width: max(74%, 248px); text-shadow: 0 1px 3px #000; }
   .menu-file .snake-summary b { font-size: 28px; }
   .menu-file .snake-summary .file-role { margin-bottom: 4px; }
-  .protocol-bar { height: 32px; margin-top: 8px; }
+  .protocol-bar { height: 34px; margin-top: 8px; }
   .protocol-kicker { display: none; }
   .protocol-kicker-short { display: inline; }
-  .protocol-cap { height: 32px; font-size: 12px; padding: 0 8px; }
+  .protocol-cap { height: 34px; font-size: 12px; padding: 0 clamp(4px, 4vw - 7px, 8px); }
   .protocol-brief { font-size: 12px; margin-top: 4px; }
   .snake-cards { flex: 0 0 auto; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin-top: auto; }
   .snake-card { flex: 0 0 104px; }
@@ -143,6 +146,11 @@
   .menu-actions .start-btn { padding: 15px 16px; font-size: 28px; }
   .menu-foot { margin-top: 8px; padding-top: 6px; justify-content: center; }
   .menu-help.touch-help { display: block; }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .menu-panel { padding-top: 8px; }
+  .menu-panel h1 { font-size: 40px; }
+  .menu-panel h1 small { font-size: 18px; }
 }
 @media (orientation: landscape) and (max-height: 480px), (orientation: landscape) and (max-width: 720px) {
   .panel.menu-panel {

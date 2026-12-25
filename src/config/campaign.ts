@@ -1,5 +1,6 @@
 export const WAVES_PER_CH = 5;
 export const CAMPAIGN = 20;
+export const WAVE_PICKUP_SECONDS = 5;
 
 export const CHAPTERS = [
   {

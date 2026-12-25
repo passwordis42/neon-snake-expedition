@@ -8,6 +8,7 @@ export interface CameraPad {
   left: number;
   right: number;
   bottom: number;
+  top?: number;
 }
 
 export interface ScreenBox {
@@ -34,6 +35,6 @@ export function clampCamera(x: number, y: number, viewW: number, viewH: number, 
   const halfH = viewH / (2 * zoom);
   return {
     x: clamp(x, halfW - pad.left / zoom, ARENA.width - halfW + pad.right / zoom),
-    y: clamp(y, halfH, ARENA.height - halfH + pad.bottom / zoom),
+    y: clamp(y, halfH - (pad.top || 0) / zoom, ARENA.height - halfH + pad.bottom / zoom),
   };
 }

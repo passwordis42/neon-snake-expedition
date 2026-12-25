@@ -1,3 +1,4 @@
+import { showGameDialog } from "./gameDialog";
 import { tailOffer, tailSummary } from "./tailRack";
 import { supplyPool } from "../gameplay/supply";
 import { CHAPTERS, chapterOf, isBossWave, POCKETS } from "../config/campaign";
@@ -173,5 +174,5 @@ export function stationAlert(title: string, reason: string, manage: boolean | { 
       : `<button data-act="closeAlert" class="alt">知道了</button>${manage ? '<button data-act="openBench">去编组</button>' : ""}`}`;
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
   panel.append(dialog);
-  dialog.showModal();
+  showGameDialog(dialog);
 }

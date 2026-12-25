@@ -194,6 +194,7 @@ test("已在旧版领取开场改装的远征不会重复领取首波奖励", as
     g.startWave();
     g.enemies = [];
     g.updateWave(g.waveDur);
+    g.updateWave(5);
     return [g.state, g.phase, g.save.resume()!.stage, g.run!.segs.find(s => s.weaponId)!.weaponLv];
   });
   expect(result).toEqual(["ui", "rest", "shop", 2]);

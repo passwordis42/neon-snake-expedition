@@ -1,3 +1,4 @@
+import { isBossWave } from "../config/campaign";
 import { ARENA } from "../config/movement";
 import { SPAWN_SAFE } from "../config/r15";
 import { dist, TAU } from "../gameplay/math";
@@ -38,6 +39,11 @@ export function recallStraggler(g: Game): void {
 /** 指向最近敌人或中央补给站。放在计时器内，手机不用展开小地图也能跟随。 */
 export function clearanceHud(g: Game): string {
   const pk = g.pocket;
+  if (!pk && g.phase === "cleanup" && g.pickupT !== undefined) {
+    const label = isBossWave(g.run!.wave) ? "首领击破" : "清场完成";
+    return `<div class="objective station-guide pickup-count">${label} · ${Math.ceil(g.pickupT)}秒</div>
+      <div class="objective-hint">拾取掉落后结算</div>`;
+  }
   if (pk?.returnT !== undefined) {
     const label = pk.retreat === "boss" ? "首领撤退" : pk.retreat ? "敌军撤退" : "清场完成";
     return `<div class="objective station-guide">${label} · ${Math.ceil(pk.returnT)}秒</div>

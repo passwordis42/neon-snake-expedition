@@ -47,3 +47,17 @@
   .lesson-meter b { margin-right: 0; }
   .lesson-leave { padding: 8px 10px; font-size: 12px; }
 }
+
+/* 竖屏从上至下分开步骤、训练蛇和双指示范。 */
+@media (orientation:portrait) {
+  .lesson-safe { --pad:clamp(12px,4vw,22px); }
+  .lesson-meter span {display:inline; margin-left:6px}
+  .lesson-copy {top:clamp(68px,12%,114px); width:92%; white-space:normal; text-wrap:balance}
+  .lesson-copy h2 {font-size:clamp(28px,8.5vw,40px); margin-bottom:10px}
+  .lesson-copy p {font-size:clamp(14px,3.8vw,18px); line-height:1.45}
+  .lesson-leave {font-size:14px; padding-inline:14px}
+  .lesson-footer {bottom:9%; font-size:14px}
+  .lesson-footer b {width:47%}
+  .lesson-footer span {top:calc(100% + 10px); font-size:12px}
+  .lesson-finish {bottom:17%; min-height:50px; font-size:17px}
+}
