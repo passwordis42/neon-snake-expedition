@@ -81,13 +81,13 @@ test("八种终极武器的 40 项特性分别改变弹道、命中、场地或�
           return target.burnSrc === gun && target.poisonT === 3;
         case "dragon_back": return shots.filter(b => b.vx < 0).length === 3;
         case "zero_prism": return beams === 5;
-        case "zero_deep": return target.freezeT === 2.4;
+        case "zero_deep": return target.freezeT === 1.5 && !!target.iceBurst;
         case "zero_shards": return shots.length === 8 && shots.every(b => b.freeze === 0.6);
         case "zero_cross": return beams === 4 && second.freezeT === 1.5;
         case "zero_guard": return g.bullets.filter(b => b.enemy).length === 2;
         case "cluster_swarm":
           fly(13);
-          return g.zones.length === 8;
+          return g.zones.length === 5 && g.zones.some(z => !!z.clusterFx?.target);
         case "cluster_echo":
           fly(13);
           return g.zones.some(z => z.blast === first.dmg * 0.8 && z.x === first.x && z.y === first.y);
@@ -95,7 +95,7 @@ test("八种终极武器的 40 项特性分别改变弹道、命中、场地或�
           fly(13);
           return g.zones.length === 10 && g.zones.filter(z => z.t >= 0.4).length === 5;
         case "cluster_twin": return shots.length === 2 && shots.every(b => b.homing) && first.vy < 0 && shots[1].vy > 0;
-        case "blade_extra": return shots.length === 8 && shots.every(b => b.boomer);
+        case "blade_extra": return shots.length === 6 && shots.every(b => b.boomer);
         case "blade_return": {
           const initial = first.dmg;
           fly(40);
@@ -112,8 +112,8 @@ test("八种终极武器的 40 项特性分别改变弹道、命中、场地或�
           return g.zones.filter(z => z.kind === "thousand").length === 6;
         case "star_parallel": return beams === 3;
         case "star_remnant": return g.zones.some(z => z.kind === "starbreaker" && z.t === 2 && z.dps > 0);
-        case "star_pull": return (second.ky ?? 0) < 0;
-        case "star_mark": return target.vulnT === 1.5;
+        case "star_pull": return (second.ky ?? 0) < 0 && g.zones.some(z => z.kind === "starbreaker" && z.t === 0.4 && z.blast! > 0);
+        case "star_mark": return target.starMarkT === 1.5 && !target.vulnT;
         case "star_satellite": return blasts === 3;
         case "plague_stack": {
           const firstDps = target.infection?.dps || 0;
@@ -122,13 +122,16 @@ test("八种终极武器的 40 项特性分别改变弹道、命中、场地或�
         }
         case "plague_charge": return r.ult === 6;
         case "plague_cloud": return g.zones.some(z => z.kind === "plague" && z.dps > 0);
-        case "plague_slow": return second.slowT === 2;
+        case "plague_slow": return second.slowT === 2 && second.plagueSlowT === 2;
         case "plague_shield": return head.shield === 18;
         case "carrier_escort": return shots.length === 4 && first.dmg === shots[1].dmg * 0.65;
         case "carrier_chain": return g.enemies[8].hp < target.maxHp;
         case "carrier_carpet": return g.zones.length === 3 && g.zones[1].t > g.zones[0].t;
         case "carrier_cage": return target.freezeT === 1.2;
-        case "carrier_guard": return g.bullets.filter(b => b.enemy).map(b => b.x - head.x).join() === "200,300";
+        case "carrier_guard":
+          if (g.bullets.filter(b => b.enemy).length !== 5) return false;
+          g.tickWeaponTraits(0.5);
+          return g.bullets.filter(b => b.enemy).map(b => b.x - head.x).join() === "200,300";
         default: return false;
       }
     }

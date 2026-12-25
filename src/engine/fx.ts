@@ -3,9 +3,13 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import type { WeaponFeel } from "../config/juice";
 import { ShapeLayer } from "./shapes";
+import { paintStormDragonArt, isStormDragonTex, STORM_DRAGON_TEX, type StormDragonTex } from "./stormDragonArt";
+import { paintWingBladeArt, isWingBladeTex, WING_BLADE_TEX, type WingBladeTex } from "./wingBladeArt";
+import { paintStarPlagueArt, isStarPlagueTex, STAR_PLAGUE_TEX, type StarPlagueTex } from "./starPlagueArt";
+import { paintIceClusterArt, isIceClusterTex, ICE_CLUSTER_TEX, type IceClusterTex } from "./iceClusterArt";
 import { paintStatus, STATUS_TEX, type StatusTex } from "./statusArt";
 
-export type FxTex = "glow" | "core" | "ring" | "shock" | "streak" | "spark" | "beam" | "smoke" | "shard" | "slash" | "star" | "scorch" | "bubble" | "crystal" | StatusTex;
+export type FxTex = "glow" | "core" | "ring" | "shock" | "streak" | "spark" | "beam" | "smoke" | "shard" | "slash" | "star" | "scorch" | "bubble" | "crystal" | StormDragonTex | WingBladeTex | StarPlagueTex | IceClusterTex | StatusTex;
 export type FxLayer = "ground" | "under" | "status" | "body" | "over";
 
 interface Part {
@@ -42,7 +46,7 @@ interface Bolt {
 
 const ATLAS = 1024;
 const CELL = 128;
-const TEX_ORDER: FxTex[] = ["glow", "core", "ring", "shock", "streak", "spark", "beam", "smoke", "shard", "slash", "star", "scorch", "bubble", "crystal", ...STATUS_TEX];
+const TEX_ORDER: FxTex[] = ["glow", "core", "ring", "shock", "streak", "spark", "beam", "smoke", "shard", "slash", "star", "scorch", "bubble", "crystal", ...STORM_DRAGON_TEX, ...WING_BLADE_TEX, ...STAR_PLAGUE_TEX, ...ICE_CLUSTER_TEX, ...STATUS_TEX];
 const CAP = 720;
 const LAYERS: FxLayer[] = ["ground", "under", "status", "body", "over"];
 /** 闪电三遍描边：宽度倍率、是否白芯、透明度 */
@@ -168,7 +172,11 @@ function paint(g: CanvasRenderingContext2D, tex: FxTex, s: number): void {
       g.stroke();
       g.restore();
     }
-  } else paintStatus(g, tex);
+  } else if (isStormDragonTex(tex)) paintStormDragonArt(g, tex, s);
+  else if (isWingBladeTex(tex)) paintWingBladeArt(g, tex, s);
+  else if (isStarPlagueTex(tex)) paintStarPlagueArt(g, tex, s);
+  else if (isIceClusterTex(tex)) paintIceClusterArt(g, tex, s);
+  else paintStatus(g, tex);
 }
 
 function buildAtlas(): Record<FxTex, Texture> {
@@ -367,13 +375,13 @@ export class FxSystem {
 
   // ---- 组合表现 ----
 
-  explosion(x: number, y: number, r: number, color: number, hot = 0xfff0c8): void {
+  explosion(x: number, y: number, r: number, color: number, hot = 0xfff0c8, light = 1): void {
     this.scorch(x, y, r * 0.8);
-    this.emit("glow", "under", x, y, { w0: r * 4.2, w1: r * 2, color, alpha: 0.5, life: 0.34 });
-    this.emit("core", "over", x, y, { w0: r * 1.1, w1: r * 0.2, color: 0xffffff, life: 0.09 });
-    this.emit("glow", "over", x, y, { w0: r * 2.6, w1: r * 1.2, color: hot, life: 0.2 });
-    this.ring(x, y, color, r * 0.3, r * 1.12, 0.32, 1, true);
-    this.ring(x, y, hot, r * 0.2, r * 0.8, 0.22, 0.7);
+    this.emit("glow", "under", x, y, { w0: r * 4.2, w1: r * 2, color, alpha: 0.5 * light, life: 0.34 });
+    this.emit("core", "over", x, y, { w0: r * 1.1, w1: r * 0.2, color: 0xffffff, alpha: light, life: 0.09 });
+    this.emit("glow", "over", x, y, { w0: r * 2.6, w1: r * 1.2, color: hot, alpha: light, life: 0.2 });
+    this.ring(x, y, color, r * 0.3, r * 1.12, 0.32, 0.4 + light * 0.6, true);
+    this.ring(x, y, hot, r * 0.2, r * 0.8, 0.22, 0.7 * light);
     this.smoke(x, y, 0x2a2c38, 5, r * 0.8, 0.6, 1);
     this.sparks(x, y, hot, 10, r * 6);
     this.shards(x, y, color, 6, r * 4, 8);

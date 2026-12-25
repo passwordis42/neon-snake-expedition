@@ -1,33 +1,61 @@
+import { fireStorm } from "./stormDragon";
+import { iceBeams } from "./iceCluster";
+export { scatterCluster } from "./iceCluster";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 import { feelOf } from "../config/juice";
 import { dist, TAU } from "../gameplay/math";
+import { collectSpore, lightRails, novaSatellite } from "./starPlague";
 import type { Enemy, Game, Seg } from "./Game";
 
 /** 两种毒环共享侵蚀。只有超级武器感染的目标能在死亡时留下毒雾。 */
 export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "shockwave" | "plague", knock: number): void {
+  const zones = g.zones;
   const superRing = src === "plague";
   const trait = superRing ? s.superTrait : undefined;
   g.shockwaveFx(s.x, s.y, radius, feelOf("plague"), true);
-  for (let i = 0; i < (superRing ? 12 : 6); i++) {
-    const a = TAU * i / (superRing ? 12 : 6);
-    g.fxs.emit("bubble", "over", s.x, s.y, {
-      vx: Math.cos(a) * radius * 2, vy: Math.sin(a) * radius * 2,
-      w0: 9, w1: superRing ? 30 : 15, life: 0.48, color: 0xb6ff62,
+  const still = g.settings.reduceMotion;
+  const n = Math.round((superRing ? 12 : 6) * g.fxs.density);
+  const color = trait === "plague_shield" ? 0x56edff : trait === "plague_charge" ? 0xffd163
+    : trait === "plague_stack" ? 0xe79aff : trait === "plague_slow" ? 0x5dff94 : 0xb6ff62;
+  for (let i = 0; i < n; i++) {
+    const a = TAU * i / n;
+    const dx = Math.cos(a) * radius, dy = Math.sin(a) * radius;
+    g.fxs.emit(trait === "plague_slow" ? "sporeWeb" : trait ? "sporeCell" : "bubble", "over",
+      s.x + (still ? dx*0.77 : 0), s.y + (still ? dy*0.77 : 0), {
+      vx: still ? 0 : dx*2, vy: still ? 0 : dy*2, rot: a + Math.PI/2, vr: still ? 0 : 2,
+      w0: still ? 22 : 9, w1: superRing ? 30 : 15, life: 0.48, color,
     });
+    // 紫绿双孢子一前一后射出，即使首轮清场也能看出是二次感染。
+    if (trait === "plague_stack") {
+      g.fxs.emit("sporeCell", "over", s.x + (still ? dx*0.64 : 0), s.y + (still ? dy*0.64 : 0), {
+        vx: still ? 0 : dx*1.82, vy: still ? 0 : dy*1.82, rot: a, vr: still ? 0 : -2,
+        w0: 13, w1: 19, life: 0.49, delay: still ? 0 : 0.07, color: 0xb6ff62,
+      });
+    }
   }
   let hits = 0;
+  let doubled = false;
   for (const e of g.enemies) {
     if (e.dead || dist(e.x, e.y, s.x, s.y) > radius + e.r) continue;
     hits++;
+    if (superRing) collectSpore(g, s, e, hits);
     if (superRing || e.infection?.src !== "plague") {
       const reinfected = trait === "plague_stack" && e.infection && e.infection.t > 0;
+      e.plagueStack = trait === "plague_stack" ? (reinfected ? 2 : 1) : undefined;
+      if (reinfected) doubled = true;
       e.infection = { src, t: 3, dps: dmg * (reinfected ? 1 : superRing ? 0.5 : 0.22) };
     }
-    g.hurtEnemy(e, dmg, { src, fromX: s.x, fromY: s.y, slow: trait === "plague_slow" ? 2 : 0 });
+    g.hurtEnemy(e, dmg, { src, fromX: s.x, fromY: s.y, slow: trait === "plague_slow" && !e.boss ? 2 : 0 });
+    if (zones !== g.zones) return; // 击杀首领后已换场，旧场的毒雾不可带入新场。
+    // 本次施加菌丝以后才放大毒伤，Boss 不受行动限制也能获得易伤。
+    if (trait === "plague_slow" && !e.dead) e.plagueSlowT = 2;
     g.knockEnemy(e, Math.atan2(e.y - s.y, e.x - s.x), knock);
   }
+  if (doubled) g.fxs.emit("ring", "under", s.x, s.y, {
+    w0: still ? radius*1.6 : 18, w1: radius*1.9, color, life: 0.5, delay: 0.11, alpha: 0.72,
+  });
   if (trait === "plague_cloud") {
-    g.zones.push({ kind: "plague", x: s.x, y: s.y, t: 2, r: radius * 0.55, dps: dmg * 0.35, color: "#b6ff62" });
+    g.zones.push({ kind: "plague", superTrait: trait, x: s.x, y: s.y, t: 2, r: radius * 0.55, dps: dmg * 0.35, color: "#b6ff62" });
   }
   if (g.run && trait === "plague_charge" && hits >= 3) {
     g.run.ult = Math.min(100, g.run.ult + 6);
@@ -41,71 +69,31 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
   }
 }
 
-/** 所有子弹药都是延时爆点，不会再次生成子弹药。 */
-export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: number, reach = 1, trait?: string): void {
-  const scatter = (count: number, distance: number, delay: number, offset = 0) => {
-    for (let i = 0; i < count; i++) {
-      const a = aim + offset + (i / count) * TAU;
-      const dx = Math.cos(a) * distance * reach;
-      const dy = Math.sin(a) * distance * reach;
-      const t = delay + i * 0.035;
-      g.fxs.emit("star", "over", x, y, { vx: dx / t, vy: dy / t, w0: 15, w1: 30, vr: 8, color: 0xffdb52, life: t });
-      g.zones.push({ x: x + dx, y: y + dy, r: 64 * reach, t, dps: 0, blast: dmg * 0.42, color: "#ffe14a", kind: "cluster" });
-    }
-  };
-  scatter(trait === "cluster_swarm" ? 8 : 5, 84, 0.19);
-  if (trait === "cluster_outer") scatter(5, 165, 0.48, Math.PI / 5);
-  if (trait === "cluster_echo") {
-    g.zones.push({ x, y, r: 110 * reach, t: 0.45, dps: 0, blast: dmg * 0.8, color: "#ffe14a", kind: "cluster" });
-  }
-}
-
-function iceBeams(g: Game, s: Seg, target: Enemy, range: number, dmg: number, reach: number) {
-  const { x, y, aim, superTrait: trait } = s;
-  const sides = trait === "zero_prism" ? 2 : 1;
-  for (let side = -sides; side <= sides; side++) {
-    const a = aim + side * 0.24;
-    g.beam(x, y, a, range, 20 * reach, dmg, trait === "zero_deep" ? 2.4 : 1.5, { src: "zero" });
-    for (let r = 65; r < range; r += 96) {
-      g.fxs.emit("crystal", "over", x + Math.cos(a) * r, y + Math.sin(a) * r,
-        { w0: 30, w1: 4, rot: a, vr: side * 3, life: 0.43, color: 0x79ecff });
-    }
-  }
-  if (trait === "zero_cross") {
-    const a = aim + Math.PI / 2;
-    g.beam(target.x - Math.cos(a) * range / 2, target.y - Math.sin(a) * range / 2,
-      a, range, 16 * reach, dmg * 0.6, 1.5, { src: "zero" });
-  } else if (trait === "zero_shards") {
-    for (let i = 0; i < 8; i++) {
-      const a = aim + TAU * i / 8;
-      // 从目标外沿向外发射，避免八枚碎片同时命中爆心。
-      g.spawnBullet(target.x + Math.cos(a) * (target.r + 8), target.y + Math.sin(a) * (target.r + 8), a, {
-        src: "zero", spd: 510, dmg: dmg * 0.3, r: 6, color: "#84eeff", alpha: 1, life: 0.46 * reach, freeze: 0.6,
-      });
-    }
-  } else if (trait === "zero_guard") {
-    const r = 150 * reach;
-    g.fxs.ring(x, y, 0x89eeff, 12, r, 0.32);
-    g.bullets = g.bullets.filter(b => !b.enemy || dist(b.x, b.y, x, y) > r);
-  }
-}
-
 function starBeam(g: Game, s: Seg, target: Enemy, range: number, dmg: number, reach: number) {
   const { x, y, aim, superTrait: trait } = s;
+  const zones = g.zones;
   g.fxs.ring(target.x, target.y, 0xff82ed, 120 * reach, 12, 0.24);
   for (const sign of [-1, 1]) {
     const dx = x - Math.sin(aim) * sign * 32;
     const dy = y + Math.cos(aim) * sign * 32;
-    if (trait === "star_parallel") g.beam(dx, dy, aim, range, 12 * reach, dmg * 0.35, 0, { src: "starbreaker" });
-    else g.fxs.beam(dx, dy, aim, range, 5, 0xbf71ff, 0.34);
+    if (trait === "star_parallel") {
+      g.beam(dx, dy, aim, range, 12 * reach, dmg * 0.35, 0, { src: "starbreaker" });
+      if (zones !== g.zones) return;
+      lightRails(g, dx, dy, aim, range);
+    } else g.fxs.beam(dx, dy, aim, range, 5, 0xbf71ff, 0.34);
   }
   g.beam(x, y, aim, range, 27 * reach, dmg, 0, { src: "starbreaker" });
+  if (zones !== g.zones) return;
   g.explode(target.x, target.y, 118 * reach, dmg * 0.35, "starbreaker");
+  if (zones !== g.zones) return;
   if (trait === "star_remnant") {
     g.zones.push({ kind: "starbreaker", x: target.x, y: target.y, r: 118 * reach, t: 2, dps: dmg * 0.35, color: "#e89dff" });
   } else if (trait === "star_pull") {
     const radius = 260 * reach;
-    g.fxs.ring(target.x, target.y, 0xc878ff, radius, 10, 0.45);
+    if (!g.settings.reduceMotion) g.fxs.ring(target.x, target.y, 0xc878ff, radius, 10, 0.4);
+    // 固定在首次命中位置，主目标死亡或移动不影响这次坍缩。
+    g.zones.push({ kind: "starbreaker", superTrait: trait, x: target.x, y: target.y, r: 128 * reach,
+      t: 0.4, dps: 0, blast: dmg * 0.6, color: "#c878ff" });
     for (const e of g.enemies) {
       const d = dist(e.x, e.y, target.x, target.y);
       if (e.dead || e.boss || d > radius) continue;
@@ -113,9 +101,13 @@ function starBeam(g: Game, s: Seg, target: Enemy, range: number, dmg: number, re
       e.kx = e.ky = 0;
       if (d > 0) g.knockEnemy(e, Math.atan2(target.y - e.y, target.x - e.x), Math.min(900, d * 7));
     }
-  } else if (trait === "star_mark" && !target.dead) {
-    target.vulnT = Math.max(1.5, target.vulnT);
+  } else if (trait === "star_mark") {
+    if (!target.dead) target.starMarkT = 1.5;
     g.fxs.ring(target.x, target.y, 0xff5da2, 70, target.r, 0.4);
+    g.fxs.emit("novaLock", "over", target.x, target.y, {
+      w0: target.r * 2.7 + (g.settings.reduceMotion ? 30 : 100), w1: target.r * 2.7 + 29,
+      color: 0xff67b4, life: 0.36, delay: target.dead ? 0.1 : 0,
+    });
   } else if (trait === "star_satellite") {
     const exclude = new Set([target.id]);
     for (let i = 0; i < 2; i++) {
@@ -123,7 +115,9 @@ function starBeam(g: Game, s: Seg, target: Enemy, range: number, dmg: number, re
       if (!other) break;
       exclude.add(other.id);
       g.fxs.bolt(target.x, target.y, other.x, other.y, 0xff82ed, 3);
+      novaSatellite(g, target.x, target.y, other, reach);
       g.explode(other.x, other.y, 86 * reach, dmg * 0.4, "starbreaker");
+      if (zones !== g.zones) return;
     }
   }
 }
@@ -135,14 +129,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy, range: n
   const shot = { src: id, dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait };
   switch (id) {
     case "stormgun":
-      for (const side of trait === "storm_triple" ? [-1, 0, 1] : [-1, 1]) {
-        const dx = -Math.sin(aim) * side * 7;
-        const dy = Math.cos(aim) * side * 7;
-        g.spawnBullet(x + dx, y + dy, aim, {
-          ...shot, spd: 800, r: 6, life: range / 800, pierce: 1, arc: trait === "storm_chain" ? 4 : 2,
-          bounce: trait === "storm_bounce" ? 1 : 0, split: trait === "storm_split" ? 2 : 0,
-        });
-      }
+      fireStorm(g, s, range, dmg);
       return true;
     case "dragon": {
       const fireball = {
@@ -163,15 +150,19 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy, range: n
       const twin = trait === "cluster_twin";
       for (const angle of twin ? [-0.72, 0.72] : [0]) {
         g.spawnBullet(x, y, aim + angle, {
-          ...shot, spd: 375, life: Math.max(2.6, range / 375 + 0.5), r: 12, homing: true, aoe: 110 * reach,
+          ...shot, color: angle < 0 ? "#54eefe" : shot.color, spd: 375, life: Math.max(2.6, range / 375 + 0.5), r: 12, homing: true, aoe: 110 * reach,
           dmg: twin ? dmg * 0.7 : dmg, burn: trait === "cluster_fire" ? 3 : 0,
         });
       }
       return true;
     }
     case "thousand": {
-      const n = trait === "blade_extra" ? 8 : 6;
-      g.fxs.ring(x, y, 0xd483ff, 24, range, 0.35);
+      // 八方刃阵扩展的是护身阵，折返攻击始终发出六片飞刃。
+      const n = 6;
+      const tone = trait === "blade_frost" ? 0x70ebff : trait === "blade_arc" ? 0x85adff : 0xd483ff;
+      if (trait === "blade_vortex") {
+        g.fxs.emit("wbRotor", "under", x, y, { w0: 30, w1: 165, vr: g.settings.reduceMotion ? 0 : 4, life: 0.4, color: tone });
+      } else g.fxs.ring(x, y, tone, 24, range, 0.35, trait ? 0.52 : 1);
       for (let i = 0; i < n; i++) {
         g.spawnBullet(x, y, aim + (i / n) * TAU, {
           ...shot, spd: 460, r: 16, life: Math.max(2.6, range / 200 + 1), pierce: 99, boomer: true, out: range, trav: 0, returnSegId: s.id,

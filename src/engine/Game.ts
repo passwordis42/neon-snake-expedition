@@ -81,6 +81,10 @@ import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
 import { fireSuper, scatterCluster, toxicRing } from "./superWeapons";
+import { onIceDeath, guideCluster, drawIceCluster, drawClusterShot, type ClusterFx } from "./iceCluster";
+import { drawStarPlague } from "./starPlague";
+import { drawWingBlade, drawWingBladeShot, tickCarrierGuard } from "./wingBlade";
+import { coolBarrels, drawStormDragonShot, drawStormDragon, drawLavaBed, dragonImpact, stormImpact, stormJump } from "./stormDragon";
 import { drawCoil } from "./coilView";
 import { DashWake } from "./dashView";
 import { bossExtra, drawFoeTells, separateFoes, updateFoe, updateStrikes, type FoeMind, type Spiral, type Strike } from "./foes";
@@ -383,8 +387,12 @@ export interface Seg {
   weaponLv: number;
   mods?: WeaponMods;
   superTrait?: string;
+  guardT?: number;
+  barrelHeat?: number;
+  barrelGrace?: number;
   twin?: boolean;
   bladeClockT?: number;
+  bladePose?: { x: number; y: number; ang: number }[];
   cd: number;
   overclock: number;
   x: number;
@@ -411,6 +419,11 @@ export interface Seg {
 }
 
 export interface Enemy {
+  iceBurst?: { damage: number; left: number };
+  brandT?: number;
+  starMarkT?: number;
+  plagueSlowT?: number;
+  plagueStack?: 1 | 2;
   id: number;
   type: string;
   x: number;
@@ -501,6 +514,7 @@ export interface Enemy {
 }
 
 interface HitOpts {
+  iceBurst?: number;
   slow?: number;
   freeze?: number;
   syn?: ReturnType<typeof computeSynergy>;
@@ -587,6 +601,8 @@ interface Hazard {
 }
 
 interface Zone {
+  clusterFx?: ClusterFx;
+  superTrait?: string;
   blast?: number;
   x: number;
   y: number;
@@ -723,6 +739,11 @@ function nextPaint(): Promise<void> {
 }
 
 const $ = (id: string) => document.getElementById(id)!;
+
+// 圆形范围与直接碰撞使用相同的多节敌人轮廓。一次攻击对同一个敌人只结算一次。
+function touchesEnemy(e: Enemy, x: number, y: number, r: number): boolean {
+  return circlesHit(x, y, r, e.x, e.y, e.r) || !!e.segs?.some(p => circlesHit(x, y, r, p.x, p.y, e.r * 0.8));
+}
 
 export class Game {
   app = new Application();
@@ -1540,7 +1561,9 @@ export class Game {
     this.updateTerrain(dt);
     this.updateGizmos(dt);
     this.updateSupport(dt);
+    this.tickWeaponTraits(dt);
     if (!weaponsSilent(this)) this.updateWeapons(dt);
+    else for (const seg of R.segs) if (seg.bladePose) delete seg.bladePose;
     this.updateBullets(dt);
     // 瞬移之后不沿起点与出口之间的连线造成撞击。
     if (dashing) {
@@ -1695,6 +1718,14 @@ export class Game {
     }
   }
 
+  // 近防雷达与散热按战斗时间运转，独立于索敌、武器攻速和盘踞停火。
+  tickWeaponTraits(dt: number): void {
+    for (const s of this.run!.segs) {
+      if (s.weaponId === "carrier") tickCarrierGuard(this, s, dt);
+      if (s.weaponId === "stormgun" && s.superTrait === "storm_triple") coolBarrels(s, dt);
+    }
+  }
+
   updateWeapons(dt: number): void {
     const R = this.run!;
     if (R.segs.some(s => s.weaponId && !s.paralyzed)) this.fireSubguns(dt);
@@ -1764,16 +1795,17 @@ export class Game {
   tickBlades(s: Seg, index: number, dmgMul: number, speed = relayRate(this.run!.segs, index) / weaponTuning(s).cd): void {
     const br = weaponTuning(s);
     const copies = s.twin ? 2 : 1;
-    const n = copies * bladeCount(s.weaponId || "blade", Math.min(s.weaponLv, FUSION_LEVEL), br.blades);
+    const expanded = s.weaponId === "thousand" && s.superTrait === "blade_extra";
+    const n = expanded ? 8 : copies * bladeCount(s.weaponId || "blade", Math.min(s.weaponLv, FUSION_LEVEL), br.blades);
     const def = WEAPONS[s.weaponId!];
-    const rad = (def.orbitRadius ?? def.range) * br.rangeMul * this.globalRange();
+    const rad = (expanded ? 168 : def.orbitRadius ?? def.range) * br.rangeMul * this.globalRange();
     const dmg = weaponDamage(s.weaponId!, s.weaponLv) * protocolDmgMul(this.dmgMul(), this.protocolMods()) * dmgMul * br.dmg;
     const time = s.bladeClockT ?? this.time;
     const blades = bladeArray({ x: s.x, y: s.y, time, count: n, radius: rad });
     if (s.weaponId === "blade" && s.mods?.variant) {
       blades.push(...bladeArray({ x: s.x, y: s.y, time: -time, count: copies * (s.mods.variant - 2) * 2, radius: rad * 0.55 }));
     }
-    (s as Seg & { bladePose?: typeof blades }).bladePose = blades;
+    s.bladePose = blades;
     for (const [i, blade] of blades.entries()) {
       for (const e of this.enemies) {
         if (e.dead || (e.armT || 0) > 0) continue;
@@ -1975,7 +2007,7 @@ export class Game {
     else this.fxs.sparks(x, y, feel.color, 14, r * 5);
   }
 
-  chain(src: Enemy, n: number, dmg: number, weapon = "tesla"): void {
+  chain(src: Enemy, n: number, dmg: number, weapon = "tesla", trait?: string): void {
     const arc = chipPower(this.run, "arc_core");
     n += arc;
     dmg *= 1 + arc * BUILD.jumpDamage / 100;
@@ -1994,7 +2026,11 @@ export class Game {
       }
       if (!best) break;
       used.add(best.id);
-      this.fxs.bolt(cur.x, cur.y, best.x, best.y, feelOf(weapon).color, 2.6);
+      if (trait === "storm_chain") stormJump(this, cur, best);
+      else if (weapon === "stormgun" && trait) {
+        const tint = trait === "storm_burst" ? 0xffaa42 : trait === "storm_split" ? 0xe989ff : trait === "storm_bounce" ? 0x48ffb2 : 0x83edff;
+        this.fxs.bolt(cur.x, cur.y, best.x, best.y, tint, 1.65, 0.13);
+      } else this.fxs.bolt(cur.x, cur.y, best.x, best.y, feelOf(weapon).color, 2.6);
       this.hurtEnemy(best, dmg, { src: weapon, fromX: cur.x, fromY: cur.y });
       cur = best;
     }
@@ -2010,17 +2046,24 @@ export class Game {
   }
 
   /** 在弹体命中敌人、首领部件或墙时复用同一套爆炸效果。 */
-  detonateShot(b: Bullet): void {
+  detonateShot(b: Bullet, hitId?: number): void {
     const zones = this.zones;
     this.explode(b.x, b.y, b.aoe!, b.dmg, b.src);
     if (this.zones !== zones) return; // 首领死亡已经换场
     if (b.burn) {
+      const radius = b.aoe! * (1 + chipPower(this.run, "blast_core") * BUILD.blastRadius / 100);
       for (const e of this.enemies) {
-        if (dist(e.x, e.y, b.x, b.y) < b.aoe! + e.r) this.ignite(e, b.burn, b.dmg * 0.25, b.src);
+        if (e.dead || !touchesEnemy(e, b.x, b.y, radius)) continue;
+        this.ignite(e, b.burn, b.dmg * 0.25, b.src);
+        if (b.superTrait === "dragon_burn") {
+          if ((e.brandT ?? 0) <= 2.85) this.fxs.emit("drakeBrand","body",e.x,e.y,{w0:16,w1:40,life:0.28,color:0xff9a42});
+          e.brandT = b.burn;
+        }
       }
     }
-    if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / 110, b.superTrait);
-    if (b.flame) this.zones.push({ x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon" });
+    if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / 110, b.superTrait, hitId);
+    if (b.flame && b.superTrait) dragonImpact(this, b);
+    if (b.flame) this.zones.push({ superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon" });
   }
 
   spawnBullet(
@@ -2165,22 +2208,24 @@ export class Game {
         }
         for (const e of this.enemies) {
           if (e.dead || b.hit.has(e.id)) continue;
-          if (circlesHit(b.x, b.y, b.r, e.x, e.y, e.r) || e.segs?.some((sg) => circlesHit(b.x, b.y, b.r, sg.x, sg.y, e.r * 0.8))) {
+          if (touchesEnemy(e, b.x, b.y, b.r)) {
             if (b.aoe) {
-              this.detonateShot(b);
+              this.detonateShot(b, e.id);
               dead = true;
               break;
             }
             this.hurtEnemy(e, b.dmg, { slow: b.slow, freeze: b.freeze, src: b.src, critRate: b.critRate, critDmg: b.critDmg, fromX: b.x, fromY: b.y, ang: b.boomer || b.orb ? undefined : Math.atan2(b.vy, b.vx), flame: b.flame });
             if (b.arc) {
-              this.chain(e, b.arc, b.dmg * (b.src === "stormgun" ? 0.65 : 0.45), b.src);
+              if (b.superTrait === "storm_chain") stormImpact(this, b);
+              this.chain(e, b.arc, b.dmg * (b.src === "stormgun" ? 0.65 : 0.45), b.src, b.superTrait);
               b.arc = 0;
             }
             this.tryStormBurst(b);
             if (b.burn) this.ignite(e, b.burn, b.dmg * 0.25, b.src);
             if (b.split) {
+              if (b.superTrait === "storm_split") stormImpact(this, b);
               for (let k = 0; k < b.split; k++) {
-                this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - (b.split - 1) / 2) * 0.4, { spd: 420, dmg: b.dmg * 0.45, r: 3, color: b.color, alpha: 0.8, life: 0.35, src: b.src });
+                this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - (b.split - 1) / 2) * 0.4, { spd: 420, dmg: b.dmg * 0.45, r: 3, color: b.color, alpha: 0.8, life: 0.35, src: b.src, superTrait: b.superTrait });
                 this.bullets[this.bullets.length - 1].hit.add(e.id);
               }
               b.split = 0;
@@ -2195,6 +2240,7 @@ export class Game {
               if (target) {
                 const a = Math.atan2(target.y - b.y, target.x - b.x);
                 const speed = Math.hypot(b.vx, b.vy);
+                if (b.superTrait === "storm_bounce") stormImpact(this, b, target);
                 b.bounce--;
                 b.vx = Math.cos(a) * speed;
                 b.vy = Math.sin(a) * speed;
@@ -2225,10 +2271,11 @@ export class Game {
     }
     // 地雷炸死首领会当场换场并清空区域，这里只遍历进入时的那一份
     const zones = this.zones;
-    for (let i = zones.length - 1; i >= 0; i--) {
+    for (let i = zones.length - 1; i >= 0 && this.zones === zones; i--) {
       const z = zones[i];
+      if (z.clusterFx) guideCluster(z);
       z.t -= dt;
-      if (z.kind === "cluster" || z.kind === "heat_core" || z.kind === "harrier" || z.kind === "carrier") {
+      if ((z.kind === "starbreaker" && z.blast !== undefined) || z.kind === "cluster" || z.kind === "heat_core" || z.kind === "harrier" || z.kind === "carrier") {
         if (z.t <= 0) this.explode(z.x, z.y, z.r, z.blast!, z.kind);
       } else if (z.kind.startsWith("mine:")) {
         const dmg = Number(z.kind.slice(5));
@@ -2251,6 +2298,7 @@ export class Game {
   /** 爆炸弹芯只判定首次碰撞，保留原本的电弧和穿透。 */
   private tryStormBurst(b: Bullet): void {
     if (b.superTrait === "storm_burst" && !b.hit.size && this.runRng() < 0.25) {
+      stormImpact(this, b);
       this.explode(b.x, b.y, 68 * this.globalRange(), b.dmg * 0.8, "stormgun");
     }
   }
@@ -2260,10 +2308,13 @@ export class Game {
     r *= 1 + blast * BUILD.blastRadius / 100;
     dmg *= 1 + blast * BUILD.blastDamage / 100;
     const feel = feelOf(src === "heat_core" ? "flamer" : src);
-    this.fxs.explosion(x, y, r, src ? feel.color : 0xff9a3c, feel.hot);
+    // 多弹同帧引爆时压低白芯亮度，保留弹芯轮廓、锁定框和危险预警。
+    const volley = src === "stormgun" || src === "starbreaker" || src === "cluster" || src === "dragon" || src === "carrier";
+    const color = src === "stormgun" ? 0xff982c : src === "starbreaker" ? 0xc394ff : src ? feel.color : 0xff9a3c;
+    this.fxs.explosion(x, y, r, color, feel.hot, volley ? (this.settings.reduceMotion ? 0.24 : 0.42) : 1);
     this.audio.explode(r);
     this.addShake(3 + r * 0.05);
-    for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, x, y) < r + e.r) this.hurtEnemy(e, dmg, { explosive: true, fromX: x, fromY: y, src });
+    for (const e of this.enemies) if (!e.dead && touchesEnemy(e, x, y, r)) this.hurtEnemy(e, dmg, { explosive: true, fromX: x, fromY: y, src });
     for (const p of this.bossParts) if (!p.dead && !p.broken && p.part !== "wreck" && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg);
     this.blastTerrain(x, y, r, dmg);
   }
@@ -2317,7 +2368,9 @@ export class Game {
     }
     if (e.boss && e.p2 && e.kind === 0 && (e.stunT || 0) > 0) dmg *= BOSS_P2.beetleCoreVuln;
     if (e.boss) dmg *= bossPartVulnMul(!!e.partVuln);
-    if (e.vulnT > 0) dmg *= this.run?.char === "frost" ? SNAKE_R6.frostUltVuln : 1.5;
+    const vulnerability = e.vulnT > 0 ? (this.run?.char === "frost" ? SNAKE_R6.frostUltVuln : 1.5) : 1;
+    dmg *= (e.starMarkT ?? 0) > 0 ? Math.max(1.25, vulnerability) : vulnerability;
+    if ((e.plagueSlowT ?? 0) > 0 && (opt?.src === "poison" || opt?.src === "plague" || (opt?.dot && opt.src === "shockwave"))) dmg *= 1.35;
     dmg *= shockVulnMul(e.shockT);
     dmg *= wetMul((e.wetT || 0) > 0, opt?.src);
     if (e.freezeT > 0 && this.run?.char === "frost") dmg *= SNAKE_R6.frostFreezeVuln;
@@ -2348,6 +2401,7 @@ export class Game {
     if (opt?.slow) e.slowT = Math.max(e.slowT, opt.slow);
     const freeze = Math.max(opt?.freeze || 0, cryo && opt?.src === "frost" ? 0.3 : 0) * (1 + cryo * BUILD.freeze / 100);
     if (freeze > 0) e.freezeT = Math.max(e.freezeT, e.boss ? freeze * 0.3 : freeze);
+    if (freeze > 0 && opt?.iceBurst && !e.boss) e.iceBurst = { damage: opt.iceBurst, left: freeze };
     if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2, opt?.src);
     if (e.boss) this.maybeEnterBossP2(e);
     if (this.run) this.run.dmgAcc += dmg;
@@ -2425,6 +2479,7 @@ export class Game {
   killEnemy(e: Enemy): void {
     if (e.dead) return;
     e.dead = true;
+    if (e.iceBurst) onIceDeath(this, e);
     if (e.infection?.src === "plague") {
       this.fxs.ring(e.x, e.y, 0xb6ff62, 12, 85, 0.42);
       this.fxs.smoke(e.x, e.y, 0x86d63a, 4, 54, 0.48, 1.4);
@@ -2619,8 +2674,13 @@ export class Game {
       if (e.dead) continue;
       e.flash -= dt;
       e.slowT -= dt;
+      if (e.slowT <= 0 && e.slowMul !== undefined) delete e.slowMul;
       if (e.freezeT > 0 && e.freezeT <= dt) shatterIce(this, e);
       e.freezeT -= dt;
+      if (e.iceBurst && (e.iceBurst.left -= dt) <= 0) delete e.iceBurst;
+      if (e.brandT) e.brandT = Math.max(0, e.brandT - dt);
+      if (e.starMarkT) e.starMarkT = Math.max(0, e.starMarkT - dt);
+      if (e.plagueSlowT) e.plagueSlowT = Math.max(0, e.plagueSlowT - dt);
       if (e.fireTouchT) e.fireTouchT = Math.max(0, e.fireTouchT - dt);
       e.vulnT -= dt;
       e.shockT -= dt;
@@ -2628,7 +2688,7 @@ export class Game {
         const poison = e.infection;
         this.hurtEnemy(e, poison.dps * Math.min(poison.t, dt), { src: poison.src, dot: true });
         poison.t -= dt;
-        if (poison.t <= 0) e.infection = undefined;
+        if (poison.t <= 0) { e.infection = undefined; e.plagueStack = undefined; }
         if (e.dead) continue;
       }
       if (e.poisonT > 0) {
@@ -2654,7 +2714,7 @@ export class Game {
       const { ux, uy, d } = at;
       e.ang = Math.atan2(uy, ux);
       const baseSpd = ENEMY[e.type]?.spd || e.spd;
-      const slowMul = e.slowT > 0 ? ((e as Enemy & { slowMul?: number }).slowMul || 0.55) : 1;
+      const slowMul = !e.boss && (e.plagueSlowT ?? 0) > 0 ? 0.55 : e.slowT > 0 ? (e.slowMul ?? 0.55) : 1;
       const frenzyMul = e.mutators?.includes("overdrive_frenzy") ? overdriveSpdMul(e.hp, e.maxHp) : 1;
       if ((e.armT || 0) > 0) {
         e.armT = (e.armT || 0) - dt;
@@ -3900,6 +3960,9 @@ export class Game {
     this.resetTrail();
     this.enemies = [];
     this.bullets = [];
+    this.zones = [];
+    this.bossParts = [];
+    this.fxs.clear();
     this.strikes = [];
     this.spirals = [];
     this.portals = [];
@@ -3934,6 +3997,9 @@ export class Game {
     this.pocket = null;
     this.enemies = [];
     this.bullets = [];
+    this.zones = [];
+    this.bossParts = [];
+    this.fxs.clear();
     this.strikes = [];
     this.spirals = [];
     this.resetTrail();
@@ -4422,6 +4488,11 @@ export class Game {
 
   startWave(): void {
     if (!this.run) return;
+    for (const s of this.run.segs) {
+      delete s.barrelHeat;
+      delete s.barrelGrace;
+      delete s.guardT;
+    }
     this.savePoint("wave");
     this.terrainView.finish();
     const w = this.run.wave;
@@ -5655,6 +5726,9 @@ export class Game {
         s.weaponId = null;
         s.twin = false;
         delete s.superTrait;
+        delete s.barrelHeat;
+        delete s.barrelGrace;
+        delete s.guardT;
         s.weaponLv = 1;
         s.branch3 = s.branch5 = undefined;
         s.mods = undefined;
@@ -5815,7 +5889,8 @@ export class Game {
       }
     }
     for (const z of this.zones) {
-      if (z.kind.startsWith("mine:")) continue;
+      if (z.kind.startsWith("mine:") || z.clusterFx || z.kind === "starbreaker" || z.superTrait === "plague_cloud") continue;
+      if (z.kind === "dragon" && z.superTrait) { drawLavaBed(this, z); continue; }
       if (z.kind === "harrier" || z.kind === "carrier") {
         drawAirStrike(this, z);
         continue;
@@ -5837,6 +5912,9 @@ export class Game {
       this.fx.rect(a.x - 14, a.y - 18, 28, 36).stroke({ width: 2, color: 0xff9f1c });
     }
     for (const e of this.enemies) {
+      if (!e.dead && (e.brandT ?? 0) > 0 && e.poisonT > 0) {
+        this.fxs.draw("drakeBrand","body",e.x+e.r*0.68,e.y-e.r*0.68,0,21,23,0xffb851,Math.min(1, e.brandT! * 4));
+      }
       if (e.type === "charger") {
         this.fx.moveTo(e.x, e.y).lineTo(e.x + Math.cos(Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x)) * 70, e.y + Math.sin(Math.atan2((this.run?.segs[0].y || e.y) - e.y, (this.run?.segs[0].x || e.x) - e.x)) * 70).stroke({ width: 2, color: 0xff3355, alpha: 0.5 });
       }
@@ -5866,6 +5944,10 @@ export class Game {
         this.drawBossWarn(e);
       }
     }
+    drawIceCluster(this);
+    drawStarPlague(this);
+    drawWingBlade(this);
+    drawStormDragon(this);
     drawFoeTells(this);
     for (const b of this.bullets) if (!b.enemy) this.drawBullet(b);
     for (const l of this.healLinks) this.fx.moveTo(l.x1, l.y1).lineTo(l.x2, l.y2).stroke({ width: 2, color: 0x7dff9a, alpha: 0.7 });
@@ -5934,6 +6016,11 @@ export class Game {
   }
 
   drawBullet(b: Bullet): void {
+    if (b.superTrait) {
+      if ((b.src === "cluster" || b.src === "zero") && drawClusterShot(this, b)) return;
+      if ((b.src === "carrier" || b.src === "thousand") && drawWingBladeShot(this, b)) return;
+      if ((b.src === "stormgun" || b.src === "dragon") && drawStormDragonShot(this, b)) return;
+    }
     const ang = Math.atan2(b.vy, b.vx);
     const sp = Math.hypot(b.vx, b.vy);
     const fxs = this.fxs;
@@ -6173,15 +6260,15 @@ export class Game {
       this.bullets.forEach((b, i) => {
         if (b.enemy) return;
         const ang = Math.atan2(b.vy, b.vx);
-        if (b.homing && this.registry.hasFile("projectiles/proj_missile")) put("pb" + i, "projectiles/proj_missile", b.x, b.y, ang, b.src === "cluster" ? 46 : 28, 1, true);
+        if (b.homing && b.src !== "dragon" && this.registry.hasFile("projectiles/proj_missile")) put("pb" + i, "projectiles/proj_missile", b.x, b.y, ang, b.src === "cluster" ? 46 : 28, 1, true);
         else if (b.orb && this.registry.hasFile("projectiles/proj_plasma")) {
           const pulse = 0.75 + 0.25 * Math.sin(this.time * 10);
           put("pb" + i, "projectiles/proj_plasma", b.x, b.y, this.time * 2, 36 * pulse, pulse, true);
-        } else if (b.boomer && this.registry.hasFile("projectiles/proj_blade")) put("pb" + i, "projectiles/proj_blade", b.x, b.y, this.time * 14, b.src === "thousand" ? 40 : 26, 1, true);
+        } else if (b.boomer && this.registry.hasFile("projectiles/proj_blade")) put("pb" + i, "projectiles/proj_blade", b.x, b.y, this.settings.reduceMotion ? ang : this.time * 14, b.src === "thousand" ? 40 : 26, 1, true);
       });
       for (const s of this.run.segs) {
-        if ((s.weaponId === "blade" || s.weaponId === "thousand") && this.registry.hasFile("projectiles/proj_blade")) {
-          const pose = (s as Seg & { bladePose?: { x: number; y: number; ang: number }[] }).bladePose || [];
+        if (!s.paralyzed && (s.weaponId === "blade" || s.weaponId === "thousand") && this.registry.hasFile("projectiles/proj_blade")) {
+          const pose = s.bladePose || [];
           pose.forEach((b, i) => put("bl" + s.id + "_" + i, "projectiles/proj_blade", b.x, b.y, b.ang, s.weaponId === "thousand" ? 38 : 22, 0.95, true));
         }
       }
