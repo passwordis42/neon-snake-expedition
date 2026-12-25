@@ -37,9 +37,9 @@ export const BOSSES = [
 ] as const;
 
 export const POCKETS = {
-  treasure: { name: "黄金宝库", color: "#ffd24a", reward: "金币与经验箱", danger: "精英守卫", dur: 25 },
+  treasure: { name: "黄金宝库", color: "#ffd24a", reward: "金币与武器箱", danger: "精英守卫", dur: 25 },
   trial: { name: "试炼之间", color: "#ff3d8a", reward: "密集经验与精英掉落机会", danger: "疯狂敌潮", dur: 22 },
-  cursed: { name: "诅咒深渊", color: "#9b6bff", reward: "一次升级和可用的终极特性", danger: "深渊首领限时击败", dur: 45 },
+  cursed: { name: "诅咒深渊", color: "#9b6bff", reward: "一次升级和可用的终极特性", danger: "击败深渊首领与守卫", dur: 45 },
   orchard: { name: "生命果园", color: "#7dff9a", reward: "海量苹果", danger: "疾行者群", dur: 20 },
 } as const;
 

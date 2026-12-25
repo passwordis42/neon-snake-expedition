@@ -2,6 +2,7 @@ import { BASE_WEAPON_IDS, EVOS, WEAPONS, type WeaponId } from "../config/weapons
 import { superTraits } from "../gameplay/superTraits";
 import { variantDesc, variantName } from "../gameplay/weaponMods";
 import { svgIcon } from "./icons";
+import { TAIL_IDS, TAILS } from "../gameplay/tail";
 
 export function rangeChoices(id: WeaponId) {
   const base = { id: "", name: "原版", desc: WEAPONS[id].desc };
@@ -28,6 +29,7 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
   </section>
   <div id="rangeField" aria-label="点击战场指定刷怪位置">
     <span class="rg-corner"></span><span class="rg-corner"></span>
+    <button id="rangeTailMode" aria-pressed="false">尾武测试</button>
     <button id="rangeNumbers" aria-pressed="true" title="只影响飘字，伤害统计保持开启">伤害飘字</button>
     <div id="rangeStopped" hidden>已暂停</div>
     <div id="rangeNotice" role="status"></div>
@@ -44,6 +46,16 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
         <label class="rg-trait"><select id="rangeTrait" aria-label="选择特性或变种"></select></label>
       </div>
       <div class="rg-picks" id="rangePicks" aria-label="快速切换特性"></div>
+      <div class="rg-tuning">
+        ${[["Reach","射程"], ["Area","范围"]].map(([id, name]) =>
+          `<label><select id="range${id}" aria-label="${name}加成">${[0, 25, 50, 100].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
+        ).join("")}
+        <label><select id="rangeSpecial" aria-label="专属改装"><option value="0">无专属</option><option value="1">专属 I</option><option value="2">专属 II</option></select></label>
+        <label hidden><select id="rangeTail" aria-label="选择尾武">${TAIL_IDS.map(id => `<option value="${id}">${TAILS[id].name}</option>`).join("")}</select></label>
+        <label hidden><select id="rangeWave" aria-label="甩尾剑气">
+          <option value="0">仅近战</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
+        </select></label>
+      </div>
       <p id="rangeDesc"></p>
     </section>
     <section class="rg-targets">

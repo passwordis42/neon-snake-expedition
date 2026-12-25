@@ -1,4 +1,6 @@
+import { tailRack } from "./tailRack";
 import { CHAPTERS, chapterOf, isBossWave, POCKETS } from "../config/campaign";
+import { POCKET_GOAL, riftAction } from "../gameplay/pocketFlow";
 import type { Game } from "../engine/Game";
 import { openSockets } from "../gameplay/chipKit";
 import { ROUTES, SCHOOL_NAME } from "../config/r4";
@@ -16,7 +18,7 @@ import { triadHint, triadPanel } from "./triads";
 import { workshopHtml } from "./workbench";
 import { SUPPORT, SUPPORT_IDS, supportDescription, unitOffer, type SupportId } from "../gameplay/support";
 
-const titles = { home: "中央补给站", support: "中央补给站", bench: "蛇身编组", fusion: "同协合体", service: "维修与芯片" };
+const titles = { tail: "中央补给站", home: "中央补给站", support: "中央补给站", bench: "蛇身编组", fusion: "同协合体", service: "维修与芯片" };
 export type StationView = keyof typeof titles;
 
 function stationLinks(g: Game): string {
@@ -40,10 +42,11 @@ function stationLinks(g: Game): string {
   </nav>`;
 }
 
-function stockSwitch(aux: boolean, hint: string) {
+function stockSwitch(aux: boolean | "tail", hint: string) {
   return `<div class="stock-switch" role="group" aria-label="货架分类">
     <button data-act="shopShelf" data-arg="home" aria-pressed="${!aux}">主武器</button>
-    <button data-act="shopShelf" data-arg="support" aria-pressed="${aux}">辅助装备</button>
+    <button data-act="shopShelf" data-arg="support" aria-pressed="${aux === true}">辅助装备</button>
+    <button data-act="shopShelf" data-arg="tail" aria-pressed="${aux === "tail"}">蛇尾近战</button>
     <span class="stock-limit">${hint}</span>
   </div>`;
 }
@@ -156,19 +159,19 @@ function fusionHtml(g: Game): string {
 
 export function stationHtml(g: Game, view: StationView): string {
   const r = g.run!;
-  const home = view === "home" || view === "support";
+  const home = view === "home" || view === "support" || view === "tail";
   const destination = r.pendingRift ? POCKETS[r.pendingRift].name : r.route ? ROUTES[r.route].name : CHAPTERS[chapterOf(r.wave)].name;
   const slot = view === "bench" ? r.segs[g.shopSel] : undefined;
   const sale = slot?.weaponId && !slot.trial && g.armoryUsed() > 1 ? `<button class="alt sale-btn" data-act="sell">卖出武器 +${saleRefund(slot.weaponLv)} 金币</button>` : "";
   const quote = shopRerollQuote({ heat: r.heat, paidCount: r.shopRerollN, free: r.shopFreeRefresh, protocol: g.protocolMods() });
   const reroll = shopRerollButtonParts(quote);
-  const body = home ? stationLinks(g) + (view === "support" ? supportStock(g) : stockHtml(g))
+  const body = home ? stationLinks(g) + (view === "tail" ? tailRack(g, stockSwitch("tail", "尾武专位 · 同时装备 1 件")) : view === "support" ? supportStock(g) : stockHtml(g))
     : view === "service" ? serviceHtml(g)
     : view === "fusion" ? fusionHtml(g)
     : workshopHtml(r.segs, g.shopSel, r.chips);
   return `<div class="panel shop-panel ${view === "bench" ? "workbench" : "station-" + view}">
     <div class="shop-title-row">
-      <div><h2>${titles[view]}</h2>${home ? `<span class="next-zone">下一区 · ${destination}${isBossWave(r.wave) ? " · 首领战" : ""}</span>` : ""}</div>
+      <div><h2>${titles[view]}</h2>${home ? `<span class="next-zone">下一区 · ${destination}${r.pendingRift ? " · " + POCKET_GOAL[r.pendingRift] : isBossWave(r.wave) ? " · 首领战" : ""}</span>` : ""}</div>
       <div class="shop-head">
         <span>${svgIcon("gold",16)} 金币 ${r.gold}</span>
         <span class="${g.armoryFull() ? "alert" : ""}">主武器位 ${g.armoryUsed()}/${g.armorySlots()}</span>
@@ -182,7 +185,7 @@ export function stationHtml(g: Game, view: StationView): string {
       ${sale}
       <button class="alt" data-act="undoShop" ${r.shopUndo ? "" : "disabled"}>撤销上一步</button>
       ${home ? `<button class="alt" data-act="leaveShop">返回地图</button>
-        <button class="gold" data-act="nextWave">开始下一波<span class="hotkey-cap inline">Enter</span></button>`
+        <button class="gold" data-act="nextWave">${riftAction(r.pendingRift)}<span class="hotkey-cap inline">Enter</span></button>`
         : `<button class="gold" data-act="closeBench">${view === "bench" ? "完成编组" : "返回补给站"}</button>`}
     </div>
   </div>`;

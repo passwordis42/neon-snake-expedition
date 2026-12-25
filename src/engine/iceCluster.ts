@@ -51,7 +51,7 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
       const a = aim + TAU * i / 8;
       // 从目标外沿向外发射，避免八枚碎片同时命中爆心。
       g.spawnBullet(target.x + Math.cos(a) * (target.r + 8), target.y + Math.sin(a) * (target.r + 8), a, {
-        src: "zero", superTrait: trait, spd: 510, dmg: dmg * 0.3, r: 6, color: "#84eeff", alpha: 1, life: 0.46 * reach, freeze: 0.6,
+        src: "zero", superTrait: trait, spd: 510, dmg: dmg * 0.3, r: 6 * reach, color: "#84eeff", alpha: 1, life: 0.46 * g.globalRange(), freeze: 0.6,
       });
     }
   } else if (trait === "zero_guard") {
@@ -77,7 +77,7 @@ export function onIceDeath(g: Game, e: Enemy): void {
   const fuse = e.iceBurst;
   if (!fuse || fuse.left <= 0 || e.freezeT <= 0 || e.boss || e.part) return;
   delete e.iceBurst;
-  const r = 112 * g.globalRange(), calm = g.settings.reduceMotion;
+  const r = 112 * g.globalArea(), calm = g.settings.reduceMotion;
   g.fxs.emit("crystal", "under", e.x, e.y, { w0: r, w1: r * 2.2, color: ice, life: 0.38 });
   g.fxs.ring(e.x, e.y, 0x61bcff, calm ? r : 16, r, 0.32, 0.85, true);
   if (!calm && g.quality.profile.softGlow) {

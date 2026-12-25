@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("蛇身实际装配 17 把基础武器与 8 把超级武器各自的战场贴图", async ({ page }) => {
+test("蛇身实际装配 20 把基础武器与 9 把超级武器各自的战场贴图", async ({ page }) => {
   const weapons = [
     ...BASE_WEAPON_IDS.map((id) => ({ id, ultimate: false })),
     ...EVOS.map(({ to }) => ({ id: to, ultimate: true })),
@@ -39,11 +39,11 @@ test("蛇身实际装配 17 把基础武器与 8 把超级武器各自的战场�
       return visible && g.registry.hasFile(key) ? id : null;
     });
   }, weapons);
-  expect(drawn).toHaveLength(25);
+  expect(drawn).toHaveLength(29);
   expect(drawn).toEqual(weapons.map(({ id }) => id));
 });
 
-test("经验箱上方提示随拾取消失，减弱动态时静止，重要交互各有标记", async ({ page }) => {
+test("武器箱上方提示随拾取消失，减弱动态时静止，重要交互各有标记", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
@@ -63,6 +63,7 @@ test("经验箱上方提示随拾取消失，减弱动态时静止，重要交�
     }
     g.dropCrate(at.x, at.y);
     const xp = r.xp;
+    const guns = g.armoryUsed();
     const crate = marks().find((m) => m.name === "crate");
     const crateSprite = () => g.actorLayer.children.some((s) =>
       s.visible && "texture" in s && s.texture === g.registry.get("pickups/crate"));
@@ -75,7 +76,7 @@ test("经验箱上方提示随拾取消失，减弱动态时静止，重要交�
     g.updatePickups(1 / 60);
     head.x = oldX;
     const after = marks();
-    const gone = !crateSprite() && r.xp > xp && !r.segs.some((s) => s.weaponId === "shotgun");
+    const gone = !crateSprite() && r.xp === xp && g.armoryUsed() === guns + 1;
 
     // 依次放在同一空位，消除同屏避让与随机地图对单物体测试的影响。
     const labels = () => marks().map((m) => m.name);

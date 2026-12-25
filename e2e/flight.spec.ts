@@ -95,7 +95,8 @@ test("普通战区也跃迁，往返异界不偷走战斗时间，支持跳过�
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.settings.reduceMotion = true;
-    g.exitPocket();
+    g.updatePocket(20);
+    g.updatePocket(5);
     g.flight.step(0.12);
     g.updateWave(7);
   });
@@ -114,8 +115,9 @@ test("诅咒深渊的强化选择在回程后保留，跳过转场不会顺手�
     g.enterPocket("cursed");
     g.flight.skip();
     g.skipBossCutin();
-    g.pocket!.won = true;
-    g.exitPocket();
+    g.killEnemy(g.enemies.find(e => e.boss)!);
+    g.updatePocket(0);
+    g.updatePocket(5);
     return [g.flight.active, g.run!.pendingLv, g.state];
   });
   expect(result).toEqual([true,1,"ui"]);
@@ -154,7 +156,10 @@ test("三种常规战区、四个异界、跨章与无尽的目的地齐全，�
     for(const id of ["treasure","orchard","trial","cursed"] as const) {
       g.enterPocket(id);
       pockets.push([travel(),!!g.repairPad?.bay]);
-      g.exitPocket();
+      // 这里只验场景和维修台还原，单独的奖励测试会实际击杀首领。
+      g.enemies = [];
+      g.updatePocket(45);
+      g.updatePocket(5);
       pockets.push([travel(),g.repairPad===fieldPad]);
     }
     for (const wave of [5,10,15,20,25]) {
@@ -207,7 +212,9 @@ test("七种特殊战场有独立布局，裂隙回程还原主世界碰撞体�
       g.flight.skip();
       maps.push(info());
       if (g.terrain===terrain || g.pickups===pickups || g.hazards.length || g.gizmos.length) throw new Error("沿用了主世界物件");
-      g.exitPocket();
+      g.enemies = [];
+      g.updatePocket(45);
+      g.updatePocket(5);
       g.flight.skip();
       g.updatePickups(0);
       roundtrips.push(g.terrain===terrain && g.pickups===pickups && g.enemies===enemies &&

@@ -1,3 +1,4 @@
+import { fireStriker, isStriker } from "./striker";
 import { feelOf } from "../config/juice";
 import { ARENA } from "../config/movement";
 import { isAirborne, WEAPONS, type AircraftId, type SynergyMods } from "../config/weapons";
@@ -11,6 +12,10 @@ export const ESCORT_ROUND = "#4ffff0";
 export const ESCORT_OFFSET = 27;
 
 const FLIGHT = {
+  swift: { speed: 640, radius: 31, turn: 3 },
+  sawwing: { speed: 535, radius: 20, turn: -4.2 },
+  maul: { speed: 480, radius: 22, turn: 1.7 },
+  valkyrie: { speed: 720, radius: 45, turn: -2.6 },
   kestrel: { speed: 535, radius: 85, turn: 1.85 },
   harrier: { speed: 465, radius: 54, turn: -1.32 },
   kite:    { speed: 495, radius: 113, turn: -1.62 },
@@ -29,9 +34,15 @@ interface Flight {
 
 // 飞行与瞄准由战斗时钟驱动。位置和目标引用都不能写进蛇节存档。
 const flights = new WeakMap<Seg, Flight>();
+const formations = new WeakMap<Seg, Seg[]>();
+const emptyWing: readonly Seg[] = [];
+export function wingmates(s: Seg): readonly Seg[] {
+  return formations.get(s) ?? emptyWing;
+}
 
 export function recallWing(s: Seg): void {
   flights.delete(s);
+  formations.delete(s);
 }
 
 function dockY(g: Game, s: Seg): number {
@@ -48,10 +59,32 @@ export function tickWing(g: Game, s: Seg, dt: number): void {
   if (!isAirborne(id) || s.paralyzed) return recallWing(s);
   if (dt <= 0) return;
 
-  const homeY = dockY(g, s);
+  tickUnit(g,s,id,dt,0);
+  const n = WEAPONS[id].evo ? 0 : Math.min(2,s.mods?.special || 0);
+  if (!n) { formations.delete(s); return; }
+  const mates = formations.get(s) ?? [];
+  const taken = new Set<Enemy>();
+  const leader = flights.get(s)?.target;
+  if (leader) taken.add(leader);
+  for (let i=0;i<n;i++) {
+    // 僚机借用母节数值，但各自保留追击方向、目标和速度，不进入装甲与存档数组。
+    const uid = -(s.id * 3 + i + 1);
+    const mate = mates[i] ??= { ...s, id:uid };
+    Object.assign(mate,s,{ id:uid, twin:false, aim:mate.aim });
+    tickUnit(g,mate,id,dt,i+1,taken);
+    const t = flights.get(mate)?.target;
+    if (t) taken.add(t);
+  }
+  mates.length = n;
+  formations.set(s,mates);
+}
+
+function tickUnit(g:Game,s:Seg,id:AircraftId,dt:number,slot:number,taken?:Set<Enemy>) {
+  const homeY = dockY(g,s) - (slot ? 30 : 0);
+  const homeX = s.x + (slot===1 ? -36 : slot===2 ? 36 : 0);
   let f = flights.get(s);
   if (!f || f.id !== id) {
-    f = { id, x: s.x, y: homeY, vx: 0, vy: 0, angle: 0, target: null };
+    f = { id, x: homeX, y: homeY, vx: 0, vy: 0, angle: 0, target: null };
     flights.set(s, f);
   }
   // 以母节为搜索中心，出击后留一段回差，避免蛇移动时在边缘频繁掉头。
@@ -59,10 +92,18 @@ export function tickWing(g: Game, s: Seg, dt: number): void {
   const old = f.target;
   if (!old || old.dead || !g.enemies.includes(old) || dist(old.x, old.y, s.x, s.y) > scan + 120) {
     f.target = g.nearest(s.x, s.y, scan);
-    if (f.target) f.angle = Math.atan2(f.y - f.target.y, f.x - f.target.x) + (s.id % 2 ? 0.45 : -0.45);
+    if (taken && f.target && taken.has(f.target)) {
+      let best = scan;
+      for (const e of g.enemies) {
+        if (e.dead || taken.has(e) || (e.armT ?? 0) > 0) continue;
+        const d = dist(s.x,s.y,e.x,e.y);
+        if (d < best) { f.target = e; best = d; }
+      }
+    }
+    if (f.target) f.angle = Math.atan2(f.y - f.target.y, f.x - f.target.x) + (s.id % 2 ? 0.45 : -0.45) + slot * TAU/3;
   }
   const target = f.target, profile = FLIGHT[id];
-  let x = s.x, y = homeY;
+  let x = homeX, y = homeY;
   if (target) {
     const radius = profile.radius + target.r * 0.55;
     f.angle += profile.turn * dt * (s.id % 2 ? 1 : -1);
@@ -113,6 +154,14 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
 }
 
 export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, reach: number, syn: SynergyMods): boolean {
+  let fired = fireUnit(g,s,id,range,dmg,reach,syn);
+  for (const mate of wingmates(s)) {
+    if (mate.weaponId === id && fireUnit(g,mate,id,range,dmg*.6,reach,syn)) fired = true;
+  }
+  return fired;
+}
+
+function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, reach: number, syn: SynergyMods): boolean {
   const { x, y } = airPose(g, s);
   const f = flights.get(s);
   // 保留四分之一弹程供移动目标和贯穿弹使用，避免刚离架就从远处结算。
@@ -123,7 +172,17 @@ export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: nu
   if (distance > engage) return false;
   if (id === "kestrel" && wallBetween(g.terrain, x, y, t.x, t.y)) return false;
   const aim = s.aim = Math.atan2(t.y - y, t.x - x);
-  const twin = s.twin && id !== "carrier";
+  const twin = s.twin && !WEAPONS[id].evo;
+  if (isStriker(id)) {
+    const hit = fireStriker(g,s,id,x,y,t,dmg*(twin?2:1),reach);
+    if (hit && f && (id === "swift" || id === "valkyrie")) {
+      // 刀机穿过目标后在另一面重新拉开，保持实际位置连续。
+      f.vx = Math.cos(aim)*780;
+      f.vy = Math.sin(aim)*780;
+      f.angle = aim;
+    }
+    return hit;
+  }
   const forward = Math.min(MOUNTS[id].muzzle * (twin ? 0.7 : 1), distance * 0.5);
   for (const side of twin ? [-10, 10] : [0]) {
     const mx = x + Math.cos(aim) * forward - Math.sin(aim) * side;
@@ -153,7 +212,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
       // 主炮平行贯穿，左右护航炮向目标收束，避免两弹从小型机兵两侧擦过。
       const heading = escort ? Math.atan2(t.y - py, t.x - px) : aim;
       g.spawnBullet(px, py, heading, {
-        spd: 720, dmg: escort ? dmg * 0.65 : dmg, r: carrier ? 8 : 4, color: escort ? ESCORT_ROUND : color,
+        spd: 720, dmg: escort ? dmg * 0.65 : dmg, r: (carrier ? 8 : 4)*reach, color: escort ? ESCORT_ROUND : color,
         superTrait: trait, alpha: 0.95, life: range / 720, src: id,
         pierce: carrier ? 4 : power, linked, arc: linked ? 1 : 0,
       });
@@ -203,7 +262,20 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
       });
     }
     g.hurtEnemy(t, dmg, { src: id, slow: power * 0.8, freeze: trait === "carrier_cage" ? 1.2 : 0, fromX: x, fromY: y, syn });
-    g.chain(t, trait === "carrier_chain" ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id);
+    g.chain(t, trait === "carrier_chain" ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id, undefined, reach);
+  }
+}
+
+/** 尾部达成反向甩动时，通过原有伤害管线额外发起一次追斩。 */
+export function echoStrike(g: Game) {
+  const r = g.run!;
+  const i = r.segs.findIndex(s=>s.weaponId==="valkyrie" && !s.paralyzed && s.hp>0);
+  if (i<1) return;
+  const s=r.segs[i], f=flights.get(s);
+  if (!f?.target || f.target.dead || !g.enemies.includes(f.target)) return;
+  if (g.fireWeapon(s,i,{ dmgMul:1,cdMul:1,rangeMul:1,armor:0,superconduct:false,detonate:false,overload:0 })) {
+    s.recoil=.12;
+    g.fxs.ring(f.x,f.y,0xffea48,12,85,.36);
   }
 }
 
@@ -235,10 +307,12 @@ export function drawMines(g: Game): void {
   for (const z of g.zones) {
     if (!z.kind.startsWith("mine:")) continue;
     const blink = g.settings.reduceMotion ? 0.8 : 0.72 + 0.26 * Math.sin(z.t * (z.t < 1 ? 23 : 7));
-    g.sprites.put("mine" + g.sprites.idOf(z), "projectiles/mine_deployed", z.x, z.y, 0, 28, 1, true);
-    g.fxs.draw("glow", "under", z.x, z.y, 0, 54, 43, 0x26ffd2, blink);
+    const scale = z.r / 28;
+    g.sprites.put("mine" + g.sprites.idOf(z), "projectiles/mine_deployed", z.x, z.y, 0, z.r, 1, true);
+    g.fxs.draw("glow", "under", z.x, z.y, 0, 54 * scale, 43 * scale, 0x26ffd2, blink);
+    if (scale > 1) g.fx.circle(z.x, z.y, z.r).stroke({ width: 1.3, color: 0x4effd7, alpha: blink * 0.65 });
     for (const side of [-1, 1]) {
-      const x = z.x + 16 * side;
+      const x = z.x + 16 * side * scale;
       g.fx.moveTo(x - side * 5, z.y - 9).lineTo(x, z.y - 4).lineTo(x, z.y + 4).lineTo(x - side * 5, z.y + 9)
         .stroke({ color: 0x4effd7, width: 2.5, alpha: blink });
     }

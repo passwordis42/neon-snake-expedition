@@ -2,16 +2,20 @@ import { FUSION_LEVEL, triadProgress, WEAPONS, type WeaponId } from "../config/w
 import { DRAFT } from "../config/threat";
 import { weaponMaxHp } from "../config/segments";
 import { applyBranches } from "./branches";
+import { signature } from "./signature";
+import { areaLabel, hasRange } from "./weaponArea";
 
 export type Tier = 0 | 1 | 2 | 3;
 type Variant = 3 | 4;
-type Upgrade = "damage" | "range" | "rate" | "focus" | "variant";
+type Upgrade = "damage" | "range" | "area" | "rate" | "focus" | "variant" | "special";
 
 /** 属性是相对武器基础数值的累加百分点，跟随蛇节换位；变种单独保存品质，不叠加实例。 */
 export interface WeaponMods {
   damage: number;
   rate: number;
   range: number;
+  area?: number;
+  special?: number;
   variant?: Variant;
 }
 
@@ -50,6 +54,9 @@ const variants: Partial<Record<WeaponId, [string, string, string]>> = {
   boomerang: ["回旋阵列", "两侧各追加 1 枚半伤镖", "两侧各追加 1 枚全伤镖"],
   poison: ["腐蚀蔓延", "沿弹道多留 1 片半伤毒区", "沿弹道多留 2 片半伤毒区"],
   plasma: ["双星伴轨", "两侧各放出 1 颗半伤小球", "两侧各放出 1 颗全伤小球"],
+  swift: ["燕返", "折返追斩，追加 35% 伤害", "折返追斩，追加 70% 伤害"],
+  sawwing: ["锯齿牵引", "切割减速 0.6 秒", "切割减速 1.2 秒"],
+  maul: ["裂地震击", "锤击外圈追加 35% 伤害", "锤击外圈追加 70% 伤害"],
   kestrel: ["钨芯穿甲", "双炮可贯穿 1 个目标", "双炮可贯穿 2 个目标"],
   harrier: ["散布机翼", "主弹两侧各投一枚 35% 威力的副弹", "主弹两侧各投一枚 70% 威力的副弹"],
   kite: ["电磁禁锢", "首个目标减速 0.8 秒", "首个目标减速 1.6 秒"],
@@ -69,7 +76,9 @@ export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods
   return [
     mods.damage && `伤害 +${mods.damage}%`,
     mods.rate && `攻速 +${mods.rate}%`,
-    mods.range && `范围 +${mods.range}%`,
+    mods.range && hasRange(weaponId) && `射程 +${mods.range}%`,
+    mods.area && `${areaLabel(weaponId)} +${mods.area}%`,
+    mods.special && `${signature(weaponId, mods.special).name} ${mods.special}/2`,
     mods.variant && (mods.variant === 4 ? "传奇" : "史诗") + "·" + variantName(weaponId),
   ].filter(Boolean).join(" · ");
 }
@@ -78,21 +87,25 @@ const GAIN = {
   damage: [14, 22, 34, 50],
   rate: [10, 16, 24, 36],
   range: [8, 14, 22, 32],
+  area: [15, 25, 40, 60],
 };
 
 function bonuses(stat: Upgrade, tier: Tier): WeaponMods {
+  if (stat === "special") return { damage: 0, rate: 0, range: 0, special: 1 };
   if (stat === "variant") return { damage: 0, rate: 0, range: 0, variant: tier === 3 ? 4 : 3 };
-  if (stat === "focus") return { damage: GAIN.damage[tier] / 2, range: GAIN.range[tier] / 2, rate: 0 };
+  if (stat === "focus") return { damage: GAIN.damage[tier] / 2, range: 0, rate: GAIN.rate[tier] / 2 };
   return { damage: 0, range: 0, rate: 0, [stat]: GAIN[stat][tier] };
 }
 
 function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard {
   const weaponId = s.weaponId!;
   const bonus = bonuses(stat, tier);
-  const name = stat === "variant" ? variantName(weaponId) : ({
-    damage: "火力强化", rate: "攻击加速", range: "范围扩展", focus: "远距火力",
+  const rank = (s.mods?.special || 0) + 1;
+  const spec = stat === "special" ? signature(weaponId, rank) : undefined;
+  const name = stat === "variant" ? variantName(weaponId) : stat === "special" ? `${spec!.name} ${rank}/2` : ({
+    damage: "火力强化", rate: "攻击加速", range: "射程延伸", area: "攻击范围", focus: "火力增幅",
   })[stat];
-  const desc = bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus });
+  const desc = spec?.desc ?? (bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus }));
   return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };
 }
 
@@ -120,7 +133,10 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
   const guns = segs.filter(s => s.weaponId && !s.trial && !WEAPONS[s.weaponId].evo);
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
-  const options = guns.map(s => ({ s, stats: ["damage", "rate", "range"] as Upgrade[], variantTaken: false }));
+  const options = guns.map(s => ({
+    s, stats: (hasRange(s.weaponId!) ? ["damage", "rate", "range", "area"] : ["damage", "rate", "area"]) as Upgrade[],
+    variantTaken: false, specialTaken: (s.mods?.special || 0) >= 2,
+  }));
   // 已凑齐配方时，首张武器卡优先追上未达标的材料。余下选项照常轮换，Lv10 后仍可抽到。
   const focus = new Set<WeaponId>();
   if (guns.length >= 3) {
@@ -141,8 +157,10 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
     const { s, stats } = slot;
     const tier = tierOf(rng(), odds);
     const mayMutate = tier >= 2 && !slot.variantTaken && !!variants[s.weaponId!] && (s.mods?.variant || 0) < tier + 1;
-    const stat = mayMutate && rng() < DRAFT.variantChance ? "variant" : stats.length ? take(stats) : "focus";
+    const stat = mayMutate && rng() < DRAFT.variantChance ? "variant"
+      : !slot.specialTaken && rng() < 0.4 ? "special" : stats.length ? take(stats) : "focus";
     if (stat === "variant") slot.variantTaken = true;
+    if (stat === "special") slot.specialTaken = true;
     cards.push(makeCard(s, stat, tier));
   }
   return cards;
@@ -151,6 +169,8 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
 export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: LevelDraftCard): boolean {
   if (WEAPONS[card.weaponId].evo || String(s.id) !== card.id || s.weaponId !== card.weaponId || s.weaponLv !== card.lv || s.trial) return false;
   if (card.stat === "variant" && card.tier < 2) return false;
+  if (card.stat === "special" && (s.mods?.special || 0) >= 2) return false;
+  if (card.stat === "range" && !hasRange(card.weaponId)) return false;
   const add = bonuses(card.stat, card.tier);
   const old = s.mods;
   if (add.variant && (old?.variant || 0) >= add.variant) return false;
@@ -158,6 +178,8 @@ export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: 
     damage: (old?.damage || 0) + add.damage,
     rate: (old?.rate || 0) + add.rate,
     range: (old?.range || 0) + add.range,
+    area: (old?.area || 0) + (add.area || 0),
+    special: (old?.special || 0) + (add.special || 0),
     variant: add.variant ?? old?.variant,
   };
   s.weaponLv++;
@@ -174,6 +196,7 @@ export function weaponTuning(s: {mods?: WeaponMods; branch3?: string; branch5?: 
   const out = applyBranches(s.branch3, s.branch5);
   out.dmg *= 1 + (s.mods?.damage || 0) / 100;
   out.rangeMul *= 1 + (s.mods?.range || 0) / 100;
+  out.aoeMul *= 1 + (s.mods?.area || 0) / 100;
   out.cd /= 1 + (s.mods?.rate || 0) / 100;
   return out;
 }

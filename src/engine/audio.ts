@@ -49,6 +49,7 @@ const GUNS: Record<WeaponId | "sub", Clip> = {
   sub: "pop", blaster: "bolt", shotgun: "boom", laser: "flare", missile: "thrust",
   tesla: "arc", flamer: "rush", frost: "ice", blade: "rush", mine: "metal",
   sniper: "crack", boomerang: "rush", poison: "acid", plasma: "flare", shockwave: "block",
+  swift: "rush", sawwing: "metal", maul: "block", valkyrie: "power",
   kestrel: "bolt", harrier: "thrust", kite: "arc", carrier: "power",
   stormgun: "boom", dragon: "power", zero: "ice", cluster: "thrust", thousand: "rush",
   starbreaker: "arc", plague: "acid",
@@ -289,10 +290,8 @@ export class AudioBus {
     this.sample(this.uiEffects, INTERFACE[cue], gain, rate, cue !== "hover" && cue !== "shard");
   }
 
-  experience(box = false): void {
-    if (box) this.cue("pickup", 0.44, 1.05);
-    else if (this.due("shard", 82)) this.cue("shard", 0.13, 1.06);
-  }
+  weaponCrate(): void { this.cue("pickup", 0.44, 1.05); }
+  experience(): void { if (this.due("shard", 82)) this.cue("shard", 0.13, 1.06); }
   hover(): void { if (this.due("hover", 95)) this.cue("hover", 0.12); }
   confirm(): void { this.cue("accept", 0.24); }
   travel(): void { this.cue("travel", 0.45, 1.28); }

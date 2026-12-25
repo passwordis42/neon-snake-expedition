@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import { EVOS, type WeaponId } from "../src/config/weapons";
 import { superTraits } from "../src/gameplay/superTraits";
 
-test("八种终极武器的 40 项特性分别改变弹道、命中、场地或资源", async ({ page }) => {
+test("九种终极武器的 45 项特性分别改变弹道、命中、场地或资源", async ({ page }) => {
   const pool = EVOS.flatMap(({ to }) => superTraits(to).map(t => ({ gun: to, trait: t.id })));
-  expect(new Set(pool.map(p => p.trait)).size).toBe(40);
+  expect(new Set(pool.map(p => p.trait)).size).toBe(45);
 
   await page.goto("/");
   await page.waitForFunction(() => !!window.__NS?.game.engineReady);
@@ -132,6 +132,11 @@ test("八种终极武器的 40 项特性分别改变弹道、命中、场地或�
           if (g.bullets.filter(b => b.enemy).length !== 5) return false;
           g.tickWeaponTraits(0.5);
           return g.bullets.filter(b => b.enemy).map(b => b.x - head.x).join() === "200,300";
+        case "val_cross": return second.hp < second.maxHp && g.enemies[2].hp === target.maxHp;
+        case "val_nova": return second.hp < second.maxHp && g.enemies[2].hp === target.maxHp;
+        case "val_leech": return head.shield === 13;
+        case "val_arc": return g.enemies[3].hp < target.maxHp && g.enemies[4].hp === target.maxHp;
+        case "val_freeze": return target.freezeT === 1;
         default: return false;
       }
     }

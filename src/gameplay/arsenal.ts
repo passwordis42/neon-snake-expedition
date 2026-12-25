@@ -26,6 +26,9 @@ export const MILESTONES: readonly Milestone[] = [
   { id: "kestrel", type: "boss", goal: 1 },
   { id: "harrier", type: "boss", goal: 2 },
   { id: "kite", type: "boss", goal: 3 },
+  { id: "swift", type: "clear", goal: 11 },
+  { id: "sawwing", type: "clear", goal: 14 },
+  { id: "maul", type: "clear", goal: 18 },
 ];
 
 export const KILL_MILESTONES = new Set(MILESTONES.flatMap((m) => m.type === "kills" ? [m.goal] : []));

@@ -50,10 +50,15 @@
 #weaponRange #rangeReset { background:#111a29cc; color:var(--cyan-soft) }
 #rangeField { position:relative; min-height:0; cursor:crosshair; touch-action:none }
 #rangeField>* { pointer-events:none }
-#weaponRange #rangeNumbers {
+#weaponRange #rangeNumbers, #weaponRange #rangeTailMode {
   pointer-events:auto; position:absolute; right:var(--rg-pad); top:7px;
   font-size:14px; padding:5px 9px; min-height:32px; background-color:#10172dca;
 }
+#weaponRange #rangeTailMode { right:calc(var(--rg-pad) + 88px); color:var(--acid); border-color:#b7a445 }
+#weaponRange #rangeTailMode[aria-pressed=true] { color:var(--cyan-soft); border-color:var(--cyan) }
+#weaponRange.tail-preview .rg-kit { display:none }
+#weaponRange.tail-preview .rg-picks { grid-auto-flow:column; grid-template-columns:none }
+#weaponRange.tail-preview .rg-picks button { white-space:nowrap; letter-spacing:0; font-size:14px }
 #weaponRange #rangeNumbers[aria-pressed=false] { color:var(--text-2); text-decoration:line-through }
 #weaponRange #rangeNumbers[aria-pressed=true] { background-color:#102130bf }
 .rg-corner { position:absolute; top:6px; left:var(--rg-pad); width:17px; height:17px; border:solid #76fff67a; border-width:2px 0 0 2px }
@@ -83,6 +88,10 @@
 .rg-picks,.rg-types,.rg-spawn,.rg-opts { display:grid; min-width:0; gap:6px }
 .rg-name { display:none }
 .rg-picks { grid-auto-flow:column; grid-auto-columns:minmax(0,1fr) }
+.rg-tuning { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:5px }
+.rg-tuning label[hidden] { display:none }
+.rg-tuning label::after { right:6px }
+#weaponRange .rg-tuning select { padding:4px 14px 4px 5px; min-height:32px; font-size:clamp(12px,1.18vw,15px); color:var(--cyan-soft); letter-spacing:0 }
 #weaponRange .rg-picks button { min-height:35px; padding:3px; font-size:15px }
 #weaponRange .rg-picks button[aria-pressed=true] { color:var(--acid); border-color:#e3ca41; background:#352e1b }
 #rangeDesc { line-height:1.48; font-size:16px; color:#d5deed; min-height:4.44em; text-wrap:pretty }

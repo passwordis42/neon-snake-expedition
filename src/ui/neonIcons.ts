@@ -26,6 +26,10 @@ export type NeonIconId =
   | 'wp-boomerang'
   | 'wp-poison'
   | 'wp-plasma'
+  | 'wp-swift'
+  | 'wp-sawwing'
+  | 'wp-maul'
+  | 'wp-valkyrie'
   | 'wp-kestrel'
   | 'wp-harrier'
   | 'wp-kite'
@@ -76,6 +80,10 @@ export const NEON_ICONS: Record<NeonIconId, string> = {
   'wp-boomerang': weaponGlyph("boomerang"),
   'wp-poison': weaponGlyph("poison"),
   'wp-plasma': weaponGlyph("plasma"),
+  'wp-swift': weaponGlyph("swift"),
+  'wp-sawwing': weaponGlyph("sawwing"),
+  'wp-maul': weaponGlyph("maul"),
+  'wp-valkyrie': weaponGlyph("valkyrie"),
   'wp-kestrel': weaponGlyph("kestrel"),
   'wp-harrier': weaponGlyph("harrier"),
   'wp-kite': weaponGlyph("kite"),

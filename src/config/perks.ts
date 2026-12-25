@@ -15,7 +15,7 @@ export const RARITY = [
 export const PERKS: Record<string, PerkDef> = {
   power: { r: 0, name: "火力强化", desc: "全部伤害 +12%" },
   rapid: { r: 0, name: "速射", desc: "射速 +10%" },
-  eagle: { r: 0, name: "鹰眼", desc: "射程与范围 +15%" },
+  eagle: { r: 0, name: "鹰眼", desc: "射程 +15%" },
   tough: { r: 0, name: "厚皮", desc: "蛇头最大生命 +20，并回复 20" },
   regen: { r: 0, name: "再生", desc: "蛇头每秒回复 0.5" },
   armor: { r: 0, name: "鳞甲", desc: "护甲 +1", max: 5 },

@@ -1,6 +1,9 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { learnedControls } from "./learned-controls";
+
+test.beforeEach(learnedControls);
 
 async function expectRandomDistrict(page: Page) {
   await page.evaluate(() => window.__NS.game.openRouteSelect());
@@ -562,7 +565,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
 
     if (info.project.name === "mobile-compact") {
       await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
-      await page.getByRole("button", { name: "开始下一波" }).click();
+      await page.locator('[data-act="nextWave"]').click();
       await expectDirectArrival(page);
       await page.waitForTimeout(250);
       await expectTwinSticks(page);
@@ -743,7 +746,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
     expect(webps.length).toBeGreaterThanOrEqual(135);
-    expect(webps.length).toBe(164);
+    expect(webps.length).toBe(168);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -846,7 +849,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(164);
+    expect(webps.length).toBe(168);
     expect(webps).toEqual(expect.arrayContaining(["zones/zone_elite.webp", "zones/zone_supply.webp", "zones/zone_combat.webp", "zones/zone_mystery.webp", "bg/victory_banner.webp", "bg/defeat_banner.webp"]));
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
@@ -1062,7 +1065,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(164);
+    expect(webps.length).toBe(168);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -1386,7 +1389,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       "webp/medals/medal_bounty.webp",
       "webp/cutins/evo_overdrive_banner.webp",
     ]));
-    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(164);
+    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(168);
 
     await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -1434,7 +1437,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       const buy = await page.locator(".shop-offer").first().locator(".buy-btn").boundingBox();
       const lock = await page.locator(".shop-offer").first().locator(".lock-btn").boundingBox();
       const reroll = await page.getByRole("button", { name: /刷新商店/ }).boundingBox();
-      const next = await page.getByRole("button", { name: /开始下一波/ }).boundingBox();
+      const next = await page.locator('[data-act="nextWave"]').boundingBox();
       for (const box of [buy, lock, reroll, next]) {
         expect(box).toBeTruthy();
         expect(box!.y).toBeGreaterThanOrEqual(0);
@@ -1572,7 +1575,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R13 Boss 深水、补给站双端、全弹窗与 164 资源", async ({ page }, info) => {
+  test("R13 Boss 深水、补给站双端、全弹窗与 168 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1602,7 +1605,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(164);
+    expect(webps.length).toBe(168);
     expect(webps).toEqual(expect.arrayContaining([
       "webp/medals/proto_standard.webp",
       "webp/medals/proto_rush.webp",
@@ -1684,7 +1687,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     if (info.project.name === "desktop") {
       await page.setViewportSize({ width: 1280, height: 720 });
-      const next = await page.getByRole("button", { name: /开始下一波/ }).boundingBox();
+      const next = await page.locator('[data-act="nextWave"]').boundingBox();
       expect(next).toBeTruthy();
       expect(next!.y + next!.height).toBeLessThanOrEqual(720);
     }
@@ -1712,7 +1715,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 164 资源", async ({ page }, info) => {
+  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 168 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1758,7 +1761,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(164);
+    expect(webps.length).toBe(168);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;

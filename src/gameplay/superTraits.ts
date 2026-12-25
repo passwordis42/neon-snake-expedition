@@ -57,6 +57,13 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
     { id: "plague_slow", name: "黏性菌丝", desc: "减速普通敌人 45%，持续 2 秒。期间毒伤增加 35%，对首领也能增伤。" },
     { id: "plague_shield", name: "寄生供能", desc: "每命中 1 名敌人恢复蛇头 2% 护盾，每轮最多恢复 8%。" },
   ],
+  valkyrie: [
+    { id: "val_cross", name: "十字断空", desc: "垂直方向追加一刀，造成 70% 伤害。" },
+    { id: "val_nova", name: "坠星重击", desc: "落点 108 范围内追加 55% 震荡伤害。" },
+    { id: "val_leech", name: "回流装甲", desc: "每次出击命中时恢复蛇头 3% 护盾。" },
+    { id: "val_arc", name: "电光连斩", desc: "斩击传向附近最多 3 个其他目标，各造成 50% 伤害。" },
+    { id: "val_freeze", name: "寒月封锋", desc: "冻结沿途普通敌人 1 秒，对首领追加 40% 伤害。" },
+  ],
   carrier: [
     { id: "carrier_escort", name: "护航机组", desc: "两翼各增设 1 门贯穿炮，副炮各造成 65% 伤害。" },
     { id: "carrier_chain", name: "广域电网", desc: "电网的连锁目标从 4 个增至 8 个。" },

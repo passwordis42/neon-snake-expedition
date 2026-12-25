@@ -1,0 +1,69 @@
+import { expect, test } from "@playwright/test";
+import type { Game } from "../src/engine/Game";
+
+declare global {
+  interface Window { __NS: { game: Game; skipToShop(): void } }
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.app.ticker.stop();
+    g.startRun();
+    g.startWave();
+    g.lootRng = () => 0;
+    g.enemies = [];
+    g.pickups = [];
+  });
+});
+
+test("连续开箱只拿本局解锁型号，拿齐后直接强化，经验块仍触发选卡", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!, h = r.segs[0];
+    Object.assign(g.save.data.stats, { bestWave: 18, kills: 5000, bosses: 4 });
+    const gold = r.gold;
+    for (let i = 0; i < 3; i++) g.dropCrate(h.x, h.y);
+    g.updatePickups(0);
+    const weapons = g.equippedWeapons().map(s => [s.id, s.lv]);
+    const free = [r.gold - gold, r.xp, r.pendingLv, g.pickups.length];
+    g.dropCrate(h.x, h.y);
+    g.pickups.push({ kind: "gem", v: 20, x: h.x, y: h.y });
+    g.updatePickups(0);
+    const paused = [r.pendingLv, g.pickups.length, !!document.querySelector(".xp-reward")];
+    g.onAct("lv", "0");
+    g.updatePickups(0);
+    return { weapons, free, paused, left: g.pickups.length, arsenal: r.arsenal };
+  });
+  expect(result).toEqual({
+    weapons: [["blaster", 2], ["shotgun", 1], ["tesla", 1]], free: [0, 0, 0, 0],
+    paused: [1, 1, true], left: 0, arsenal: ["blaster", "shotgun", "tesla"],
+  });
+});
+
+test("武器箱强化满足合体条件时立即给出拼装选项", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!, gun = r.segs.find(s => s.weaponId)!;
+    gun.weaponLv = 9;
+    g.giveWeapon("shotgun", 10);
+    g.giveWeapon("tesla", 10);
+    g.collect({ kind: "crate", v: 1, x: 0, y: 0 });
+    return [gun.weaponLv, g.assembly.active, !!document.querySelector('[data-fuse="stormgun"]')];
+  });
+  expect(result).toEqual([10, true, true]);
+});
+
+test("精英、金币虫遵守掉落开关，精英金币虫不会重复发箱", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const kill = (type: string, noLoot: boolean) => {
+      const e = g.spawnEnemy(type)!;
+      Object.assign(e, { elite: true, noLoot });
+      g.killEnemy(e);
+      return g.pickups.filter(p => p.kind === "crate").length;
+    };
+    return [kill("grunt", true), kill("grunt", false), kill("goldbug", false), kill("goldbug", true)];
+  });
+  expect(result).toEqual([0, 1, 2, 2]);
+});

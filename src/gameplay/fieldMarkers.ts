@@ -2,18 +2,19 @@ import { bayLabel } from "./repairBay";
 import { CHIPS } from "../config/chips";
 import { RARITY } from "../config/perks";
 import { POCKETS } from "../config/campaign";
+import { RIFT } from "./pocketFlow";
 import { VISUAL } from "../config/r15";
 import { EVENT_RULES } from "../config/r4";
 import type { Game } from "../engine/Game";
 import type { ScreenBox } from "./camera";
 
 const labels = {
-  crate: ["经验箱", "#ffda36", VISUAL.crateWidth / 2],
+  crate: ["武器箱", "#ffda36", VISUAL.crateWidth / 2],
   drop: [`装备空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
   supply: ["补给站", "#7dff9a", 61],
   repair: ["修复站", "#7dff9a", 36],
   relic: ["芯片", "#e4b3ff", VISUAL.relicWidth / 2],
-  portal: ["异界入口", "#8beaff", 26],
+  portal: ["异界入口", "#8beaff", RIFT.radius],
   altar: ["神秘祭坛", "#ffc072", 21],
   capacitor: ["靠近蓄电", "#8af6ff", 42],
   frostpillar: ["靠近清弹", "#c1f3ff", 42],
@@ -58,10 +59,10 @@ function visibleTargets(g: Scene, head: Point): Target[] {
       add(p.kind, p, p.chip ? RARITY[p.chip.grade].name + " · " + CHIPS[p.chip.id].name : undefined, p.chip && RARITY[p.chip.grade].color);
     }
   }
-  if (g.phase === "rest" || g.phase === "return") add("supply", g.station, "开始下一波");
+  if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.run?.pendingRift ? "盘踞进入" + POCKETS[g.run.pendingRift].name : "开始下一波");
   if (g.repairPad && g.run) add("repair", g.repairPad, bayLabel(g.run, g.repairPad));
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);
-  for (const portal of g.portals) if (portal.life > 0) add("portal", portal, POCKETS[portal.type].name + "入口");
+  for (const portal of g.portals) if (portal.life > 0) add("portal", portal, POCKETS[portal.type].name + " · 盘踞进入");
   for (const altar of g.altars) if (altar.life > 0) add("altar", altar);
   for (const m of g.gizmos) {
     if (m.phase === "idle" && m.cd <= 0 && (m.kind === "capacitor" || m.kind === "frostpillar")) add(m.kind, m);
@@ -90,11 +91,11 @@ export function planFieldMarkers(g: Scene, hud: readonly ScreenBox[] = []): Fiel
     const bob = crate && !g.settings.reduceMotion ? 2 * Math.sin(g.run.runT * 3.4) : 0;
     const gap = radius * z + 5;
     const canLabel = full < (narrow ? 3 : 6);
-    // 密集掉落的远端保留小箭头，优先留字给经验箱与最近的目标。
+    // 密集掉落的远端保留小箭头，优先留字给武器箱与最近的目标。
     for (const compact of canLabel ? [false, true] : [true]) {
       const width = compact ? 19 : crate ? 79 : 18 + p.text.length * 13;
       const height = compact ? 13 : crate ? 35 : 30;
-      // 竖屏第一只经验箱紧贴右侧。标牌可往内偏，箭头留在箱子上方。
+      // 竖屏第一只武器箱紧贴右侧。标牌可往内偏，箭头留在箱子上方。
       // 只取左、中、右三个锚点，避免镜头移动时反复烘焙贴图。
       const half = width * scale / 2;
       let pinX = width / 2;

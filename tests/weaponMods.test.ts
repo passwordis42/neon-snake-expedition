@@ -39,23 +39,25 @@ describe("武器改装", () => {
     }
   });
 
-  it("普通、优秀、史诗、传奇的三种数值增幅逐档增加", () => {
-    const old = { damage: 0, rate: 0, range: 0 };
+  it("普通、优秀、史诗、传奇的四种数值增幅逐档增加", () => {
+    const old = { damage: 0, rate: 0, range: 0, area: 0 };
     const rolls = [0, 0.6, 0.9, 0.99];
     for (const [tier, roll] of rolls.entries()) {
-      const cards = rollLevelDraft({ n: 3, segs: [gun()], rng: () => roll });
+      const s = gun();
+      s.mods = { damage: 0, rate: 0, range: 0, special: 2, variant: 4 };
+      const cards = rollLevelDraft({ n: 4, segs: [s], rng: () => roll });
       expect(cards.every(c => c.tier === tier)).toBe(true);
-      for (const stat of ["damage", "rate", "range"] as const) {
+      for (const stat of ["damage", "rate", "range", "area"] as const) {
         const s = gun();
         expect(applyUpgrade(s, cards.find(c => c.stat === stat)!)).toBe(true);
         expect(s.mods![stat]).toBeGreaterThan(old[stat]);
-        old[stat] = s.mods![stat];
+        old[stat] = s.mods![stat]!;
       }
     }
   });
 
-  it("17 种基础武器有专属变种，史诗可进阶传奇，取得后不再重复", () => {
-    expect(new Set(BASE_WEAPON_IDS.map(variantName)).size).toBe(17);
+  it("20 种基础武器有专属变种，史诗可进阶传奇，取得后不再重复", () => {
+    expect(new Set(BASE_WEAPON_IDS.map(variantName)).size).toBe(20);
     for (const id of BASE_WEAPON_IDS) {
       const s = gun(id, FUSION_LEVEL - 1);
       for (const tier of [2, 3] as const) {
@@ -84,16 +86,48 @@ describe("武器改装", () => {
     expect(s.hp).toBe(0);
   });
 
-  it("详情面板和实战共用伤害、冷却和范围倍率", () => {
+  it("每把基础武器专属卡可连续出现两次，保留稀有变种，满级后从牌池移除", () => {
+    for (const id of BASE_WEAPON_IDS) {
+      const s = gun(id);
+      expect(applyUpgrade(s, special(s, 3))).toBe(true);
+      const draw = () => rollLevelDraft({ n: 1, segs: [s], rng: () => 0 })[0];
+      for (const rank of [1, 2]) {
+        const card = draw();
+        expect(card.stat).toBe("special");
+        expect(card.name).toContain(rank + "/2");
+        expect(card.desc.length).toBeGreaterThan(1);
+        expect(applyUpgrade(s, card)).toBe(true);
+        expect(s.mods).toMatchObject({ special: rank, variant: 4 });
+        expect(modSummary(s)).toContain(card.name);
+      }
+      expect(draw().stat).not.toBe("special");
+      expect(applyUpgrade(s, { ...draw(), stat: "special" })).toBe(false);
+    }
+  });
+
+  it("布雷、震荡波不会生成没有效果的射程卡，攻击范围卡明确命中尺寸", () => {
+    for (const id of ["mine", "shockwave"] as const) {
+      const s = gun(id);
+      const cards = rollLevelDraft({ n: 4, segs: [s], rng: () => 0 });
+      expect(cards.some(c => c.stat === "range")).toBe(false);
+      expect(cards.find(c => c.stat === "area")?.desc).toContain("半径 +15%");
+    }
+  });
+
+  it("详情面板和实战分别计算射程与攻击范围", () => {
     const mods = { damage: 25, rate: 100, range: 50 };
     expect(weaponTuning({mods})).toMatchObject({ dmg: 1.25, cd: 0.5, rangeMul: 1.5 });
     const info = inspectWeaponCard({ id: "blaster", mods });
     expect(Number(info.dps)).toBeCloseTo(weaponDps("blaster") * 2.5, 1);
     expect(info.range).toBe("540");
-    expect(inspectWeaponCard({ id: "mine", mods }).range).toBe("105");
+    expect(inspectWeaponCard({ id: "mine", mods })).toMatchObject({ range: "0", area: "70" });
+    expect(inspectWeaponCard({ id: "mine", mods: { ...mods, area: 50 } }).area).toBe("105");
+    expect(inspectWeaponCard({ id: "laser", mods })).toMatchObject({ range: "660", area: "20" });
+    expect(inspectWeaponCard({ id: "laser", mods, perks: { allArea: 50 } })).toMatchObject({ range: "660", area: "30" });
+    expect(weaponTuning({mods:{ ...mods, area: 25 }})).toMatchObject({ rangeMul: 1.5, aoeMul: 1.25 });
   });
 
-  it("八种合体在常规九次强化后仍有火力收益，终极武器不再单独升级", () => {
+  it("九种合体在常规九次强化后仍有火力收益，终极武器不再单独升级", () => {
     for (const ev of EVOS) {
       // 材料按五张普通火力和四张普通攻速计算。
       const ordinary = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, FUSION_LEVEL) * 1.7 * 1.4, 0);

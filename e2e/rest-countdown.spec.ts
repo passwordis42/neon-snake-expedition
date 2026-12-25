@@ -83,11 +83,13 @@ test("波间裂隙先落地异界，回程后首帧即推进下一波", async ({
   const result=await page.evaluate(()=>{
     const g = window.__NS.game;
     g.chooseRoute("rift_zone");
+    g.run!.pendingRift = "orchard";
     g.dispatchAct("nextWave","");
     const away = [g.phase, !!g.pocket, g.flight.active];
     g.flight.skip();
     g.updatePocket(.1);
-    g.exitPocket();
+    g.updatePocket(20);
+    g.updatePocket(5);
     const back = [g.phase, g.flight.active];
     g.flight.skip();
     g.updateWave(.1);

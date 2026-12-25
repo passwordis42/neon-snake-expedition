@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import type { WeaponId } from "../src/config/weapons";
 import type { Seg } from "../src/engine/Game";
+import { learnedControls } from "./learned-controls";
+
+test.beforeEach(learnedControls);
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -31,7 +34,8 @@ test("武器、全体和辅助三选一、连续升级、变种进阶、金币�
   });
   const cards = page.locator(".lv-card");
   await expect(cards).toHaveCount(3);
-  await expect(cards.locator(".nm")).toHaveText(["火力强化", "火力联动", "幸运校准"]);
+  await expect(cards.locator(".nm")).toHaveText(["脉冲连发 1/2", "火力联动", "幸运校准"]);
+  await expect(cards.first()).toContainText("普通专属");
   await expect(cards.first()).toContainText("Lv9 → 10");
   await expect(cards.first()).toContainText("已达合体等级");
   const reroll = '[data-act="lvReroll"]';

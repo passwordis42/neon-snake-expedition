@@ -127,7 +127,7 @@ function starBeam(g: Game, s: Seg, lock: Enemy | null, range: number, dmg: numbe
 /** 合体炮台走独立发射逻辑。伤害倍率、冷却、停火状态仍由 Game 和普通武器统一计算。 */
 export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, range: number, dmg: number, sight: Sight | null = null): boolean {
   const { x, y, aim, superTrait: trait } = s;
-  const reach = g.globalRange();
+  const reach = g.globalArea();
   // 同一轮齐发只锁定一次，侧向弹也沿主炮射向选敌。
   const guided = id === "cluster" || trait === "dragon_seek";
   const guidedId = sight && guided ? aimedTarget(g, s, aim, range, 6, 0.48, true)?.id ?? -1 : undefined;
@@ -170,7 +170,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
       } else g.fxs.ring(x, y, tone, 24, range, 0.35, trait ? 0.52 : 1);
       for (let i = 0; i < n; i++) {
         g.spawnBullet(x, y, aim + (i / n) * TAU, {
-          ...shot, spd: 460, r: 16, life: Math.max(2.6, range / 200 + 1), pierce: 99, boomer: true, out: range, trav: 0, returnSegId: s.id,
+          ...shot, spd: 460, r: 16 * reach, life: Math.max(2.6, range / 200 + 1), pierce: 99, boomer: true, out: range, trav: 0, returnSegId: s.id,
           freeze: trait === "blade_frost" ? 0.7 : 0, arc: trait === "blade_arc" ? 2 : 0,
         });
       }

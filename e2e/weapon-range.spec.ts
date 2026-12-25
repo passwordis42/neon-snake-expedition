@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#rangeWeapon")).toBeVisible();
 });
 
-test("测试场中 40 种终极特性、原版与所有基础武器变种都能命中并统计", async ({ page }) => {
+test("测试场中 45 种终极特性、原版与所有基础武器变种都能命中并统计", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", err => errors.push(err.message));
   const result = await page.evaluate(() => {
@@ -53,9 +53,60 @@ test("测试场中 40 种终极特性、原版与所有基础武器变种都能�
     return { issues, checked, traits: traits.size };
   });
   expect(result.issues).toEqual([]);
-  expect(result.checked).toBe(8 * 6 + 17 * 3);
-  expect(result.traits).toBe(40);
+  expect(result.checked).toBe(9 * 6 + 20 * 3);
+  expect(result.traits).toBe(45);
   expect(errors).toEqual([]);
+});
+
+test("射程只拉长激光，范围单独加宽光束与放大地雷，专属可与稀有变种叠加", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, s = g.run!.segs[1];
+    g.app.ticker.stop();
+    const pick = (id: string, value: string) => {
+      const el = document.getElementById("range" + id) as HTMLSelectElement;
+      el.value = value;
+      el.dispatchEvent(new Event("change"));
+    };
+    const enemy = (x: number, y: number) => Object.assign(g.spawnEnemy("grunt")!, { x, y, r: 4, hp: 1e4, maxHp: 1e4, armT: 0 });
+    pick("Weapon", "laser");
+    const beams: number[][] = [];
+    const beam = g.fxs.beam.bind(g.fxs);
+    g.fxs.beam = (...args) => { beams.push([args[3], args[4]]); beam(...args); };
+    const fire = (distance: number, area: number) => {
+      pick("Reach", String(distance));
+      pick("Area", String(area));
+      g.enemies = [];
+      enemy(s.x + 90, s.y);
+      const far = enemy(s.x + 500, s.y), side = enemy(s.x + 190, s.y + 17);
+      g.updateWeapons(1 / 60);
+      return [far.hp < 1e4, side.hp < 1e4];
+    };
+    const hit = [fire(0, 0), fire(50, 0), fire(0, 50)];
+    pick("Weapon", "mine");
+    const detonate = (area: number) => {
+      pick("Area", String(area));
+      g.enemies = [];
+      g.updateWeapons(1 / 60);
+      const z = g.zones.find(p => p.kind.startsWith("mine:"))!;
+      const edge = enemy(z.x + 90, z.y);
+      enemy(z.x, z.y);
+      g.updateBullets(1 / 60);
+      return [z.r, edge.hp < 1e4];
+    };
+    const mine = [detonate(0), detonate(50)];
+    pick("Special", "2");
+    pick("Trait", "4");
+    const mods = s.mods;
+    pick("Weapon", "starbreaker");
+    pick("Reach", "25");
+    pick("Area", "50");
+    return { beams, hit, mine, mods, global: [!s.mods, g.globalRange(), g.globalArea()] };
+  });
+  expect(result.beams).toEqual([[440, 10], [660, 10], [440, 15]]);
+  expect(result.hit).toEqual([[false, false], [true, false], [false, true]]);
+  expect(result.mine).toEqual([[28, false], [42, true]]);
+  expect(result.mods).toMatchObject({ range: 0, area: 50, special: 2, variant: 4 });
+  expect(result.global).toEqual([true, 1.25, 1.5]);
 });
 
 test("逐个部署全部敌人和首领，不重复生成首领，不结算奖励", async ({ page }) => {

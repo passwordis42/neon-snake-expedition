@@ -7,6 +7,11 @@ import { createToastQueue } from "../gameplay/r14";
 import { clamp } from "../gameplay/math";
 import { rangeUrl } from "../gameplay/developerMode";
 import { RangeMeter } from "../gameplay/rangeMeter";
+import { areaLabel, areaSize, hasRange } from "../gameplay/weaponArea";
+import { signature } from "../gameplay/signature";
+import { TAIL_IDS, TAILS, tailStats, type TailId, type TailRig } from "../gameplay/tail";
+import { resetTail } from "./tailBlade";
+import { TailPreview } from "./tailPreview";
 import { rangeChoices, rangeHtml } from "../ui/weaponRange";
 import { svgIcon, weaponIcon } from "../ui/icons";
 import { separateFoes, updateStrikes } from "./foes";
@@ -36,6 +41,8 @@ export class WeaponRange {
   private noticeLeft = 0;
   private hudClock = 0;
   private readonly anchor: Point = { x: 0, y: 0 };
+  private readonly tails = new TailPreview();
+  private defaultTail?: TailRig;
 
   loading() {
     const splash = document.querySelector("#splash span");
@@ -64,9 +71,19 @@ export class WeaponRange {
     g.settings.dmgNumbers = true;
     g.terrainView.finish();
     this.mounted = true;
+    this.defaultTail = r.tail;
+    select("Tail").value = r.tail?.id ?? "blade";
+    el("TailMode").onclick = () => {
+      this.tails.toggle(r);
+      panel.classList.toggle("tail-preview", this.tails.active);
+      el("TailMode").setAttribute("aria-pressed", String(this.tails.active));
+      el("TailMode").textContent = this.tails.active ? "返回主武器" : "尾武测试";
+      this.equip(g, false);
+    };
     select("Weapon").value = this.weapon;
     select("Weapon").onchange = () => this.equip(g, true);
     select("Trait").onchange = () => this.equip(g, false);
+    for (const id of ["Reach", "Area", "Special", "Tail", "Wave"]) select(id).onchange = () => this.equip(g, false);
     select("Target").onchange = () => {
       const boss = select("Target").value.startsWith("boss");
       select("Count").disabled = boss;
@@ -160,6 +177,12 @@ export class WeaponRange {
   }
 
   private choose(g: Game, index: number) {
+    if (this.tails.active) {
+      if (!TAIL_IDS[index]) return;
+      select("Tail").value = TAIL_IDS[index];
+      this.equip(g, false);
+      return;
+    }
     if (!select("Trait").options[index]) return;
     select("Trait").selectedIndex = index;
     this.equip(g, false);
@@ -167,9 +190,41 @@ export class WeaponRange {
 
   private equip(g: Game, changed: boolean) {
     this.weapon = select("Weapon").value as WeaponId;
+    const preview = this.tails.active;
+    const copy = this.weapon === "valkyrie";
+    const tail = select("Tail").value as TailId;
+    select("Wave").parentElement!.hidden = !preview;
+    select("Tail").parentElement!.hidden = !preview && !copy;
+    select("Tail").setAttribute("aria-label", preview ? "选择尾武" : "御刃天枢复制尾武");
+    select("Area").parentElement!.hidden = preview;
+    if (preview || copy) this.tails.equip(g.run!, tail, preview ? Number(select("Wave").value) : 0);
+    else g.run!.tail = this.defaultTail;
+    if (preview) {
+      for (const id of ["Reach", "Special"]) select(id).parentElement!.hidden = true;
+      const stats = tailStats(g.run!.tail!, g.run!.segs.length - 1);
+      el("Spec").textContent = `长度 ${stats.reach} · 伤害 ${Math.round(stats.damage)}`;
+      el("Picks").innerHTML = TAIL_IDS.map((id, n) =>
+        `<button data-index="${n}" aria-label="${TAILS[id].name}" aria-pressed="${tail === id}">${["双月", "长刀", "战斧", "链锯", "重锤"][n]}</button>`
+      ).join("");
+      el("Desc").textContent = `12 节自动 S 形摆尾 · ${stats.wave ? stats.effect : "仅测试尾武接触伤害，选择剑气开启甩尾攻击"}`;
+      this.replay(g);
+      return;
+    }
     const w = WEAPONS[this.weapon], s = g.run!.segs[1];
     const traits = rangeChoices(this.weapon), chooser = select("Trait");
-    if (changed) chooser.replaceChildren(...traits.map(t => new Option(t.name,t.id)));
+    if (changed) {
+      chooser.replaceChildren(...traits.map(t => new Option(t.name,t.id)));
+      for (const id of ["Reach", "Area", "Special"]) select(id).value = "0";
+    }
+    const ranged = hasRange(this.weapon);
+    select("Reach").parentElement!.hidden = !ranged;
+    select("Special").parentElement!.hidden = !!w.evo;
+    const range = ranged ? Number(select("Reach").value) : 0;
+    const area = Number(select("Area").value);
+    const special = w.evo ? 0 : Number(select("Special").value);
+    // 超级武器按全体强化模拟，不写入单件改装。
+    g.run!.perks.allRange = w.evo ? range : 0;
+    g.run!.perks.allArea = w.evo ? area : 0;
     const i = chooser.selectedIndex;
     const choice = traits[i];
     const kind = w.evo ? "ultimate" : "weapon";
@@ -177,16 +232,19 @@ export class WeaponRange {
       kind, weaponId: this.weapon, weaponLv: 1, hp: SEG[kind].hp, maxHp: SEG[kind].hp,
       radius: SEG[kind].radius, armor: SEG[kind].armor, twin: false,
       superTrait: w.evo && i ? choice.id : undefined,
-      mods: !w.evo && i ? { damage:0, rate:0, range:0, variant:Number(choice.id) } : undefined,
+      mods: !w.evo && (i || range || area || special)
+        ? { damage:0, rate:0, range, area, special, variant:i ? Number(choice.id) : undefined } : undefined,
     });
     el("Icon").innerHTML = weaponIcon(this.weapon,34);
     const radius = isAirborne(this.weapon) ? "追击半径 " + Math.round(patrolRadius(g, s))
-      : w.range ? "射程 " + w.range : "尾部布雷";
-    el("Spec").textContent = (w.evo ? "终极" : "基础 Lv.1") + " · " + radius;
+      : ranged ? "射程 " + Math.round(w.range * (1 + range / 100)) : this.weapon === "mine" ? "尾部布雷" : "原地释放";
+    el("Spec").textContent = `${radius} · ${areaLabel(this.weapon)} ${areaSize(this.weapon, 1 + area / 100)}`;
     el("Picks").innerHTML = traits.map((t,n) =>
       `<button data-index="${n}" aria-label="${t.name}" title="${t.name}" aria-pressed="${n === i}">${w.evo && n ? `<span class="rg-digit">${n}</span><span class="rg-name">${t.name}</span>` : ["原版","史诗","传奇"][n]}</button>`
     ).join("");
-    el("Desc").textContent = choice.desc;
+    const spec = signature(this.weapon, special);
+    el("Desc").textContent = special ? `${spec.name} · ${spec.desc}${i ? "。 " + choice.desc : ""}` : choice.desc;
+    if (copy) el("Desc").textContent = `复制${TAILS[tail].name} · ${choice.desc}`;
     this.replay(g);
   }
 
@@ -205,6 +263,9 @@ export class WeaponRange {
     g.p2Shock = null;
     g.p2CueShown = false;
     g.time = r.runT = r.dmgAcc = r.ult = 0;
+    g.pulseBurst.clear();
+    resetTail(r);
+    if (this.tails.active) this.tails.pose(r, this.anchor);
     for (const seg of r.segs) seg.slowFireT = 0;
     r.dmgByWeapon = {};
     r.segs[0].shield = 0;
@@ -233,12 +294,14 @@ export class WeaponRange {
     const s = g.run!.segs[1];
     let at = batch.at;
     let distance = batch.distance;
+    if (!at && this.tails.active) at = this.tails.target(this.anchor, distance);
     if (!at && !distance) {
       if (this.weapon === "mine") {
         const tail = g.run!.segs.at(-1)!;
         at = { x:tail.x - 18, y:tail.y };
-      } else if (this.weapon === "thousand") distance = s.superTrait === "blade_extra" ? 168 : 132;
-      else distance = Math.min(184, WEAPONS[this.weapon].range * (this.weapon === "blade" ? 1 : 0.78));
+      } else if (this.weapon === "thousand") distance = (s.superTrait === "blade_extra" ? 168 : 132) * g.globalRange();
+      else if (this.weapon === "blade") distance = WEAPONS.blade.range * (1 + (s.mods?.range || 0) / 100);
+      else distance = Math.min(184, WEAPONS[this.weapon].range * 0.78);
     }
     return spawnRangeTargets(g,batch.kind,batch.count,distance,at);
   }
@@ -279,7 +342,7 @@ export class WeaponRange {
   }
 
   hit(dmg: number, source?: string) {
-    if (source === this.weapon) this.meter.hit(dmg);
+    if (source === (this.tails.active ? "tail_blade" : this.weapon)) this.meter.hit(dmg);
   }
 
   pause(value: boolean) {
@@ -307,6 +370,11 @@ export class WeaponRange {
     el("Population").textContent = `场上 ${g.enemies.length} / ${RANGE_TARGET_CAP}`;
     const h = g.run!.segs[0], s = g.run!.segs[1], enemies = g.enemies;
     const boss = enemies.find(e=>e.boss);
+    if (this.tails.active) {
+      el("Live").textContent = `${TAILS[g.run!.tail!.id].name} · ${this.paused ? "暂停" : "自动摆尾"}`;
+      el("Hint").textContent = "点按尾刃前方刷怪";
+      return;
+    }
     el("Live").textContent = boss ? `首领生命 ${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`
       : s.superTrait === "plague_charge" ? `大招能量 ${Math.round(g.run!.ult)} / 100`
       : s.superTrait === "plague_shield" ? `蛇头护盾 ${number.format(h.shield ?? 0)} / ${h.shieldMax}`
@@ -314,7 +382,9 @@ export class WeaponRange {
       : `目标 ${enemies.length} · ${this.paused ? "暂停" : "自动开火"}`;
     const near = g.nearest(s.x,s.y,Infinity);
     const airborne = isAirborne(this.weapon);
-    const far = near && Math.hypot(near.x-s.x,near.y-s.y) > (airborne ? patrolRadius(g, s) : WEAPONS[this.weapon].range);
+    const multiplier = hasRange(this.weapon) ? (1 + (s.mods?.range || 0) / 100) * g.globalRange()
+      : (1 + (s.mods?.area || 0) / 100) * g.globalArea();
+    const far = near && Math.hypot(near.x-s.x,near.y-s.y) > (airborne ? patrolRadius(g, s) : WEAPONS[this.weapon].range * multiplier);
     el("Hint").textContent = s.superTrait === "zero_deep" && enemies.every(e=>e.rangeDummy) ? "刷普通怪测试击杀冰爆"
       : s.superTrait === "star_pull" && (this.stationary || enemies.every(e=>e.rangeDummy)) ? "开启敌人行动，刷普通怪看牵引"
       : s.superTrait === "plague_charge" && enemies.length < 3 ? "一次刷 3 个以上的目标看回能"
@@ -336,8 +406,11 @@ export class WeaponRange {
         if (this.refill >= 0.75) { this.refill = 0; this.spawn(g); }
       } else this.refill = 0;
       for (const s of r.segs) s.slowFireT = Math.max(0, (s.slowFireT || 0) - dt);
-      g.tickWeaponTraits(dt);
-      g.updateWeapons(dt);
+      if (this.tails.active) this.tails.update(g, this.anchor, dt);
+      else {
+        g.tickWeaponTraits(dt);
+        g.updateWeapons(dt);
+      }
       g.updateBullets(dt);
       g.tactics.update(g,dt);
       g.updateEnemies(dt);
@@ -355,7 +428,7 @@ export class WeaponRange {
       g.updateFx(dt);
       for (const seg of r.segs) seg.recoil = Math.max(0, (seg.recoil ?? 0) - dt);
       // 重力牵引等首领招式不得把固定靶场中的蛇头拖出画面。
-      r.segs[0].x = this.anchor.x + 44;
+      r.segs[0].x = this.anchor.x + (this.tails.active ? -106 : 44);
       r.segs[0].y = this.anchor.y;
     }
     if (this.noticeLeft > 0 && (this.noticeLeft -= real) <= 0) el("Notice").textContent = "";

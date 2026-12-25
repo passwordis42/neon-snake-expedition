@@ -62,7 +62,10 @@ test("盘踞收起护身刃阵，进出异界不带入旧的延时伤害和首�
     const enter = [g.bossParts.length,g.zones.length];
     g.flight.skip();
     seed();
-    g.exitPocket();
+    g.updatePocket(20);
+    for (const e of g.enemies) g.killEnemy(e);
+    g.updatePocket(0);
+    g.updatePocket(5);
     return { starting, folded, enter, exit:[g.bossParts.length,g.zones.length] };
   });
   expect(state).toEqual({ starting:8, folded:true, enter:[0,0], exit:[0,0] });

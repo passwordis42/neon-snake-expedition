@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { unlockFromMenu } from "./developer-session";
+import { learnedControls } from "./learned-controls";
 
 declare global {
   interface Window { __NS: { game: Game; skipToShop(): void } }
@@ -55,6 +56,7 @@ function calls(page: Page) {
 }
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== "mobile-portrait"));
+test.beforeEach(learnedControls);
 
 test("手动横握可继续，转回竖屏冻结战斗并清掉双杆、加速和瞄准", async ({ page }) => {
   await open(page);

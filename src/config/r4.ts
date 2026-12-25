@@ -33,13 +33,13 @@ export const ROUTES: Record<
     id: "black_market_zone",
     name: "武装黑市区",
     risk: "敌群偏高速袭扰，场内刷新黑市标记",
-    reward: "下次补给站刷新免费，新武器 8 折，并额外 1 个经验箱",
+    reward: "下次补给站刷新免费，新武器 8 折，并额外 1 个武器箱",
     icon: "route_blackmarket",
   },
   rift_zone: {
     id: "rift_zone",
     name: "异世界裂隙区",
-    risk: "直接切入宝库 / 试炼 / 深渊 / 果园之一",
+    risk: "出发进入异界，增援结束后清场返航",
     reward: "获得对应异世界高阶奖励",
     icon: "route_rift",
   },
@@ -51,7 +51,7 @@ export const EVENTS: Record<
   EventId,
   { id: EventId; name: string; desc: string; icon: "event_airdrop" | "event_overload" | "event_bounty" | "event_emp_storm" | "event_repair_swarm"; dur: number }
 > = {
-  orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，获得辅助装备、经验箱与 6 金币，辅助齐全改送重甲，蛇节满载额外给 12 金币", icon: "event_airdrop", dur: 26 },
+  orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，获得辅助装备、武器箱与 6 金币，辅助齐全改送重甲，蛇节满载额外给 12 金币", icon: "event_airdrop", dur: 26 },
   energy_surge: { id: "energy_surge", name: "能源过载", desc: "持续 12 秒，全蛇射速 +40%，敌移速 +20%", icon: "event_overload", dur: 12 },
   bounty_hunter: { id: "bounty_hunter", name: "赏金猎手", desc: "限时击杀高速逃逸精英，掉落 12 金币", icon: "event_bounty", dur: 25 },
   emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒扣 6 血，存活后获得 10 金币，蛇头恢复 15% 生命值", icon: "event_emp_storm", dur: 18 },

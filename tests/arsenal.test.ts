@@ -29,7 +29,7 @@ describe("武器永久解锁", () => {
     expect(arsenalFor(save)).toContain("laser");
     expect(arsenalFor(save)).not.toContain("missile");
     save.stats.bestWave = 19;
-    expect(arsenalFor(save)).toHaveLength(15);
+    expect(arsenalFor(save)).toHaveLength(18);
     save.achievements.armor_break.unlocked = true;
     save.stats.bestWave++;
     expect(arsenalFor(parseV3(save)).sort()).toEqual([...BASE_WEAPON_IDS].sort());
@@ -46,7 +46,7 @@ describe("武器永久解锁", () => {
     expect(startingWeapons(["flamer"], [...STARTERS, "flamer"])).toEqual(["flamer"]);
     const progress = triadProgress([{ id: "blaster", lv: 1 }, { id: "tesla", lv: 1 }]);
     const html = arsenalNoticeHtml(save, []) + arsenalGoalsHtml(save) + triadPanel(progress, STARTERS);
-    expect(html).toContain("3/17");
+    expect(html).toContain("3/20");
     expect(html).toContain("击败第 1 章首领");
     expect(html).toContain("破甲专家");
     expect(html).toContain("风暴加特林");

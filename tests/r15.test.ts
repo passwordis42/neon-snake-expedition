@@ -32,7 +32,7 @@ describe("R15 流程与资产", () => {
     expect(branchOptionsOrSkip("stormgun", 5)).toEqual([]);
   });
 
-  it("8 组配方两种取得顺序都不会留下空分支", () => {
+  it("9 组配方两种取得顺序都不会留下空分支", () => {
     for (const ev of EVOS) {
       for (const order of [
         [ev.a, ev.b],

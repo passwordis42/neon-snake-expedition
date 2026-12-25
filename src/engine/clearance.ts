@@ -1,6 +1,7 @@
 import { ARENA } from "../config/movement";
 import { SPAWN_SAFE } from "../config/r15";
 import { dist, TAU } from "../gameplay/math";
+import { POCKET_GOAL, pocketDestination } from "../gameplay/pocketFlow";
 import { wallAt, wallBetween } from "../gameplay/terrain";
 import type { Game } from "./Game";
 
@@ -36,6 +37,15 @@ export function recallStraggler(g: Game): void {
 
 /** 指向最近敌人或中央补给站。放在计时器内，手机不用展开小地图也能跟随。 */
 export function clearanceHud(g: Game): string {
+  const pk = g.pocket;
+  if (pk?.returnT !== undefined) {
+    return `<div class="objective station-guide">清场完成 · ${Math.ceil(pk.returnT)}秒</div>
+      <div class="objective-hint">拾取掉落后${pocketDestination(pk)}</div>`;
+  }
+  if (pk && g.phase === "pocket") {
+    return `<div class="objective">增援剩余 ${Math.ceil(pk.t)} 秒</div>
+      <div class="objective-hint">${POCKET_GOAL[pk.type]} · 清场返航</div>`;
+  }
   if (g.phase !== "cleanup" && g.phase !== "rest") return "";
   const h = g.run!.segs[0];
   const returning = g.phase === "rest";
@@ -43,7 +53,12 @@ export function clearanceHud(g: Game): string {
   const target = returning ? g.station : g.nearest(h.x, h.y, Infinity);
   const angle = target ? Math.atan2(target.y - h.y, target.x - h.x) : 0;
   const arrow = `<i class="objective-arrow" aria-hidden="true" style="transform:rotate(${angle.toFixed(2)}rad)"></i>`;
-  if (!returning) return `<div class="objective cleanup-count">${arrow}剩余 ${targets.length} 只</div><div class="objective-hint">消灭剩余敌人</div>`;
+  if (!returning) {
+    const hint = !pk ? "消灭剩余敌人" : targets.some(e => e.boss) ? "增援结束 · 击败首领与守卫" : "消灭剩余敌人后返航";
+    return `<div class="objective cleanup-count">${arrow}剩余 ${targets.length} 只</div><div class="objective-hint">${hint}</div>`;
+  }
+  if (g.run!.pendingRift) return `<div class="objective station-guide">${arrow}异界裂隙</div>
+    <div class="objective-hint">圈内盘踞或点击进入</div>`;
   return `<div class="objective station-guide">${arrow}中央出发圈</div>
     <div class="objective-hint">进圈或点击开始下一波</div>`;
 }

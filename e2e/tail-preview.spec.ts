@@ -1,0 +1,66 @@
+import { test, expect } from "@playwright/test";
+import { unlockFromMenu } from "./developer-session";
+import type { Game } from "../src/engine/Game";
+
+declare global {
+  interface Window { __NS: { game: Game; skipToShop(): void }; }
+}
+
+test("尾武测试自动摆尾，五件武器独立计伤，退出还原原装备，天枢能换复制对象", async ({page}) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/");
+  await unlockFromMenu(page);
+  const saved = await page.evaluate(() => JSON.stringify(localStorage));
+  await page.goto("/?range=1");
+  await expect(page.locator("#rangeTailMode")).toBeInViewport();
+  await page.evaluate(() => window.__NS.game.app.ticker.stop());
+  await page.selectOption("#rangeWeapon", "shotgun");
+  await page.selectOption("#rangeTrait", "4");
+  await page.selectOption("#rangeSpecial", "2");
+  const before = await page.evaluate(() => window.__NS.game.run!.segs.map(s => [s.id,s.kind,s.weaponId,s.mods]));
+  await page.click("#rangeTailMode");
+  await expect(page.locator("#rangeTail")).toBeInViewport();
+  await expect(page.locator("#rangeWave")).toBeInViewport();
+  await expect(page.locator("#rangePicks button")).toHaveCount(5);
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!, range = g.range!;
+    range.pause(false);
+    const draw = g.renderWorld.bind(g);
+    g.renderWorld = () => {};
+    let strikes = 0;
+    const shoot = g.audio.shoot.bind(g.audio);
+    g.audio.shoot = id => { if (id === "maul" || id === "swift") strikes++; };
+    const all = Array.from({ length: 5 }, (_, i) => {
+      document.querySelector<HTMLButtonElement>(`#rangePicks [data-index="${i}"]`)!.click();
+      const id = r.tail!.id;
+      const shots = strikes;
+      range.hit(12345, "shotgun");
+      const start = range.meter.total;
+      for (let n = 0; n < 100; n++) range.frame(g, 1/30);
+      draw();
+      const total = range.meter.total;
+      document.getElementById("rangeReset")!.click();
+      return { id, start, total, strikes: strikes - shots, segs: r.segs.length, reset: range.meter.total };
+    });
+    g.renderWorld = draw;
+    g.audio.shoot = shoot;
+    return all;
+  });
+  expect(result.map(v => v.id)).toEqual(["blade", "saber", "axe", "saw", "hammer"]);
+  for (const v of result) {
+    expect(v, v.id).toMatchObject({start:0,reset:0,segs:13});
+    expect(v.total, v.id).toBeGreaterThan(0);
+    expect(v.strikes, v.id).toBeGreaterThan(0);
+  }
+  await page.click("#rangeTailMode");
+  expect(await page.evaluate(() => window.__NS.game.run!.segs.map(s => [s.id,s.kind,s.weaponId,s.mods]))).toEqual(before);
+  await page.selectOption("#rangeWeapon", "valkyrie");
+  await expect(page.locator("#rangeTail")).toBeInViewport();
+  await page.selectOption("#rangeTail", "saw");
+  expect(await page.evaluate(() => window.__NS.game.run!.tail?.id)).toBe("saw");
+  await page.selectOption("#rangeWeapon", "stormgun");
+  await expect(page.locator("#rangeTail")).toBeHidden();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(saved);
+  expect(errors).toEqual([]);
+});

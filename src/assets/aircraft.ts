@@ -12,6 +12,35 @@ export function drawAircraft(c: CanvasRenderingContext2D, id: AircraftId): void 
     c.save();
     c.scale(1, side);
     switch (id) {
+      case "swift":
+        poly(c, [-34,2, -20,34, 18,20, 44,5, -12,14], paint);
+        poly(c, [-5,17, 44,5, 10,19, -19,29], ice, ink, 1.5);
+        break;
+      case "sawwing":
+        plate(c,-24,6,46,15,shell,4);
+        c.save();
+        c.translate(5,24);
+        for(let i=0;i<10;i++) {
+          c.rotate(Math.PI/5);
+          poly(c, [-6,-13,5,-20,6,-9], paint, ink, 1.5);
+        }
+        core(c,0,0,13,tint);
+        core(c,0,0,6,ink);
+        c.restore();
+        break;
+      case "maul":
+        poly(c, [-35,5, -22,31, 7,18, 23,6], shell);
+        plate(c, 7,6,27,35,shell,4);
+        plate(c, 14,10,17,26,paint,3);
+        glowBar(c,29,13,5,20,ice);
+        break;
+      case "valkyrie":
+        poly(c, [-32,0, -22,38, 41,42, 15,26, 6,15, 36,18, 22,5], shell);
+        poly(c, [-22,5, -17,33, 41,42, 14,29], paint, ink, 2);
+        poly(c, [-20,4, 3,27, 45,8, 10,12], paint, ink, 2);
+        poly(c, [0,20, 39,10, 4,24], ice, tint, 1);
+        core(c,-12,19,6,"#3bffe1");
+        break;
       case "kestrel":
         poly(c, [21, 6, -20, 42, -31, 39, -18, 12, -36, 18, -29, 2], paint);
         poly(c, [4, 16, -24, 35, -13, 11], shell, ink, 2);

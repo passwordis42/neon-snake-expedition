@@ -37,7 +37,7 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
     return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
   })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],null,"保留"]);
   await ready(page);
-  await expect(page.locator(".arsenal-count")).toHaveText("3/17 + 0/8");
+  await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/9");
 });
 
 test("清场后保留随机战区和已购物品，战斗中刷新回到本波开局，结算清除本局", async ({ page }) => {
@@ -139,6 +139,29 @@ test("续玩保留改装和本波限购，旧版未解锁的锁定商品与试�
     return [r.shopOffers.sort(),r.segs.flatMap(s=>s.weaponId||[]),r.gold];
   })).toEqual([["blaster","shotgun","tesla"],["blaster"],269]);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
+});
+
+test("旧射程词条只拆分一次，新存档独立保留射程、范围与专属等级", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, key = "neonSnakeExpedition_v1";
+    g.startRun();
+    g.startWave();
+    const old = JSON.parse(localStorage.getItem(key)!);
+    old.version = 2;
+    old.run.segs[1].mods = { damage: 0, rate: 0, range: 14 };
+    old.run.perks.allRange = 10;
+    localStorage.setItem(key, JSON.stringify(old));
+    const point = g.save.resume()!;
+    const legacy = [point.run.segs[1].mods!.area, point.run.perks.allArea];
+    Object.assign(point.run.segs[1].mods!, { special: 2, range: 22, area: 40 });
+    point.run.perks.allRange = 14;
+    g.save.checkpoint(point);
+    const next = g.save.resume()!.run;
+    return { legacy, mods: next.segs[1].mods, global: [next.perks.allRange, next.perks.allArea] };
+  });
+  expect(result.legacy).toEqual([14, 10]);
+  expect(result.mods).toMatchObject({ special: 2, range: 22, area: 40 });
+  expect(result.global).toEqual([14, 10]);
 });
 
 test("旧选区存档自动进入商店，旧裂隙回程不重复进入，未出发的裂隙读档不重抽", async ({page}) => {
