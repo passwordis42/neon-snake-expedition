@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { baseWeaponSpread, evoWeaponSpread, endlessCapsHold, goldAtBossGates, shopPrice, simulateCampaign, simulateEndlessWave, simulateHeatCurve } from "../src/gameplay/balance";
-import { adjacencyScore, applyFormationPreset, createEvent, heatMods, pickTwoRoutes, repairCostOf, routeExpectedGold, tickEmpStorm, tickOrbitalDrop } from "../src/gameplay/r4";
+import { adjacencyScore, applyFormationPreset, createEvent, heatMods, repairCostOf, routeExpectedGold, tickEmpStorm, tickOrbitalDrop } from "../src/gameplay/r4";
 import { schoolBond } from "../src/config/weapons";
 import { bountyHpMulFor, dualAffixAllowed, endlessHpMul, scaleDmgR5, scaleHpR5 } from "../src/gameplay/r5";
 import { ENDLESS_SCALE, HEAT_FAIR, PERF_CAPS } from "../src/config/r5";
@@ -154,8 +154,7 @@ describe("1-20 波平衡压测", () => {
   });
 
   it("4 类战区路线收益期望可区分，5 类突发事件状态机可推进", () => {
-    const [a, b] = pickTwoRoutes(() => 0.2);
-    expect(a).not.toBe(b);
+    expect(routeExpectedGold("rift_zone", 40)).toBeGreaterThan(routeExpectedGold("black_market_zone", 40));
     expect(routeExpectedGold("elite_zone", 40)).toBeGreaterThan(routeExpectedGold("repair_zone", 40));
     const drop = tickOrbitalDrop(createEvent("orbital_drop", 100, 100, 26), 100, 100, 4);
     expect(drop.done).toBe(true);

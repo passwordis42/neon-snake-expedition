@@ -122,7 +122,7 @@ export function stopStrike(c: CoilState): void {
   c.regenT = COIL.regenDelay;
 }
 
-export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: StrikeBody = 8, pressedAgain = false): CoilEvent | null {
+export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: StrikeBody = 8, pressedAgain = false, regenMul = 1): CoilEvent | null {
   // 触屏轻点的按下、抬起可能都发生在相邻两帧之间。
   const fresh = pressedAgain || (pressed && !c.wasHeld);
   c.wasHeld = pressed;
@@ -151,7 +151,7 @@ export function tickCoil(c: CoilState, pressed: boolean, dt: number, body: Strik
   if (c.phase === "idle") {
     c.amt = 0;
     c.regenT = Math.max(0, c.regenT - dt);
-    if (c.regenT <= 0) c.hp = Math.min(1, c.hp + COIL.regen * dt);
+    if (c.regenT <= 0) c.hp = Math.min(1, c.hp + COIL.regen * dt * regenMul);
     if (!(pressed || fresh) || c.spent || c.cd > 0) return null;
     if (c.hp < COIL.startMin) {
       c.spent = true;

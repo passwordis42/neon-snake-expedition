@@ -154,7 +154,7 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
     expect(text).toContain("赏金 1");
     expect(text.includes("😀")).toBe(false);
 
-    expect(protocolBriefOf("rush")).toBe("撞击伤+60% 冲刺回复+15% · 射速-10%");
+    expect(protocolBriefOf("rush")).toBe("撞击伤+60% 加速能量回复+15% · 射速-10%");
     const flags = createFirstToastFlags();
     const first = takeFirstToast(flags, "ram");
     expect(first.show).toBe(true);

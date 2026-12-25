@@ -17,7 +17,7 @@ export function steerHeading(current: number, desired: number, dt: number, omega
   return normAngle(current + clamp(d, -max, max));
 }
 
-export function mouseAimHeading(headX: number, headY: number, pointerX: number, pointerY: number, deadzone = MOVE.mouseDeadzone): number | null {
+export function mouseAimHeading(headX: number, headY: number, pointerX: number, pointerY: number, deadzone: number = MOVE.mouseDeadzone): number | null {
   const dx = pointerX - headX;
   const dy = pointerY - headY;
   if (dx * dx + dy * dy < deadzone * deadzone) return null;

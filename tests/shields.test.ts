@@ -22,7 +22,7 @@ describe("核心和分段护盾", () => {
     expect(absorbShield(cell, 33)).toBe(10);
     expect(cell.shield).toBe(0);
     expect(core.shield).toBe(90);
-    const run = { segs: [core, cell], chips: ["heavy_shield"] as const, nanobotT: 0, qCd: 0, eCd: 0 };
+    const run = { segs: [core, cell], chips: ["heavy_shield"] as const, nanobotT: 0, energy: 100 };
     grantHeadShield(run);
     grantHeadShield(run);
     expect(core.shield).toBe(120);

@@ -24,13 +24,12 @@ export function tickTail(g: Game): void {
   const plasma = hasChip(r.chips, "tail_blade");
   const radius = plasma ? CHIP_RULES.tailBladeRadius : 10;
   const boost = g.dashHeld || striking(g);
-  const rate = r.overclockT > 0 ? 0.66 : 1;
   const startX = s.x - Math.cos(s.ang) * 14;
   const startY = s.y - Math.sin(s.ang) * 14;
   for (const e of g.enemies) {
     if (e.dead || (readyAt.get(e) ?? 0) > r.runT) continue;
     if (segDist(e.x, e.y, startX, startY, tip.x, tip.y) > e.r + radius) continue;
-    readyAt.set(e, r.runT + CUT_PERIOD * rate);
+    readyAt.set(e, r.runT + CUT_PERIOD);
     const ram = boost ? (hasChip(r.chips, "ram_breaker") ? 2.25 : 1.5) : 1;
     const base = 14 + (plasma ? CHIP_RULES.tailBladeDps * CUT_PERIOD : 0);
     const dmg = base * ram * tailPower(r.segs) * protocolDmgMul(g.dmgMul(), g.protocolMods());
@@ -46,7 +45,7 @@ export function drawTail(g: Game, hue: number): void {
   const s = r.segs[r.segs.length - 1];
   const hit = r.runT - (hitAt.get(s) ?? -1) < 0.13;
   const plasma = hasChip(r.chips, "tail_blade");
-  const color = hit ? 0xffffff : plasma ? 0xf475ff : r.overclockT > 0 ? 0xffdd74 : hue;
+  const color = hit ? 0xffffff : plasma ? 0xf475ff : hue;
   const { x, y } = bladeTip(r.segs);
   const dx = Math.cos(s.ang), dy = Math.sin(s.ang);
   // 反向双月刃和中心装甲，局部坐标以刃尖为原点。

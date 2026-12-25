@@ -149,9 +149,9 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
     g.killEnemy(g.enemies.find(e => !e.dead)!);
     g.updateWave(0.01);
     g.updateWave(30);
-    return [g.save.resume()!.stage, g.state, g.routeLeft];
+    return [g.save.resume()!.stage, g.state, g.flight.active];
   });
-  expect(paused).toEqual(["waveReward", "ui", 10]);
+  expect(paused).toEqual(["waveReward", "ui", false]);
   const cards = page.locator(".wave-reward .lv-card");
   await expect(page.locator(".wave-reward")).toContainText("40%");
   await expect(cards).toHaveCount(3);
@@ -170,13 +170,13 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
     const g = window.__NS.game;
     g.dispatchAct("waveReward", "2");
     const saved = g.save.resume()!;
-    const before = [g.state, g.phase, g.routeLeft, g.run!.segs.find(s => s.weaponId)!.weaponLv,
+    const before = [g.state, g.phase, g.flight.active, g.run!.segs.find(s => s.weaponId)!.weaponLv,
       saved.stage, saved.run.segs.find(s => s.weaponId)!.weaponLv, saved.run.pendingLv];
     g.startRun(saved);
     return before;
   });
-  expect(reward).toEqual(["play", "return", 10, 2, "route", 2, 0]);
-  await expect(page.locator(".route-panel")).toBeVisible();
+  expect(reward).toEqual(["ui", "rest", false, 2, "shop", 2, 0]);
+  await expect(page.locator(".shop-panel")).toBeVisible();
   await expect(cards).toHaveCount(0);
 });
 
@@ -192,7 +192,7 @@ test("已在旧版领取开场改装的远征不会重复领取首波奖励", as
     g.updateWave(g.waveDur);
     return [g.state, g.phase, g.save.resume()!.stage, g.run!.segs.find(s => s.weaponId)!.weaponLv];
   });
-  expect(result).toEqual(["play", "return", "route", 2]);
+  expect(result).toEqual(["ui", "rest", "shop", 2]);
   await expect(page.locator(".wave-reward")).toHaveCount(0);
 });
 

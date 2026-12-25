@@ -29,12 +29,11 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
     const enemy = g.spawnEnemy("grunt", false, { x: h.x + 80, y: h.y })!;
     enemy.armT = 0;
     enemy.hp = enemy.maxHp = 1000;
-    R.qCd = 4;
-    R.eCd = 1;
+    R.energy = 60;
     const hit = (damage: number) => {
       h.invuln = 0;
       g.hurtSeg(h, damage);
-      return { shield: h.shield, loss: h.maxHp - h.hp, q: R.qCd, e: R.eCd, enemy: enemy.hp };
+      return { shield: h.shield, loss: h.maxHp - h.hp, energy: R.energy, enemy: enemy.hp };
     };
     const blocked = hit(110);
     const hurt = hit(35);
@@ -46,8 +45,8 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
     return { blocked, hurt, repaired, hp: h.hp, saved: h.lastStandUsed, grace: h.invuln, overload: h.overloadT };
   });
   await expect(page.locator(".head-shield")).toHaveText("盾0/120");
-  expect(result.blocked).toEqual({ shield: 10, loss: 0, q: 4, e: 1, enemy: 1000 });
-  expect(result.hurt).toMatchObject({ shield: 0, loss: 25, q: 2.5, e: 0 });
+  expect(result.blocked).toEqual({ shield: 10, loss: 0, energy: 60, enemy: 1000 });
+  expect(result.hurt).toMatchObject({ shield: 0, loss: 25, energy: 75 });
   expect(result.hurt.enemy).toBeLessThan(1000);
   expect(result).toMatchObject({ repaired: 13, hp: 1, saved: true, grace: 1.5, overload: 3 });
 });

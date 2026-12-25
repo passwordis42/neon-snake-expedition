@@ -29,7 +29,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startWeapons: ["blaster"],
     startNormals: 2,
     startGold: 0,
-    passive: "冲刺时留下 1.5 秒全息残影，持续伤害并吸引附近部分敌人，冲刺中和结束后 2.5 秒内全蛇射速 +18%",
+    passive: "加速时留下 1.5 秒全息残影，持续伤害并吸引附近部分敌人，加速中和结束后 2.5 秒内全蛇射速 +18%",
     ultName: "霓虹新星",
     ultDesc: "全屏清弹幕并释放高额冲击波",
     color: "#3dffd0",

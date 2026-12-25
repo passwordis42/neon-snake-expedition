@@ -58,7 +58,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
       add(p.kind, p, p.chip ? RARITY[p.chip.grade].name + " · " + CHIPS[p.chip.id].name : undefined, p.chip && RARITY[p.chip.grade].color);
     }
   }
-  if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.phase === "return" ? "到站选区" : "补给站");
+  if (g.phase === "rest" || g.phase === "return") add("supply", g.station, "开始下一波");
   if (g.repairPad && g.run) add("repair", g.repairPad, bayLabel(g.run, g.repairPad));
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);
   for (const portal of g.portals) if (portal.life > 0) add("portal", portal, POCKETS[portal.type].name + "入口");

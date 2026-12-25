@@ -28,8 +28,8 @@ export const V10_RETICLE = "vfx/boss_weakpoint_reticle";
 export const V10_KEYS = [...V10_PROTO_MEDALS, V10_RETICLE] as const;
 
 export const CTRL_HELP = {
-  desktop: "WASD/鼠标 转向 · Space 冲刺 · 左键/F 盘踞 · Q 射速 +60% · E 清弹回盾并减伤 · R 大招 · Esc 暂停 · 尾刃碰撞杀敌",
-  touch: "左摇杆转向 · 按住冲刺撞开敌人 · 按住盘踞挡弹 · 尾刃接触杀敌 · 超频加速射击 · 脉冲清弹回盾并减伤",
+  desktop: "WASD/方向键移动 · 鼠标瞄准 · 空格加速 · 左键/F 盘踞蓄力冲刺 · 大招自动释放 · Esc 暂停",
+  touch: "左半屏滑动移动 · 右半屏滑动瞄准 · 按住加速 · 盘踞蓄力后松开冲刺 · 大招自动释放",
 } as const;
 
 export const TURN_FEEL_HINT = "平滑稳走位 / 敏捷快回转";

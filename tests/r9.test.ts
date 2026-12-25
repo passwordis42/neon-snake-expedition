@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EVENT_RULES, EVENTS } from "../src/config/r4";
 import { COMBO } from "../src/config/r8";
 import { WEAPONS, weaponSchool } from "../src/config/weapons";
-import { adjacencyScore, applyFormationPreset, pairKey, pickTwoRoutes } from "../src/gameplay/r4";
+import { adjacencyScore, applyFormationPreset, pairKey } from "../src/gameplay/r4";
 import { bumpCombo, comboGoldMul, createComboState, tickCombo } from "../src/gameplay/r8";
 import {
   abandonButtonLabel,
@@ -18,31 +18,17 @@ import {
 } from "../src/gameplay/r9";
 import { resolveHotkey } from "../src/gameplay/r7";
 import { snakeBalanceReport } from "../src/gameplay/r6";
-import { mulberry32 } from "../src/gameplay/r8";
+import { rollDistrict } from "../src/gameplay/r15";
 
 describe("R9 战区权重、Combo 经济、电磁风暴与五系配对", () => {
-  it("低血或瘫痪时二选一保底维修区，满血健康时跳过维修区，抽样 200 次不重复", () => {
-    for (let i = 0; i < 200; i++) {
-      const rng = mulberry32(9000 + i * 17);
-      const low = pickTwoRoutes(rng, { hpRatio: 0.42, hasParalyzed: false });
-      expect(low[0]).not.toBe(low[1]);
-      expect(low.includes("repair_zone")).toBe(true);
+  it("头部低于六成或部件离线时有一半几率进维修区，健康时不抽维修", () => {
+    for (const [hp, offline] of [[0.59, false], [1, true]] as const) {
+      expect(rollDistrict(5, 0, hp, offline, () => .4999)).toBe("repair_zone");
+      expect(rollDistrict(5, 0, hp, offline, () => .5)).not.toBe("repair_zone");
     }
     for (let i = 0; i < 200; i++) {
-      const rng = mulberry32(12000 + i * 13);
-      const para = pickTwoRoutes(rng, { hpRatio: 0.95, hasParalyzed: true });
-      expect(para[0]).not.toBe(para[1]);
-      expect(para.includes("repair_zone")).toBe(true);
+      expect(rollDistrict(5, 0, .9, false, () => i / 200)).not.toBe("repair_zone");
     }
-    for (let i = 0; i < 200; i++) {
-      const rng = mulberry32(15000 + i * 19);
-      const healthy = pickTwoRoutes(rng, { hpRatio: 0.96, hasParalyzed: false });
-      expect(healthy[0]).not.toBe(healthy[1]);
-      expect(healthy.includes("repair_zone")).toBe(false);
-      expect(healthy.every((id) => id === "elite_zone" || id === "black_market_zone" || id === "rift_zone")).toBe(true);
-    }
-    const compat = pickTwoRoutes(() => 0.2);
-    expect(compat[0]).not.toBe(compat[1]);
   });
 
   it("Combo 0/9/10/25/50 金币倍率与断连重置", () => {
@@ -129,9 +115,9 @@ describe("R9 战区权重、Combo 经济、电磁风暴与五系配对", () => {
   });
 
   it("技能就绪沿只在冷却结束瞬间触发，结算构筑速览含蛇、羁绊、芯片与 Combo", () => {
-    const prev = skillReadyFlags({ qCd: 0.2, eCd: 0, ult: 80, energy: 90, energyMax: 100, dashLocked: false });
-    const next = skillReadyFlags({ qCd: 0, eCd: 0, ult: 100, energy: 100, energyMax: 100, dashLocked: false });
-    expect(newlyReadySkills(prev, next).sort()).toEqual(["dash", "q", "ult"]);
+    const prev = skillReadyFlags({ ult: 80, energy: 90, energyMax: 100, dashLocked: false });
+    const next = skillReadyFlags({ ult: 100, energy: 100, energyMax: 100, dashLocked: false });
+    expect(newlyReadySkills(prev, next).sort()).toEqual(["dash", "ult"]);
     const summary = settleBuildSummary({
       char: "neon",
       weaponIds: [null, "blaster", "plasma"],

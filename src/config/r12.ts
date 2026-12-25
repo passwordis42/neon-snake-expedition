@@ -17,7 +17,7 @@ export interface ProtocolDef {
   ramDmgAdd: number;
   headHpAdd: number;
   dashRegenAdd: number;
-  skillCdAdd: number;
+  coilRegenAdd: number;
   shopRerollAdd: number;
   grazeUltCap: number;
 }
@@ -36,14 +36,14 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     ramDmgAdd: 0,
     headHpAdd: 0,
     dashRegenAdd: 0,
-    skillCdAdd: 0,
+    coilRegenAdd: 0,
     shopRerollAdd: 0,
     grazeUltCap: 25,
   },
   rush: {
     id: "rush",
     name: "突袭",
-    plus: "冲刺撞击伤害 +60% · 冲刺回复 +15%",
+    plus: "冲刺撞击伤害 +60% · 加速能量回复 +15%",
     minus: "武器射速 -10%",
     dmgAdd: 0,
     rateAdd: -0.1,
@@ -51,7 +51,7 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     ramDmgAdd: 0.6,
     headHpAdd: 0,
     dashRegenAdd: 0.15,
-    skillCdAdd: 0,
+    coilRegenAdd: 0,
     shopRerollAdd: 0,
     grazeUltCap: 25,
   },
@@ -59,21 +59,21 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     id: "firepower",
     name: "火力",
     plus: "全武器伤害 +15% · 暴击率 +5%",
-    minus: "蛇头最大生命 -15% · 冲刺回复 -10%",
+    minus: "蛇头最大生命 -15% · 加速能量回复 -10%",
     dmgAdd: 0.15,
     rateAdd: 0,
     critAdd: 0.05,
     ramDmgAdd: 0,
     headHpAdd: -0.15,
     dashRegenAdd: -0.1,
-    skillCdAdd: 0,
+    coilRegenAdd: 0,
     shopRerollAdd: 0,
     grazeUltCap: 25,
   },
   tactical: {
     id: "tactical",
     name: "战术",
-    plus: "技能冷却 -15% · 刷新费 -20% · 擦弹上限 30%",
+    plus: "盘踞盾回复速度 +15% · 刷新费 -20% · 擦弹上限 30%",
     minus: "全武器基础伤害 -10%",
     dmgAdd: -0.1,
     rateAdd: 0,
@@ -81,7 +81,7 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     ramDmgAdd: 0,
     headHpAdd: 0,
     dashRegenAdd: 0,
-    skillCdAdd: -0.15,
+    coilRegenAdd: 0.15,
     shopRerollAdd: -0.2,
     grazeUltCap: 30,
   },

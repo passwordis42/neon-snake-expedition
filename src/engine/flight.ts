@@ -3,6 +3,8 @@ import { V2_TILES } from "../assets/LayeredSpriteRegistry";
 import { CAMPAIGN, chapterOf, CHAPTERS, POCKETS, type PocketId } from "../config/campaign";
 import { snakeArt, type Pose, type SnakeArt } from "./snakeArt";
 import type { Game } from "./Game";
+import { DISTRICTS, districtTile } from "./districtArt";
+import type { District } from "../gameplay/district";
 import { guardDialogClick } from "./input";
 import "../styles/flight.css";
 
@@ -41,11 +43,14 @@ export class MapFlight {
       const tile = g.registry.image("tiles/" + V2_TILES[i]);
       return { name: CHAPTERS[i].name, color: CHAPTERS[i].accent, tile: tile && ctx.createPattern(tile,"repeat") };
     };
-    const from = rift ? (rift.returning ? POCKETS[rift.id] : world(next)) : world(last);
-    const to = rift && !rift.returning ? POCKETS[rift.id] : local ? {
-      ...world(next), name: ROUTES[zone].name,
-      color: zone === "elite_zone" ? "#ff8056" : zone === "repair_zone" ? "#65ffb6" : "#f8c74c"
-    } : world(next);
+    const special = (id: District, name: string): World => ({
+      name, color: "#" + DISTRICTS[id].neon[0].toString(16).padStart(6,"0"),
+      tile: ctx.createPattern(districtTile(id, g.registry.image("tiles/" + V2_TILES[next])), "repeat"),
+    });
+    const pocket = rift && special(rift.id, POCKETS[rift.id].name);
+    const home = g.run.route && g.run.route !== "rift_zone" ? special(g.run.route, ROUTES[g.run.route].name) : world(next);
+    const from = rift ? (rift.returning ? pocket! : home) : world(last);
+    const to = rift && !rift.returning ? pocket! : home;
     const route = rift ? (rift.returning ? "返回主世界" : "异界跃迁") : local ? `战区 ${wave+1}` : wave >= CAMPAIGN ? "无尽远征" : `第 ${next+1} 章`;
     const reduced = g.settings.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = reduced ? 0.48 : rift ? 1.22 : local ? 0.96 : 1.72;
@@ -75,11 +80,17 @@ export class MapFlight {
     dialog.showModal();
     g.clearCombatInput();
     g.audio.travel();
-    let time = 0;
+    let time = 0, ready = false;
     this.paint = dt => {
       time += dt;
       if (time >= duration) return this.skip();
       const t = time / duration;
+      // 在遮罩仍完全不透明时绘制一次目的地，淡出时不会又露出离开的地图。
+      if (!ready && t >= .6) {
+        ready = true;
+        g.renderWorld();
+        g.renderHud();
+      }
       const w = g.viewW, h = g.viewH;
       const scale = Math.min(devicePixelRatio, 1.5, 1440 / Math.max(w,h));
       const width = Math.ceil(w*scale), height = Math.ceil(h*scale);

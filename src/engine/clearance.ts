@@ -1,4 +1,3 @@
-import { REST_SECONDS } from "../config/campaign";
 import { ARENA } from "../config/movement";
 import { SPAWN_SAFE } from "../config/r15";
 import { dist, TAU } from "../gameplay/math";
@@ -37,17 +36,14 @@ export function recallStraggler(g: Game): void {
 
 /** 指向最近敌人或中央补给站。放在计时器内，手机不用展开小地图也能跟随。 */
 export function clearanceHud(g: Game): string {
-  if (g.phase !== "cleanup" && g.phase !== "return") return "";
+  if (g.phase !== "cleanup" && g.phase !== "rest") return "";
   const h = g.run!.segs[0];
-  const returning = g.phase === "return";
+  const returning = g.phase === "rest";
   const targets = g.enemies.filter((e) => !e.dead);
   const target = returning ? g.station : g.nearest(h.x, h.y, Infinity);
   const angle = target ? Math.atan2(target.y - h.y, target.x - h.x) : 0;
   const arrow = `<i class="objective-arrow" aria-hidden="true" style="transform:rotate(${angle.toFixed(2)}rad)"></i>`;
   if (!returning) return `<div class="objective cleanup-count">${arrow}剩余 ${targets.length} 只</div><div class="objective-hint">消灭剩余敌人</div>`;
-  const seconds = Math.ceil(g.routeLeft);
-  return `<div class="objective station-guide">${arrow}中央补给站</div>
-    <div class="wave-track"><i style="width:${(100 * g.routeLeft / REST_SECONDS).toFixed(1)}%"></i></div>
-    <div class="objective-hint route-timer" role="timer">到站或 ${seconds} 秒后选区</div>
-    ${g.run!.wave === 1 ? '<div class="objective-hint">可进店调整蛇节</div>' : ''}`;
+  return `<div class="objective station-guide">${arrow}中央出发圈</div>
+    <div class="objective-hint">进圈或点击开始下一波</div>`;
 }

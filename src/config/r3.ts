@@ -54,15 +54,8 @@ export const MEDIC = {
 } as const;
 
 export const SKILLS = {
-  overclockCd: 18,
-  overclockDur: 3.5,
-  overclockRate: 1.6,
-  pulseCd: 22,
-  pulseRadius: 90,
-  pulseRestore: 0.25,
-  pulseShieldDur: 2.5,
-  pulseDr: 0.5,
   buffer: 0.1,
+  autoUltRadius: 600,
 } as const;
 
 export const BOSS_P2 = {

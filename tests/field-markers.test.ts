@@ -28,11 +28,11 @@ describe("战场交互提示", () => {
     g.repairPad = { x: 570, y: 500 };
     expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["芯片", "黄金宝库入口", "神秘祭坛", "修复站"].sort());
     g.phase = "return";
-    expect(planFieldMarkers(g).find((m) => m.kind === "supply")?.text).toBe("到站选区");
+    expect(planFieldMarkers(g).find((m) => m.kind === "supply")?.text).toBe("开始下一波");
     g.phase = "rest";
     g.repairPad = null;
     g.liveEvent = createEvent("orbital_drop", 710, 300);
-    expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["芯片", "黄金宝库入口", "神秘祭坛", "补给站", "装备空投 · 停留4秒"].sort());
+    expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["芯片", "黄金宝库入口", "神秘祭坛", "开始下一波", "装备空投 · 停留4秒"].sort());
     g.liveEvent.done = true;
     expect(planFieldMarkers(g).some((m) => m.kind === "drop")).toBe(false);
   });

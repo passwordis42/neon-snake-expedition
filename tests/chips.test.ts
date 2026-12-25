@@ -40,7 +40,7 @@ describe("机甲核心芯片", () => {
 
   function withChips(...chips: ChipId[]) {
     const head = { kind: "head" as SegKind, hp: 180, maxHp: 180, invuln: 0, shield: 0, shieldMax: 0, overloadT: 0, lastStandUsed: false, counterCd: 0 };
-    return { segs: [head], chips, qCd: 4, eCd: 1, nanobotT: 8 };
+    return { segs: [head], chips, energy: 65, nanobotT: 8 };
   }
 
   it("重甲护盾入手就生效，每波依据重甲节数重算，只保护蛇头", () => {
@@ -95,15 +95,15 @@ describe("机甲核心芯片", () => {
     expect(head.hp).toBe(0);
   });
 
-  it("反应装甲每 3 秒最多触发一次，快速重启降低两个技能的剩余冷却且不低于零", () => {
+  it("反应装甲每 3 秒最多触发一次，快速重启恢复加速能量且不超过上限", () => {
     const R = withChips("explode_normal", "quick_reboot");
     expect(onHeadDamage(R)).toEqual({ saved: false, counter: true, reboot: true });
-    expect([R.qCd, R.eCd]).toEqual([2.5, 0]);
+    expect(R.energy).toBe(80);
     tickHeadChips(R, 2);
     expect(onHeadDamage(R).counter).toBe(false);
     tickHeadChips(R, 1);
     expect(onHeadDamage(R).counter).toBe(true);
-    expect([R.qCd, R.eCd]).toEqual([0, 0]);
+    expect(R.energy).toBe(100);
     expect(onHeadDamage(R).reboot).toBe(false);
   });
 

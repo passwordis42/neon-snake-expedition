@@ -1,3 +1,4 @@
+import { CHAPTERS, chapterOf, isBossWave, POCKETS } from "../config/campaign";
 import type { Game } from "../engine/Game";
 import { openSockets } from "../gameplay/chipKit";
 import { ROUTES, SCHOOL_NAME } from "../config/r4";
@@ -156,6 +157,7 @@ function fusionHtml(g: Game): string {
 export function stationHtml(g: Game, view: StationView): string {
   const r = g.run!;
   const home = view === "home" || view === "support";
+  const destination = r.pendingRift ? POCKETS[r.pendingRift].name : r.route ? ROUTES[r.route].name : CHAPTERS[chapterOf(r.wave)].name;
   const slot = view === "bench" ? r.segs[g.shopSel] : undefined;
   const sale = slot?.weaponId && !slot.trial && g.armoryUsed() > 1 ? `<button class="alt sale-btn" data-act="sell">卖出武器 +${saleRefund(slot.weaponLv)} 金币</button>` : "";
   const quote = shopRerollQuote({ heat: r.heat, paidCount: r.shopRerollN, free: r.shopFreeRefresh, protocol: g.protocolMods() });
@@ -166,7 +168,7 @@ export function stationHtml(g: Game, view: StationView): string {
     : workshopHtml(r.segs, g.shopSel, r.chips);
   return `<div class="panel shop-panel ${view === "bench" ? "workbench" : "station-" + view}">
     <div class="shop-title-row">
-      <h2>${titles[view]}</h2>
+      <div><h2>${titles[view]}</h2>${home ? `<span class="next-zone">下一区 · ${destination}${isBossWave(r.wave) ? " · 首领战" : ""}</span>` : ""}</div>
       <div class="shop-head">
         <span>${svgIcon("gold",16)} 金币 ${r.gold}</span>
         <span class="${g.armoryFull() ? "alert" : ""}">主武器位 ${g.armoryUsed()}/${g.armorySlots()}</span>
@@ -179,8 +181,7 @@ export function stationHtml(g: Game, view: StationView): string {
       ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span></button>` : ""}
       ${sale}
       <button class="alt" data-act="undoShop" ${r.shopUndo ? "" : "disabled"}>撤销上一步</button>
-      ${home ? `<span class="next-zone">${r.route ? "下一区 · " + ROUTES[r.route].name : ""}</span>
-        <button class="alt" data-act="leaveShop">返回地图</button>
+      ${home ? `<button class="alt" data-act="leaveShop">返回地图</button>
         <button class="gold" data-act="nextWave">开始下一波<span class="hotkey-cap inline">Enter</span></button>`
         : `<button class="gold" data-act="closeBench">${view === "bench" ? "完成编组" : "返回补给站"}</button>`}
     </div>

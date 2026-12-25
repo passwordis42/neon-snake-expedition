@@ -65,16 +65,12 @@ export function abandonButtonLabel(armed: boolean): string {
 }
 
 export interface SkillReadyFlags {
-  q: boolean;
-  e: boolean;
   ult: boolean;
   dash: boolean;
 }
 
-export function skillReadyFlags(input: { qCd: number; eCd: number; ult: number; energy: number; energyMax: number; dashLocked: boolean }): SkillReadyFlags {
+export function skillReadyFlags(input: { ult: number; energy: number; energyMax: number; dashLocked: boolean }): SkillReadyFlags {
   return {
-    q: input.qCd <= 0,
-    e: input.eCd <= 0,
     ult: input.ult >= 100,
     dash: input.energy >= input.energyMax - 1e-6 && !input.dashLocked,
   };

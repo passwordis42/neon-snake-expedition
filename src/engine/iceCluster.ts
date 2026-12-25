@@ -8,7 +8,7 @@ const ice = 0x71f3ff;
 const gold = 0xffdc54;
 
 /** 绝对零度的三束主炮。光束判定仍交给 beam，保证枪口和命中位置一致。 */
-export function iceBeams(g: Game, s: Seg, target: Enemy, range: number, dmg: number, reach: number) {
+export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range: number, dmg: number, reach: number) {
   const { x, y, aim, superTrait: trait } = s;
   const calm = g.settings.reduceMotion;
   const sides = trait === "zero_prism" ? 2 : 1;

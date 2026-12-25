@@ -1,4 +1,3 @@
-import { airPose } from "./airWing";
 import { Texture } from "pixi.js";
 import { fieldSpeed, fieldRadius, SUPPORT } from "../gameplay/support";
 import { supportArt } from "../ui/supportArt";
@@ -49,9 +48,9 @@ export function drawSupport(g: Game, unit: Seg, i: number): void {
   g.sprites.put("unit" + unit.id, key, x, y, id === "relay" ? unit.ang : 0, 35, 1, true);
   if (id === "relay" || id === "amplifier") {
     for (const j of [i - 1, i + 1]) {
-      const target = run.segs[j];
-      if (!target?.weaponId || target.paralyzed) continue;
-      const gun = airPose(g,target);
+      // 增益由相邻蛇节传递，连线留在挂架上。
+      const gun = run.segs[j];
+      if (!gun?.weaponId || gun.paralyzed) continue;
       const k = t ? (t * 1.65) % 1 : 0.5;
       const dx = gun.x - x, dy = gun.y - y;
       g.fx.moveTo(x,y).lineTo(gun.x,gun.y).stroke({ width: 3.4, color, alpha: 0.52 });

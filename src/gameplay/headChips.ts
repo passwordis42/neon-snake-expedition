@@ -1,5 +1,6 @@
 /** 重甲芯片额外增加核心护盾，过载和反击只属于蛇头，换位或合成不会重置。 */
 import { CHIP_RULES, hasChip, type ChipId } from "../config/chips";
+import { MOVE } from "../config/movement";
 import type { SegKind } from "../config/segments";
 
 interface Head {
@@ -19,8 +20,7 @@ interface Status {
   segs: Head[];
   chips: readonly ChipId[];
   nanobotT: number;
-  qCd: number;
-  eCd: number;
+  energy: number;
 }
 
 export function grantHeadShield(run: Status): void {
@@ -57,11 +57,8 @@ export function onHeadDamage(run: Status) {
   }
   const counter = h.hp > 0 && (h.counterCd || 0) <= 0 && hasChip(chips, "explode_normal");
   if (counter) h.counterCd = CHIP_RULES.counterCooldown;
-  const reboot = h.hp > 0 && (run.qCd > 0 || run.eCd > 0) && hasChip(chips, "quick_reboot");
-  if (reboot) {
-    run.qCd = Math.max(0, run.qCd - CHIP_RULES.rebootCut);
-    run.eCd = Math.max(0, run.eCd - CHIP_RULES.rebootCut);
-  }
+  const reboot = h.hp > 0 && run.energy < MOVE.energyMax && hasChip(chips, "quick_reboot");
+  if (reboot) run.energy = Math.min(MOVE.energyMax, run.energy + CHIP_RULES.rebootEnergy);
   return { saved, counter, reboot };
 }
 

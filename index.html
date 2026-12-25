@@ -56,21 +56,23 @@
       <div id="eventBar" class="hidden"></div>
       <div id="overlay"></div>
       <div id="touch" class="hidden">
-        <div id="stick" aria-label="虚拟摇杆">
-          <div id="stickDead"></div>
-          <div id="stickKnob"></div>
+        <div id="stick" class="combat-stick" aria-label="在左半屏滑动移动">
+          <div class="stick-ring"><div class="stick-knob" id="stickKnob">移动</div></div>
+        </div>
+        <div id="aimStick" class="combat-stick" aria-label="在右半屏滑动瞄准">
+          <div class="stick-ring"><div class="stick-knob">瞄准</div></div>
         </div>
         <div id="skillArc">
-          <button id="boostBtn" type="button" title="Space/Shift 冲刺" aria-label="冲刺">冲刺</button>
-          <button id="coilBtn" type="button" title="左键/F 盘踞" aria-label="盘踞">盘踞</button>
-          <button id="skillQBtn" type="button" title="Q 超频齐射" aria-label="超频齐射">超频齐射</button>
-          <button id="skillEBtn" type="button" title="E 护盾脉冲" aria-label="护盾脉冲">护盾脉冲</button>
-          <button id="ultBtn" type="button" title="R/右键 大招" aria-label="大招">大招</button>
+          <button id="coilBtn" type="button" title="左键/F 盘踞，蓄力松开冲刺" aria-label="盘踞">盘踞</button>
+          <button id="boostBtn" type="button" title="Space/Shift 加速" aria-label="加速">加速</button>
         </div>
       </div>
       <button id="pauseBtn" class="icon-btn hidden" type="button" title="暂停" aria-label="暂停"></button>
       <button id="soundBtn" class="icon-btn hidden" type="button" title="声音" aria-label="声音"></button>
-      <button id="nextBtn" class="hidden" type="button">开始下一波</button>
+      <div id="restActions" class="hidden">
+        <button id="backToShop" class="alt" type="button">回商店</button>
+        <button id="nextBtn" type="button">开始下一波</button>
+      </div>
     </div>
     <script type="module" src="./src/main.ts"></script>
   </body>

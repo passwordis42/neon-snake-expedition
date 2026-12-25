@@ -25,7 +25,7 @@ export interface ProtocolMods {
   ramDmgAdd: number;
   headHpAdd: number;
   dashRegenAdd: number;
-  skillCdAdd: number;
+  coilRegenAdd: number;
   shopRerollAdd: number;
   grazeUltCap: number;
 }
@@ -63,7 +63,7 @@ export function protocolOf(id: ProtocolId | null | undefined): ProtocolMods {
     ramDmgAdd: def.ramDmgAdd,
     headHpAdd: def.headHpAdd,
     dashRegenAdd: def.dashRegenAdd,
-    skillCdAdd: def.skillCdAdd,
+    coilRegenAdd: def.coilRegenAdd,
     shopRerollAdd: def.shopRerollAdd,
     grazeUltCap: def.grazeUltCap,
   };
@@ -86,10 +86,6 @@ export function protocolDmgMul(baseMul: number, protocol: ProtocolMods, snakeAdd
 
 export function protocolRateMul(baseMul: number, protocol: ProtocolMods, snakeAdd = 0, chipAdd = 0): number {
   return additiveMul(baseMul, protocol.rateAdd, snakeAdd, chipAdd);
-}
-
-export function skillCooldown(base: number, protocol: ProtocolMods): number {
-  return Math.max(0.2, base * (1 + protocol.skillCdAdd));
 }
 
 export function shopRerollWithProtocol(cost: number, protocol: ProtocolMods): number {
@@ -330,7 +326,7 @@ export function protocolPower(protocol: ProtocolMods): { dps: number; surv: numb
   const surv =
     (1 + protocol.headHpAdd) *
     (1 + protocol.dashRegenAdd * 0.45) *
-    (1 - protocol.skillCdAdd * 0.35) *
+    (1 + protocol.coilRegenAdd * 0.35) *
     (1 - protocol.shopRerollAdd * 0.15) *
     (1 + (protocol.grazeUltCap - 25) * 0.008);
   return { dps, surv, power: dps * surv };

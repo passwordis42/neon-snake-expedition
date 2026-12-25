@@ -19,29 +19,44 @@ test.beforeEach(async ({page}) => {
   });
 });
 
-test("超频立刻开火，脉冲回盾、近距清弹并减伤，手机有持续时间", async ({page}) => {
-  const result = await page.evaluate(() => {
-    const g = window.__NS.game, r=g.run!;
-    const [h,gun,body]=r.segs;
-    gun.cd=2;
-    body.paralyzed=true;
-    for (const s of r.segs) s.shield=0;
-    g.spawnEnemy("grunt",false,{x:h.x+100,y:h.y});
-    g.tryOverclock();
-    const instant=gun.cd;
-    g.updateWeapons(1/60);
-    const shot=g.bullets.some(b=>b.src==="blaster");
-    for (const d of [60,110]) g.spawnBullet(h.x+d,h.y,0,{enemy:true,alpha:1,spd:1,dmg:1,r:3,color:"#ee4444",life:3});
-    g.tryPulse();
-    g.tryPulse();
-    const before=gun.shield!;
-    g.hurtSeg(gun,10);
-    g.renderWorld();
+test("只显示两种手动技能，旧快捷键无效，大招蓄满后遇敌自动释放", async ({ page }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    r.ult = 100;
+    r.segs[1].cd = 2;
+    r.segs[0].shield = 0;
     g.renderHud();
-    return [instant,shot,g.bullets.filter(b=>b.enemy).length,h.shield!/h.shieldMax!,before-gun.shield!,body.shield,
-      document.getElementById("skillQBtn")!.innerText,document.getElementById("skillEBtn")!.innerText];
   });
-  expect(result).toEqual([0,true,1,0.25,5,0,expect.stringContaining("60%"),expect.stringContaining("50%")]);
+  for (const key of ["KeyQ", "KeyE", "KeyR"]) await page.keyboard.press(key);
+  await page.mouse.click(280, 210, { button: "right" });
+  await expect(page.locator(".skill-key")).toHaveCount(2);
+  await expect(page.locator("#skillQBtn,#skillEBtn,#ultBtn")).toHaveCount(0);
+  await expect(page.locator(".hud-ult")).toContainText("自动大招");
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!, h = r.segs[0];
+    const keys = [r.ult, r.segs[1].cd, h.shield];
+    g.updatePlay(1/60);
+    const empty = r.ult;
+    const target = g.spawnEnemy("grunt", false, { x: h.x + 620, y: h.y })!;
+    target.armT = 0;
+    target.hp = target.maxHp = 1000;
+    g.updatePlay(1/60);
+    const far = r.ult;
+    target.x = h.x + 140;
+    g.cam.x = h.x - g.viewW / (2 * g.zoom);
+    g.updatePlay(1/60);
+    const hidden = r.ult;
+    g.cam.x = h.x;
+    g.cam.y = h.y;
+    target.armT = 0.5;
+    g.updatePlay(1/60);
+    const warning = r.ult;
+    target.armT = -0.01;
+    g.updatePlay(1/60);
+    return { keys, empty, far, hidden, warning, ult: r.ult, hp: target.hp };
+  });
+  expect(result).toMatchObject({ keys: [100, 2, 0], empty: 100, far: 100, hidden: 100, warning: 100, ult: 0 });
+  expect(result.hp).toBeLessThan(1000);
 });
 
 test("首领场只设一座维修台，路过免费、启动扣费、离开暂停、耗尽撤场",async ({page})=>{

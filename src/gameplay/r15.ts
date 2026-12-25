@@ -3,7 +3,8 @@
 import { branchesFor, type BranchSlot } from "../config/branches";
 import { CAMPAIGN, type PocketId } from "../config/campaign";
 import { eliteChance } from "../config/r3";
-import { ROUTES, type RouteId } from "../config/r4";
+import { ROUTE_IDS, type RouteId } from "../config/r4";
+import { HEALTHY_ROUTE_POOL } from "../config/r9";
 import {
   BLADE_HIT,
   BOSS_PLAN,
@@ -63,7 +64,7 @@ export interface PocketSession {
 }
 
 export function pocketExitPlan(session: PocketSession): { phase: "fight" | "rest"; restoreWave: boolean; startWave: boolean } {
-  if (session.source === "wave") return { phase: "rest", restoreWave: false, startWave: false };
+  if (session.source === "wave") return { phase: "rest", restoreWave: false, startWave: true };
   return { phase: "fight", restoreWave: true, startWave: false };
 }
 
@@ -131,14 +132,17 @@ export function filterRoutePool(pool: RouteId[], wave: number, heat: number): Ro
   return pool.filter((id) => id !== "elite_zone");
 }
 
-export function eliteRouteCopy(wave: number, heat: number): { risk: string; reward: string; guaranteed: boolean } {
-  const base = ROUTES.elite_zone;
-  if (eliteRouteDeliverable(wave, heat)) return { risk: base.risk, reward: base.reward, guaranteed: false };
-  return {
-    risk: "本波常规精英率为 0，改为保底 1 支有预告的精英小队",
-    reward: base.reward,
-    guaranteed: true,
-  };
+/** 直接抽取一个可用战区。状态好时不抽维修，重创或离线时给维修一半机会。 */
+export function rollDistrict(wave: number, heat: number, hpRatio: number, offline: boolean,
+  rng: () => number, legacy?: [RouteId, RouteId] | null): RouteId {
+  const healthy = hpRatio >= .9 && !offline;
+  const pool = filterRoutePool(legacy ?? (healthy ? [...HEALTHY_ROUTE_POOL] : ROUTE_IDS), wave, heat);
+  if (!legacy && (hpRatio < .6 || offline)) {
+    if (rng() < .5) return "repair_zone";
+    const rest = pool.filter(id => id !== "repair_zone");
+    return rest[Math.floor(rng() * rest.length)] ?? "repair_zone";
+  }
+  return pool[Math.floor(rng() * pool.length)] ?? "repair_zone";
 }
 
 export function actualDashActive(energy: number, locked: boolean, want: boolean, canDashFn: (e: number, l: boolean, w: boolean) => boolean): boolean {
@@ -456,11 +460,10 @@ export function settlementRecap(log: {
   downT?: number;
   ramHits: number;
   ramKills: number;
-  shieldReady: boolean;
 }): string {
   const bits: string[] = [];
   if (log.downSeg && (log.downT || 0) > 0) bits.push(`第 ${log.downSeg} 节停火了 ${Math.round(log.downT || 0)} 秒`);
-  if (log.lastHit) bits.push(`最后一击来自${log.lastHit}${log.shieldReady ? "，当时护盾脉冲可用" : ""}`);
+  if (log.lastHit) bits.push(`最后一击来自${log.lastHit}`);
   if (log.ramHits > 0) bits.push(`冲刺撞中 ${log.ramHits} 次 · 击破 ${log.ramKills}`);
   return bits.join("。") || "本局没有足够的受击记录，无法判断死因。";
 }
