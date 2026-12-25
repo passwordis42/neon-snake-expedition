@@ -25,7 +25,8 @@ test("编组以整蛇为操作面，可点选和拖动换位，武器词条随�
     const r = g.run!;
     r.wave = 3;
     g.save.data.stats.bestWave = 3;
-    while (r.segs.length < 11) g.addNormal();
+    g.save.data.meta.slots = 6;
+    while (r.segs.length < 11 && g.addNormal()) {}
     Object.assign(r.segs[1], { weaponId:"blaster", kind:"weapon", mods: { damage:22, range:0, rate:0 } });
     Object.assign(r.segs[2], { weaponId:null, kind:"normal" });
     Object.assign(r.segs[3], { weaponId:null, kind:"support", support:"relay" });
@@ -72,7 +73,7 @@ test("普通战区也跃迁，往返异界不偷走战斗时间，支持跳过�
   const start = await page.evaluate(() => {
     const g = window.__NS.game;
     g.updateWave(g.waveDur);
-    g.dispatchAct("firstClear", "0");
+    g.dispatchAct("waveReward", "0");
     g.updateWave(10);
     g.chooseRoute("repair_zone");
     const same = g.flight.active && document.querySelector(".map-flight")?.textContent?.includes("维修空投区");

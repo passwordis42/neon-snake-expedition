@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("单把武器三选一、连续升级、变种进阶、金币重抽和合体重置", async ({ page, isMobile }) => {
+test("武器、全体和辅助三选一、连续升级、变种进阶、金币重抽和合体重置", async ({ page, isMobile }) => {
   const press = async (selector: string) => {
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
     return isMobile ? page.locator(selector).tap() : page.locator(selector).click();
@@ -31,7 +31,7 @@ test("单把武器三选一、连续升级、变种进阶、金币重抽和合�
   });
   const cards = page.locator(".lv-card");
   await expect(cards).toHaveCount(3);
-  await expect(cards.locator(".nm")).toHaveText(["火力强化", "攻击加速", "范围扩展"]);
+  await expect(cards.locator(".nm")).toHaveText(["火力强化", "火力联动", "幸运校准"]);
   await expect(cards.first()).toContainText("Lv9 → 10");
   await expect(cards.first()).toContainText("已达合体等级");
   const reroll = '[data-act="lvReroll"]';
@@ -39,7 +39,7 @@ test("单把武器三选一、连续升级、变种进阶、金币重抽和合�
   await expect(page.locator(reroll)).toHaveText("重抽 · 6 金币");
   await page.evaluate(() => {
     const g = window.__NS.game;
-    const rolls = [0, 0.9, 0, 0, 0.7, 0, 0, 0.55, 0, 0, 0.99, 0];
+    const rolls = [0, 0.9, 0, 0, 0.7, 0, 0.55, 0, 0.99, 0];
     g.runRng = () => rolls.shift() ?? 0;
   });
   await press(reroll);
@@ -63,7 +63,7 @@ test("单把武器三选一、连续升级、变种进阶、金币重抽和合�
     g.confirmEvolve("stormgun");
     return {
       before, id: main.weaponId, level: main.weaponLv, clean: !main.mods,
-      superOnly: g.rollLevelOpts(3).every(c => c.weaponId === "stormgun" && c.stat !== "variant"),
+      superOnly: g.rollLevelOpts(3).every(c => c.k !== "wup"),
     };
   });
   expect(result).toEqual({
@@ -130,7 +130,7 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
     g.waveGateUntil = 0;
     g.syncAssetBar();
   });
-  await expect(page.locator(".opening-draft, .wave-intro .lv-card, .first-clear")).toHaveCount(0);
+  await expect(page.locator(".opening-draft, .wave-intro .lv-card, .wave-reward")).toHaveCount(0);
   await page.locator(".wave-go").click();
   const start = await page.evaluate(() => {
     const g = window.__NS.game;
@@ -143,7 +143,7 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
     return [level, crates, g.save.resume()!.run.segs.find(s => s.weaponId)!.weaponLv, g.phase];
   });
   expect(start).toEqual([1, 0, 1, "cleanup"]);
-  await expect(page.locator(".first-clear")).toHaveCount(0);
+  await expect(page.locator(".wave-reward")).toHaveCount(0);
   const paused = await page.evaluate(() => {
     const g = window.__NS.game;
     g.killEnemy(g.enemies.find(e => !e.dead)!);
@@ -151,24 +151,24 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
     g.updateWave(30);
     return [g.save.resume()!.stage, g.state, g.routeLeft];
   });
-  expect(paused).toEqual(["firstClear", "ui", 10]);
-  const cards = page.locator(".first-clear .lv-card");
-  await expect(page.locator(".first-clear")).toContainText("40%");
+  expect(paused).toEqual(["waveReward", "ui", 10]);
+  const cards = page.locator(".wave-reward .lv-card");
+  await expect(page.locator(".wave-reward")).toContainText("40%");
   await expect(cards).toHaveCount(3);
   const options = await cards.allInnerTexts();
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   await page.evaluate(() => window.__NS.game.app.ticker.stop());
-  await expect(page.locator(".start-btn")).toContainText("首波奖励");
+  await expect(page.locator(".start-btn")).toContainText("清场奖励");
   await page.locator(".start-btn").click();
   await expect(cards).toHaveCount(3);
   expect(await cards.allInnerTexts()).toEqual(options);
-  if (isMobile) await cards.last().tap();
-  else await page.keyboard.press("3");
+  if (isMobile) await cards.first().tap();
+  else await page.keyboard.press("1");
   await expect(cards).toHaveCount(0);
   const reward = await page.evaluate(() => {
     const g = window.__NS.game;
-    g.dispatchAct("firstClear", "2");
+    g.dispatchAct("waveReward", "2");
     const saved = g.save.resume()!;
     const before = [g.state, g.phase, g.routeLeft, g.run!.segs.find(s => s.weaponId)!.weaponLv,
       saved.stage, saved.run.segs.find(s => s.weaponId)!.weaponLv, saved.run.pendingLv];
@@ -193,12 +193,12 @@ test("已在旧版领取开场改装的远征不会重复领取首波奖励", as
     return [g.state, g.phase, g.save.resume()!.stage, g.run!.segs.find(s => s.weaponId)!.weaponLv];
   });
   expect(result).toEqual(["play", "return", "route", 2]);
-  await expect(page.locator(".first-clear")).toHaveCount(0);
+  await expect(page.locator(".wave-reward")).toHaveCount(0);
 });
 
-test("切换升级目标不重抽，满十级可拒绝或拼装，连升不会吃掉下一次选择", async ({ page }) => {
+test("自动指定武器，满十级可拒绝或拼装，连升不会吃掉下一次选择", async ({ page }) => {
   for (const assemble of [false, true]) {
-    const id = await page.evaluate(() => {
+    await page.evaluate(() => {
       const g = window.__NS.game;
       g.startRun();
       g.startWave();
@@ -208,16 +208,12 @@ test("切换升级目标不重抽，满十级可拒绝或拼装，连升不会�
       g.giveWeapon("tesla", 10);
       g.giveWeapon("shotgun", 9);
       g.run!.pendingLv = 2;
+      g.runRng = () => 0.9;
       g.openLevelUp();
-      return g.run!.segs.find(s => s.weaponId === "shotgun")!.id;
     });
-    const target = page.locator(`[data-act=lvTarget][data-arg="${id}"]`);
+    await expect(page.locator("[data-act=lvTarget]")).toHaveCount(0);
     const cards = page.locator(".lv-card");
-    await target.click();
-    const first = await cards.allInnerTexts();
-    await page.locator("[data-act=lvTarget]").first().click();
-    await target.click();
-    expect(await cards.allInnerTexts()).toEqual(first);
+    await expect(cards.first()).toContainText("霰弹炮");
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
     await cards.first().click();
     await expect(page.getByRole("dialog")).toContainText("合体为超级武器");

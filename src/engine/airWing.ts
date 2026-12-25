@@ -1,4 +1,5 @@
 import { isAirborne, WEAPONS, type AircraftId, type SynergyMods } from "../config/weapons";
+import { dist2 } from "../gameplay/math";
 import type { Game, Seg } from "./Game";
 
 /** 地面链条保留跟随轨迹，升空后的机身、挂架、炮口与索敌共用同一投影。 */
@@ -33,13 +34,14 @@ export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: nu
   const aim = s.aim = Math.atan2(t.y - y, t.x - x);
   const power = (s.mods?.variant ?? 2) - 2;
   const carrier = id === "carrier";
+  const trait = carrier ? s.superTrait : undefined;
   const color = WEAPONS[id].color;
   if (id === "kestrel" || carrier) {
     const linked = id === "kestrel" && g.run!.triads.some(p => p.active && p.ev.a === id);
-    for (const side of [-1, 1]) {
+    for (const side of trait === "carrier_escort" ? [-3, -1, 1, 3] : [-1, 1]) {
       const offset = side * (carrier ? 8 : 5);
       g.spawnBullet(x - Math.sin(aim) * offset, y + Math.cos(aim) * offset, aim, {
-        spd: 720, dmg, r: carrier ? 8 : 4, color, alpha: 0.95, life: range / 720, src: id,
+        spd: 720, dmg: Math.abs(side) > 1 ? dmg * 0.65 : dmg, r: carrier ? 8 : 4, color, alpha: 0.95, life: range / 720, src: id,
         pierce: carrier ? 4 : power, linked, arc: linked ? 1 : 0,
       });
     }
@@ -52,11 +54,25 @@ export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: nu
     if (power && !carrier) {
       for (const side of [-1, 1]) drop(side * radius * 0.6, radius * 0.65, dmg * 0.35 * power, 0.53);
     }
+    if (trait === "carrier_carpet") {
+      for (const side of [-1, 1]) drop(side * radius * 0.75, radius * 0.75, dmg * 2.5 * 0.45, 0.56);
+    }
   }
   if (id === "kite" || carrier) {
     g.fxs.bolt(x, y, t.x, t.y, carrier ? 0xfff5b0 : 0xbac7ff, carrier ? 4.3 : 3);
-    g.hurtEnemy(t, dmg, { src: id, slow: power * 0.8, fromX: x, fromY: y, syn });
-    g.chain(t, carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id);
+    g.hurtEnemy(t, dmg, { src: id, slow: power * 0.8, freeze: trait === "carrier_cage" ? 1.2 : 0, fromX: x, fromY: y, syn });
+    g.chain(t, trait === "carrier_chain" ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id);
+  }
+  if (trait === "carrier_guard" && g.run) {
+    const head = g.run.segs[0];
+    const distance = (b: { x: number; y: number }) => dist2(head.x, head.y, b.x, b.y);
+    const intercepted = g.bullets.filter(b => b.enemy && distance(b) <= (240 * reach) ** 2)
+      .sort((a, b) => distance(a) - distance(b)).slice(0, 3);
+    for (const b of intercepted) {
+      g.fxs.bolt(x, y, b.x, b.y, 0xfff4b6, 2.4);
+      g.fxs.ring(b.x, b.y, 0x63e9e2, 2, 24, 0.23);
+    }
+    if (intercepted.length) g.bullets = g.bullets.filter(b => !intercepted.includes(b));
   }
   return true;
 }

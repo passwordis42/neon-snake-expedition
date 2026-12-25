@@ -162,7 +162,7 @@ export const LEVEL_DMG = 0.05;
 
 export function weaponDamage(id: WeaponId, lv: number): number {
   const d = WEAPONS[id];
-  return d.dmg * (1 + LEVEL_DMG * (Math.max(1, lv) - 1));
+  return d.evo ? d.dmg : d.dmg * (1 + LEVEL_DMG * (Math.max(1, lv) - 1));
 }
 
 export function weaponCooldown(id: WeaponId, _lv: number): number {

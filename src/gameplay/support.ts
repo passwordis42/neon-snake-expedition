@@ -78,8 +78,22 @@ export function fieldSpeed(field: {x: number; y: number; supportLevel?: number} 
   return field && !foe.boss && (foe.x - field.x) ** 2 + (foe.y - field.y) ** 2 <= fieldRadius(field) ** 2 ? (65 - 4*rank(field))/100 : 1;
 }
 
-export function canMount(segs: readonly Slot[], id: string, best: number, gold: number, limitReached: boolean): id is SupportId {
-  if (!SUPPORT_IDS.includes(id as SupportId) || limitReached) return false;
-  const mod = SUPPORT[id as SupportId];
-  return best >= mod.wave && gold >= mod.price && !segs.some(s => s.support === id);
+export const MAX_SUPPORT_LEVEL = 5;
+
+/** 旧机库的永久等级作为下限，局内升级只保留到本次远征结束。 */
+export function supportLevel(stored?: number, base = 1) {
+  return Math.min(MAX_SUPPORT_LEVEL, Math.max(base, Number.isInteger(stored) ? stored! : 1));
+}
+
+/** 货架与实际扣款共用报价，已安装的设备可在满节状态下继续升级。 */
+export function unitOffer(segs: readonly Slot[], key: string, best: number, legacy: Partial<Record<SupportId, number>>) {
+  if (!Object.hasOwn(SUPPORT, key)) return;
+  const id = key as SupportId;
+  const index = segs.findIndex(s => s.support === id);
+  const owned = index >= 0;
+  if (!owned && best < SUPPORT[id].wave) return;
+  const level = supportLevel(segs[index]?.supportLevel, legacy[id]);
+  const full = owned && level >= MAX_SUPPORT_LEVEL;
+  const price = owned ? 6 * (level + 1) : SUPPORT[id].price;
+  return { id, index, owned, level, full, price };
 }

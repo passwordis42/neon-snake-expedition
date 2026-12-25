@@ -143,7 +143,7 @@ export function resolveHotkey(ctx: HotkeyContext, code: string): HotkeyAction {
     }
     if (ctx === "menu") return { type: "closeModal" };
   }
-  if (ctx === "choice" && /^Digit[1-3]$/.test(code)) {
+  if (ctx === "choice" && /^Digit[1-4]$/.test(code)) {
     return { type: "choice", index: Number(code.slice(5)) };
   }
   if (ctx === "shop") {

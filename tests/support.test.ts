@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { canMount, fieldSpeed, relayRate, repairTick } from "../src/gameplay/support";
+import { unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT_IDS, supportLevel } from "../src/gameplay/support";
 
 const empty = { kind: "normal", weaponId: null } as const;
 const relay = { kind: "support", weaponId: null, support: "relay" } as const;
@@ -12,14 +12,18 @@ test("火控只增强紧邻的武器，支持超级武器，不跨空格", () =>
   expect(relayRate([relay,empty],1)).toBe(1);
 });
 
-test("辅助装备检查进度、金币、重复、商店上限和有效型号", () => {
-  expect(canMount([], "medic", 1, 26, false)).toBe(true);
-  expect(canMount([], "relay", 1, 100, false)).toBe(false);
-  expect(canMount([], "relay", 2, 33, false)).toBe(false);
-  expect(canMount([relay], "relay", 2, 34, false)).toBe(false);
-  expect(canMount([], "field", 3, 38, false)).toBe(true);
-  expect(canMount([], "field", 3, 38, true)).toBe(false);
-  expect(canMount([], "invalid", 3, 38, false)).toBe(false);
+test("辅助货架按进度售卖，已安装的设备展示下一档金币报价", () => {
+  expect(unitOffer([], "relay", 1, {})).toBeUndefined();
+  expect(unitOffer([], "__proto__", 10, {})).toBeUndefined();
+  expect(unitOffer([], "medic", 1, {})).toMatchObject({owned:false, level:1, price:26});
+  expect(unitOffer([], "relay", 2, {relay:3})).toMatchObject({owned:false,level:3,price:34});
+  expect(supportLevel(2,3)).toBe(3);
+  expect(supportLevel(5,3)).toBe(5);
+  for (const id of SUPPORT_IDS) {
+    const offer = (lv: number) => unitOffer([{...relay,support:id,supportLevel:lv}],id,7,{});
+    expect([1,2,3,4].map(lv => offer(lv)!.price)).toEqual([12,18,24,30]);
+    expect(offer(5)).toMatchObject({owned:true, level:5, full:true});
+  }
 });
 
 test("修复每两秒生效，满血待机，无过量治疗或复活", () => {
@@ -48,7 +52,7 @@ import { amplifierPower, magnetReach, shieldRate, tailPower } from "../src/gamep
 import { repairBay } from "../src/gameplay/repairBay";
 import type { Run } from "../src/engine/Game";
 
-test("局外强化提升相邻增伤、攻速、拾取半径、盾充、尾刃、无人机和减速，离线失效",()=>{
+test("商店强化提升相邻增伤、攻速、拾取半径、盾充、尾刃、无人机和减速，离线失效",()=>{
   const upgraded={...relay,supportLevel:5};
   const amp={...upgraded,support:"amplifier"} as const;
   expect(amplifierPower([gun,amp,ultimate],2)).toBe(1.34);

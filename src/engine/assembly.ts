@@ -1,6 +1,7 @@
 import { drawTurret } from "../assets/procedural";
 import { findEvolution, ingredients, WEAPONS, type Evolution, type WeaponId } from "../config/weapons";
 import type { Game } from "./Game";
+import { guardDialogClick } from "./input";
 import "../styles/assembly.css";
 
 const TAU = Math.PI * 2;
@@ -22,6 +23,7 @@ export class Assembly {
   private create() {
     const dialog = document.createElement("dialog");
     dialog.className = "assembly";
+    guardDialogClick(dialog);
     dialog.setAttribute("aria-labelledby", "assembly-heading");
     dialog.oncancel = e => { e.preventDefault(); this.skip(); };
     document.body.append(dialog);
@@ -42,7 +44,7 @@ export class Assembly {
         <div class="assembly-parts">${ingredients(ev).map(id => `<span>${icon(id)}</span>`).join("<i>+</i>")}<i>›</i><b>${icon(ev.to)}</b></div>
         <p>${WEAPONS[ev.to].desc}</p><button data-fuse="${ev.to}">确认合体 · ${WEAPONS[ev.to].name}</button>
       </section>`).join("")}
-      <p>合体会消耗三件武器，释放两个武器位。双挂与改装不会保留。</p>
+      <p>三个蛇节合为一节，释放两个主武器位。双挂与改装不会保留，同款超级武器限装一把。</p>
       <button class="alt" autofocus>暂不合体</button>`;
     dialog.querySelectorAll<HTMLCanvasElement>("canvas").forEach(el => {
       const id = el.dataset.part as WeaponId;

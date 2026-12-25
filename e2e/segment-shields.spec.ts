@@ -60,7 +60,7 @@ test("一枚敌弹只命中一个身节，先扣盾，破盾溢出才扣该节�
     const broken = hit(27);
     return { head: [h.maxHp, h.shieldMax], max: tail.shieldMax, before, after: others(), blocked, invulnerable, broken };
   });
-  expect(data.head).toEqual([90, 90]);
+  expect(data.head).toEqual([110, 90]);
   expect(data.max).toBe(30);
   expect(data.before).toEqual(data.after);
   expect(data.blocked).toEqual({ shots: 0, shield: 20, hpLoss: 0, shieldFx: true, hitFx: false, delay: 4 });

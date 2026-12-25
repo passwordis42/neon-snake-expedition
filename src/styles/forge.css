@@ -52,19 +52,31 @@
   .forge-card .ds, .forge-name { font-size: 12px; }
 }
 
-.forge-targets { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; margin-block: 8px; }
-.forge-targets button.alt, .shop-mod .lv-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; margin: 0; min-height: 38px; padding: 6px 10px; letter-spacing: 0; }
-.forge-targets button[aria-pressed=true] { background: var(--cyan); color: var(--void); }
+.shop-mod .lv-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; margin: 0; min-height: 38px; padding: 6px 10px; letter-spacing: 0; }
 .shop-mod h2 { font-size: clamp(24px,6vw,46px); letter-spacing: 2px; }
-@media (orientation: portrait) and (max-width: 640px) {
-  .forge-targets button.alt { font-size: 12px; padding: 5px; }
-  .forge-targets { margin-block: 5px; }
+.forge-card .lv-ico-frame { width: 96px; height: 96px; }
+.forge-card .lv-ico-frame svg { width: 68%; height: 68%; }
+.trait-panel h2, .wave-reward h2 { font-size: clamp(28px,5.2vw,54px); letter-spacing: 2px; }
+.trait-panel .nm { font-size: clamp(20px,3vw,29px); color: var(--tier); }
+.trait-panel .ds { line-height: 1.45; }
+@media (orientation: portrait) and (max-width: 720px) {
+  .forge-panel .lv-ico-frame { left: 8px; }
+  .trait-panel .forge-card { padding-top: 24px; }
+  .trait-panel .lv-cat { top: 5px; }
+  .trait-panel .nm { font-size: 22px; }
 }
-@media (max-height: 640px) {
-  .forge-targets button.alt { padding: 3px 8px; min-height: 32px; font-size: 12px; }
-  .forge-targets { margin-block: 3px; }
+@media (max-width: 375px) and (orientation: portrait), (max-width: 720px) and (orientation: portrait) and (max-height: 735px) {
+  .forge-card .lv-ico-frame { top: 39%; left: 8px; margin-top: -27px; width: 54px !important; height: 54px !important; }
+  .trait-panel .lv-cat { top: auto; }
+  .trait-panel .forge-card { padding-top: 5px; }
 }
-@media (orientation: landscape) and (max-height: 390px) {
-  .forge-panel:has(.forge-targets) h2 { font-size: 22px; }
-  .forge-panel:has(.forge-targets) .sub { display: none; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .forge-card .lv-ico-frame { position: static; width: 52px !important; height: 52px !important; margin: 0; }
+  .trait-panel h2, .wave-reward h2 { font-size: 27px; }
+  .trait-panel .nm { font-size: 20px; }
+  .forge-panel .forge-card:where(.bonus-card) { min-width: 0; }
+}
+@media (orientation: landscape) and (max-height: 345px) {
+  .forge-card .lv-ico-frame { width: 38px !important; height: 38px !important; }
+  .trait-panel .ds { font-size: 12px; }
 }

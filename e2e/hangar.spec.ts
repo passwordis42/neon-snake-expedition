@@ -35,9 +35,9 @@ test("拾取即保存，解锁背包后跨局携带，扩容只在机库生效",
     r.bosses = 1;
     g.runEnd(false);
     g.runEnd(false); // 同一局不能重复结算
-    return [saved.chipVault, r.chips, r.bagUnlocked, g.save.data.scrap, g.armorySlots()];
+    return [saved.chipVault, r.chips, r.bagUnlocked, "scrap" in g.save.data, g.armorySlots()];
   });
-  expect(profile).toEqual([{blast_core:3,cryo_core:2},[],false,7,3]);
+  expect(profile).toEqual([{blast_core:3,cryo_core:2},[],false,false,3]);
   await page.reload();
   await ready(page);
   await page.locator('.menu-panel [data-arg="chips"]').click();
@@ -69,10 +69,10 @@ test("拾取即保存，解锁背包后跨局携带，扩容只在机库生效",
   expect(next).toEqual([["blast_core","cryo_core"],{blast_core:3,cryo_core:2},5,250]);
 });
 
-test("进化树与工坊独立结算，角色须先合成专属超级武器", async ({page}) => {
+test("进化树保留成长与芯片入口，角色须先合成专属超级武器", async ({page}) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
-    Object.assign(g.save.data,{souls:1000,scrap:3});
+    g.save.data.souls = 1000;
     g.save.data.stats.bestWave = 1;
     g.showMenu();
   });
@@ -89,18 +89,16 @@ test("进化树与工坊独立结算，角色须先合成专属超级武器", as
   await expect(ember).toContainText("已选择");
   await page.locator('.menu-panel [data-act="meta"]').click();
   for (const id of ["armory","luck"]) await page.locator(`[data-act="buyMeta"][data-arg="${id}"]`).click();
-  await page.locator('[data-act="labTab"][data-arg="support"]').click();
-  await expect(page.locator('[data-act="upgradeSupport"][data-arg="relay"]')).toBeDisabled();
-  await page.locator('[data-act="upgradeSupport"][data-arg="medic"]').click();
-  await expect(page.locator(".lab-unit").first()).toContainText("每 2 秒修复 4 点生命");
+  await expect(page.locator('[data-act="labTab"]')).toHaveCount(2);
+  await expect(page.locator(".lab-panel")).not.toContainText("辅助工坊");
   await page.reload();
   await ready(page);
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const d = g.save.data;
-    return [d.char, d.souls, d.scrap, d.supportLevels.medic, g.armorySlots(), g.save.meta("luck")];
+    return [d.char, d.souls, g.armorySlots(), g.save.meta("luck")];
   });
-  expect(result).toEqual(["ember",770,0,2,4,1]);
+  expect(result).toEqual(["ember",770,4,1]);
 });
 
 test("旧远征断点的高品芯片迁到本地，继续游戏沿用机库新装配", async ({page}) => {

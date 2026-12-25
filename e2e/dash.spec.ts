@@ -92,7 +92,8 @@ test("空格与触屏冲刺均提速，真实残影位于两侧，耗尽能量�
 test("短按收身即松，蛇头缓步牵出，未轮到的尾节留在原位，再按不会跳回旧轨迹", async ({ page, isMobile }) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
-    while (g.run!.segs.length < 13) g.addNormal();
+    g.save.data.meta.slots = 8;
+    while (g.run!.segs.length < 13 && g.addNormal()) {}
     for (let i = 0; i < 100; i++) g.updatePlay(1 / 60);
     g.renderHud();
   });
@@ -140,7 +141,8 @@ test("28 节长蛇蓄满第一格松开，整条蛇越过起点，冲到末尾�
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const R = g.run!;
-    while (R.segs.length < 29) g.addNormal();
+    // 模拟旧版长蛇存档，长度超出当前上限。
+    while (R.segs.length < 29) R.segs.push({ ...R.segs[2], id: R.uid++ });
     R.segs[10].kind = "ultimate";
     const head = R.segs[0], tail = R.segs.at(-1)!;
     g.input.coil("key");

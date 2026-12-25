@@ -94,6 +94,28 @@ test("轨道空投立刻装配辅助，全部装满后送重甲，不赠送未�
   expect(result).toEqual([12,2,1,1,1]);
 });
 
+test("蛇节满载时空投折为金币，保留原有武器和辅助装备", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    g.save.data.stats.bestWave = 7;
+    r.wave = 3;
+    r.gold = 100;
+    window.__NS.skipToShop();
+    g.dispatchAct("shopShelf","support");
+    for (const id of ["medic","field","relay"]) g.installUnit(id);
+    g.startWave();
+    const gold = r.gold;
+    const modules = () => r.segs.map(s => s.weaponId ?? s.support ?? s.kind);
+    const before = modules();
+    g.startLiveEvent("orbital_drop");
+    Object.assign(r.segs[0],{x:g.liveEvent!.x,y:g.liveEvent!.y});
+    g.updateR4(4);
+    return [r.gold-gold, r.segs.length, before, modules()];
+  });
+  const expected = ["head","blaster","medic","field","relay"];
+  expect(result).toEqual([18,5,expected,expected]);
+});
+
 test("熔核霸王的尾迹按时间结算，离开熔岩不再加伤，重新出发无残留",async ({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game, r=g.run!;

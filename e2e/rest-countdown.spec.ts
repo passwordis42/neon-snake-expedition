@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
     g.startRun();
     g.startWave();
     g.updateWave(g.waveDur);
-    g.dispatchAct("firstClear", "0");
+    g.dispatchAct("waveReward", "0");
     g.updateWave(10);
   });
 });
@@ -101,6 +101,7 @@ test("每波重新计时，手动按钮和 N 可提前开战，旧按钮与重�
     g.updateWave(g.waveDur);
     for (const foe of g.enemies) g.killEnemy(foe);
     g.updateWave(0.05);
+    g.dispatchAct("waveReward", "0");
     g.updateWave(10);
     g.chooseRoute("black_market_zone");
     g.flight.skip();
@@ -142,16 +143,18 @@ test("异界、加载和首领转场不扣休整时间，重新远征仍由玩�
     g.skipBossCutin();
     for (const foe of g.enemies) g.killEnemy(foe);
     g.updateWave(0.05);
+    const beforePick = [g.flight.active, g.save.resume()?.stage];
+    g.dispatchAct("waveReward", "0");
     const inTransit = g.flight.active;
     g.updateWave(20);
     g.flight.step(2);
     const next = [g.phase, g.restLeft, g.flight.active];
     g.enterPocket("orchard", "wave");
     g.startRun();
-    return { pocket, reward, waiting, boss, inTransit, next, reset: [g.state, g.pocket, g.flight.active, g.run!.wave, !!document.querySelector(".wave-intro")] };
+    return { pocket, reward, waiting, boss, beforePick, inTransit, next, reset: [g.state, g.pocket, g.flight.active, g.run!.wave, !!document.querySelector(".wave-intro")] };
   });
   expect(result).toEqual({
     pocket: ["pocket", 10, true], reward: ["rest", "play", 10, true], waiting: ["rest", "布置战场"], boss: ["fight", true],
-    inTransit: true, next: ["rest", 10, false], reset: ["ui", null, false, 0, true],
+    beforePick: [false, "waveReward"], inTransit: true, next: ["rest", 10, false], reset: ["ui", null, false, 0, true],
   });
 });

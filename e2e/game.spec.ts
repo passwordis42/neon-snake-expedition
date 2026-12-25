@@ -2321,11 +2321,14 @@ test.describe("霓虹蛇武装远征 v3", () => {
           viewW: number;
           viewH: number;
           zoom: number;
-          addNormal: () => void;
           syncBody: () => void;
           updatePlay: (dt: number) => void;
         };
-        while (g.run.segs.length < 28) g.addNormal();
+        // 旧版长蛇超出当前容量，也应完整显示。
+        for (let id = g.run.segs.length; id < 28; id++) {
+          const seg = { ...g.run.segs[2], id: 500 + id };
+          g.run.segs.push(seg);
+        }
         g.terrain.walls = [];
         g.hazards = [];
         const h = g.run.segs[0];
@@ -2394,7 +2397,6 @@ test.describe("霓虹蛇武装远征 v3", () => {
           viewW: number;
           viewH: number;
           zoom: number;
-          addNormal: () => void;
           syncBody: () => void;
           updatePlay: (dt: number) => void;
           tickGuideBar: () => void;
@@ -2408,7 +2410,11 @@ test.describe("霓虹蛇武装远征 v3", () => {
         g.tickGuideBar = () => g.syncMicroGuide();
         g.tickR14 = () => g.syncCombatToastDom();
         g.minimapOpen = true;
-        while (g.run.segs.length < 28) g.addNormal();
+        // 旧版长蛇超出当前容量，也应完整显示。
+        for (let id = g.run.segs.length; id < 28; id++) {
+          const seg = { ...g.run.segs[2], id: 500 + id };
+          g.run.segs.push(seg);
+        }
         g.terrain.walls = [];
         g.terrain.caves = [];
         const step = (n: number) => {

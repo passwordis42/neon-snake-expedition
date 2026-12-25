@@ -1,0 +1,140 @@
+import { expect, test } from "@playwright/test";
+import { EVOS, type WeaponId } from "../src/config/weapons";
+import { superTraits } from "../src/gameplay/superTraits";
+
+test("八种终极武器的 40 项特性分别改变弹道、命中、场地或资源", async ({ page }) => {
+  const pool = EVOS.flatMap(({ to }) => superTraits(to).map(t => ({ gun: to, trait: t.id })));
+  expect(new Set(pool.map(p => p.trait)).size).toBe(40);
+
+  await page.goto("/");
+  await page.waitForFunction(() => !!window.__NS?.game.engineReady);
+  const failed = await page.evaluate((pool) => {
+    const g = window.__NS.game;
+    g.app.ticker.stop();
+    g.startRun();
+    g.startWave();
+    g.hazards = [];
+    g.terrain.walls = [];
+    g.terrain.pools = [];
+    g.terrain.barrels = [];
+    g.lootRng = () => 0.99;
+    const r = g.run!;
+    const s = r.segs.find(v => v.weaponId)!;
+    const head = r.segs[0];
+    const grunt = g.spawnEnemy("grunt")!;
+    const syn = { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 };
+    const beam = g.beam.bind(g), explode = g.explode.bind(g);
+    let beams = 0, blasts = 0;
+    g.beam = (...args) => { beams++; beam(...args); };
+    g.explode = (...args) => { blasts++; explode(...args); };
+
+    function fires(gun: WeaponId, trait: string, roll = 0) {
+      g.runRng = () => roll;
+      beams = blasts = 0;
+      g.bullets = [];
+      g.zones = [];
+      r.ult = 0;
+      Object.assign(head, { shield: 10, shieldMax: 100 });
+      Object.assign(s, { x: head.x, y: head.y, kind: "ultimate", weaponId: gun, superTrait: trait });
+      g.enemies = Array.from({ length: 9 }, (_, i) => ({
+        ...grunt, id: 1000 + i, x: s.x + 100, y: s.y + i * 80, r: 22,
+        hp: 1e6, maxHp: 1e6, armT: 0, elite: false, affix: undefined,
+      }));
+      const [target, second] = g.enemies;
+      if (trait === "zero_guard" || trait === "carrier_guard") {
+        for (const offset of [60, 40, 200, 30, 300]) {
+          g.spawnBullet(head.x + offset, head.y, 0, { enemy: true, spd: 0, life: 3, dmg: 1, r: 1, color: "#ffffff", alpha: 1 });
+        }
+      }
+      const shoot = () => g.fireWeapon(s, r.segs.indexOf(s), syn);
+      if (!shoot()) return false;
+      const shots = g.bullets.filter(b => !b.enemy);
+      const first = shots[0];
+      const fly = (frames: number) => {
+        for (let n = 0; n < frames; n++) g.updateBullets(1 / 60);
+      };
+
+      switch (trait) {
+        case "storm_triple": return shots.length === 3;
+        case "storm_burst":
+          fly(12);
+          return blasts === (roll < 0.25 ? 2 : 0) && second.hp < second.maxHp;
+        case "storm_bounce":
+          fly(8);
+          return first.bounce === 0 && first.vy > 0 && first.pierce === 1;
+        case "storm_chain":
+          fly(12);
+          return g.enemies[4].hp < target.maxHp && g.enemies[5].hp === target.maxHp;
+        case "storm_split":
+          fly(8);
+          return g.bullets.filter(b => b.dmg === first.dmg * 0.45).length === 4;
+        case "dragon_fan": return shots.length === 9 && shots.every(b => b.vx > 0);
+        case "dragon_wake":
+          fly(18);
+          return g.zones.some(z => z.kind === "dragon" && z.t > 2.5);
+        case "dragon_seek":
+          fly(4);
+          return shots.every(b => b.homing) && Math.abs(first.vy) < 70;
+        case "dragon_burn":
+        case "cluster_fire":
+          fly(21);
+          return target.burnSrc === gun && target.poisonT === 3;
+        case "dragon_back": return shots.filter(b => b.vx < 0).length === 3;
+        case "zero_prism": return beams === 5;
+        case "zero_deep": return target.freezeT === 2.4;
+        case "zero_shards": return shots.length === 8 && shots.every(b => b.freeze === 0.6);
+        case "zero_cross": return beams === 4 && second.freezeT === 1.5;
+        case "zero_guard": return g.bullets.filter(b => b.enemy).length === 2;
+        case "cluster_swarm":
+          fly(13);
+          return g.zones.length === 8;
+        case "cluster_echo":
+          fly(13);
+          return g.zones.some(z => z.blast === first.dmg * 0.8 && z.x === first.x && z.y === first.y);
+        case "cluster_outer":
+          fly(13);
+          return g.zones.length === 10 && g.zones.filter(z => z.t >= 0.4).length === 5;
+        case "cluster_twin": return shots.length === 2 && shots.every(b => b.homing) && first.vy < 0 && shots[1].vy > 0;
+        case "blade_extra": return shots.length === 8 && shots.every(b => b.boomer);
+        case "blade_return": {
+          const initial = first.dmg;
+          fly(40);
+          return first.ret && first.dmg === initial * 1.6;
+        }
+        case "blade_frost":
+          fly(20);
+          return target.freezeT === 0.7;
+        case "blade_arc":
+          fly(12);
+          return first.arc === 0 && second.hp < second.maxHp;
+        case "blade_vortex":
+          fly(40);
+          return g.zones.filter(z => z.kind === "thousand").length === 6;
+        case "star_parallel": return beams === 3;
+        case "star_remnant": return g.zones.some(z => z.kind === "starbreaker" && z.t === 2 && z.dps > 0);
+        case "star_pull": return (second.ky ?? 0) < 0;
+        case "star_mark": return target.vulnT === 1.5;
+        case "star_satellite": return blasts === 3;
+        case "plague_stack": {
+          const firstDps = target.infection?.dps || 0;
+          shoot();
+          return firstDps > 0 && target.infection?.dps === firstDps * 2;
+        }
+        case "plague_charge": return r.ult === 6;
+        case "plague_cloud": return g.zones.some(z => z.kind === "plague" && z.dps > 0);
+        case "plague_slow": return second.slowT === 2;
+        case "plague_shield": return head.shield === 18;
+        case "carrier_escort": return shots.length === 4 && first.dmg === shots[1].dmg * 0.65;
+        case "carrier_chain": return g.enemies[8].hp < target.maxHp;
+        case "carrier_carpet": return g.zones.length === 3 && g.zones[1].t > g.zones[0].t;
+        case "carrier_cage": return target.freezeT === 1.2;
+        case "carrier_guard": return g.bullets.filter(b => b.enemy).map(b => b.x - head.x).join() === "200,300";
+        default: return false;
+      }
+    }
+    const failed = pool.filter(({ gun, trait }) => !fires(gun, trait)).map(p => p.trait);
+    if (!fires("stormgun", "storm_burst", 0.25)) failed.push("storm_burst_threshold");
+    return failed;
+  }, pool);
+  expect(failed).toEqual([]);
+});

@@ -48,7 +48,7 @@ test("清场后保留路线选择和已购物品，战斗中刷新回到本波�
     g.enemies=[];
     g.phase="cleanup";
     g.endWave(false);
-    g.dispatchAct("firstClear", "0");
+    g.dispatchAct("waveReward", "0");
     g.openRouteSelect();
     return g.routeChoices;
   });
@@ -63,7 +63,7 @@ test("清场后保留路线选择和已购物品，战斗中刷新回到本波�
     g.flight.skip();
     g.run!.gold=100;
     window.__NS.skipToShop();
-    g.dispatchAct("openBench","");
+    g.dispatchAct("shopShelf","support");
     g.installUnit("medic");
     return g.run!.shopOffers;
   });

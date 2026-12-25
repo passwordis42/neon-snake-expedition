@@ -16,14 +16,14 @@ function special(s: DraftSeg, rarity: 2 | 3) {
 }
 
 describe("武器改装", () => {
-  it("首波清场改装提高高阶概率，幸运优先提升史诗且有上限", () => {
+  it("每波清场改装提高高阶概率，幸运优先提升史诗且有上限", () => {
     expect(cardOdds()).toEqual([55, 29, 13, 3]);
     expect(cardOdds(5)).toEqual([45, 29, 20.5, 5.5]);
     expect(cardOdds(0, true)).toEqual([20, 40, 31, 9]);
     expect(cardOdds(8, true)).toEqual([10, 40, 38.5, 11.5]);
     const segs = [{ id: 9, weaponId: "blaster", weaponLv: 1 }] as DraftSeg[];
-    const draw = (firstClear: boolean, luck: number) =>
-      rollLevelDraft({ n: 1, firstClear, luck, segs, rng: () => 0.78 })[0].tier;
+    const draw = (waveReward: boolean, luck: number) =>
+      rollLevelDraft({ n: 1, waveReward, luck, segs, rng: () => 0.78 })[0].tier;
     expect([draw(false, 0), draw(false, 5), draw(true, 0)]).toEqual([1, 2, 2]);
   });
   it("单枪始终能抽到三或四张不重复的卡，试用装备不参与", () => {
@@ -93,18 +93,16 @@ describe("武器改装", () => {
     expect(inspectWeaponCard({ id: "mine", mods }).range).toBe("105");
   });
 
-  it("七种合体在常规九次强化后仍有火力收益，超级武器可继续强化但不抽原变种", () => {
+  it("八种合体在常规九次强化后仍有火力收益，终极武器不再单独升级", () => {
     for (const ev of EVOS) {
       // 材料按五张普通火力和四张普通攻速计算。
       const ordinary = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, FUSION_LEVEL) * 1.7 * 1.4, 0);
       expect(weaponDps(ev.to, 1)).toBeGreaterThan(ordinary);
-      const s = gun(ev.to, 10);
-      const card = special(s, 3);
-      expect(card.stat).not.toBe("variant");
-      expect(applyUpgrade(s, card)).toBe(true);
-      expect(s.weaponLv).toBe(11);
-      expect(s.mods?.variant).toBeUndefined();
-      expect(weaponDps(ev.to, 11)).toBeGreaterThan(weaponDps(ev.to, 10));
+      const s = gun(ev.to);
+      expect(rollLevelDraft({ n: 3, segs: [s] })).toEqual([]);
+      expect(applyUpgrade(s, { ...special(gun(), 3), weaponId: ev.to, stat: "damage" })).toBe(false);
+      expect(s.weaponLv).toBe(1);
+      expect(weaponDps(ev.to, 11)).toBe(weaponDps(ev.to, 1));
     }
   });
 });

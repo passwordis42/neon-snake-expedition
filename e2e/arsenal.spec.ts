@@ -79,6 +79,7 @@ test("首章无伤、累计击杀不越级，过首领后当局货架与断点�
       g.phase = "cleanup";
       g.run!.waveHurt = false;
       g.endWave(wave === 4);
+      g.dispatchAct("waveReward", "0");
       g.flight.skip();
       waves.push(g.unlockedWeapons());
     }

@@ -37,7 +37,7 @@ test("普通、精英按概率掉落，首领必掉一枚且清场回收，空�
     g.pickups = [];
     g.phase = "cleanup";
     g.endWave(false);
-    g.dispatchAct("firstClear", "0");
+    g.dispatchAct("waveReward", "0");
     const noFree = [count(), Object.keys(r.chipBag ?? {}).length];
     r.wave = 4;
     g.startWave();

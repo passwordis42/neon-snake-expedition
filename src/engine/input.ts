@@ -2,6 +2,21 @@ import { headingFromKeys, mouseAimHeading } from "../gameplay/movement";
 
 export type SkillId = "dash" | "q" | "e" | "ult";
 
+/** 触屏选卡在 pointerup 生效，随后浏览器发出的 click 可能落到新打开的对话框。 */
+export function guardDialogClick(dialog: HTMLDialogElement) {
+  let pressed = false;
+  dialog.addEventListener("pointerdown", () => { pressed = true; });
+  dialog.addEventListener("pointercancel", () => { pressed = false; });
+  dialog.addEventListener("click", e => {
+    // 键盘及辅助功能触发的点击不需要 pointerdown。
+    if (!pressed && e.detail > 0) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    pressed = false;
+  }, true);
+}
+
 export class Input {
   keys = new Set<string>();
   mouseX = 0;

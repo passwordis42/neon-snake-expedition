@@ -43,7 +43,6 @@ export interface SaveData {
   chipLoadout: ChipId[];
   chipUnread: ChipId[];
   supportLevels: Partial<Record<SupportId, number>>;
-  scrap: number;
   eventsDone: number;
   partsBroken: number;
   gloryHeat10: boolean;
@@ -88,7 +87,6 @@ export function defaultSave(): SaveData {
     chipLoadout: [],
     chipUnread: [],
     supportLevels: {},
-    scrap: 0,
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -165,7 +163,6 @@ export function migrateV2(raw: unknown): SaveData {
     chipLoadout: [],
     chipUnread: [],
     supportLevels: {},
-    scrap: 0,
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -221,7 +218,8 @@ export function parseV3(raw: unknown): SaveData {
     chipLoadout,
     chipUnread,
     supportLevels,
-    scrap: Math.floor(nonNeg(s.scrap)),
+    // 旧工坊未使用的零件按 1:1 折成蛇魂。新存档不再写零件，重复读档不叠加。
+    souls: base.souls + Math.floor(nonNeg(s.scrap)),
     eventsDone: Math.max(0, Math.floor(num(s.eventsDone, 0))),
     partsBroken: Math.max(0, Math.floor(num(s.partsBroken, 0))),
     gloryHeat10: s.gloryHeat10 === true,

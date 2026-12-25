@@ -16,7 +16,7 @@ export class SaveManager {
 
   get hasProgress(): boolean {
     const d = this.data;
-    return !!(d.souls || d.scrap || Object.keys(d.supportLevels).length || d.evoPoints || d.guideDone || d.migratedFrom || d.heatMax ||
+    return !!(d.souls || Object.keys(d.supportLevels).length || d.evoPoints || d.guideDone || d.migratedFrom || d.heatMax ||
       Object.values(d.stats).some(Boolean) || Object.values(d.meta).some(Boolean) ||
       Object.keys(d.chars).length > 1 || Object.keys(d.chipsOwned).length || Object.keys(d.evos).length ||
       Object.values(d.achievements).some(a => a.unlocked || a.progress));
