@@ -1,3 +1,4 @@
+import script from "../config/dispatch.json";
 import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { sortieLabel } from "./bomber";
 import type { Game } from "./Game";
@@ -170,6 +171,10 @@ export class WeaponRange {
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => this.fit(g)).observe(el("Field"));
     this.layout = [{ kind: "dummy", count: 1, distance: 0 }];
     this.equip(g, true);
+    if (g.settings.battleText) {
+      const line = script.test_range.lines[0];
+      this.notify(line.speaker + "　" + line.text);
+    }
     g.audio.playBgm("S03");
     if (document.hidden) this.pause(true);
   }
