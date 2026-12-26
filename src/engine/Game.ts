@@ -361,6 +361,7 @@ import { angDiff, circlesHit, clamp, dist, pick, rnd, segDist } from "../gamepla
 import { STAGES, type Checkpoint, type Stage } from "../save/expedition";
 import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
+import { battleTrack } from "./music";
 import { Input } from "./input";
 import { bindDualStick, drawStickStatus } from "./dualStick";
 import { TouchTutorial } from "./touchTutorial";
@@ -998,7 +999,6 @@ export class Game {
     } else {
       this.bindUi();
       this.showMenu();
-      this.audio.playBgm("menu");
       this.hideSplash();
     }
     this.registry.onTexture = (key, tex) => {
@@ -2675,6 +2675,8 @@ export class Game {
       for (let i = 0; i < 8; i++) this.pickups.push({ x: e.x + rnd(-40, 40), y: e.y + rnd(-40, 40), kind: "apple", v: 1 });
     }
     if (this.enemies.some((x) => x.boss && !x.dead && x.id !== e.id)) return;
+    // 最后一名首领被击破时播放一次。最终波的通关面板、续玩和结算不重复触发。
+    if (!this.range) this.audio.stinger("ST04");
     if (this.pocket) {
       this.pocket.won = true;
       this.checkWaveDeadline(0);
@@ -4039,6 +4041,7 @@ export class Game {
         this.repairPad = null;
         this.bannerT = 0;
         this.audio.wave();
+        if (!isBossWave(this.run.wave)) this.audio.stinger("ST02");
         return;
       }
       if (this.pickupT > dt + 1e-6) this.pickupT -= dt;
@@ -4182,7 +4185,8 @@ export class Game {
     this.repairPad = null;
     this.phase = "pocket";
     this.syncRestNextBtn();
-    this.audio.playBgm(type === "cursed" ? "boss" : "combat");
+    this.syncBgm();
+    this.audio.stinger("ST03");
     this.hazards = [];
     this.gizmos = [];
     this.pickups = [];
@@ -4251,7 +4255,10 @@ export class Game {
       const clear = this.fieldCleared(dt);
       if (clear && this.pocket.returnT === undefined) {
         this.clearFieldThreats();
-        if (!this.pocket.retreat) this.audio.wave();
+        if (!this.pocket.retreat) {
+          this.audio.wave();
+          if (!this.pocket.won) this.audio.stinger("ST02");
+        }
       }
       if (tickPocketReturn(this.pocket, clear, dt)) this.exitPocket();
       return;
@@ -4822,7 +4829,7 @@ export class Game {
     if (w >= CAMPAIGN) this.run.endless = true;
     if (isBossWave(w)) {
       this.spawnBoss(bossKindFor(w));
-      this.audio.bossWarn();
+      this.audio.stinger("ST01");
       this.playBossCutin(bossKindFor(w));
       this.playBossWarnBar(bossKindFor(w));
       this.spawnVfx("vfx_hi/boss_warning_emblem", this.run.segs[0].x, this.run.segs[0].y - 80, 96, 1.1);
@@ -5223,6 +5230,7 @@ export class Game {
     if (prev?.dataset.tab !== tab) this.chipTarget = null;
     this.state = "menu";
     this.evoOpen = true;
+    this.audio.playBgm("S01");
     const cols = META_GROUPS.map((g) => {
       const items = META.filter((m) => m.group === g.id && m.id !== "bag" && m.id !== "sockets")
         .map((m) => {
@@ -5251,6 +5259,7 @@ export class Game {
 
   showCodex(): void {
     this.evoOpen = !this.run;
+    if (this.state === "menu") this.audio.playBgm("S01");
     const tab = this.codexTab;
     const unlocked = this.unlockedWeapons();
     const tabs = [
@@ -5785,6 +5794,7 @@ export class Game {
       this.audio.selectSnake(id);
       if (act === "unlockSnake") this.showMenu();
       else showMachine(panel, data, id);
+      this.audio.playBgm("S01");
     } else if (act === "start" && document.querySelector(".menu-panel")) this.startRun(this.save.resume());
     else if (act === "newGame" && this.state === "menu" && document.querySelector(".menu-panel")) {
       $("overlay").innerHTML = `<div class="panel reset-panel" role="alertdialog" aria-labelledby="reset-title">
@@ -6957,6 +6967,7 @@ export class Game {
     this.addShake(14);
     this.p2Banner = 2.2;
     this.showBanner("二阶段形态展开");
+    if (!e.clone && !this.range && !this.pocket) this.syncBgm();
     this.playBossP2Cue(e);
     if ((this.run?.heat || 0) >= 9) {
       this.bullets = this.bullets.filter((b) => !b.enemy || dist(b.x, b.y, e.x, e.y) > HEAT_FAIR.heat9ClearRadius);
@@ -7316,14 +7327,13 @@ export class Game {
   }
 
   syncBgm(): void {
-    const phase = this.phase as string;
-    if (this.state === "menu") this.audio.playBgm("menu");
-    else if (document.querySelector(".settle-panel")) this.audio.playBgm("settle");
-    else if (phase === "rest" || phase === "return") this.audio.playBgm("shop");
-    else if (this.pocket) this.audio.playBgm(this.pocket.type === "cursed" ? "boss" : "combat");
-    else if (this.run && isBossWave(this.run.wave) && phase === "fight") this.audio.playBgm("boss");
-    else if (this.state === "play" || this.state === "cutin") this.audio.playBgm("combat");
-    else this.audio.playBgm("menu");
+    if (this.range) return this.audio.playBgm("S03");
+    if (this.state === "menu" || !this.run || this.run.settled) return this.audio.playBgm("T00");
+    if (this.pocket) return this.audio.playBgm(battleTrack(this.run.wave, this.run.route, this.pocket.type));
+    if (this.phase === "rest" || this.phase === "return") return this.audio.playBgm("S02");
+    if (document.querySelector(".wave-intro")) return this.audio.playBgm("S01");
+    const p2 = isBossWave(this.run.wave) && this.enemies.some(e => e.boss && !e.clone && e.p2);
+    this.audio.playBgm(battleTrack(this.run.wave, this.run.route, undefined, p2));
   }
 
   placeDecals(chapter: number): void {
