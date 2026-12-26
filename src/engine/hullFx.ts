@@ -1,3 +1,4 @@
+import { copyCount } from "../gameplay/armament";
 import { RARITY } from "../config/perks";
 import type { Game, Seg } from "./Game";
 
@@ -72,11 +73,12 @@ export class HullFx {
       if(s.kind==="weapon" && !s.paralyzed) {
         // 支架上的双侧锁扣显示品质，背部小铆钉数表示合成进度。
         const f=Math.cos(s.ang), h=Math.sin(s.ang), color=colors[s.grade??0];
+        const pair=s.weaponId && !s.trial && (s.grade??0)<3 && copyCount(g.run.segs,s.weaponId,s.grade)===2;
         for(const d of [-1,1]) {
           const x=s.x-h*d*16,y=s.y+f*d*16;
           pen.moveTo(x-f*6,y-h*6).lineTo(x+f*4,y+h*4).stroke({color:0x091623,width:5});
           pen.moveTo(x-f*5,y-h*5).lineTo(x+f*3,y+h*3).stroke({color,width:2});
-          if(s.copies===2) pen.circle(x-f*9,y-h*9,1.8).fill({color});
+          if(pair) pen.circle(x-f*9,y-h*9,1.8).fill({color});
         }
       }
       if(!fit || fit.age===0) continue;

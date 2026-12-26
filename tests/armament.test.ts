@@ -23,16 +23,17 @@ describe("武器品质和回收",()=>{
     expect(b).toEqual(gun(3));
   });
 
-  it("连锁升至传奇，回收三节，保留原有改装和已投入的等级，最高品质不溢出",()=>{
+  it("连锁升至传奇，保留同款的独立传奇，回收两节并保留投入的改装",()=>{
     const all=[gun(0,2),gun(1,2),gun(2,2),gun(3)];
     for (const s of all) {
       s.weaponLv=4;
       s.mods={damage:14,range:5,rate:6,area:2};
     }
     const a=all[0];
-    expect(collectCopy(all,a,5)).toEqual(all.slice(1));
-    expect(a).toMatchObject({grade:3,copies:1,weaponLv:13,mods:{damage:56,range:20,rate:24,area:8}});
-    for (const s of all.slice(1)) expect(s).toMatchObject({weaponId:null,kind:"normal",weaponLv:1});
+    expect(collectCopy(all,a,5)).toEqual(all.slice(1,3));
+    expect(a).toMatchObject({grade:3,copies:1,weaponLv:10,mods:{damage:42,range:15,rate:18,area:6}});
+    expect(all[3]).toMatchObject({grade:3,weaponId:"blaster",weaponLv:4});
+    for (const s of all.slice(1,3)) expect(s).toMatchObject({weaponId:null,kind:"normal",weaponLv:1});
     expect(collectCopy(all,a,5)).toEqual([]);
     expect(a.grade).toBe(3);
   });

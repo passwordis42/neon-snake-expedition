@@ -87,7 +87,7 @@ test("破片雷和黏性毒液按放置时的改装结算，不受换装影响",
       Object.assign(e, { x: s.x + 110, y: s.y, slowT: 0 });
       g.fireWeapon(s, 1, syn);
       s.mods.special = 0;
-      g.updateBullets(.01);
+      g.updateBullets(.4);
       return { count, scaled, slow: e.slowT };
     });
   });

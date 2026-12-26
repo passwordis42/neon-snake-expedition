@@ -1,8 +1,9 @@
+import { BOMBER } from "../config/bomber";
 import { RARITY } from "../config/perks";
 import { normalMaxHp, SEG, weaponMaxHp } from "../config/segments";
 import { type WeaponId, WEAPONS } from "../config/weapons";
 import type { Seg } from "../engine/Game";
-import { applyUpgrade, cardOdds, makeCard, statsFor, tierOf, type Tier, type Upgrade, type WeaponMods } from "./weaponMods";
+import { cappedUpgrade, applyUpgrade, cardOdds, makeCard, statsFor, tierOf, type Tier, type Upgrade, type WeaponMods } from "./weaponMods";
 
 /** 品质改变底板。武器等级、卡牌词条和全体强化在底板上分别生效。 */
 export const GRADES = [
@@ -25,13 +26,13 @@ export function rollGun(id:WeaponId, segs:readonly Seg[], luck:number, runLuck:n
   if (other?.grade !== undefined) odds[other.grade]=0;
   const grade=tierOf(rng()*odds.reduce((a,b)=>a+b,0)/100,odds);
   const gun=sameGun(segs,{kind:"weapon",id,grade});
-  const options=statsFor(id).filter(x=>x!==other?.stat && (x!=="chillRate" || (gun?.mods?.chillRate || 0)<100));
+  const options=statsFor(id).filter(x=>x!==other?.stat && !cappedUpgrade(x,gun?.mods));
   return {kind:"weapon",id,grade,stat:options[Math.floor(rng()*options.length)]};
 }
 
 export function cardMod(card: GunCard, gun?: Seg) {
-  // 同批商品中另一把先晋阶合并，可能使这张卡的目标提前满霜。预览和购买同步换为火力。
-  const capped = card.stat === "chillRate" && (gun?.mods?.chillRate ?? 0) >= 100;
+  // 同批商品中另一把先晋阶合并，可能使这张卡的目标达到强化上限。预览和购买同步换为火力。
+  const capped = cappedUpgrade(card.stat,gun?.mods);
   return makeCard(gun ?? {id:0,weaponId:card.id,weaponLv:1},capped ? "damage" : card.stat ?? "damage",card.grade ?? 0);
 }
 
@@ -51,37 +52,51 @@ function mergeMods(a?:WeaponMods,b?:WeaponMods):WeaponMods {
   return {
     damage:(a?.damage??0)+(b?.damage??0), rate:(a?.rate??0)+(b?.rate??0),
     range:(a?.range??0)+(b?.range??0), area:(a?.area??0)+(b?.area??0),
+    bombLoad: Math.min(BOMBER.extra,(a?.bombLoad??0)+(b?.bombLoad??0)),
     flightSpeed:(a?.flightSpeed??0)+(b?.flightSpeed??0), chillRate:Math.min(100,(a?.chillRate??0)+(b?.chillRate??0)),
     special: Math.min(2,(a?.special??0)+(b?.special??0)),
     variant:variant===4?4:variant===3?3:undefined,
   };
 }
 
-/** 第三把进一阶，若目标阶已有同型号，再合并计数。保留全部数值改装与已投入的等级。
- * 被收回的炮台还原为可用普通节，蛇身长度不变。最高品级仍可购买强化。 */
+/** 已安装的实体和旧档/满载开箱攒下的份数一起计算。升级词条不计入份数。 */
+export function copyCount(segs: readonly Seg[], id: WeaponId, grade: Tier=0) {
+  return segs.reduce((n,s)=>n+(!s.trial && s.weaponId===id && (s.grade??0)===grade ? s.copies??1 : 0),0);
+}
+
+export function canCombine(segs:readonly Seg[], card:GunCard) {
+  return (card.grade??0)<3 && copyCount(segs,card.id,card.grade)>=2;
+}
+
+/** 给指定炮台补一份。只有实际凑够三份才回收其他挂架，升阶落入两件时保留两把炮。 */
 export function collectCopy(segs:Seg[], gun:Seg, wave:number) {
   const freed: Seg[]=[];
-  const before=gun.grade??0;
-  if (!gun.weaponId || WEAPONS[gun.weaponId].evo || before===3) return freed;
-  let copies:number=(gun.copies??1)+1;
-  while (copies>=3 && (gun.grade??0)<3) {
+  const id=gun.weaponId;
+  if (!id || gun.trial || WEAPONS[id].evo || gun.grade===3) return freed;
+  let bonus=1;
+  while ((gun.grade??0)<3) {
+    const total=copyCount(segs,id,gun.grade)+bonus;
+    if (total<3) {
+      if (bonus) gun.copies=2;
+      break;
+    }
+    for (const peer of segs) {
+      if (peer===gun || peer.trial || peer.weaponId!==id || (peer.grade??0)!==(gun.grade??0)) continue;
+      gun.mods=mergeMods(gun.mods,peer.mods);
+      gun.weaponLv+=peer.weaponLv-1;
+      gun.twin=gun.twin || peer.twin;
+      const hp=Math.max(gun.maxHp,weaponMaxHp(Math.min(gun.weaponLv,10)));
+      if (gun.hp>0) gun.hp+=hp-gun.maxHp;
+      gun.maxHp=hp;
+      const normal=normalMaxHp(wave);
+      Object.assign(peer,{kind:"normal",weaponId:null,weaponLv:1,grade:undefined,copies:undefined,mods:undefined,
+        twin:false,branch3:undefined,branch5:undefined,bladePose:undefined,paralyzed:false,cd:0.4,overclock:0,
+        hp:normal,maxHp:normal,hpLag:normal,radius:SEG.normal.radius,armor:SEG.normal.armor});
+      freed.push(peer);
+    }
     gun.grade=((gun.grade??0)+1) as Tier;
-    copies=1;
-    const peer=segs.find(s=>s!==gun && !s.trial && s.weaponId===gun.weaponId && s.grade===gun.grade);
-    if (!peer) break;
-    copies+=peer.copies??1;
-    gun.mods=mergeMods(gun.mods,peer.mods);
-    gun.weaponLv+=peer.weaponLv-1;
-    gun.twin=gun.twin || peer.twin;
-    const hp=Math.max(gun.maxHp,weaponMaxHp(Math.min(gun.weaponLv,10)));
-    if (gun.hp>0) gun.hp+=hp-gun.maxHp;
-    gun.maxHp=hp;
-    const normal=normalMaxHp(wave);
-    Object.assign(peer,{kind:"normal",weaponId:null,weaponLv:1,grade:undefined,copies:undefined,mods:undefined,
-      twin:false,branch3:undefined,branch5:undefined,bladePose:undefined,paralyzed:false,cd:0.4,overclock:0,
-      hp:normal,maxHp:normal,hpLag:normal,radius:SEG.normal.radius,armor:SEG.normal.armor});
-    freed.push(peer);
+    gun.copies=1;
+    bonus=0;
   }
-  gun.copies=gun.grade===3?1:copies===2?2:1;
   return freed;
 }

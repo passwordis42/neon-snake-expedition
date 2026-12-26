@@ -119,7 +119,7 @@ test("只允许换装已抽到的尾武，攻速随换装保留，可撤销换�
   expect(await read()).toEqual([186,"blade",1,true,false]);
 });
 
-test("蛇尾无输入自动投轮，右键不改变移速、出击节拍或瞄准", async ({page,isMobile}) => {
+test("右键或 E 仅按下时出招，长按与冷却期输入不会连发，移速和瞄准不受影响", async ({page,isMobile}) => {
   test.skip(isMobile);
   const {width,height}=page.viewportSize()!;
   await page.mouse.move(width*.7,height*.5);
@@ -129,6 +129,7 @@ test("蛇尾无输入自动投轮，右键不改变移速、出击节拍或瞄�
     g.terrain.barrels=[];
     g.hazards=[];
     g.updateEnemies=()=>{};
+    g.renderHud();
   });
   const tick = (steps:number) => page.evaluate(n=>{
     const g=window.__NS.game, h=g.run!.segs[0];
@@ -138,23 +139,33 @@ test("蛇尾无输入自动投轮，右键不改变移速、出击节拍或瞄�
       g.updatePlay(1/60);
       speed=Math.hypot(h.x-x,h.y-y);
     }
+    g.renderHud();
     return {speed,shots:g.bullets.filter(b=>b.src==="tail_blade").length,aim:g.manualAim(),coil:g.input.coiling};
   },steps);
   const normal=await tick(2);
-  expect(normal.shots).toBe(1);
-  await page.mouse.click(width*.7,height*.5,{button:"right"});
-  expect(await tick(5)).toMatchObject({shots:1,coil:false});
+  const button=page.locator("#tailBtn");
+  expect(normal.shots).toBe(0);
+  await expect(button).toBeEnabled();
   await page.mouse.down({button:"right"});
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAccessibleName(/折返飞轮.*连击中/);
+  await page.keyboard.press("KeyE");
   await page.mouse.move(width*.65,height*.8);
   const active=await tick(21);
+  expect(active.coil).toBe(false);
   expect(active.aim).not.toEqual(normal.aim);
   expect(active.shots).toBeGreaterThanOrEqual(1);
   expect(active.speed / normal.speed).toBeCloseTo(1);
+  await tick(50);
+  await expect(button).toHaveAccessibleName(/折返飞轮.*秒/);
+  await tick(145);
+  await expect(button).toBeEnabled();
   await page.mouse.up({button:"right"});
-  expect((await tick(2)).speed/normal.speed).toBeCloseTo(1);
+  await page.keyboard.press("KeyE");
+  await expect(button).toHaveAccessibleName(/折返飞轮.*连击中/);
 });
 
-test("右杆长按只接管瞄准，无缓行且尾武自动出击", async ({page,isMobile,browserName}) => {
+test("右杆瞄准不触发尾技，独立触屏按钮单次投轮", async ({page,isMobile,browserName}) => {
   test.skip(!isMobile || browserName!=="chromium");
   const {width,height}=page.viewportSize()!;
   const cdp=await page.context().newCDPSession(page);
@@ -182,9 +193,16 @@ test("右杆长按只接管瞄准，无缓行且尾武自动出击", async ({pag
   const held=await tick(20);
   expect(held.speed/initial.speed).toBeCloseTo(1);
   expect(held.held).toBe(true);
-  expect(held.shots).toBeGreaterThan(0);
+  expect(held.shots).toBe(0);
   await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...right,y:right.y+55}]});
   expect(await tick(1)).toMatchObject({held:true,aim:Math.PI/2});
   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-  expect(await tick(10)).toMatchObject({held:false,aim:Math.PI/2});
+  expect(await tick(10)).toMatchObject({held:false,aim:Math.PI/2,shots:0});
+  const button=page.locator("#tailBtn");
+  await expect(button).toBeInViewport();
+  await button.tap();
+  await expect(button).toBeDisabled();
+  const cast=await tick(16);
+  expect(cast.held).toBe(false);
+  expect(cast.shots).toBeGreaterThan(0);
 });

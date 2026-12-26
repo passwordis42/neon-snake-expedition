@@ -61,3 +61,23 @@ export function castDisc(g:Game, from:Point, s:Seg, a:number, out:number, radius
     pierce:99,boomer:true,out,trav:0,returnSegId:s.id});
   g.fxs.ring(from.x,from.y,0xffbe4e,6,radius*1.4,.17);
 }
+
+/** 每一拍从起势到收锋，进度 38% 时结算。倍率相对于接触伤害，length 为轴向增量。 */
+export interface Beat {
+  duration:number;
+  power:number;
+  length?:number;
+  turn?:number;
+  spread?:number;
+}
+export const COMBOS:Record<TailId,readonly Beat[]> = {
+  blade:[{duration:.19,power:1.15},{duration:.19,power:1.15},{duration:.32,power:2.4}],
+  saber:[{duration:.22,power:1.2},{duration:.39,power:2.7,length:48}],
+  axe:[{duration:.31,power:1.25,turn:-.34},{duration:.42,power:2.25,turn:.34}],
+  saw:[...Array.from({length:5},(_,i)=>({duration:.105,power:.85,turn:i%2?.12:-.12})),{duration:.27,power:2.3,spread:1.35}],
+  hammer:[{duration:.58,power:2.55},{duration:.38,power:.95}],
+  lance:[{duration:.20,power:.9,length:68},{duration:.20,power:1,length:90},{duration:.34,power:2.3,length:120}],
+  hook:[{duration:.36,power:.95,length:98},{duration:.36,power:2.5,spread:1.5}],
+  disc:[{duration:.27,power:1.05,turn:-.11,length:128},{duration:.35,power:1.25,turn:.11,length:128}],
+  aegis:[{duration:.30,power:1.1},{duration:.4,power:2.45}],
+};

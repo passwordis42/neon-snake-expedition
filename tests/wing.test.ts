@@ -10,7 +10,7 @@ function sortie(id: AircraftId) {
   const e = { id: 1, x: 1530, y: 1000, r: 16, dead: false } as Enemy;
   const g = {
     run: { runT: 0 }, settings: { reduceMotion: true }, enemies: [e],
-    globalRange: () => 1,
+    globalRange: () => 1, globalArea: () => 1,
     nearest: (x:number, y:number, radius:number) =>
       g.enemies.find(other => !other.dead && distance(other, {x,y}) < radius) ?? null,
   } as Game;
@@ -22,7 +22,7 @@ function sortie(id: AircraftId) {
 }
 
 describe("飞行武器独立追击", () => {
-  it.each(["kestrel", "harrier", "kite", "carrier"] as const)("%s 平滑升空追敌、绕行、换目标，脱战返航", id => {
+  it.each(["kestrel", "kite", "carrier"] as const)("%s 平滑升空追敌、绕行、换目标，脱战返航", id => {
     const {s,e,g,fly} = sortie(id);
     const dock = airPose(g,s);
     expect(distance(e,s)).toBeGreaterThan(WEAPONS[id].range);
@@ -47,6 +47,17 @@ describe("飞行武器独立追击", () => {
     tickWing(g,s,0);
     expect(airPose(g,s)).toEqual(paused);
     expect(distance(fly(90),dock)).toBeLessThan(1);
+  });
+
+  it("风筝优先锁定能触发连锁的敌群，隼翼选择近敌", () => {
+    for (const id of ["kite","kestrel"] as const) {
+      const {s,g,e,fly} = sortie(id);
+      e.x = s.x - 150;
+      const cluster = {...e,id:2,x:s.x+380};
+      g.enemies.push(cluster,{...cluster,id:3,x:cluster.x+90});
+      const p = fly(90);
+      expect(distance(p,id==="kite"?cluster:e)).toBeLessThan(150);
+    }
   });
 
   it("搜索半径受武器射程影响，锁定时允许短暂越界，超出追击上限后返回", () => {
@@ -81,7 +92,7 @@ describe("飞行武器独立追击", () => {
 });
 
 describe("飞行速度与贴身冲撞", () => {
-  it.each(["swift","sawwing","maul","harrier","kite","kestrel"] as const)("%s 推进改装只改变飞行，半秒内不隔空近战", id=>{
+  it.each(["swift","sawwing","maul","kite","kestrel"] as const)("%s 推进改装只改变飞行，半秒内不隔空近战", id=>{
     const normal=sortie(id), turbo=sortie(id);
     turbo.s.mods={range:0,damage:0,rate:0,flightSpeed:50};
     expect(patrolRadius(turbo.g,turbo.s)).toBe(patrolRadius(normal.g,normal.s));

@@ -6,7 +6,7 @@ declare global {
   interface Window { __NS: { game: Game; skipToShop(): void }; }
 }
 
-test("尾武测试自动摆尾，九件武器独立计伤，退出还原原装备，天枢能换复制对象", async ({page}) => {
+test("尾武测试手动释放，九件武器独立计伤，退出还原原装备，天枢能换复制对象", async ({page, isMobile}) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto("/");
@@ -23,41 +23,47 @@ test("尾武测试自动摆尾，九件武器独立计伤，退出还原原装�
   await expect(page.locator("#rangeTail")).toBeInViewport();
   await expect(page.locator("#rangeWave")).toBeInViewport();
   await expect(page.locator("#rangePicks button")).toHaveCount(9);
+  const cast = page.locator("#rangeTailCast");
+  await expect(cast).toBeInViewport();
+  if (isMobile) await cast.tap();
+  else await page.keyboard.press("KeyE");
+  await expect(cast).toBeDisabled();
+  await page.click("#rangeReset");
+  await expect(cast).toBeEnabled();
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!, range = g.range!;
     range.pause(false);
     const draw = g.renderWorld.bind(g);
     g.renderWorld = () => {};
-    let strikes = 0;
-    const shoot = g.audio.shoot.bind(g.audio);
-    g.audio.shoot = id => { if (id === "maul" || id === "swift") strikes++; };
+    const cast = document.querySelector<HTMLButtonElement>("#rangeTailCast")!;
     const all = Array.from({ length: 9 }, (_, i) => {
       document.querySelector<HTMLButtonElement>(`#rangePicks [data-index="${i}"]`)!.click();
       const id = r.tail!.id;
-      const shots = strikes;
+      for (let n = 0; n < 15; n++) range.frame(g, 1/30);
       range.hit(12345, "shotgun");
       const start = range.meter.total;
+      cast.click();
+      const locked = cast.disabled;
       for (let n = 0; n < 100; n++) range.frame(g, 1/30);
       draw();
       const total = range.meter.total;
       document.getElementById("rangeReset")!.click();
-      return { id, start, total, strikes: strikes - shots, segs: r.segs.length, reset: range.meter.total };
+      return { id, start, total, locked, segs: r.segs.length, reset: range.meter.total };
     });
     g.renderWorld = draw;
-    g.audio.shoot = shoot;
     return all;
   });
   expect(result.map(v => v.id)).toEqual(["blade", "saber", "axe", "saw", "hammer","lance","hook","disc","aegis"]);
   for (const v of result) {
-    expect(v, v.id).toMatchObject({start:0,reset:0,segs:13});
+    expect(v, v.id).toMatchObject({start:0,reset:0,segs:13,locked:true});
     expect(v.total, v.id).toBeGreaterThan(0);
-    expect(v.strikes, v.id).toBeGreaterThan(0);
   }
   await page.selectOption("#rangeMeleeReach","3");
   await page.selectOption("#rangeMeleeArc","2");
   expect(await page.evaluate(()=>window.__NS.game.run!.tail)).toMatchObject({reach:3,arc:2});
   await page.click("#rangeTailMode");
   await expect(page.locator("#rangeMeleeReach")).toBeHidden();
+  await expect(cast).toBeHidden();
   expect(await page.evaluate(() => window.__NS.game.run!.segs.map(s => [s.id,s.kind,s.weaponId,s.mods]))).toEqual(before);
   await page.selectOption("#rangeWeapon", "valkyrie");
   await expect(page.locator("#rangeTail")).toBeInViewport();

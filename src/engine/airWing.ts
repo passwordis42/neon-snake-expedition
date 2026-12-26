@@ -1,3 +1,4 @@
+import { away, bomberPose, drawBomb, drawBomber, launchBombers, recallBombers, tickBombers } from "./bomber";
 import { fireStriker, isStriker } from "./striker";
 import { feelOf } from "../config/juice";
 import { ARENA } from "../config/movement";
@@ -17,7 +18,6 @@ const FLIGHT = {
   maul: { speed: 305, radius: 90, turn: 1.7 },
   valkyrie: { speed: 495, radius: 74, turn: -2.6 },
   kestrel: { speed: 360, radius: 85, turn: 1.85 },
-  harrier: { speed: 320, radius: 54, turn: -1.32 },
   kite:    { speed: 340, radius: 113, turn: -1.62 },
   carrier: { speed: 305, radius: 148, turn: 0.76 },
 };
@@ -44,6 +44,8 @@ export function wingmates(s: Seg): readonly Seg[] {
 
 export function recallWing(s: Seg): void {
   flights.delete(s);
+  recallBombers(s);
+  for (const mate of wingmates(s)) recallBombers(mate);
   formations.delete(s);
 }
 
@@ -61,6 +63,15 @@ export function tickWing(g: Game, s: Seg, dt: number): void {
   if (!isAirborne(id) || s.paralyzed) return recallWing(s);
   if (dt <= 0) return;
 
+  if (id==="harrier") {
+    if (!g.range && (g.phase==="rest" || g.phase==="return" || g.pickupT!==undefined || g.pocket?.returnT!==undefined)) return recallWing(s);
+    const mates=formations.get(s);
+    tickBombers(g,s,mates??emptyWing,dt);
+    if (!away(s)) formations.delete(s);
+    else if (mates) for (let i=mates.length-1;i>=0;i--) if (!away(mates[i])) mates.splice(i,1);
+    return;
+  }
+  if (away(s)) recallWing(s);
   tickUnit(g,s,id,dt,0);
   const n = WEAPONS[id].evo ? 0 : Math.min(2,s.mods?.special || 0);
   if (!n) { formations.delete(s); return; }
@@ -81,7 +92,28 @@ export function tickWing(g: Game, s: Seg, dt: number): void {
   formations.set(s,mates);
 }
 
-function tickUnit(g:Game,s:Seg,id:AircraftId,dt:number,slot:number,taken?:Set<Enemy>) {
+/** 风筝优先选能扩散电弧的落点。只在索敌时评估，已有目标不会每帧来回切换。 */
+function conductiveTarget(g:Game,s:Seg,scan:number,taken?:Set<Enemy>):Enemy|null {
+  if (g.enemies.length<2) return null;
+  const jump2=(180*weaponTuning(s).aoeMul*g.globalArea())**2;
+  let choice:Enemy|null=null, best=0, closest=Infinity;
+  for(const e of g.enemies) {
+    if(e.dead || (e.armT??0)>0 || taken?.has(e)) continue;
+    const d2=(s.x-e.x)**2+(s.y-e.y)**2;
+    if(d2>scan**2) continue;
+    let links=0;
+    for(const next of g.enemies) {
+      if(next===e || next.dead || (next.armT??0)>0) continue;
+      if((e.x-next.x)**2+(e.y-next.y)**2<jump2 && ++links===2) break;
+    }
+    if(links>best || (links>0 && links===best && d2<closest)) {
+      choice=e; best=links; closest=d2;
+    }
+  }
+  return choice;
+}
+
+function tickUnit(g:Game,s:Seg,id:keyof typeof FLIGHT,dt:number,slot:number,taken?:Set<Enemy>) {
   const homeY = dockY(g,s) - (slot ? 30 : 0);
   const homeX = s.x + (slot===1 ? -36 : slot===2 ? 36 : 0);
   let f = flights.get(s);
@@ -93,7 +125,7 @@ function tickUnit(g:Game,s:Seg,id:AircraftId,dt:number,slot:number,taken?:Set<En
   const scan = patrolRadius(g, s);
   const old = f.target;
   if (!old || old.dead || (old.armT || 0) > 0 || !g.enemies.includes(old) || dist(old.x, old.y, s.x, s.y) > scan + 120) {
-    f.target = g.nearest(s.x, s.y, scan, false, undefined, true);
+    f.target = (id==="kite" ? conductiveTarget(g,s,scan,taken) : null) ?? g.nearest(s.x,s.y,scan,false,undefined,true);
     if (taken && f.target && taken.has(f.target)) {
       let best = scan;
       for (const e of g.enemies) {
@@ -143,6 +175,7 @@ function tickUnit(g:Game,s:Seg,id:AircraftId,dt:number,slot:number,taken?:Set<En
 /** 机身、挂架、炮口共用一处投影。装甲、关节和辅助连线留在蛇身上。 */
 export function airPose(g: Game, s: Seg): Seg {
   if (!isAirborne(s.weaponId)) return s;
+  if (s.weaponId==="harrier") return bomberPose(s);
   const f = flights.get(s);
   return f?.id === s.weaponId ? { ...s, x: f.x, y: f.y } : { ...s, y: dockY(g, s) };
 }
@@ -158,7 +191,8 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
   const f = flights.get(base);
   // 甲板上的机型色航标指向离架的飞机，无需跨屏连线。
   const heading = Math.atan2(air.y - base.y, air.x - base.x);
-  g.fxs.draw("wbPod", "over", base.x, base.y, heading, 18, 16, feelOf(air.weaponId!).color, 0.97);
+  if (base.id>=0) g.fxs.draw("wbPod", "over", base.x, base.y, heading, 18, 16, feelOf(air.weaponId!).color, 0.97);
+  if (air.weaponId==="harrier") return drawBomber(g,base,air);
   if (!f || g.settings.reduceMotion) return;
   const speed = Math.hypot(f.vx, f.vy);
   if (speed < 60) return;
@@ -181,6 +215,13 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
 }
 
 export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, reach: number, syn: SynergyMods): boolean {
+  if (id==="harrier") {
+    if (away(s) || (!g.range && g.pocket?.returnT!==undefined)) return false;
+    const mates=Array.from({length:Math.min(2,s.mods?.special||0)},(_,i)=>({...s,id:-(s.id*3+i+1),twin:false}));
+    flights.delete(s);
+    formations.set(s,mates);
+    return launchBombers(g,s,mates,range,dmg,reach);
+  }
   let fired = fireUnit(g,s,id,range,dmg,reach,syn);
   for (const mate of wingmates(s)) {
     if (mate.weaponId === id && fireUnit(g,mate,id,range,dmg*.6,reach,syn)) fired = true;
@@ -249,14 +290,11 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
       }
     }
   }
-  if (id === "harrier" || carrier) {
-    const radius = (carrier ? 106 : 72) * reach;
+  if (carrier) {
+    const radius = 106 * reach;
     const drop = (offset: number, r: number, blast: number, delay: number) =>
       g.zones.push({ kind: id, color, superTrait: trait, x: t.x - Math.sin(aim) * offset, y: t.y + Math.cos(aim) * offset, r, blast, t: delay, dps: 0, airDrop: { x, y, duration: delay } });
-    drop(0, radius, dmg * (carrier ? 2.5 : 1), 0.42);
-    if (power && !carrier) {
-      for (const side of [-1, 1]) drop(side * radius * 0.6, radius * 0.65, dmg * 0.35 * power, 0.53);
-    }
+    drop(0, radius, dmg * 2.5, 0.42);
     if (trait === "carrier_carpet") {
       // 在投弹轴铺开两道平行的金色导航线，与敌方红色打击预警区分。
       const a = aim + Math.PI / 2;
@@ -293,7 +331,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
   }
 }
 
-/** 尾部达成反向甩动时，通过原有伤害管线额外发起一次追斩。 */
+/** 主动尾技在收招时发出剑气，御刃天枢可额外追斩一次。 */
 export function echoStrike(g: Game) {
   const r = g.run!;
   const i = r.segs.findIndex(s=>s.weaponId==="valkyrie" && !s.paralyzed && s.hp>0);
@@ -307,6 +345,7 @@ export function echoStrike(g: Game) {
 }
 
 export function drawAirStrike(g: Game, z: Game["zones"][number]): void {
+  if (z.kind === "harrier" && z.airDrop) return drawBomb(g,z);
   const size = z.kind === "carrier" ? 9 : 6;
   const drop = z.airDrop;
   const left = drop ? clamp(z.t / drop.duration, 0, 1) : 0;

@@ -36,6 +36,7 @@ test("移动向东、射击向北，保留弹道、齐射和落点，不回头�
     shoot("tesla");
     const tesla = north.hp;
     shoot("poison");
+    g.updateBullets(.55);
     const zone = g.zones.find(z => z.kind === "poison")!;
     shoot("cluster", "cluster_twin");
     const guided = g.bullets.map(b => b.guidedId);

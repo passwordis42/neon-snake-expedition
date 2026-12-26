@@ -241,6 +241,39 @@ test("键盘切换 0–5、布阵上限与重测清场", async ({ page }, info) 
   expect(await page.evaluate(() => window.__NS.game.enemies.length)).toBe(0);
 });
 
+test("鹞式弹舱实测载弹、平行轰炸与返航装填",async ({page})=>{
+  await page.evaluate(()=>window.__NS.game.app.ticker.stop());
+  const weapon=page.locator("#rangeWeapon");
+  await weapon.selectOption("harrier");
+  await page.selectOption("#rangeLoad","4");
+  await page.selectOption("#rangeArea","50");
+  await page.selectOption("#rangeSpecial","1");
+  await expect(page.locator("#rangeSpec")).toContainText("每架 11 枚 · 爆炸半径 108");
+  const sortie=await page.evaluate(()=>{
+    const g=window.__NS.game,s=g.run!.segs[1];
+    g.enemies=[];
+    const tick=()=>{g.tickWeaponTraits(1/60);g.updateWeapons(1/60);};
+    tick();
+    const cd=s.cd,instant=g.zones.length;
+    let frames=0;
+    for(;frames<330 && s.cd>=cd;frames++) {
+      tick();
+      if(frames%15===0) g.renderWorld();
+    }
+    const bombs=g.zones.filter(z=>z.kind==="harrier");
+    return {cd,instant,frames,after:s.cd,total:bombs.length,lanes:new Set(bombs.map(z=>z.y)).size,
+      radius:bombs.every(z=>z.r===108)};
+  });
+  expect(sortie).toMatchObject({instant:0,total:22,lanes:2,radius:true});
+  expect(sortie.frames).toBeGreaterThan(40);
+  expect(sortie.after).toBeLessThan(sortie.cd);
+  expect(sortie.after).toBeGreaterThan(sortie.cd-.05);
+  await weapon.selectOption("kite");
+  await expect(page.locator("#rangeLoad")).toBeHidden();
+  await weapon.selectOption("harrier");
+  await expect(page.locator("#rangeLoad")).toHaveValue("0");
+});
+
 test("凝霜和飞速只在对应基础武器显示，切换型号不携带加成", async ({page})=>{
   const weapon=page.locator("#rangeWeapon");
   const frost=page.locator("#rangeChill");

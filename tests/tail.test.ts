@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { TAIL_IDS, TAILS, newSwing, newTail, swingTurn, tailStats } from "../src/gameplay/tail";
+import { COMBOS } from "../src/engine/tailSkills";
 import { BASE_WEAPON_IDS, EVOS } from "../src/config/weapons";
 import { signature } from "../src/gameplay/signature";
 import { superTraits } from "../src/gameplay/superTraits";
@@ -18,17 +19,20 @@ describe("后期近战", () => {
     expect(newTail(["saber"], {unlocked:["blade","hammer"],id:"hammer"}).unlocked).toEqual(["blade"]);
     expect(newTail(["hook"], {id:"hook",unlocked:["hook","hook"]}).unlocked).toEqual(["blade","hook"]);
   });
-  it("九件独立攻速，最高四级+80%攻速不改变接触伤害及甩尾冷却", () => {
+  it("九件独立攻速，满级接触攻速+80%且主动冷却速率+40%，技能可完整播放", () => {
     expect(new Set(TAIL_IDS.map(id=>TAILS[id].period)).size).toBe(TAIL_IDS.length);
     for (const id of TAIL_IDS) {
       const base=tailStats(newTail(TAIL_IDS,{id}),12);
       const max=tailStats(newTail(TAIL_IDS,{id,speed:99}),12);
       expect(max.period).toBeCloseTo(base.period / 1.8);
       expect(max.damage).toBe(base.damage);
+      expect(max.cooldown).toBeCloseTo(base.cooldown/1.4);
+      expect(COMBOS[id].length).toBeGreaterThan(1);
+      expect(COMBOS[id].reduce((t,b)=>t+b.duration,0)+.18).toBeLessThan(max.cooldown);
       expect(max.recovery).toBe(base.recovery);
     }
   });
-  it("延长轴与横扫扩幅独立，六节自动出招，八节追加反向甩尾",()=>{
+  it("延长轴与横扫扩幅独立，六节可学剑气，八节解锁收招回响与反向蓄能",()=>{
     const old = newTail([], {reach:1,wave:2});
     expect(old.arc).toBe(0);
     const narrow = tailStats(old,6);
@@ -37,11 +41,11 @@ describe("后期近战", () => {
     expect(broad.reach).toBe(narrow.reach);
     expect(broad.radius).toBeCloseTo(narrow.radius*1.45);
     expect(broad.arcBonus).toBeCloseTo(24*Math.PI/180);
-    expect(narrow).toMatchObject({waveEvery:5,wave:2,canReverse:false});
+    expect(narrow).toMatchObject({echo:false,wave:2,canReverse:false});
     expect(tailStats(old,5).wave).toBe(0);
-    expect(tailStats(old,8).canReverse).toBe(true);
+    expect(tailStats(old,8)).toMatchObject({canReverse:true,echo:true});
   });
-  it("蛇越长越容易触发，单向持续旋转、短蛇和迟到的反向不发剑气", () => {
+  it("蛇越长越容易触发，单向持续旋转、短蛇和迟到的反向不蓄能", () => {
     const rig={...newTail(TAIL_IDS),wave:2};
     const short=tailStats(rig,4), long=tailStats(rig,16);
     expect(long.reach).toBeGreaterThan(short.reach);
@@ -66,10 +70,10 @@ describe("后期近战", () => {
     expect(EVOS.find(e=>e.to==="valkyrie")).toMatchObject({a:"swift",b:"sawwing",c:"maul"});
     expect(superTraits("valkyrie")).toHaveLength(5);
   });
-  it.each(["kestrel","harrier","kite","swift","sawwing","maul"] as const)("%s 编队独立追敌，切换型号后无旧僚机",id=>{
+  it.each(["kestrel","kite","swift","sawwing","maul"] as const)("%s 编队独立追敌，切换型号后无旧僚机",id=>{
     const s={id:5,weaponId:id,x:1000,y:1000,aim:0,ang:0,mods:{range:0,rate:0,damage:0,special:1}} as Seg;
     const targets=[{x:1220,y:1000},{x:1000,y:1220},{x:780,y:1000}].map(o=>({...o,r:14})) as Enemy[];
-    const g={run:{runT:0},settings:{reduceMotion:true},enemies:targets,nearest:()=>targets[0],globalRange:()=>1} as unknown as Game;
+    const g={run:{runT:0},settings:{reduceMotion:true},enemies:targets,nearest:()=>targets[0],globalRange:()=>1,globalArea:()=>1} as unknown as Game;
     tickWing(g,s,1/60);
     expect(wingmates(s)).toHaveLength(1);
     s.mods!.special=2;

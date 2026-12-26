@@ -68,7 +68,38 @@
 @media (max-width:720px) {
   #ultBtn {right:8px;bottom:62px;--size:54px}
 }
-/* 右手两键和射向杆各自拥有触点。留足盘踞键右侧空间，短拖也能向右冲。 */
+/* 实装的尾武就是按键图案，环形槽表示技能冷却。 */
+#tailBtn {
+  --size:74px; --rim:#47edec; --fill:100%;
+  position:absolute; right:260px; bottom:20px; width:var(--size); height:var(--size);
+  padding:3px; margin:0; min-width:0; border:0; color:#d1ffff;
+  display:grid; place-items:center; align-content:center; gap:1px;
+  font:700 13px/1.08 var(--font-sans); text-shadow:none; letter-spacing:0;
+  clip-path:polygon(24% 0,76% 0,100% 24%,100% 76%,76% 100%,24% 100%,0 76%,0 24%);
+  background:conic-gradient(var(--rim) var(--fill),#506278c9 0);
+  isolation:isolate; pointer-events:auto; touch-action:none; -webkit-touch-callout:none;
+}
+#tailBtn::before {
+  content:""; position:absolute; inset:3px; clip-path:inherit; z-index:-1;
+  background:linear-gradient(155deg,#2c6074,#0a2033 64%,#10364d);
+}
+#tailBtn > * {pointer-events:none}
+#tailBtn svg {width:calc(var(--size) * .51);height:calc(var(--size) * .51)}
+#tailBtn kbd {font:700 11px/13px var(--font-sans); color:#acfdff}
+#tailBtn b {font-variant-numeric:tabular-nums}
+#tailBtn:enabled:hover::before, #tailBtn.casting::before {background:#087585}
+#tailBtn:disabled {opacity:1; cursor:default}
+#tailBtn:disabled:not(.casting)::before {background:#131a29}
+#tailBtn:disabled:not(.casting) svg {opacity:.62;filter:saturate(.45)}
+#tailBtn.charged {--rim:#ffd55c; color:#fff5af}
+#tailBtn.charged::before {background:linear-gradient(155deg,#955116,#3c1d18 64%,#6b451e)}
+@media(max-width:1099px) {#tailBtn {--size:62px; right:220px; font-size:12px}}
+@media(max-width:720px) {
+  #tailBtn {right:70px;bottom:62px;--size:54px}
+  #tailBtn kbd {display:none}
+}
+html.touch-ui #tailBtn {--size:clamp(46px,14vw,62px); font-size:12px}
+/* 三个技能按钮保持独立触点，拇指从盘踞键向两侧拖动不会触发相邻技能。 */
 #coilBtn, #autoAttackBtn {display:none}
 html.touch-ui #autoAttackBtn {
   display:flex; margin:0; border:1px solid #8595b7; background:#0d1423e6; color:#f1f3ff;
@@ -119,13 +150,15 @@ html.touch-ui #coilBtn[data-mode=drained] {--rim:#99837a; color:#ffbe8d; --face:
   clip-path:polygon(0 0,100% 50%,0 100%,25% 50%); background:#fff;
 }
 @media (orientation:portrait) {
-  html.touch-ui :is(#coilBtn,#ultBtn) {bottom:calc(clamp(60px,11%,116px) + clamp(86px,26vw,110px) + 10px)}
+  html.touch-ui :is(#coilBtn,#ultBtn,#tailBtn) {bottom:calc(clamp(60px,11%,116px) + clamp(86px,26vw,110px) + 10px)}
   html.touch-ui #ultBtn {right:3%}
-  html.touch-ui #coilBtn {right:calc(3% + clamp(50px,14vw,62px) + clamp(14px,5vw,24px))}
+  html.touch-ui #coilBtn {right:calc(3% + clamp(50px,14vw,62px) + clamp(7px,2.2vw,14px))}
+  html.touch-ui #tailBtn {right:calc(3% + clamp(50px,14vw,62px) + clamp(62px,17vw,76px) + clamp(14px,4.4vw,28px))}
 }
 @media (orientation:landscape) {
   html.touch-ui #ultBtn {right:calc(20px + clamp(76px,24%,100px));bottom:60px;--size:50px}
   html.touch-ui #coilBtn {right:calc(82px + clamp(76px,24%,100px));bottom:60px;--size:56px}
+  html.touch-ui #tailBtn {right:calc(52px + clamp(76px,24%,100px));bottom:124px;--size:50px}
 }
 @media (max-width: 380px), (orientation: landscape) and (max-width: 720px) {
   .hud-ult .ult-name { display: none; }

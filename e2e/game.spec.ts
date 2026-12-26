@@ -110,11 +110,11 @@ async function expectTwinSticks(page: Page) {
   await expect(page.locator("#stick")).toBeVisible();
   await expect(page.locator("#aimStick")).toBeVisible();
   const { width, height } = page.viewportSize()!;
-  const [move, aim, strip, guide, coil, ult, auto] = await Promise.all(
-    ["#stick", "#aimStick", ".segstrip", "#microGuide", "#coilBtn", "#ultBtn", "#autoAttackBtn"].map(sel => boxOf(page, sel)),
+  const [move, aim, strip, guide, coil, ult, auto, tail] = await Promise.all(
+    ["#stick", "#aimStick", ".segstrip", "#microGuide", "#coilBtn", "#ultBtn", "#autoAttackBtn", "#tailBtn"].map(sel => boxOf(page, sel)),
   );
   expect(strip).toBeTruthy();
-  for (const button of [coil, ult, auto]) {
+  for (const button of [coil, ult, auto, tail]) {
     expect(button).toBeTruthy();
     expect(boxesOverlap(button, strip)).toBe(false);
     expect(boxesOverlap(button, move)).toBe(false);
@@ -123,6 +123,7 @@ async function expectTwinSticks(page: Page) {
   }
   expect(coil!.x).toBeGreaterThan(width / 2);
   expect(boxesOverlap(coil, ult)).toBe(false);
+  for (const button of [coil, ult, auto]) expect(boxesOverlap(button, tail)).toBe(false);
   for (const stick of [move, aim]) {
     expect(stick).toBeTruthy();
     expect(stick!.width).toBeGreaterThanOrEqual(90);
@@ -2215,7 +2216,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         const cx = (h.x - g.cam.x) * g.zoom + g.viewW / 2;
         const cy = (h.y - g.cam.y) * g.zoom + g.viewH / 2;
         const r = g.coil.r * g.zoom;
-        const covered = [...document.querySelectorAll("#stick, #aimStick, .segstrip, #coilBtn, #ultBtn")]
+        const covered = [...document.querySelectorAll("#stick, #aimStick, .segstrip, #coilBtn, #ultBtn, #tailBtn")]
           .filter((el) => {
             const b = el.getBoundingClientRect();
             return b.width > 0 && Math.hypot(Math.max(b.left - cx, 0, cx - b.right), Math.max(b.top - cy, 0, cy - b.bottom)) < r;
@@ -2313,7 +2314,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         const hints = ["microGuide", "r14Toast"].map((id) => document.getElementById(id)!);
         const [a, b] = hints.map(rect);
         const hit = (p: Box, q: Box) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
-        const chrome = [...document.querySelectorAll(".hud-tl, .hud-tc, .banner-line, .minimap, .hud-tr, .segstrip, #stick, #aimStick, #coilBtn, #ultBtn, #autoAttackBtn")];
+        const chrome = [...document.querySelectorAll(".hud-tl, .hud-tc, .banner-line, .minimap, .hud-tr, .segstrip, #stick, #aimStick, #coilBtn, #ultBtn, #tailBtn, #autoAttackBtn")];
         const out = {
           phase: g.coil.s.phase,
           shown: hints.every((el) => !el.classList.contains("hidden")),

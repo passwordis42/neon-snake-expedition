@@ -1,4 +1,5 @@
 import { isAirborne, FUSION_LEVEL, triadProgress, WEAPONS, type WeaponId } from "../config/weapons";
+import { BOMBER } from "../config/bomber";
 import { DRAFT } from "../config/threat";
 import { weaponMaxHp } from "../config/segments";
 import { applyBranches } from "./branches";
@@ -7,7 +8,7 @@ import { areaLabel, hasRange } from "./weaponArea";
 
 export type Tier = 0 | 1 | 2 | 3;
 type Variant = 3 | 4;
-export type Upgrade = "flightSpeed" | "chillRate" | "damage" | "range" | "area" | "rate" | "focus" | "variant" | "special";
+export type Upgrade = "bombLoad" | "flightSpeed" | "chillRate" | "damage" | "range" | "area" | "rate" | "focus" | "variant" | "special";
 
 /** 属性是相对武器基础数值的累加百分点，跟随蛇节换位；变种单独保存品质，不叠加实例。 */
 export interface WeaponMods {
@@ -16,6 +17,7 @@ export interface WeaponMods {
   range: number;
   area?: number;
   flightSpeed?: number;
+  bombLoad?: number;
   chillRate?: number;
   special?: number;
   variant?: Variant;
@@ -77,9 +79,10 @@ export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods
   if (!mods || !weaponId) return "";
   return [
     mods.damage && `伤害 +${mods.damage}%`,
-    mods.rate && `攻速 +${mods.rate}%`,
-    mods.range && hasRange(weaponId) && `射程 +${mods.range}%`,
+    mods.rate && `${weaponId==="harrier"?"装填速度":"攻速"} +${mods.rate}%`,
+    mods.range && hasRange(weaponId) && `${weaponId==="harrier"?"航程":"射程"} +${mods.range}%`,
     mods.area && `${areaLabel(weaponId)} +${mods.area}%`,
+    mods.bombLoad && weaponId==="harrier" && `每架载弹 +${mods.bombLoad} 枚`,
     mods.flightSpeed && isAirborne(weaponId) && `飞行速度 +${mods.flightSpeed}%`,
     mods.chillRate && weaponId==="frost" && `寒霜积累 +${mods.chillRate}%`,
     mods.special && `${signature(weaponId, mods.special).name} ${mods.special}/2`,
@@ -88,6 +91,7 @@ export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods
 }
 
 export const GAIN = {
+  bombLoad: [1, 2, 3, 4],
   flightSpeed: [15, 24, 36, 50],
   chillRate: [35, 50, 75, 100],
   damage: [14, 22, 34, 50],
@@ -106,12 +110,13 @@ function bonuses(stat: Upgrade, tier: Tier): WeaponMods {
 export function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard {
   const weaponId = s.weaponId!;
   const bonus = bonuses(stat, tier);
+  if (bonus.bombLoad) bonus.bombLoad = Math.min(BOMBER.extra - (s.mods?.bombLoad || 0), bonus.bombLoad);
   if (bonus.chillRate) bonus.chillRate = Math.min(100 - (s.mods?.chillRate || 0), bonus.chillRate);
   const rank = (s.mods?.special || 0) + 1;
   const spec = stat === "special" ? signature(weaponId, rank) : undefined;
   const name = stat === "variant" ? variantName(weaponId) : stat === "special" ? `${spec!.name} ${rank}/2` : ({
-    flightSpeed: "矢量推进", chillRate: "极速凝霜",
-    damage: "火力强化", rate: "攻击加速", range: "射程延伸", area: "攻击范围", focus: "火力增幅",
+    bombLoad: "扩容弹舱", flightSpeed: "矢量推进", chillRate: "极速凝霜",
+    damage: "火力强化", rate: weaponId==="harrier"?"快速装填":"攻击加速", range: weaponId==="harrier"?"航程延伸":"射程延伸", area: weaponId==="harrier"?"高爆航弹":"攻击范围", focus: "火力增幅",
   })[stat];
   const desc = spec?.desc ?? (bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus }));
   return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };
@@ -141,7 +146,13 @@ export function statsFor(id: WeaponId): Upgrade[] {
   stats.push("area");
   if (isAirborne(id) && !WEAPONS[id].evo) stats.push("flightSpeed");
   if (id === "frost") stats.push("chillRate");
+  if (id === "harrier") stats.push("bombLoad");
   return stats;
+}
+
+export function cappedUpgrade(stat: Upgrade|undefined, mods?: WeaponMods) {
+  return (stat==="chillRate" && (mods?.chillRate ?? 0)>=100) ||
+    (stat==="bombLoad" && (mods?.bombLoad ?? 0)>=BOMBER.extra);
 }
 
 /** 每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
@@ -151,7 +162,7 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
   const options = guns.map(s => ({
-    s, stats: statsFor(s.weaponId!).filter(stat => stat !== "chillRate" || (s.mods?.chillRate || 0) < 100),
+    s, stats: statsFor(s.weaponId!).filter(stat=>!cappedUpgrade(stat,s.mods)),
     variantTaken: false, specialTaken: (s.mods?.special || 0) >= 2,
   }));
   // 已凑齐配方时，首张武器卡优先追上未达标的材料。余下选项照常轮换，Lv10 后仍可抽到。
@@ -189,7 +200,9 @@ export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: 
   if (card.stat === "special" && (s.mods?.special || 0) >= 2) return false;
   if (card.stat === "range" && !hasRange(card.weaponId)) return false;
   if (card.stat === "flightSpeed" && !isAirborne(card.weaponId)) return false;
-  if (card.stat === "chillRate" && (card.weaponId !== "frost" || (s.mods?.chillRate || 0) >= 100)) return false;
+  if (cappedUpgrade(card.stat,s.mods)) return false;
+  if (card.stat === "bombLoad" && card.weaponId !== "harrier") return false;
+  if (card.stat === "chillRate" && card.weaponId !== "frost") return false;
   const add = bonuses(card.stat, card.tier);
   const old = s.mods;
   if (add.variant && (old?.variant || 0) >= add.variant) return false;
@@ -199,6 +212,7 @@ export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: 
     range: (old?.range || 0) + add.range,
     area: (old?.area || 0) + (add.area || 0),
     flightSpeed: (old?.flightSpeed || 0) + (add.flightSpeed || 0),
+    bombLoad: Math.min(BOMBER.extra, (old?.bombLoad || 0) + (add.bombLoad || 0)),
     chillRate: Math.min(100, (old?.chillRate || 0) + (add.chillRate || 0)),
     special: (old?.special || 0) + (add.special || 0),
     variant: add.variant ?? old?.variant,

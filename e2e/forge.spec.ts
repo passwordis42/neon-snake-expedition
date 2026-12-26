@@ -92,6 +92,7 @@ test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({
       const before = target.hp;
       if (id === "blade") g.tickBlades(gun, 1, 1);
       else if (!g.fireWeapon(gun, 1, syn)) throw new Error(id + " did not fire");
+      if (id === "poison") g.updateBullets(.4);
       return { count: g.bullets.length, bullet: g.bullets[0], zones: g.zones, dmg: before - target.hp };
     };
     const pulse = fire("blaster").bullet;

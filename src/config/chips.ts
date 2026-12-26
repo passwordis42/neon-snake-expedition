@@ -63,7 +63,7 @@ export const CHIPS: Record<ChipId, ChipDef> = {
   subgun_pierce: { id: "subgun_pierce", name: "穿甲副炮芯片", desc: "普通节与重甲节的轻型副炮获得 +1 穿透", group: "subgun", color: "#c9a0ff" },
   early_fuse: { id: "early_fuse", name: "早熟融合芯片", desc: "普通节自动或手动三合一融合阈值从 9 降至 6", group: "subgun", color: "#34d399" },
   overclock_amp: { id: "overclock_amp", name: "超频增幅芯片", desc: "每层重甲超频镀层额外提供 +10% 全副炮射速", group: "subgun", color: "#fbbf24" },
-  tail_blade: { id: "tail_blade", name: "等离子尾刃芯片", desc: "强化常驻尾刃，切割半径从 10 增至 16，持续接触每秒额外造成 28 点伤害", group: "subgun", color: "#e070ff" },
+  tail_blade: { id: "tail_blade", name: "等离子尾刃芯片", desc: "切割半径 +6，持续接触每秒额外造成 28 点伤害，尾技按基础接触间隔折算增伤", group: "subgun", color: "#e070ff" },
   bounty_magnet: { id: "bounty_magnet", name: "赏金磁力芯片", desc: "全局拾取吸附半径 +50%，拾取金币 +20%", group: "economy", color: "#ffd24a" },
   dash_emp: { id: "dash_emp", name: "冲刺清弹芯片", desc: "每次按住加速时在起点释放 110 像素半径电磁脉冲，直接消除范围内敌方弹幕", group: "economy", color: "#38bdf8" },
   apple_surge: { id: "apple_surge", name: "能源超频芯片", desc: "吃苹果后全炮台射速 +25%，持续 4 秒，可刷新持续时间", group: "economy", color: "#7dff9a" },

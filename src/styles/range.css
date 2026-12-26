@@ -54,6 +54,15 @@
   pointer-events:auto; position:absolute; right:var(--rg-pad); top:7px;
   font-size:14px; padding:5px 9px; min-height:32px; background-color:#10172dca;
 }
+#weaponRange #rangeTailCast {
+  position:absolute; pointer-events:auto; right:var(--rg-pad); bottom:12px; min-width:104px;
+  min-height:42px; padding:6px 12px; color:#091922; background:var(--cyan); font-size:16px;
+  clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);
+  font-variant-numeric:tabular-nums; touch-action:manipulation;
+}
+#weaponRange #rangeTailCast:disabled {
+  color:#c0fbff; background:#0e3448; opacity:.95;
+}
 #weaponRange #rangeTailMode { right:calc(var(--rg-pad) + 88px); color:var(--acid); border-color:#b7a445 }
 #weaponRange #rangeTailMode[aria-pressed=true] { color:var(--cyan-soft); border-color:var(--cyan) }
 #weaponRange.tail-preview .rg-kit, #weaponRange:not(.tail-preview) .rg-tail-mods { display:none }
@@ -95,6 +104,17 @@
   text-align:center; padding-inline:2px; font-size:12px;
 }
 .rg-tuning:has(label:not([hidden]) > :is(#rangeFlight,#rangeChill)) label::after { display:none }
+/* 五项同屏时为三位数的航程、范围加成留足宽度。 */
+.rg-tuning:has(label:not([hidden]) > #rangeLoad) {
+  grid-template-columns:1.24fr 1.24fr .78fr 1.08fr .86fr;
+  gap:3px;
+}
+#weaponRange .rg-tuning:has(label:not([hidden]) > #rangeLoad) select { padding-inline:0 }
+@media(max-height:540px) and (min-width:520px), (min-width:831px) and (max-width:1180px), (max-width:305px) {
+  .rg-tuning:has(label:not([hidden]) > #rangeLoad) { grid-template-columns:repeat(6,minmax(0,1fr)); grid-auto-flow:row }
+  .rg-tuning:has(label:not([hidden]) > #rangeLoad) label { grid-column:span 2 }
+  .rg-tuning:has(label:not([hidden]) > #rangeLoad) label:has(#rangeFlight,#rangeLoad) { grid-column:span 3 }
+}
 #weaponRange .rg-picks button { min-height:35px; padding:3px; font-size:15px }
 #weaponRange .rg-picks button[aria-pressed=true] { color:var(--acid); border-color:#e3ca41; background:#352e1b }
 #rangeDesc { line-height:1.48; font-size:16px; color:#d5deed; min-height:4.44em; text-wrap:pretty }

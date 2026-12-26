@@ -40,6 +40,8 @@ test("三个飞行挂架免伤、投影升空，专属变种和母舰各自生�
       g.fireWeapon(s, i + 1, syn);
     }
     const shots = g.bullets.map(b => [b.pierce, b.y < wing[0].y - 20]);
+    const atLaunch = g.zones.length;
+    for (let frame=0;frame<240;frame++) g.tickWeaponTraits(1/60);
     const bombs = g.zones.map(z => z.kind);
     const slow = enemy.slowT;
     g.renderWorld();
@@ -57,12 +59,13 @@ test("三个飞行挂架免伤、投影升空，专属变种和母舰各自生�
     h.shield = 0;
     const hp = h.hp;
     g.hurtSeg(h, 8);
-    return { slots, shots, bombs, slow, impact, invulnerable, carrier: carrier.weaponId, carrierSafe, headHit: h.hp < hp };
+    return { slots, shots, atLaunch, bombs, slow, impact, invulnerable, carrier: carrier.weaponId, carrierSafe, headHit: h.hp < hp };
   });
   expect(result.slots).toBe(3);
   expect(result.invulnerable).toBe(true);
   expect(result.shots).toEqual([[2, true], [2, true]]);
-  expect(result.bombs).toEqual(["harrier", "harrier", "harrier"]);
+  expect(result.atLaunch).toBe(0);
+  expect(result.bombs).toEqual(Array(7 * 3).fill("harrier"));
   expect(result.impact).toBeGreaterThan(0);
   expect(result.slow).toBe(1.6);
   expect(result.carrier).toBe("carrier");

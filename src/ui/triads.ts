@@ -2,12 +2,12 @@ import { FUSION_LEVEL, WEAPONS, type TriadProgress, type WeaponId } from "../con
 import { weaponIcon } from "./icons";
 
 /** 只在选这张牌能直接凑齐或推进一套已激活的同协时提示。 */
-export function triadHint(rows: TriadProgress[], id: WeaponId): string {
+export function triadHint(rows: TriadProgress[], id: WeaponId, selectedLevel?:number): string {
   const match = rows.find((p) => !p.fused && p.count === 2 && p.parts.some((w) => w.id === id && !w.lv));
   if (match) return `<div class="triad-hint">激活同协 · ${match.ev.name}</div>`;
   const link = rows.find((p) => p.active && !p.fused && p.parts.some((w) => w.id === id && w.lv < FUSION_LEVEL));
   if (!link) return "";
-  const final = link.parts.every((w) => w.lv >= FUSION_LEVEL - (w.id === id ? 1 : 0));
+  const final = (selectedLevel===undefined || selectedLevel>=FUSION_LEVEL-1) && link.parts.every((w) => w.lv >= FUSION_LEVEL - (w.id === id ? 1 : 0));
   return `<div class="triad-hint">${final ? "可合体" : "同协"} · ${WEAPONS[link.ev.to].name}</div>`;
 }
 
