@@ -73,6 +73,26 @@ describe("鹞式轰炸机的自动追击与弹舱",()=>{
     expect(g.zones).toHaveLength(1);
   });
 
+  it.each([0,15,24,36,50])("飞速加成 %i%% 时，出击和返回静止或移动挂架的实际速度一致",flightSpeed=>{
+    const {g,s,spawn,launch,finish}=sortie({flightSpeed});
+    spawn(s.x+300,s.y+180);
+    expect(launch()).toBe(true);
+    const measure=()=>{
+      const from=airPose(g,s);
+      tickWing(g,s,.1);
+      const to=airPose(g,s);
+      return Math.hypot(to.x-from.x,to.y-from.y)/.1;
+    };
+    const outbound=measure();
+    expect(outbound).toBeCloseTo(430*(1+flightSpeed/100));
+    for(let i=0;i<60 && !g.zones.length;i++) tickWing(g,s,1/60);
+    expect(sortieLabel(s)).toBe("返航");
+    expect(measure()).toBeCloseTo(outbound);
+    s.y-=24;
+    expect(measure()).toBeCloseTo(outbound);
+    finish();
+  });
+
   it("满载分两次投放，追踪移动敌人并预判落点",()=>{
     const {g,s,spawn,launch,finish}=sortie({bombLoad:1});
     const target=spawn(1230);
