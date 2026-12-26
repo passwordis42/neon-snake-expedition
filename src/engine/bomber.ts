@@ -27,6 +27,14 @@ export function recallBombers(s:Seg) {
 }
 export function away(s:Seg) { return flights.has(s); }
 
+/** 机库栏只给出短状态。单发机投下最后一颗弹后立即折返，保留最初的投弹提示。 */
+export function sortieHud(s:Seg):string {
+  const f=flights.get(s);
+  if (!f || f.docked || s.paralyzed) return "";
+  if (f.dropped && (!f.returning || f.delay>BOMBER.salvo*.4)) return "投弹";
+  return f.returning ? "返航" : "离架";
+}
+
 export function sortieLabel(s:Seg) {
   const f=flights.get(s);
   if (!f) return s.cd>0 ? "落架装填" : "准备起飞";

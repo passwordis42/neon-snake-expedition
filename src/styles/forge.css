@@ -91,3 +91,13 @@
   .trait-panel .trait-controls { gap: 4px; font-size: 12px; }
   .trait-panel .trait-controls button { font-size: 12px; padding: 4px 7px; }
 }
+
+.route-recap {color:#ffe07c}
+.forge-card .nm.weapon-effect {font-size:clamp(16px,1.48vw,22px);line-height:1.22;text-wrap:balance}
+.weapon-effect svg {flex:none}
+@media (max-width:720px) {
+  .forge-card .nm.weapon-effect {font-size:clamp(14px,4vw,18px)}
+}
+@media (max-height:480px) {
+  .forge-card .nm.weapon-effect {font-size:14px}
+}

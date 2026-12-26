@@ -163,7 +163,7 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
     expect(takeFirstToast(first.flags, "graze").show).toBe(true);
   });
 
-  it("Boss Phase 2 提示只触发一次，捷报队列按序播放", () => {
+  it("Boss Phase 2 提示只触发一次，预警先播，结束后恢复操作提示", () => {
     const first = consumeBossP2Cue(false);
     expect(first.fire).toBe(true);
     expect(first.next).toBe(true);
@@ -173,10 +173,10 @@ describe("R14 RC2 存档、暂停、防双扣、战报与 Boss 演出", () => {
     let q = createToastQueue();
     q = enqueueCombatToast(q, "ram", "冲刺撞击！撞击无视护盾");
     q = enqueueCombatToast(q, "bossWarn", "WARNING · 巨像甲虫");
-    expect(q.current?.text).toBe("冲刺撞击！撞击无视护盾");
-    q = tickCombatToast(q, R14_TOAST.firstSec + 0.01);
     expect(q.current?.text).toBe("WARNING · 巨像甲虫");
     q = tickCombatToast(q, R14_TOAST.warnSec + 0.01);
+    expect(q.current?.text).toBe("冲刺撞击！撞击无视护盾");
+    q = tickCombatToast(q, R14_TOAST.firstSec + 0.01);
     expect(q.current).toBeNull();
   });
 });

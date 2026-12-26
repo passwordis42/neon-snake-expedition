@@ -51,9 +51,13 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
     const { run: r, routes, discoveries } = data as Checkpoint;
     // 旧断点无法回推溢出量，保留原战报并标明口径，避免刷新新纪录。
     if (r.overkill === undefined && r.dmgAcc > 0) r.legacyDamage = true;
-    for (const field of ["overkill","partDamage","dmgAcc"] as const) {
+    for (const field of ["overkill","partDamage","dmgAcc","freezeCoverage"] as const) {
       if (!Number.isFinite(r[field]) || (r[field] ?? 0) < 0) r[field] = 0;
     }
+    if (!Number.isSafeInteger(r.routeGold) || (r.routeGold ?? 0)<0) delete r.routeGold;
+    if (r.crateLog && (typeof r.crateLog!=="object" || Array.isArray(r.crateLog) ||
+        Object.values(r.crateLog).some(x=>!x || !Number.isSafeInteger(x.picked) || x.picked<0 ||
+          !Number.isSafeInteger(x.spawned) || x.spawned<x.picked)))delete r.crateLog;
     // 进行中的远征使用出发时的武器清单，旧档第一次恢复时建立快照。
     const permanent = arsenalFor(save);
     const unlocked = Array.isArray(r.arsenal)

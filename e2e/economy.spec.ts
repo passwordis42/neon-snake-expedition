@@ -20,8 +20,9 @@ test("首两波仅在清场后结算一次，有空节可购修复无人机，�
     const bug = g.spawnEnemy("goldbug")!;
     g.updateWave(g.waveDur);
     const beforeClear = run.gold;
+    const beforeKill=g.pickups.length;
     g.killEnemy(bug);
-    const coins = g.pickups.filter(p => p.kind === "coin" && p.v === 1).length;
+    const coins = g.pickups.slice(beforeKill).filter(p => p.kind === "coin" && p.v === 1).length;
     g.updateWave(0.01);
     g.updateWave(5);
     const cleared = [run.gold, run.goldEarned, g.clearBonus];

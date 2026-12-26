@@ -2,7 +2,8 @@ import { isBossWave } from "../config/campaign";
 import { ARENA } from "../config/movement";
 import { SPAWN_SAFE } from "../config/r15";
 import { dist, TAU } from "../gameplay/math";
-import { POCKET_GOAL, pocketDestination } from "../gameplay/pocketFlow";
+import { POCKET_GOAL, pocketDestination, RIFT } from "../gameplay/pocketFlow";
+import { BAY, bayPreview } from "../gameplay/repairBay";
 import { wallAt, wallBetween } from "../gameplay/terrain";
 import type { Game } from "./Game";
 
@@ -49,9 +50,31 @@ export function clearanceHud(g: Game): string {
     return `<div class="objective station-guide">${label} · ${Math.ceil(pk.returnT)}秒</div>
       <div class="objective-hint">拾取掉落后${pocketDestination(pk)}</div>`;
   }
-  if (pk && g.phase === "pocket") {
-    return `<div class="objective">增援剩余 ${Math.ceil(pk.t)} 秒</div>
-      <div class="objective-hint">${POCKET_GOAL[pk.type]} · 清场返航</div>`;
+  if (pk) {
+    const left = Math.ceil(pk.timeLeft);
+    const foes = g.enemies.filter(e => !e.dead);
+    const warn = left <= 10 && foes.length > 0;
+    const cleanup = g.phase === "cleanup";
+    const hint = warn ? foes.some(e=>e.boss) ? "首领即将撤退" : "敌军即将撤退"
+      : cleanup ? "增援停止，清掉剩余敌人" : POCKET_GOAL[pk.type];
+    const h = g.run!.segs[0];
+    const target = cleanup && g.nearest(h.x,h.y,Infinity);
+    const arrow = target ? `<i class="objective-arrow" aria-hidden="true" style="transform:rotate(${Math.atan2(target.y-h.y,target.x-h.x).toFixed(2)}rad)"></i>` : "";
+    return `<div class="objective${warn ? " evacuation-warn" : ""}">撤离倒计时 ${left} 秒</div>
+      <div class="objective-hint">${hint}</div>
+      <div class="objective-hint">${cleanup ? `<span class="cleanup-count">${arrow}剩余 ${foes.length} 只</span> · ` : ""}${pocketDestination(pk)}</div>`;
+  }
+  if (g.phase === "fight" && g.run) {
+    const head = g.run.segs[0];
+    const pad = g.repairPad;
+    if (pad?.bay && !pad.bay.paid && dist(head.x,head.y,pad.x,pad.y) < BAY.radius + 40) {
+      const plan = bayPreview(g.run,pad)!;
+      if (plan.damaged) return `<div class="objective station-guide">${plan.disabled ? "可重启 " + plan.restart + " 把" : "维修装备"}</div>
+        <div class="objective-hint">${plan.cost ? "盘踞 " + BAY.hold + " 秒 · 扣 " + plan.cost : "需 " + BAY.gold + " 金或 " + BAY.ult + "% 大招"}</div>`;
+    }
+    const portal = g.portals.find(p => p.life > 0 && dist(p.x,p.y,head.x,head.y) < RIFT.radius + 85);
+    if (portal) return `<div class="objective station-guide">盘踞 ${RIFT.hold} 秒进入</div>
+      <div class="objective-hint">${POCKET_GOAL[portal.type]} · 返回原波</div>`;
   }
   if (g.phase !== "cleanup" && g.phase !== "rest") return "";
   const h = g.run!.segs[0];
@@ -61,14 +84,11 @@ export function clearanceHud(g: Game): string {
   const angle = target ? Math.atan2(target.y - h.y, target.x - h.x) : 0;
   const arrow = `<i class="objective-arrow" aria-hidden="true" style="transform:rotate(${angle.toFixed(2)}rad)"></i>`;
   if (!returning) {
-    const boss = targets.some(e => e.boss);
-    const hint = !pk ? "消灭剩余敌人"
-      : pk.timeLeft <= 10 ? (boss ? "首领即将撤退" : "敌军即将撤退")
-      : boss ? "增援结束 · 击败首领与守卫" : "消灭剩余敌人后返航";
+    const hint = "消灭剩余敌人";
     return `<div class="objective cleanup-count">${arrow}剩余 ${targets.length} 只</div><div class="objective-hint">${hint}</div>`;
   }
-  if (g.run!.pendingRift) return `<div class="objective station-guide">${arrow}异界裂隙</div>
-    <div class="objective-hint">圈内盘踞或点击进入</div>`;
+  if (g.run!.pendingRift) return `<div class="objective station-guide">${arrow}盘踞 ${RIFT.hold} 秒进入</div>
+    <div class="objective-hint">${POCKET_GOAL[g.run!.pendingRift]} · 返回后开始下一波</div>`;
   return `<div class="objective station-guide">${arrow}中央出发圈</div>
     <div class="objective-hint">进圈或点击开始下一波</div>`;
 }

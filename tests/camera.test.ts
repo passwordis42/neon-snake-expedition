@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARENA } from "../src/config/movement";
-import { NO_PAD, clampCamera, touchCameraPad, type ScreenBox } from "../src/gameplay/camera";
+import { NO_PAD, clampCamera, keepCoilVisible, touchCameraPad, type ScreenBox } from "../src/gameplay/camera";
 
 const box = (left: number, top: number, w: number, h: number): ScreenBox => ({ left, top, right: left + w, bottom: top + h });
 
@@ -38,4 +38,22 @@ describe("镜头边界", () => {
     expect((ARENA.width - cam.x) * 0.92 + 422).toBeCloseTo(640);
     expect(touchCameraPad(844, 390, stick, buttons, null).bottom).toBe(0);
   });
+});
+
+it("小屏长蛇盘踞的护盾完整避开左右边缘和下沿按钮，屏幕中间不移动镜头",()=>{
+  const pad={...NO_PAD,top:108,bottom:240};
+  const zoom=.68, radius=105;
+  for (const x of [48,1800,3552]) {
+    const head={x,y:2352};
+    const cam=clampCamera(x,2400,320,568,zoom,pad);
+    keepCoilVisible(cam,head,radius,320,568,zoom,pad);
+    const cx=(x-cam.x)*zoom+160,cy=(head.y-cam.y)*zoom+284;
+    expect(cx-radius*zoom).toBeGreaterThanOrEqual(3.99);
+    expect(cx+radius*zoom).toBeLessThanOrEqual(316.01);
+    expect(cy+radius*zoom).toBeLessThanOrEqual(324.01);
+    expect(cy-radius*zoom).toBeGreaterThanOrEqual(111.99);
+  }
+  const cam={x:1800,y:1200};
+  keepCoilVisible(cam,{x:1800,y:1200},40,320,568,zoom,pad);
+  expect(cam).toEqual({x:1800,y:1200});
 });

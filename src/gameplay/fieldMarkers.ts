@@ -1,4 +1,4 @@
-import { TRAIT_RADIUS } from "./traitStation";
+import { TRAIT_RADIUS, eligibleGuns } from "./traitStation";
 import { bayLabel } from "./repairBay";
 import { CHIPS } from "../config/chips";
 import { RARITY } from "../config/perks";
@@ -10,6 +10,7 @@ import type { Game } from "../engine/Game";
 import type { ScreenBox } from "./camera";
 
 const labels = {
+  sideCoins: ["侧路金币", "#ffdc66", 18],
   crate: ["武器箱", "#ffda36", VISUAL.crateWidth / 2],
   drop: [`装备空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
   supply: ["补给站", "#7dff9a", 61],
@@ -56,13 +57,18 @@ function visibleTargets(g: Scene, head: Point): Target[] {
     if (kind === "crate" && items.some((t) => t.kind === kind && t.x === p.x && t.y === p.y)) return;
     items.push({ x: p.x, y: p.y, kind, text: title, color, distance });
   }
+  const side = g.run?.wave===0 && g.pickups.find(p=>p.sideCoin && !p.pull);
+  if(side)add("sideCoins",side);
   for (const p of g.pickups) {
     if (p.kind === "crate" || p.kind === "relic") {
       add(p.kind, p, p.chip ? RARITY[p.chip.grade].name + " · " + CHIPS[p.chip.id].name : undefined, p.chip && RARITY[p.chip.grade].color);
     }
   }
   if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.run?.pendingRift ? "盘踞进入" + POCKETS[g.run.pendingRift].name : "开始下一波");
-  if (g.traitPad) add("trait", g.traitPad, "特性站 · 进入升级");
+  if (g.traitPad && g.run) {
+    const ready=eligibleGuns(g.run).length>0;
+    add("trait", g.traitPad, ready ? "特性站 · 进入升级" : "特性点已存 · 待合体", ready ? undefined : "#bba8cf");
+  }
   if (g.repairPad && g.run) add("repair", g.repairPad, bayLabel(g.run, g.repairPad));
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);
   for (const portal of g.portals) if (portal.life > 0) add("portal", portal, POCKETS[portal.type].name + " · 盘踞进入");

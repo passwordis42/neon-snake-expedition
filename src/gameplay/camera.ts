@@ -38,3 +38,17 @@ export function clampCamera(x: number, y: number, viewW: number, viewH: number, 
     y: clamp(y, halfH - (pad.top || 0) / zoom, ARENA.height - halfH + pad.bottom / zoom),
   };
 }
+
+/** 竖屏长蛇收拢时，护盾可能大于场地的 48 像素留边。以屏幕坐标校正必要的偏移。 */
+export function keepCoilVisible(
+  cam:{x:number;y:number}, head:{x:number;y:number}, radius:number,
+  width:number, height:number, zoom:number, pad:CameraPad
+):void {
+  if (!pad.top || width>=height) return;
+  const inset=radius*zoom+4;
+  const dx=Math.min(inset,width/2);
+  const dy=Math.min(inset,Math.max(0,(height-pad.bottom-pad.top)/2));
+  const x=(head.x-cam.x)*zoom+width/2, y=(head.y-cam.y)*zoom+height/2;
+  cam.x+=(x-clamp(x,dx,width-dx))/zoom;
+  cam.y+=(y-clamp(y,pad.top+dy,height-pad.bottom-dy))/zoom;
+}

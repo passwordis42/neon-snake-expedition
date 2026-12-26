@@ -31,7 +31,7 @@ describe("R16 画面与界面可读性", () => {
   });
 
   it("微引导按设备给出瞄准与加速的操作说明", () => {
-    expect(guideCopy(false)).toContain("鼠标瞄准 · 按住空格加速撞开敌人");
+    expect(guideCopy(false)).toContain("鼠标指向即射击 · WASD 移动 · Shift 加速 · F 盘踞");
     expect(guideCopy(true)).toContain("右上角切换自动攻击");
     expect(guideCopy(true)).toContain("按住盘踞，拖动选向，蓄满松手冲刺");
   });

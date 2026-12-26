@@ -42,8 +42,9 @@ test("掠过裂隙和短按不进入，持续盘踞后才冻结原波并转场",
     return { passed, cancelled, entered };
   });
   expect(result).toEqual({ passed: true, cancelled: true, entered: ["orchard", "combat", 8, true] });
-  await expect(page.locator(".hud-tc")).toContainText("活动剩余 60 秒");
-  await expect(page.locator(".hud-tc")).toContainText("增援剩余 20 秒");
+  await expect(page.locator(".hud-tc .objective")).toHaveText("撤离倒计时 60 秒");
+  await expect(page.locator(".hud-tc")).not.toContainText("增援剩余");
+  await expect(page.locator(".hud-tc")).toContainText("返回原波");
   await expect(page.locator(".hud-tc")).toContainText("采集苹果回血");
 });
 
@@ -65,6 +66,8 @@ test("异界停止增援后召回落单敌人，清场才倒数，选卡和暂�
   });
   expect(cleanup).toEqual(["cleanup", 0, undefined, true, true, null]);
   await expect(page.locator(".cleanup-count")).toContainText("剩余 1 只");
+  await expect(page.locator(".hud-tc")).toContainText("增援停止，清掉剩余敌人");
+  await expect(page.locator(".hud-tc .objective")).toHaveText("撤离倒计时 28 秒");
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.killEnemy(g.enemies[0]);

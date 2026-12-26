@@ -1,3 +1,5 @@
+import { routeLesson } from "./chapterRoute";
+import { POCKET_GOAL, pocketDestination } from "../gameplay/pocketFlow";
 import { showGameDialog, closeGameDialog } from "../ui/gameDialog";
 import { ROUTES, type RouteId } from "../config/r4";
 import { V2_TILES } from "../assets/LayeredSpriteRegistry";
@@ -28,7 +30,7 @@ export class MapFlight {
   step(elapsed: number) { this.paint?.(elapsed); }
   skip() { this.close?.(); }
 
-  play(g: Game, rift?: { id: PocketId; returning: boolean }, zone?: RouteId) {
+  play(g: Game, rift?: { id: PocketId; returning: boolean; destination?: string }, zone?: RouteId) {
     if (!g.run) return;
     const wave = g.run.wave;
     const next = chapterOf(wave);
@@ -57,9 +59,14 @@ export class MapFlight {
     const duration = reduced ? 0.48 : rift ? 1.22 : local ? 0.96 : 1.72;
     const art = snakeArt(g);
     dialog.style.setProperty("--arrival", to.color);
-    dialog.setAttribute("aria-label", route + " · " + to.name);
+    const brief = rift && !rift.returning && g.pocket
+      ? POCKET_GOAL[rift.id] + " · " + pocketDestination(g.pocket)
+      : rift?.destination ?? routeLesson[wave];
+    // 目的地作为对话框名称，战术提示单独朗读，不改变目的地。
+    dialog.setAttribute("aria-label", [route,to.name].join(" · "));
+    if (brief)dialog.setAttribute("aria-describedby","flight-brief");
     dialog.innerHTML = `<div class="flight-destination"><span>${from.name}　→　${route}</span>
-      <b>${to.name}</b></div><button type="button" class="alt">跳过 <span aria-hidden="true">»</span></button>`;
+      <b>${to.name}</b>${brief ? `<span id="flight-brief" class="flight-brief">${brief}</span>` : ""}</div><button type="button" class="alt">跳过 <span aria-hidden="true">»</span></button>`;
     dialog.prepend(ctx.canvas);
     const label = dialog.querySelector<HTMLElement>(".flight-destination")!;
     const key = (e: KeyboardEvent) => {

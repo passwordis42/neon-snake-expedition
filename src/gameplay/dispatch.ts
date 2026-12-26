@@ -45,6 +45,7 @@ export class Dispatch {
   private index = new Map<Call, number>();
   private delays = new Map<Call, number>();
   private until = 0;
+  private holdBudget = 0;
   private active?: Call;
   private last = -Infinity;
   private rank = 0;
@@ -143,11 +144,20 @@ export class Dispatch {
     if (threat) this.threatUntil = now + 8;
     const line = this.pick(key, variant);
     this.active = key;
+    this.holdBudget = rank < 3 ? 2 : 0;
     this.rank = rank;
     this.last = now;
     this.until = now + Math.max(1.65, Math.min(4.6, .85 + line.text.length * .135));
     this.delays.set(key, now + scene.cooldown);
     return { line, urgent: rank === 3 };
+  }
+
+  /** 触屏操作提示占位时，普通对白可短暂让位。紧急预警沿用原时限。 */
+  defer(dt: number): void {
+    if (!this.active || !this.holdBudget) return;
+    const delay = Math.min(dt, this.holdBudget);
+    this.until += delay;
+    this.holdBudget -= delay;
   }
 
   expire(now: number): boolean {

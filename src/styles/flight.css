@@ -23,3 +23,10 @@
   position: absolute; right: calc(4% + var(--safe-right)); bottom: calc(5% + var(--safe-bottom));
   min-height: 44px; background: #0b0d16d9; color: #fff; border-left: 2px solid var(--arrival);
 }
+.flight-destination .flight-brief {
+  display:block; max-width:min(72vw,34em); margin-top:6px; color:#fff;
+  font:600 clamp(12px,2vmin,18px)/1.35 var(--font-sans);
+}
+@media(max-width:500px){.flight-destination:has(.flight-brief){bottom:calc(18% + var(--safe-bottom))}}
+.evacuation-warn { color:var(--rose-soft); }
+.hud-tl .trait-signal.banked { color:#c8bed3; border-color:#9e86b5; }

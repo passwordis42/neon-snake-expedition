@@ -1,4 +1,5 @@
 import { isAirborne, MAX_WEAPON_LEVEL, weaponLevel, WEAPONS, type WeaponId } from "../config/weapons";
+import { flightEstimate } from "../config/flight";
 import { BOMBER } from "../config/bomber";
 import { DRAFT } from "../config/threat";
 import { weaponMaxHp } from "../config/segments";
@@ -122,7 +123,8 @@ export function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard
     bombLoad: "扩容弹舱", flightSpeed: "矢量推进", chillRate: "极速凝霜",
     damage: "火力强化", rate: weaponId==="harrier"?"快速装填":"攻击加速", range: weaponId==="harrier"?"扩大出击半径":"射程延伸", area: weaponId==="harrier"?"高爆航弹":"攻击范围", focus: "火力增幅",
   })[stat];
-  const desc = spec?.desc ?? (bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus }));
+  let desc = spec?.desc ?? (bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus }));
+  if (bonus.flightSpeed) desc += " · " + flightEstimate(weaponId,s.mods?.flightSpeed??0,bonus.flightSpeed);
   return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };
 }
 

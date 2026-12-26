@@ -80,15 +80,33 @@ export class ParticlePool {
   }
 }
 
+export interface DamageFloat {
+  x: number; y: number; text: string; t: number; color: string; scale: number;
+  burst?: { hits:number; damage:number };
+}
+
+/** 同一爆区的地雷、破片和殉爆合并为一条。窗口从第一击开始，持续输出不会无限续期。 */
+export function mergeBlastFloat(floats:DamageFloat[], x:number, y:number, damage:number) {
+  const near = floats.find(f=>f.burst && f.t>.46 && (x-f.x)**2+(y-f.y)**2<=160**2);
+  if (near?.burst) {
+    near.burst.damage+=damage;
+    near.burst.hits++;
+    near.text=`${Math.round(near.burst.damage)} · ${near.burst.hits}击`;
+    return;
+  }
+  floats.push({x,y,text:String(Math.round(damage)),color:"#ffda83",scale:1,t:.7,burst:{hits:1,damage}});
+  if(floats.length>40) floats.shift();
+}
+
 export function mergeFloats(
-  floats: { x: number; y: number; text: string; t: number; color: string; scale: number }[],
+  floats: DamageFloat[],
   x: number,
   y: number,
   value: number,
   color: string,
   scale: number,
 ): void {
-  const hit = floats.find((f) => Math.abs(f.x - x) < 10 && Math.abs(f.y - y) < 10 && f.t > 0.45);
+  const hit = floats.find((f) => !f.burst && Math.abs(f.x - x) < 10 && Math.abs(f.y - y) < 10 && f.t > 0.45);
   if (hit) {
     const prev = Number(hit.text) || 0;
     hit.text = String(Math.round(prev + value));
