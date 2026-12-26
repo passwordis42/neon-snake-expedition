@@ -29,7 +29,7 @@ test.beforeEach(async({page})=>{
   });
 });
 
-test("补给站合成传奇后可购买专属三阶，撤销和续档都保留变种，满阶改售火力",async({page})=>{
+test("补给站合成传奇后可购买专属三阶，撤销和续档都保留变种，满阶不再扣款",async({page})=>{
   await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!;
     g.addNormal();
@@ -50,8 +50,10 @@ test("补给站合成传奇后可购买专属三阶，撤销和续档都保留�
   const cards=page.locator(".shop-offer");
   const upgrade=cards.nth(1).locator(".upgrade-gun");
   await expect(cards.first()).toContainText("合成传奇");
-  // 传奇卡不能替史诗炮台越过专属上限。同一张卡在晋阶后立即显示三阶。
-  await expect(upgrade).toContainText("火力强化");
+  // 同型中默认选未满级的第二件。手动切回第一件时禁用升级，但可以合成。
+  await expect(cards.nth(1).locator(".gun-target")).toContainText("第 2 节");
+  await cards.nth(1).locator(".gun-target").click();
+  await expect(upgrade).toBeDisabled();
   await cards.first().locator(".buy-btn").click();
   const merged=await read();
   expect(merged.guns).toEqual([[3,1,10,2,3,14]]);
@@ -64,7 +66,7 @@ test("补给站合成传奇后可购买专属三阶，撤销和续档都保留�
   await page.locator("[data-act=inspectClose]").click();
   await upgrade.click();
   const learned=await read();
-  expect(learned.guns).toEqual([[3,1,11,3,3,14]]);
+  expect(learned.guns).toEqual([[3,1,10,3,3,14]]);
   expect(learned.gold).toBeLessThan(merged.gold);
   await page.locator("[data-act=undoShop]").click();
   expect(await read()).toEqual(merged);
@@ -90,13 +92,15 @@ test("补给站合成传奇后可购买专属三阶，撤销和续档都保留�
   await expect(page.locator("#inspectLayer")).toContainText(variantDesc("blaster",4));
   await page.locator("[data-act=inspectClose]").click();
   await variant.click();
-  expect((await read()).guns).toEqual([[3,1,12,3,4,14]]);
-  await expect(upgrade).toContainText("火力强化");
-  await upgrade.click();
-  expect((await read()).guns).toEqual([[3,1,13,3,4,36]]);
+  const capped = await read();
+  expect(capped.guns).toEqual([[3,1,10,3,4,14]]);
+  await expect(upgrade).toHaveText("已满级");
+  await expect(upgrade).toBeDisabled();
+  await expect(cards.nth(1).locator(".buy-btn")).toBeEnabled();
+  expect(await read()).toEqual(capped);
 });
 
-test("满载开箱晋升，收拢后实体炮台换装，清场专属卡准确指向同型中唯一未满阶的传奇",async({page})=>{
+test("满载开箱晋升，收拢后实体炮台换装，清场强化只指向未满级的同款",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!,s=r.segs[1];
     s.copies=2;
@@ -120,7 +124,7 @@ test("满载开箱晋升，收拢后实体炮台换装，清场专属卡准确�
     const last=frame();
     return {first,reduced,last,gun:[s.grade,s.copies,s.weaponLv,s.mods?.special,s.mods?.variant],id:s.id};
   });
-  expect(result).toMatchObject({first:[1,0],reduced:[0,1],last:[0,1],gun:[3,1,11,2,3]});
+  expect(result).toMatchObject({first:[1,0],reduced:[0,1],last:[0,1],gun:[3,1,10,2,3]});
   await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!;
     g.addNormal();
@@ -128,18 +132,17 @@ test("满载开箱晋升，收拢后实体炮台换装，清场专属卡准确�
     g.addNormal();
     g.giveWeapon("blaster",10,3,true);
     r.segs[3].mods={damage:0,rate:0,range:0,special:3};
-    r.openingDraft=1;
+    r.openingDraft=795;
     g.phase="cleanup";
     g.endWave(false);
   });
-  const card=page.locator(`.wave-reward [data-key="weapon:${result.id}:special"]`);
-  await expect(card).toContainText("传奇专属特性");
-  await expect(card).toContainText("传奇·脉冲枪");
-  await expect(card).toContainText(spec.name+" 3/3");
-  await expect(card).toContainText(spec.desc);
+  const card=page.locator(".wave-reward .lv-card").first();
+  await expect(card).toHaveAttribute("data-key",/^weapon:\d+:damage$/);
+  await expect(page.locator(`.wave-reward [data-key^="weapon:${result.id}:"]`)).toHaveCount(0);
+  await expect(card).toContainText("第 2 节");
   await card.click();
   expect(await page.evaluate(()=>window.__NS.game.run!.segs.slice(1).map(s=>[s.weaponLv,s.mods?.special??0,s.mods?.variant??0])))
-    .toEqual([[12,3,3],[1,0,0],[10,3,0]]);
+    .toEqual([[10,2,3],[2,0,0],[10,3,0]]);
 });
 
 test("同型双挂架交替换装保持独立，20 款武器各有四张可复用的实战贴图",async({page})=>{

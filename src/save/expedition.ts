@@ -1,18 +1,20 @@
 import { restoreTraitBank } from "../gameplay/traitStation";
 import { isSupplyCard } from "../gameplay/supply";
 import type { Run } from "../engine/Game";
-import { SEG, normalMaxHp } from "../config/segments";
+import { SEG, normalMaxHp, weaponMaxHp } from "../config/segments";
+import { ENDLESS_SHOP } from "../config/r5";
 import { SNAKE_IDS } from "../config/snakes";
 import { CHIPS } from "../config/chips";
 import { PACT_IDS } from "../config/threat";
 import { PROTOCOL_IDS } from "../config/r12";
 import { RIFT_POCKETS, ROUTE_IDS, type RouteId } from "../config/r4";
 import { BOMBER } from "../config/bomber";
-import { WEAPONS, BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
+import { WEAPONS, BASE_WEAPON_IDS, MAX_WEAPON_LEVEL, type WeaponId } from "../config/weapons";
 import { SUPPORT_IDS } from "../gameplay/support";
 import { arsenalFor, STARTERS } from "../gameplay/arsenal";
 import { superTraits } from "../gameplay/superTraits";
 import { hasRange } from "../gameplay/weaponArea";
+import { normalizeGunLevel } from "../gameplay/weaponMods";
 import { normalizeBody } from "../gameplay/bodyCapacity";
 import type { SaveData } from "./migrate";
 
@@ -107,10 +109,27 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
     for (const s of r.segs) {
       if (!s.trial) continue;
       const hp = normalMaxHp(r.wave);
-      Object.assign(s, { kind: "normal", trial: false, weaponId: null, weaponLv: 1, hp, maxHp: hp,
+      Object.assign(s, { kind: "normal", trial: false, weaponId: null, weaponLv: 1, hp, maxHp: hp, hpLag: hp,
+        grade: undefined, copies: undefined, twin: false, bladePose: undefined,
         radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });
     }
     r.segs = normalizeBody(r.segs);
+    // 纳米装甲按每层购买时的耐久取整。只收回超出合法上限的旧武器耐久，不补血或重启离线武器。
+    const nano = ENDLESS_SHOP.nano;
+    let maxGunHp = weaponMaxHp(MAX_WEAPON_LEVEL);
+    for (let i = 0; i < Math.min(r.nanoArmor ?? 0, nano.maxCount); i++) {
+      maxGunHp = Math.round(maxGunHp * (1 + nano.hp));
+    }
+    for (const s of r.segs) {
+      if (s.kind !== "weapon" || !s.weaponId || WEAPONS[s.weaponId].evo) continue;
+      if (s.weaponLv > MAX_WEAPON_LEVEL && s.maxHp > maxGunHp) {
+        const scale = maxGunHp / s.maxHp;
+        s.hp = Math.min(maxGunHp, s.hp * scale);
+        if (s.hpLag !== undefined) s.hpLag = Math.min(maxGunHp, s.hpLag * scale);
+        s.maxHp = maxGunHp;
+      }
+      normalizeGunLevel(s);
+    }
     // 同款再合成仍从本局特性表恢复。旧存档没有这个表时，只保留该型号池内的特性。
     const traits: NonNullable<Run["traits"]> = {};
     for (const [key, value] of Object.entries(r.traits ?? {})) {

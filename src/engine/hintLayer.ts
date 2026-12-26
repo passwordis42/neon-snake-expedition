@@ -4,6 +4,7 @@ import { shieldUp } from "../gameplay/coil";
 import type { ScreenBox } from "../gameplay/camera";
 import { HINT_GAP, hintSlots, placeHint, snakeCost, type HintKind, type HintSlot, type KeepOut } from "../gameplay/hintPlace";
 import type { Game } from "./Game";
+import { stickTravel } from "./dualStick";
 
 const HINTS: { kind: HintKind; id: string }[] = [
   { kind: "dispatch", id: "battleDispatch" },
@@ -40,8 +41,18 @@ export class HintLayer {
       return;
     }
     const chrome = boxes(CHROME);
-    if (safe.top > 0) chrome.push({ ...safe, top:0, bottom:safe.top });
-    if (safe.bottom < g.viewH) chrome.push({ ...safe, top:safe.bottom, bottom:g.viewH });
+    // 推到外圈时杆芯会伸出圆环，预留它在任意方向能到达的范围。
+    for (const stick of document.querySelectorAll(".combat-stick.live")) {
+      const ring = stick.querySelector(".stick-ring")!.getBoundingClientRect();
+      const knob = stick.querySelector(".stick-knob")!.getBoundingClientRect();
+      const extra = stickTravel(ring.width, stick.id === "aimStick") + knob.width / 2 - ring.width / 2;
+      if (extra > 0) chrome.push({
+        left:ring.left-extra, right:ring.right+extra, top:ring.top-extra, bottom:ring.bottom+extra,
+      });
+    }
+    // DOMRect 的边界是原型属性，展开对象不会复制它们。
+    if (safe.top > 0) chrome.push({ left:0, right:g.viewW, top:0, bottom:safe.top });
+    if (safe.bottom < g.viewH) chrome.push({ left:0, right:g.viewW, top:safe.bottom, bottom:g.viewH });
     const buttonsLeft = aim.left;
     const keep = this.snake(g);
     const dispatch = shown.some(h => h.kind === "dispatch");

@@ -1,9 +1,9 @@
 import { BOMBER } from "../config/bomber";
 import { RARITY } from "../config/perks";
 import { normalMaxHp, SEG, weaponMaxHp } from "../config/segments";
-import { type WeaponId, WEAPONS } from "../config/weapons";
+import { type WeaponId, WEAPONS, MAX_WEAPON_LEVEL, weaponLevel } from "../config/weapons";
 import type { Seg } from "../engine/Game";
-import { cappedUpgrade, applyUpgrade, cardOdds, makeCard, specialCap, statsFor, tierOf, type Tier, type Upgrade, type WeaponMods } from "./weaponMods";
+import { canLevelGun, canLearn, scaleBonuses, cappedUpgrade, applyUpgrade, cardOdds, makeCard, specialCap, statsFor, tierOf, type Tier, type Upgrade, type WeaponMods } from "./weaponMods";
 
 /** 品质改变底板。武器等级、卡牌词条和全体强化在底板上分别生效。 */
 export const GRADES = [
@@ -26,7 +26,10 @@ export function rollGun(id:WeaponId, segs:readonly Seg[], luck:number, runLuck:n
   if (other?.grade !== undefined) odds[other.grade]=0;
   const grade=fixedGrade ?? tierOf(rng()*odds.reduce((a,b)=>a+b,0)/100,odds);
   const gun=sameGun(segs,{kind:"weapon",id,grade}) ?? segs.find(s=>!s.trial && s.weaponId===id);
-  const options=gunStats(id,grade).filter(x=>x!==other?.stat && !blocked(x,grade,gun));
+  const stats=gunStats(id,grade).filter(x=>!blocked(x,grade,gun));
+  const useful=stats.filter(stat=>gun && canUpgradeGun(gun,{kind:"weapon",id,grade,stat}));
+  const valid=useful.length ? useful : stats;
+  const options=valid.length>1 ? valid.filter(stat=>stat!==other?.stat) : valid;
   return {kind:"weapon",id,grade,stat:options[Math.floor(rng()*options.length)]};
 }
 
@@ -52,15 +55,29 @@ export function cardMod(card: GunCard, gun?: Seg) {
   return makeCard(gun ?? {id:0,weaponId:card.id,weaponLv:1,grade:card.grade},capped ? "damage" : card.stat ?? "damage",card.grade ?? 0);
 }
 
+export function canUpgradeGun(gun: Seg, card: GunCard) {
+  return gun.weaponId===card.id && canLearn(gun,cardMod(card,gun).stat,true);
+}
+
+/** 满载时优先补未满级的枪，其次补传奇的有限特性或参与三合一。 */
+export function supplyTarget(segs: readonly Seg[], id: WeaponId) {
+  const owned=segs.filter(s=>!s.trial && s.weaponId===id);
+  return owned.find(canLevelGun)
+    ?? owned.find(s=>s.grade===3 && ((s.mods?.special??0)<3 || (s.mods?.variant??0)<4))
+    ?? owned.find(s=>canCombine(segs,{kind:"weapon",id,grade:s.grade}));
+}
+
 export function grantMod(gun: Seg, card: GunCard, fresh: boolean) {
+  if (gun.weaponId!==card.id) return false;
   if (fresh) {
+    if (gun.weaponLv!==1 || gun.mods) return false;
     // 新机的首张词条随装备赠送，仍从 Lv.1 起算。
     const target = {...gun,weaponLv:0};
     if(!applyUpgrade(target,cardMod(card,target))) return false;
     gun.mods=target.mods;
     return true;
   }
-  return applyUpgrade(gun,cardMod(card,gun));
+  return applyUpgrade(gun,cardMod(card,gun),true);
 }
 
 function mergeMods(a?:WeaponMods,b?:WeaponMods):WeaponMods {
@@ -98,10 +115,14 @@ export function collectCopy(segs:Seg[], gun:Seg, wave:number) {
     }
     for (const peer of segs) {
       if (peer===gun || peer.trial || peer.weaponId!==id || (peer.grade??0)!==(gun.grade??0)) continue;
-      gun.mods=mergeMods(gun.mods,peer.mods);
-      gun.weaponLv+=peer.weaponLv-1;
+      // 保留等级高的一方，只接收剩余等级能容纳的数值强化。专属与变种各自有上限。
+      const [main,extra]=gun.weaponLv>=peer.weaponLv ? [gun,peer] : [peer,gun];
+      const remaining=MAX_WEAPON_LEVEL-main.weaponLv;
+      const fraction=Math.min(1,Math.max(0,remaining)/Math.max(1,extra.weaponLv-1));
+      gun.mods=mergeMods(main.mods,extra.mods && scaleBonuses(extra.mods,fraction));
+      gun.weaponLv=weaponLevel(main.weaponLv+extra.weaponLv-1);
       gun.twin=gun.twin || peer.twin;
-      const hp=Math.max(gun.maxHp,weaponMaxHp(Math.min(gun.weaponLv,10)));
+      const hp=Math.max(gun.maxHp,weaponMaxHp(gun.weaponLv));
       if (gun.hp>0) gun.hp+=hp-gun.maxHp;
       gun.maxHp=hp;
       const normal=normalMaxHp(wave);

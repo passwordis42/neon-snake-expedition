@@ -30,7 +30,7 @@ import {
   type GizmoKind,
 } from "../config/r10";
 import { SNAKES, type SnakeId } from "../config/snakes";
-import { EVOS, ingredients, WEAPONS, weaponDps, weaponDamage, weaponCooldown, weaponSchool, type WeaponId } from "../config/weapons";
+import { MAX_WEAPON_LEVEL, EVOS, ingredients, WEAPONS, weaponDps, weaponDamage, weaponCooldown, weaponSchool, type WeaponId } from "../config/weapons";
 import { mulberry32 } from "./r8";
 
 export interface DailySave {
@@ -458,7 +458,7 @@ export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; 
       ${bomber?metric("出击半径",card.range):hasRange(input.id)?metric("射程",card.range):metric("部署",input.id==="mine"?"尾部":"原地")}
       ${metric(areaLabel(input.id),card.area)}
       ${bomber?metric("每架载弹",BOMBER.load+(input.mods?.bombLoad??0)):metric("预估 DPS",card.dps)}
-      ${metric("等级","Lv."+(input.lv??1))}
+      ${metric("等级","Lv."+(input.lv??1)+(!ev && input.lv===MAX_WEAPON_LEVEL?" · 已满级":""))}
     </div>
     ${supply?.stats??""}
     ${supply?.note?`<div class="inspect-affix">${supply.note}</div>`:""}

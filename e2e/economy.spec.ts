@@ -25,7 +25,9 @@ test("首两波仅在清场后结算一次，有空节可购修复无人机，�
     g.updateWave(0.01);
     g.updateWave(5);
     const cleared = [run.gold, run.goldEarned, g.clearBonus];
-    g.dispatchAct("waveReward", "0");
+    // 混池的任何位置都可能抽到战地赏金，测试关卡经济时不领取额外金币。
+    const reward = document.querySelector<HTMLElement>('.wave-reward .lv-card:not([data-key="utility:gold"])')!;
+    g.dispatchAct("waveReward", reward.dataset.arg!);
     g.chooseRoute("black_market_zone");
     run.shopOffers=[{kind:"support",id:"medic"},{kind:"weapon",id:"shotgun"},{kind:"weapon",id:"tesla"}];
     g.renderShop();

@@ -27,22 +27,36 @@ test("从第一波连过四章和无尽首领，每波只给一次三选一，�
       g.state = "play";
       r.wave = w;
       r.endless = w >= 20;
+      // 固定种子，未满级时抽出三张武器卡，满级后抽出三张全体卡。
+      r.openingDraft = 795;
       g.pendingHyper = w === 24;
       g.endWave(boss);
-      const cardCount = document.querySelectorAll(".wave-reward .lv-card").length;
+      const cards = Array.from(document.querySelectorAll<HTMLElement>(".wave-reward .lv-card"));
+      const keys = cards.map(c => c.dataset.key!);
+      const key = w < 9 ? `weapon:${r.segs[1].id}:damage` : "global:allDamage";
+      const index = cards.find(c => c.dataset.key === key)?.dataset.arg;
+      if (!index) throw new Error(`第 ${w+1} 波没有 ${key}，实际抽到 ${keys.join(", ")}`);
       const gold = r.gold;
       g.endWave(boss);
       g.updateWave(60);
       const title = document.querySelector(".wave-reward h2")?.textContent;
-      g.dispatchAct("waveReward","0");
-      g.dispatchAct("waveReward","0");
-      log.push([r.wave,r.wavesCleared,cardCount,title,r.gold===gold,r.segs[1].weaponLv,r.traitPoints,g.save.resume()?.stage]);
+      g.dispatchAct("waveReward",index);
+      g.dispatchAct("waveReward",index);
+      log.push({
+        wave:r.wave, cleared:r.wavesCleared, title, kinds:keys.map(k=>k.split(":")[0]), unique:new Set(keys).size,
+        goldUnchanged:r.gold===gold, level:r.segs[1].weaponLv, allDamage:r.perks.allDamage || 0,
+        points:r.traitPoints, stage:g.save.resume()?.stage,
+      });
       g.flight.skip();
     }
     return log;
   });
   for(let i=1; i<=25; i++) {
-    expect(log[i-1]).toEqual([i,i,3,`第 ${i} 波 · 清场奖励`,true,i+1,Math.min(3,Math.floor(i/5)),i===25?"hyper":i===20?"victory":"shop"]);
+    expect(log[i-1]).toEqual({
+      wave:i, cleared:i, title:`第 ${i} 波 · 清场奖励`, kinds:Array(3).fill(i<=9?"weapon":"global"), unique:3,
+      goldUnchanged:true, level:Math.min(i+1,10), allDamage:Math.max(0,i-9)*6,
+      points:Math.min(3,Math.floor(i/5)), stage:i===25?"hyper":i===20?"victory":"shop",
+    });
   }
 });
 
@@ -50,13 +64,17 @@ test("首章没有特性站，先攒点后合体，紫钻和引导仅在可用�
   const out = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
     const early = [g.traitPad, r.traitPoints];
+    // 即使有可升级的武器，首领清场也能给三张补给。
+    r.openingDraft = 6241;
     r.wave = 4;
     g.phase = "cleanup";
     g.endWave(true);
     const credit = document.querySelector(".trait-credit")?.textContent;
     const point = g.save.resume()!;
     g.startRun(point);
-    g.dispatchAct("waveReward","1");
+    const utilities = document.querySelectorAll('.wave-reward .lv-card[data-key^="utility:"]').length;
+    const magnet = document.querySelector<HTMLElement>('.wave-reward .lv-card[data-key="utility:magnet"]')!;
+    g.dispatchAct("waveReward",magnet.dataset.arg!);
     const shop = g.save.resume()!;
     g.startRun(shop);
     g.dispatchAct("nextWave","");
@@ -76,9 +94,10 @@ test("首章没有特性站，先攒点后合体，紫钻和引导仅在可用�
     g.updatePickups(0);
     const waiting = [g.state, g.run!.traitPoints];
     g.enterPocket("trial","combat");
-    return {early,credit,banks:[point.run.traitPoints,shop.run.traitPoints], hud,violet,marked,waiting,hidden:g.traitPad===null};
+    return {early,credit,utilities,magnet:shop.run.perks.magnet,banks:[point.run.traitPoints,shop.run.traitPoints],
+      hud,violet,marked,waiting,hidden:g.traitPad===null};
   });
-  expect(out).toMatchObject({early:[null,0], credit:expect.stringContaining("特性点 +1"), banks:[1,1],
+  expect(out).toMatchObject({early:[null,0], credit:expect.stringContaining("特性点 +1"), utilities:3, magnet:1, banks:[1,1],
     hud:expect.stringContaining("特性点 ×1"),violet:true,marked:true,waiting:["play",1],hidden:true});
 });
 
@@ -199,15 +218,14 @@ test("首领清场卡达标后合体，进补给站不强制选择，下一波�
     const g = window.__NS.game, r = g.run!;
     g.grantTestGun("shotgun", 10);
     g.grantTestGun("tesla", 10);
-    r.segs[1].weaponLv = 10;
     r.wave = 4;
     g.phase = "cleanup";
     // 固定抽牌种子，让被抽中的那把武器从 Lv9 升到 Lv10。
-    r.openingDraft = 0;
+    r.openingDraft = 795;
     r.segs[1].weaponLv = 9;
     g.endWave(true);
   });
-  const card = page.locator(".wave-reward .lv-card").first();
+  const card = page.locator('.wave-reward .lv-card[data-key^="weapon:"][data-key$=":damage"]');
   await expect(card).toContainText("Lv9");
   if (isMobile) await card.tap();
   else await card.click();
@@ -221,7 +239,10 @@ test("首领清场卡达标后合体，进补给站不强制选择，下一波�
     const g = window.__NS.game;
     return [g.armoryUsed(),g.run!.segs.length-1,g.save.resume()?.stage,g.run!.traitPoints];
   })).toEqual([1,1,"shop",1]);
-  await page.locator('[data-act="nextWave"]').click();
+  await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 60);
+  const nextWave = page.locator('[data-act="nextWave"]');
+  if (isMobile) await nextWave.tap();
+  else await nextWave.click();
   await expect(page.locator(".map-flight")).toBeVisible();
   if (isMobile) await page.locator(".map-flight button").tap();
   else await page.locator(".map-flight button").click();
@@ -274,9 +295,11 @@ test("第四张升级卡可以键选，长按数字不会代选下一张", async
     const g = window.__NS.game;
     g.save.data.meta.choice=1;
     g.run!.pendingLv=2;
+    g.runRng=()=>0.999;
     g.openLevelUp();
   });
   await expect(page.locator(".xp-reward .lv-card")).toHaveCount(4);
+  await expect(page.locator('.xp-reward .lv-card[data-key^="utility:"]')).toHaveCount(4);
   await page.keyboard.down("4");
   await page.waitForFunction(()=>window.__NS.game.run!.pendingLv===1);
   await page.waitForFunction(()=>performance.now()-window.__NS.game.actionGate.lastAt>60);

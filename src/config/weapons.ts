@@ -124,7 +124,11 @@ export interface Evolution {
   effect: string;
 }
 
-export const FUSION_LEVEL = 10;
+export const MAX_WEAPON_LEVEL = 10;
+export const FUSION_LEVEL = MAX_WEAPON_LEVEL;
+export function weaponLevel(lv: number): number {
+  return Math.min(MAX_WEAPON_LEVEL, Math.max(1, Math.floor(lv) || 1));
+}
 
 export const EVOS: Evolution[] = [
   { a: "blaster", b: "tesla", c: "shotgun", to: "stormgun", name: "电弧脉冲", effect: "脉冲弹带电，命中后跳向附近另一名敌人" },
@@ -170,7 +174,7 @@ export const LEVEL_DMG = 0.05;
 
 export function weaponDamage(id: WeaponId, lv: number): number {
   const d = WEAPONS[id];
-  return d.evo ? d.dmg : d.dmg * (1 + LEVEL_DMG * (Math.max(1, lv) - 1));
+  return d.evo ? d.dmg : d.dmg * (1 + LEVEL_DMG * (weaponLevel(lv) - 1));
 }
 
 export function weaponCooldown(id: WeaponId, _lv: number): number {

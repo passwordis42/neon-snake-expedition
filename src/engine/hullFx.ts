@@ -3,7 +3,7 @@ import { RARITY } from "../config/perks";
 import type { Game, Seg } from "./Game";
 
 type Action = "upgrade" | "merge" | "grow";
-type Fit = { from?:Seg["grade"]; id:number; weapon:Seg["weaponId"]; lv:number; grade:number; age:number; action:Action };
+type Fit = { from?:Seg["grade"]; mods?:Seg["mods"]; id:number; weapon:Seg["weaponId"]; lv:number; grade:number; age:number; action:Action };
 type Break = { x:number; y:number; age:number; angle:number; detached:boolean };
 
 const metal=[0x445774,0x8c9cb1,0xff8440,0x536984];
@@ -22,7 +22,7 @@ export class HullFx {
   undo(segs:Seg[]) {
     for(const [id,fx] of this.fits) {
       const seg=segs.find(s=>s.id===id);
-      if(!seg || fx.weapon!==seg.weaponId || fx.lv!==seg.weaponLv || fx.grade!==(seg.grade??0)) this.fits.delete(id);
+      if(!seg || fx.weapon!==seg.weaponId || fx.lv!==seg.weaponLv || fx.grade!==(seg.grade??0) || (fx.action==="upgrade" && fx.mods!==seg.mods)) this.fits.delete(id);
     }
   }
 
@@ -32,7 +32,7 @@ export class HullFx {
       action="merge";
       from=previous.from;
     }
-    this.fits.set(s.id,{id:s.id,weapon:s.weaponId,lv:s.weaponLv,grade:s.grade??0,age:0,action,from});
+    this.fits.set(s.id,{id:s.id,weapon:s.weaponId,lv:s.weaponLv,grade:s.grade??0,mods:s.mods,age:0,action,from});
   }
 
   /** 装甲锁扣合上的一刻换成升阶后的机体。换装动作不影响结算中的实际品质。 */

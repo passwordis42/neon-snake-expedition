@@ -190,6 +190,7 @@ async function choiceSnapshot(page: Page) {
             segs: { weaponId: string | null; weaponLv: number }[];
             perks: Record<string, number>;
             chips: string[];
+            gold: number;
           };
         };
       };
@@ -198,7 +199,7 @@ async function choiceSnapshot(page: Page) {
       overlayHidden: document.getElementById("overlay")!.classList.contains("hidden"),
       heading: document.querySelector("#overlay h2")?.textContent || "",
       chips: [...(snap.run.chips || [])],
-      build: JSON.stringify({ segs: snap.run.segs.map((s) => [s.weaponId, s.weaponLv]), perks: snap.run.perks }),
+      build: JSON.stringify({ gold: snap.run.gold, segs: snap.run.segs.map((s) => [s.weaponId, s.weaponLv]), perks: snap.run.perks }),
     };
   });
 }

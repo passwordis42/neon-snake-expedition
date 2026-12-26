@@ -1,5 +1,5 @@
 import type { WeaponId } from "../config/weapons";
-import { applyUpgrade, cardOdds, rollLevelDraft, tierOf, type DraftSeg, type LevelDraftCard, type Tier } from "./weaponMods";
+import { applyUpgrade, canLevelGun, cappedUpgrade, cardOdds, makeCard, specialCap, statsFor, tierOf, variantName, type Upgrade, type DraftSeg, type LevelDraftCard, type Tier } from "./weaponMods";
 import { superTraits, type SuperTrait } from "./superTraits";
 import { hasRange } from "./weaponArea";
 
@@ -24,24 +24,43 @@ export type BonusCard = {
 export type RewardCard = LevelDraftCard | BonusCard;
 type Perks = Record<string, number>;
 
-// 同一轮内先抽一个确切的普通武器目标，再抽全体与补给。
-// 只剩超级武器时，用第二张不同的全体强化替代单件改装。
+type Choice = { k:"wup"; gun:DraftSeg; stat:Upgrade } | { k:BonusCard["k"]; stat:Boost };
+
+// 每件武器的每个有效词条与全体、补给词条一起抽。同一轮无放回，不按类别或位置分配名额。
 export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: number, n: number, waveReward: boolean, rng: () => number): RewardCard[] {
-  n = n > 3 ? 4 : 3;
-  const runLuck = perks.luck || 0;
-  const odds = cardOdds(luck, waveReward, runLuck);
-  const cards: RewardCard[] = rollLevelDraft({ segs, n: n > 3 ? 2 : 1, rng, luck, runLuck, waveReward });
-  const globals: Boost[] = globalBuffs.filter(id => id !== "allRange" || segs.some(s => s.weaponId && hasRange(s.weaponId)));
-  const utilitiesLeft: Boost[] = utilities.filter(id => (perks[id] || 0) < (effects[id].cap ?? Infinity));
-  function draw(pool: Boost[], k: BonusCard["k"]) {
-    const stat = pool.splice(Math.floor(rng() * pool.length), 1)[0];
+  const pool: Choice[] = [];
+  for (const gun of segs) {
+    if (!gun.weaponId || !canLevelGun(gun)) continue;
+    const stats = statsFor(gun.weaponId).filter(stat => !cappedUpgrade(stat,gun.mods));
+    if ((gun.mods?.special ?? 0) < specialCap(gun.grade)) stats.push("special");
+    if (variantName(gun.weaponId) && (gun.mods?.variant ?? 0) < 4) stats.push("variant");
+    for (const stat of stats) pool.push({ k:"wup", gun, stat });
+  }
+  for (const stat of globalBuffs) {
+    if (stat !== "allRange" || segs.some(s => s.weaponId && hasRange(s.weaponId))) pool.push({ k:"global", stat });
+  }
+  for (const stat of utilities) {
+    if ((perks[stat] || 0) < (effects[stat].cap ?? Infinity)) pool.push({ k:"utility", stat });
+  }
+  const cards: RewardCard[] = [];
+  const odds = cardOdds(luck, waveReward, perks.luck || 0);
+  while (cards.length < (n > 3 ? 4 : 3)) {
+    const pick = rng();
     const tier = tierOf(rng(), odds);
+    const eligible = pool.filter(c => c.k !== "wup" || c.stat !== "variant" ||
+      (tier >= 2 && (c.gun.mods?.variant ?? 0) < tier + 1));
+    // 全体伤害、攻速、范围与金币始终可抽，至少四个有效选项。
+    const choice = eligible[Math.floor(pick * eligible.length)];
+    pool.splice(pool.indexOf(choice), 1);
+    if (choice.k === "wup") {
+      cards.push(makeCard(choice.gun, choice.stat, tier));
+      continue;
+    }
+    const { k, stat } = choice;
     const rule = effects[stat];
     const amount = Math.min(rule.values[tier], (rule.cap ?? Infinity) - (perks[stat] || 0));
     cards.push({ k, stat, key: k + ":" + stat, tier, name: rule.name, amount, icon: rule.icon, desc: rule.text(amount) });
   }
-  while (cards.length < n - 1) draw(globals, "global");
-  draw(utilitiesLeft, "utility");
   return cards;
 }
 

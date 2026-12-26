@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import type { Seg } from "../src/engine/Game";
+import { MAX_WEAPON_LEVEL } from "../src/config/weapons";
+import { weaponMaxHp } from "../src/config/segments";
+import { ENDLESS_SHOP } from "../src/config/r5";
+import { newTail } from "../src/gameplay/tail";
+import { readCheckpoint, RESUME_KEY, writeCheckpoint } from "../src/save/expedition";
+import { defaultSave } from "../src/save/migrate";
+
+function checkpoint(parts:Partial<Seg>[], version=4, nanoArmor=0) {
+  const save=defaultSave();
+  save.stats.runs=1;
+  const cell={hp:80,maxHp:95,radius:18,cd:0,shield:6,shieldMax:12,weaponLv:1};
+  const run={
+    char:"neon",protocol:"standard",wave:2,uid:50,gold:35,kills:8,wavesCleared:1,heat:0,runT:24,energy:50,
+    level:10,xp:1,nanoArmor,chips:[],pacts:[],pendingBranches:[],bountyDone:[],perks:{allRate:12},
+    dmgByWeapon:{},chipPulse:{},tail:newTail([],{power:3}),reward:{seed:321,luck:1,boss:false,hyper:false},
+    segs:[{...cell,id:1,kind:"head",coreCapacity:60,weaponId:null},
+      ...parts.map((s,i)=>({...cell,id:i+2,kind:"weapon",weaponId:"blaster",...s}))],
+  };
+  const data=new Map([[RESUME_KEY,JSON.stringify({version,stage:"waveReward",run})]]);
+  const storage={
+    getItem:(k:string)=>data.get(k)??null,
+    setItem:(k:string,v:string)=>{data.set(k,v);},
+  } as Storage;
+  return {storage,read:()=>readCheckpoint(storage,save)};
+}
+
+describe("旧版远征的主武器等级迁移",()=>{
+  it.each([1,2,3,4])("版本 %i 只折算一次，保留同款独立装备、变种、专属与清场进度",version=>{
+    const {read,storage}=checkpoint([
+      {weaponLv:19,grade:3,mods:{damage:180,rate:90,range:0,special:3,variant:4}},
+      {weaponLv:10,grade:2,copies:2,mods:{damage:45,rate:0,range:0,special:2}},
+      {weaponLv:0,weaponId:"shotgun"},
+    ],version);
+    const point=read()!;
+    expect(point).toMatchObject({stage:"waveReward",run:{reward:{seed:321},perks:{allRate:12}}});
+    const [,high,other,low]=point.run.segs;
+    expect(high).toMatchObject({weaponLv:10,grade:3,mods:{damage:90,rate:45,special:3,variant:4}});
+    expect(other).toMatchObject({weaponLv:10,grade:2,copies:2,mods:{damage:45,special:2}});
+    expect(low.weaponLv).toBe(1);
+    expect(writeCheckpoint(storage,point)).toBe(true);
+    expect(read()!.run.segs).toEqual(point.run.segs);
+  });
+
+  it("保留纳米装甲的合法耐久，超额耐久按血量比例收敛，离线武器不复活",()=>{
+    const cap=weaponMaxHp(MAX_WEAPON_LEVEL);
+    const upgraded=Math.round(cap*(1+ENDLESS_SHOP.nano.hp));
+    const {read}=checkpoint([
+      {weaponLv:12,hp:81,maxHp:upgraded},
+      {weaponLv:20,hp:200,hpLag:300,maxHp:400},
+      {weaponLv:30,hp:0,maxHp:500,paralyzed:true},
+    ],4,1);
+    const [,normal,worn,broken]=read()!.run.segs;
+    expect(normal).toMatchObject({hp:81,maxHp:upgraded});
+    expect(worn).toMatchObject({maxHp:upgraded,hp:upgraded/2,hpLag:upgraded*.75,shield:6});
+    expect(broken).toMatchObject({hp:0,maxHp:upgraded,paralyzed:true});
+  });
+
+  it("旧射程拆分先于归一化，终极、辅助和尾武仍按各自规则恢复",()=>{
+    const {read}=checkpoint([
+      {weaponId:"mine",weaponLv:19,mods:{damage:0,rate:0,range:80}},
+      {weaponId:"stormgun",kind:"ultimate",superTrait:"storm_triple"},
+      {weaponId:null,kind:"support",support:"medic",supportLevel:4},
+    ],2);
+    const {segs,tail}=read()!.run;
+    expect(segs[1].mods!.range).toBe(0);
+    expect(segs[1].mods!.area).toBe(40);
+    expect(segs[2]).toMatchObject({weaponLv:1,superTrait:"storm_triple"});
+    expect(segs[3]).toMatchObject({kind:"support",supportLevel:4});
+    expect(tail).toEqual(newTail([],{power:3}));
+  });
+
+  it("临时试装回归普通节，不把品质和双挂残留带到新武器",()=>{
+    const {read}=checkpoint([
+      {weaponLv:15,trial:true,grade:2,copies:2,twin:true,mods:{damage:90,rate:60,range:10}},
+      {weaponLv:5.7},
+    ]);
+    const [,slot,gun]=read()!.run.segs;
+    expect(slot).toMatchObject({kind:"normal",trial:false,weaponLv:1,weaponId:null,twin:false});
+    expect([slot.grade,slot.copies,slot.mods]).toEqual([undefined,undefined,undefined]);
+    expect(gun.weaponLv).toBe(5);
+  });
+
+  it("损坏的等级字段仍会在折算前被拒绝",()=>{
+    expect(checkpoint([{weaponLv:NaN}]).read()).toBeNull();
+  });
+});

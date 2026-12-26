@@ -17,7 +17,7 @@ import { missingHp } from "../gameplay/heal";
 import { repairCostOf } from "../gameplay/r4";
 import { isEndlessWave } from "../gameplay/r5";
 import { previewShopPurchase, shopPreviewHtml } from "../gameplay/r7";
-import { GRADES, cardMod, canCombine, copyCount } from "../gameplay/armament";
+import { GRADES, cardMod, canUpgradeGun, canCombine, copyCount } from "../gameplay/armament";
 import { RARITY } from "../config/perks";
 import { shopRerollButtonParts, shopRerollQuote, shopWeaponPrice } from "../gameplay/r15";
 import { chipPack } from "./chipPack";
@@ -86,7 +86,8 @@ function stockHtml(g: Game): string {
       price=shopWeaponPrice(r.wave,r.heat,r.shopDiscount);
       act="buyW";
       action=choices.length?"额外加装":"加装";
-      if (!disabled) upgrade=`<button class="upgrade-gun${r.gold<price?" unavailable":""}" data-act="upgradeW" data-arg="${arg}" ${selected?"":"disabled"}>
+      if (!disabled && selected && !canUpgradeGun(selected,card)) upgrade='<button class="upgrade-gun" disabled>已满级</button>';
+      else if (!disabled) upgrade=`<button class="upgrade-gun${r.gold<price?" unavailable":""}" data-act="upgradeW" data-arg="${arg}" ${selected?"":"disabled"}>
         <b>${selected && mod.stat==="special" ? "特性升级" : selected && mod.stat==="variant" ? "变种升级" : "升级"}</b>${selected?`<small>${mod.name.replace(/ [123]\/[23]$/,"")}</small>`:""}</button>`;
       else upgrade='<button class="upgrade-gun" disabled>升级</button>';
     } else if(card.kind==="support"){
@@ -180,9 +181,9 @@ export function offerDetails(g:Game,arg:string) {
     const damage=100*w.dmg*grade.damage/maxDamage, rate=100*grade.rate/(w.cd||1)/maxRate;
     const stats=`<div class="stat-bars" aria-label="与本排主武器最高值比较">
       <span>伤害</span><i style="width:${damage}%"></i><span>${c.id==="harrier"?"装填速度":w.cd?"射速":"转速"}</span><i class="rate" style="width:${rate}%"></i></div>`;
-    const note=c.sold?"已购入":selected?`升级第 ${r.segs.indexOf(selected)} 节 · ${RARITY[selected.grade??0].name} · ${stat.name}<br>${stat.desc}`:
+    const note=c.sold?"已购入":selected && !canUpgradeGun(selected,c) ? "已满级 · 无法继续强化此项" : selected?`升级第 ${r.segs.indexOf(selected)} 节 · ${RARITY[selected.grade??0].name} · ${stat.name}<br>${stat.desc}`:
       "加装后可独立开火 · 占用一个主武器位";
-    return inspectWeaponHtml({id:c.id,grade:c.grade,lv:1},{label,stats,note,previewsSpecial:!!selected && !c.sold && stat.stat==="special"});
+    return inspectWeaponHtml({id:c.id,grade:c.grade,lv:1},{label,stats,note,previewsSpecial:!!selected && canUpgradeGun(selected,c) && !c.sold && stat.stat==="special"});
   }
   if(c.kind==="support") {
     const unit=unitOffer(r.segs,c.id,g.save.data.stats.bestWave,g.save.data.supportLevels);

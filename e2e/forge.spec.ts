@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("武器、全体和辅助三选一、连续升级、变种进阶、金币重抽和合体重置", async ({ page, isMobile }) => {
+test("混池抽卡、重抽可全是武器、变种连升至十级和合体重置", async ({ page, isMobile }) => {
   const press = async (selector: string) => {
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
     return isMobile ? page.locator(selector).tap() : page.locator(selector).click();
@@ -28,34 +28,43 @@ test("武器、全体和辅助三选一、连续升级、变种进阶、金币�
     r.gold = 12;
     r.rerolls = 1;
     r.pendingLv = 2;
-    r.segs.find(s => s.weaponId)!.weaponLv = 9;
-    g.runRng = () => 0;
+    r.segs.find(s => s.weaponId)!.weaponLv = 8;
+    // 每张依次指定词条和稀有度。首轮抽到幸运、专属、全体伤害，免费重抽取剩余池的第一项。
+    const rolls = [0.68, 0, 0.34, 0, 0.37, 0];
+    g.runRng = () => rolls.shift() ?? 0;
     g.openLevelUp();
   });
   const cards = page.locator(".lv-card");
   await expect(cards).toHaveCount(3);
-  await expect(cards.locator(".nm")).toHaveText(["脉冲连发 1/2", "火力联动", "幸运校准"]);
-  await expect(cards.first()).toContainText("普通专属");
-  await expect(cards.first()).toContainText("Lv9 → 10");
-  await expect(cards.first()).toContainText("已达合体等级");
+  const special = page.locator('.lv-card[data-key$=":special"]');
+  await expect(special).toContainText("脉冲连发 1/2");
+  await expect(special).toContainText("普通专属");
+  await expect(page.locator('.lv-card[data-key="global:allDamage"]')).toContainText("火力联动");
+  await expect(page.locator('.lv-card[data-key="utility:luck"]')).toContainText("幸运校准");
   const reroll = '[data-act="lvReroll"]';
   await press(reroll);
   await expect(page.locator(reroll)).toHaveText("重抽 · 6 金币");
+  await expect(page.locator('.lv-card[data-key^="weapon:"]')).toHaveCount(3);
+  expect(await cards.evaluateAll(nodes => new Set(nodes.map(n => n.getAttribute("data-key"))).size)).toBe(3);
   await page.evaluate(() => {
     const g = window.__NS.game;
-    const rolls = [0, 0.9, 0, 0, 0.7, 0, 0.55, 0, 0.99, 0];
+    // 付费重抽与下一次升级分别给出史诗、传奇变种。
+    const rolls = [0.36, 0.9, 0, 0, 0, 0, 0.36, 0.99];
     g.runRng = () => rolls.shift() ?? 0;
   });
   await press(reroll);
   await expect(page.locator(reroll)).toHaveText("重抽 · 9 金币");
   await expect(page.locator(reroll)).toBeDisabled();
   await expect(page.locator(".forge-gold")).toContainText("6 金币");
-  await expect(cards.first()).toContainText("史诗变种");
-  await expect(cards.first()).toContainText("跳弹回路");
-  await press('.lv-card[data-arg="0"]');
-  await expect(cards.first()).toContainText("Lv10 → 11");
-  await expect(cards.first()).toContainText("传奇变种");
-  await press('.lv-card[data-arg="0"]');
+  const variant = '.lv-card[data-key$=":variant"]';
+  await expect(page.locator(variant)).toContainText("史诗变种");
+  await expect(page.locator(variant)).toContainText("跳弹回路");
+  await expect(page.locator(variant)).toContainText("Lv8 → 9");
+  await press(variant);
+  await expect(page.locator(variant)).toContainText("Lv9 → 10");
+  await expect(page.locator(variant)).toContainText("已满级 · 可用于合体");
+  await expect(page.locator(variant)).toContainText("传奇变种");
+  await press(variant);
   await expect(page.locator("#overlay")).toBeHidden();
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
@@ -71,7 +80,7 @@ test("武器、全体和辅助三选一、连续升级、变种进阶、金币�
     };
   });
   expect(result).toEqual({
-    before: { level: 11, variant: 4, pending: 0 }, id: "stormgun", level: 1, clean: true, superOnly: true,
+    before: { level: 10, variant: 4, pending: 0 }, id: "stormgun", level: 1, clean: true, superOnly: true,
   });
 });
 
@@ -142,6 +151,7 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
   const start = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
+    r.openingDraft = 795;
     const level = r.segs.find(s => s.weaponId)!.weaponLv;
     const crates = g.pickups.filter(p => p.kind === "crate").length;
     g.enemies = [];
@@ -170,8 +180,9 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
   await page.locator(".start-btn").click();
   await expect(cards).toHaveCount(3);
   expect(await cards.allInnerTexts()).toEqual(options);
-  if (isMobile) await cards.first().tap();
-  else await page.keyboard.press("1");
+  const damage = page.locator('.wave-reward .lv-card[data-key^="weapon:"][data-key$=":damage"]');
+  if (isMobile) await damage.tap();
+  else await page.keyboard.press((await damage.getAttribute("data-hot"))!);
   await expect(cards).toHaveCount(0);
   const reward = await page.evaluate(() => {
     const g = window.__NS.game;
@@ -216,14 +227,15 @@ test("自动指定武器，满十级可拒绝或拼装，连升不会吃掉下�
       g.grantTestGun("tesla", 10);
       g.grantTestGun("shotgun", 9);
       g.run!.pendingLv = 2;
-      g.runRng = () => 0.9;
+      g.runRng = () => 0;
       g.openLevelUp();
     });
     await expect(page.locator("[data-act=lvTarget]")).toHaveCount(0);
     const cards = page.locator(".lv-card");
-    await expect(cards.first()).toContainText("霰弹炮");
+    const shotgun = page.locator('.lv-card[data-key^="weapon:"][data-key$=":damage"]');
+    await expect(shotgun).toContainText("霰弹炮");
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
-    await cards.first().click();
+    await shotgun.click();
     await expect(page.getByRole("dialog")).toContainText("合体为超级武器");
     const background = async () => page.evaluate(() => {
       const g = window.__NS.game;
@@ -241,6 +253,7 @@ test("自动指定武器，满十级可拒绝或拼装，连升不会吃掉下�
     } else await page.getByRole("button", { name: "暂不合体" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(cards).toHaveCount(3);
+    await expect(page.locator('.lv-card[data-key^="weapon:"]')).toHaveCount(0);
     const result = await page.evaluate(() => {
       const r = window.__NS.game.run!;
       return [r.pendingLv, ...r.segs.filter(s => s.weaponId).map(s => [s.weaponId, s.weaponLv, !!s.twin])];

@@ -1,4 +1,4 @@
-import { isAirborne, FUSION_LEVEL, triadProgress, WEAPONS, type WeaponId } from "../config/weapons";
+import { isAirborne, MAX_WEAPON_LEVEL, weaponLevel, WEAPONS, type WeaponId } from "../config/weapons";
 import { BOMBER } from "../config/bomber";
 import { DRAFT } from "../config/threat";
 import { weaponMaxHp } from "../config/segments";
@@ -159,39 +159,46 @@ export function cappedUpgrade(stat: Upgrade|undefined, mods?: WeaponMods) {
     (stat==="bombLoad" && (mods?.bombLoad ?? 0)>=BOMBER.extra);
 }
 
-/** 每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
+/** 旧档没有逐级记录，超出十级的数值词条按有效升级次数等比折算。 */
+export function scaleBonuses(mods: WeaponMods, fraction: number): WeaponMods {
+  const out = { ...mods };
+  for (const key of ["damage", "rate", "range", "area", "flightSpeed", "bombLoad", "chillRate"] as const) {
+    const value = mods[key];
+    if (value !== undefined) out[key] = Math.floor(value * fraction);
+  }
+  return out;
+}
+
+export function normalizeGunLevel(s: Pick<DraftSeg, "weaponId" | "weaponLv" | "mods">) {
+  if (!s.weaponId || WEAPONS[s.weaponId].evo) return;
+  if (s.weaponLv > MAX_WEAPON_LEVEL && s.mods) {
+    s.mods = scaleBonuses(s.mods, (MAX_WEAPON_LEVEL - 1) / (s.weaponLv - 1));
+  }
+  s.weaponLv = weaponLevel(s.weaponLv);
+}
+
+export function canLevelGun(s: DraftSeg) {
+  return !!s.weaponId && !s.trial && !WEAPONS[s.weaponId].evo && s.weaponLv < MAX_WEAPON_LEVEL;
+}
+
+/** 仅供武器箱等限定武器的奖励使用。每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
 export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.random }: DraftInput): LevelDraftCard[] {
   const odds = cardOdds(luck, waveReward, runLuck);
-  const guns = segs.filter(s => s.weaponId && !s.trial && !WEAPONS[s.weaponId].evo);
+  const guns = segs.filter(canLevelGun);
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
   const options = guns.map(s => ({
     s, stats: statsFor(s.weaponId!).filter(stat=>!cappedUpgrade(stat,s.mods)),
     variantTaken: false, specialTaken: (s.mods?.special || 0) >= specialCap(s.grade),
   }));
-  // 已凑齐配方时，首张武器卡优先追上未达标的材料。余下选项照常轮换，Lv10 后仍可抽到。
-  const focus = new Set<WeaponId>();
-  if (guns.length >= 3) {
-    const owned = segs.flatMap(s => s.weaponId ? [{ id: s.weaponId, lv: s.weaponLv, trial: s.trial }] : []);
-    for (const combo of triadProgress(owned)) {
-      if (combo.active && !combo.fused) {
-        for (const part of combo.parts) if (part.lv < FUSION_LEVEL) focus.add(part.id);
-      }
-    }
-  }
   let round: typeof options = [];
   while (guns.length && cards.length < Math.min(n, guns.length * 4)) {
     if (!round.length) round = options.slice();
-    // 清场时优先给出一张可升级的传奇专属。经验升级和开箱沿用原来的随机池。
-    const legends = waveReward && !cards.length ? round.filter(o=>o.s.grade===3 && !o.specialTaken) : [];
-    const prefer = !legends.length && !cards.length && focus.size > 0 && focus.size < guns.length && rng() < DRAFT.fusionFocus;
-    const pool = legends.length ? legends : prefer ? round.filter(o => focus.has(o.s.weaponId!)) : round;
-    const slot = pool[Math.floor(rng() * pool.length)];
-    round.splice(round.indexOf(slot), 1);
+    const slot = take(round);
     const { s, stats } = slot;
     const tier = tierOf(rng(), odds);
     const mayMutate = tier >= 2 && !slot.variantTaken && !!variants[s.weaponId!] && (s.mods?.variant || 0) < tier + 1;
-    const stat = legends.length ? "special" : mayMutate && rng() < DRAFT.variantChance ? "variant"
+    const stat = mayMutate && rng() < DRAFT.variantChance ? "variant"
       : !slot.specialTaken && rng() < 0.4 ? "special" : stats.length ? take(stats) : "focus";
     if (stat === "variant") slot.variantTaken = true;
     if (stat === "special") slot.specialTaken = true;
@@ -200,8 +207,16 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
   return cards;
 }
 
-export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: LevelDraftCard): boolean {
-  if (WEAPONS[card.weaponId].evo || String(s.id) !== card.id || s.weaponId !== card.weaponId || s.weaponLv !== card.lv || s.trial) return false;
+/** 只有补给站能为满级传奇补齐有限的专属和变种。 */
+export function canLearn(s: DraftSeg, stat: Upgrade, station: boolean) {
+  if (canLevelGun(s)) return true;
+  return station && !!s.weaponId && !WEAPONS[s.weaponId].evo && !s.trial &&
+    s.weaponLv === MAX_WEAPON_LEVEL && s.grade === 3 && (stat === "special" || stat === "variant");
+}
+
+export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: LevelDraftCard, station = false): boolean {
+  if (String(s.id) !== card.id || s.weaponId !== card.weaponId || s.weaponLv !== card.lv) return false;
+  if (!canLearn(s,card.stat,station)) return false;
   if (card.stat === "variant" && card.tier < 2) return false;
   if (card.stat === "special" && (s.mods?.special || 0) >= specialCap(s.grade)) return false;
   if (card.stat === "range" && !hasRange(card.weaponId)) return false;
@@ -223,8 +238,8 @@ export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: 
     special: (old?.special || 0) + (add.special || 0),
     variant: add.variant ?? old?.variant,
   };
-  s.weaponLv++;
-  if (s.weaponLv <= FUSION_LEVEL) {
+  if (s.weaponLv < MAX_WEAPON_LEVEL) {
+    s.weaponLv++;
     const nextHp = Math.max(s.maxHp, weaponMaxHp(s.weaponLv));
     if (s.hp > 0) s.hp += nextHp - s.maxHp;
     s.maxHp = nextHp;
