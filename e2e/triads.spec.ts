@@ -317,7 +317,7 @@ test("确认合体展示实际结果，暂不合体保留三节，确认后不�
   await fuse.click();
   const modal = page.locator(".assembly");
   await expect(modal).toContainText("3 → 1 节");
-  await expect(modal).toContainText("105 → 95");
+  await expect(modal).toContainText("53 → 48");
   await expect(modal).toContainText("合体后可立即加装 0 把");
   expect(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await modal.locator("button.alt").click();
@@ -328,5 +328,5 @@ test("确认合体展示实际结果，暂不合体保留三节，确认后不�
   expect(await page.evaluate(()=>{
     const g=window.__NS.game;
     return [g.run!.segs.length-1, g.run!.segs[0].maxHp,g.armoryUsed(),g.canMountBody()];
-  })).toEqual([1,95,1,false]);
+  })).toEqual([1,48,1,false]);
 });

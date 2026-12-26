@@ -1,42 +1,40 @@
 import { SUPPORT_IDS, type SupportId } from "../gameplay/support";
 import { assetUrl } from "../assets/assetUrl";
+import { makeSupportModel, type SupportModel } from "../assets/supportModel";
+import { canvas } from "../assets/drawUtil";
 
-// 同一张俯视图集供机库、编组、跃迁和实战复用。第八格是首领维修平台。
-const sheet = assetUrl("support-98.webp");
-const ids = [...SUPPORT_IDS, "bay"] as const;
-const cell = 142;
-const cache = new Map<SupportId | "bay", HTMLCanvasElement>();
+const cache = new Map<SupportModel | "bay", HTMLCanvasElement>();
 
 export function unitIcon(id: SupportId, size = 20) {
-  const index = ids.indexOf(id);
-  return `<span class="ico" aria-hidden="true" style="display:inline-block;width:${size}px;height:${size}px;background:url('${sheet}') ${index%4*100/3}% ${Math.floor(index/4)*100}%/400% 200%"></span>`;
+  return `<span class="ico" data-unit-art="${id}" aria-hidden="true" style="display:inline-block;width:${size}px;height:${size}px;background:var(--unit-art-${id}) center/contain no-repeat"></span>`;
 }
 
-export function supportArt(id: SupportId | "bay") {
-  let canvas = cache.get(id);
-  if (!canvas) {
-    canvas = document.createElement("canvas");
-    canvas.width = canvas.height = cell;
-    cache.set(id,canvas);
+export function supportArt(id: SupportModel | "bay") {
+  let image = cache.get(id);
+  if (!image) {
+    image = id === "bay" ? canvas(142, 142)[0] : makeSupportModel(id);
+    cache.set(id, image);
   }
-  return canvas;
+  return image;
 }
 
 export async function loadSupportArt() {
+  // 商店、编组、跃迁和战斗共用模型，底栏和详情使用缩略图，避免每帧拼接长字符串。
+  const [icon, ctx] = canvas(96, 96);
+  ctx.imageSmoothingQuality = "high";
+  for (const id of SUPPORT_IDS) {
+    ctx.clearRect(0, 0, 96, 96);
+    ctx.drawImage(supportArt(id), 0, 0, 96, 96);
+    document.documentElement.style.setProperty("--unit-art-" + id, `url("${icon.toDataURL()}")`);
+  }
+  // 旧图集仅保留第八格的首领维修平台。
+  const bay = supportArt("bay").getContext("2d")!;
   const img = new Image();
-  img.src = sheet;
+  img.src = assetUrl("support-98.webp");
   try {
     await img.decode();
-    ids.forEach((id,i) => {
-      supportArt(id).getContext("2d")!.drawImage(img,(i%4)*cell,Math.floor(i/4)*cell,cell,cell,0,0,cell,cell);
-    });
+    bay.drawImage(img,426,142,142,142,0,0,142,142);
   } catch {
-    // 贴图丢失不应阻止启动。
-    ids.forEach(id => {
-      const p = supportArt(id).getContext("2d")!;
-      p.fillStyle = "#65ffda";
-      p.font = "bold 78px sans-serif";
-      p.fillText(id[0].toUpperCase(),40,98);
-    });
+    bay.drawImage(supportArt("dock"), 0, 0, 142, 142);
   }
 }

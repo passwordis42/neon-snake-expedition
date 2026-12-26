@@ -1,3 +1,5 @@
+import { cruiseBonus, CRUISE_CAP, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
+import { highChance } from "../gameplay/rewardOdds";
 import { DamageSignals, drawShieldBreak, restartLevel } from "./damageSignals";
 import { OpeningRoute, openingGems } from "./openingRoute";
 import { crateReport, noteCrate, upgradeEffect, type CrateLog, type CrateSource } from "../gameplay/runFeedback";
@@ -17,7 +19,7 @@ import { loadSupportArt } from "../ui/supportArt";
 import { canFitEquipment, supplyMount, syncBodyHp } from "../gameplay/bodyCapacity";
 import { splitCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY } from "../gameplay/segmentShields";
 import { amplifierPower, magnetReach, shieldRate, supportDescription, supportLevel, SUPPORT_IDS, unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT, type SupportId } from "../gameplay/support";
-import { drawSupport, supportArt } from "./supportView";
+import { drawSupport, supportArt, supportKey, supportSize } from "./supportView";
 import { paintFormation, segmentName, unitIcon } from "../ui/workbench";
 import { stationAlert, stationHtml, offerDetails, type StationView } from "../ui/station";
 import { Application, Container, RendererType, Sprite, Texture } from "pixi.js";
@@ -53,7 +55,7 @@ import { ENEMY, enemyPool, scaleDmg, scaleHp } from "../config/enemies";
 import { META, META_GROUPS, supplySlots } from "../config/meta";
 import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supplyTarget, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
-import { cardOdds, weaponTuning, variantName, variantDesc, type WeaponMods } from "../gameplay/weaponMods";
+import { cardOdds, tierOf, weaponTuning, variantName, variantDesc, type WeaponMods } from "../gameplay/weaponMods";
 import { LEGACY_RATE, PERKS, RARITY } from "../config/perks";
 import { isAirborne, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
@@ -126,7 +128,7 @@ import { TerrainMap } from "./terrainMap";
 import { TerrainView, type TerrainActor } from "./terrainView";
 import { ArenaView } from "./arenaView";
 import { FieldMarkers } from "./fieldMarkers";
-import { drawMount, MOUNTS } from "./weaponView";
+import { drawMount, drawOrbitBlades, MOUNTS } from "./weaponView";
 import { HintLayer } from "./hintLayer";
 import { SkinShop, type SkinSpec } from "./skins";
 import { BARREL, GRASS, WALL, WATER } from "../config/terrain";
@@ -438,6 +440,7 @@ export interface Seg {
   shield?: number;
   shieldMax?: number;
   coreCapacity?: number;
+  legacyGrowth?: boolean;
   bodyHp?: number;
   shieldFlash?: number;
   shieldDelay?: number;
@@ -686,6 +689,7 @@ export interface Run {
   kills: number;
   ult: number;
   perks: Record<string, number>;
+  salvageKills?: number;
   revive: boolean;
   wavesCleared: number;
   bosses: number;
@@ -1665,7 +1669,7 @@ export class Game {
     }
     if (dashing && R.char === "neon") R.neonDashT = SNAKE_R6.neonDashDur;
     if (dashing && !this.settings.reduceMotion) this.spawnDashTrail(head.x, head.y, R.heading, dt);
-    let spd = currentSpeed(dashing, R.energy, 1 + 0.06 * (R.perks.agile || 0));
+    let spd = currentSpeed(dashing, R.energy, dashing ? 1 : 1+cruiseBonus(R.perks)/100);
     if (coil !== "coil") R.energy = this.applyDashEnergyDaily(R.energy, dashing, dt);
     R.dashLocked = nextDashLock(R.energy, R.dashLocked);
     R.runT += dt;
@@ -1757,7 +1761,7 @@ export class Game {
     this.cam.y += (head.y + Math.sin(R.heading) * lead - this.cam.y) * k;
     Object.assign(this.cam, clampCamera(this.cam.x, this.cam.y, this.viewW, this.viewH, this.zoom, this.camPad));
     if(coil==="coil")keepCoilVisible(this.cam,head,this.coil.r,this.viewW,this.viewH,this.zoom,this.camPad);
-    const refill = shieldRate(R.segs);
+    const refill = shieldRate(R.segs)*(1+(R.perks.recharge||0)/100);
     for (const s of R.segs) {
       if (s.paralyzed) restartIfRepaired(s);
       recharge(s, dt, refill);
@@ -1902,7 +1906,7 @@ export class Game {
     if (!this.run || this.state !== "play") return;
     const h = this.run.segs[0];
     const unit = this.run.segs.find(s => s.support === "medic" && !s.paralyzed);
-    if (unit && repairTick(h, unit, dt) > 0) {
+    if (unit && repairTick(h, unit, dt, repairMultiplier(this.run.perks)) > 0) {
       unit.recoil = 0.44;
       this.fxs.ring(h.x, h.y, 0x66ffb4, 14, 35, 0.3);
     }
@@ -2839,6 +2843,7 @@ export class Game {
     const firstDefeat = dropChip(this, e);
     if (this.run) {
       this.run.kills++;
+      salvageShield(this.run);
       if (firstDefeat) {
         const kills = ++this.save.data.stats.kills;
         if (e.boss) {
@@ -3529,7 +3534,7 @@ export class Game {
       R.gold += add;
       R.goldEarned += add;
     } else if (p.kind === "apple") {
-      applyAppleHeal(R.segs, appleHealAmount(chapterOf(R.wave), R.heat) * this.dailyMods().appleHealMul * (this.hasPact("blood") ? 0.3 : 1));
+      applyAppleHeal(R.segs, appleHealAmount(chapterOf(R.wave), R.heat) * repairMultiplier(R.perks) * this.dailyMods().appleHealMul * (this.hasPact("blood") ? 0.3 : 1));
       R.ult = Math.min(100, R.ult + (APPLE.ultCharge + 0.01 * (R.perks.harvest || 0) + 0.01 * (R.perks.ultpower || 0)) * 100);
       if (hasChip(R.chips, "apple_surge")) {
         R.appleSurgeT = CHIP_RULES.appleSurgeDur;
@@ -3858,7 +3863,7 @@ export class Game {
 
   updatePassives(dt: number): void {
     const R = this.run!;
-    if (R.perks.regen) R.segs[0].hp = Math.min(R.segs[0].maxHp, R.segs[0].hp + 0.5 * dt);
+    regenerate(R.segs[0],R.perks,dt,this.phase==="fight" || this.phase==="pocket" || (this.phase==="cleanup" && this.pickupT===undefined && this.pocket?.returnT===undefined));
     if (R.char === "neon") {
       for (const e of this.enemies) if (!e.dead && this.ghosts.some(g => dist(e.x, e.y, g.x, g.y) < 22)) this.hurtEnemy(e, 80 * dt, { dot: true, src: "trail" });
     }
@@ -4496,7 +4501,11 @@ export class Game {
     if (r < 0.5) {
       const ids = Object.keys(PERKS).filter(id =>
         (run.perks[id] || 0) < (PERKS[id].max ?? Infinity) && (id !== "slot" || run.segs.length - 1 < this.bodySlots()));
-      const id = ids[Math.floor(this.runRng() * ids.length)];
+      // 祝福先抽品质再抽对应词条，避免等概率枚举让大量传奇在首章出现。
+      const tier=tierOf(this.runRng(),cardOdds(this.save.meta("luck"),false,run.perks.luck,run.wave));
+      const candidates=ids.filter(id=>PERKS[id].r===tier && (id!=="agile" || cruiseBonus(run.perks)<CRUISE_CAP));
+      const pool=candidates.length ? candidates : ids.filter(id=>PERKS[id].r===0 && id!=="agile");
+      const id=pool[Math.floor(this.runRng()*pool.length)];
       this.addPerk(id);
       this.showBanner("祭坛祝福 · " + PERKS[id].name);
     } else if (r < 0.75) {
@@ -4695,6 +4704,7 @@ export class Game {
     this.run.gold += this.clearBonus;
     this.run.goldEarned += this.clearBonus;
     if(!this.run.wave && !this.run.daily) this.run.routeGold=this.openingRoute.sideGold;
+    recoveryFloor(this.run.segs[0],this.run.perks);
     this.run.wavesCleared++;
     this.repairPad = null;
     this.stationDismissed = false;
@@ -4810,7 +4820,7 @@ export class Game {
     this.dailyRefresh = false;
     this.dailyFirstClear = false;
     const protocol = activeProtocol(this.save.data.selectedProtocol, !!daily);
-    const headHp = headHpWithProtocol(def.hp + 15 * this.save.meta("hp"), protocol);
+    const headHp = headHpWithProtocol(def.hp + 7.5 * this.save.meta("hp"), protocol);
     const segs: Seg[] = [
       {
         id: 1,
@@ -5067,8 +5077,9 @@ export class Game {
     this.clearDispatch();
     const outcome = reward.boss && !reward.pocketReturn && this.settings.battleText
       ? this.story(this.dispatch.bossClear(r.wave, r.char)) : "";
-    this.waveOpts = rollRewards(r.segs, r.perks, reward.luck, 3, true, mulberry32(reward.seed));
-    const odds = cardOdds(reward.luck, true, r.perks.luck);
+    const completed=reward.pocketReturn==="fight" ? r.wave : Math.max(0,r.wave-1);
+    this.waveOpts = rollRewards(r.segs,r.perks,reward.luck,3,true,mulberry32(reward.seed),completed);
+    const odds = cardOdds(reward.luck,true,r.perks.luck,completed);
     const coins = r.wave===1 && !reward.pocketReturn ? r.routeGold??0 : 0;
     const ready = r.gold>=shopWeaponPrice(r.wave,r.heat,r.shopDiscount) && !this.armoryFull() && hasFreeMount(this);
     const recap = coins>0 ? `侧路 +${coins} 金 · ${ready?"够买新炮":"余额 "+r.gold+" 金"}` : "";
@@ -5077,7 +5088,7 @@ export class Game {
       <h2>第 ${r.wave} 波 · 清场奖励</h2>
       ${outcome}
       ${reward.boss && r.wave < CAMPAIGN && r.traitPoints ? `<div class="trait-credit">◆ 特性点 +1 · 已存 ${r.traitPoints} 点 · 合体后前往地图紫钻处升级</div>` : ""}
-      <div class="sub">${recap ? '<b class="route-recap">'+recap+'</b>' : '免费强化 · 三选一'} · 史诗及以上 ${odds[2] + odds[3]}%<span class="desk-key"> · 按 1 至 3 选择</span></div>
+      <div class="sub">${recap ? '<b class="route-recap">'+recap+'</b>' : '免费强化 · 三选一'} · 单卡史诗及以上 ${highChance(odds)}%<span class="desk-key"> · 按 1 至 3 选择</span></div>
       <div class="cards">${this.waveOpts.map((o, i) => this.levelCardHtml(o, i, "waveReward")).join("")}</div>
     </div>`;
     this.syncTouchChrome();
@@ -5788,7 +5799,8 @@ export class Game {
     const opts = this.lvOpts;
     const cost = this.rerollPrice();
     const reroll = cost ? `重抽 · ${cost} 金币` : `免费重抽 × ${R.rerolls}`;
-    const sub = `选择一项强化 · 幸运 ${this.save.meta("luck") + (R.perks.luck || 0)}<span class="desk-key"> · 按 1 至 ${opts.length} 选择</span>`;
+    const odds = cardOdds(this.save.meta("luck"),false,R.perks.luck,R.wave);
+    const sub = `幸运 ${this.save.meta("luck") + (R.perks.luck || 0)} · 单卡史诗及以上 ${highChance(odds)}%<span class="desk-key"> · 按 1 至 ${opts.length} 选择</span>`;
     $("overlay").classList.remove("hidden", "play");
     this.syncTouchChrome();
     $("overlay").innerHTML = `<div class="panel lv-panel forge-panel xp-reward">
@@ -5840,18 +5852,18 @@ export class Game {
 
   rollLevelOpts(n: number): RewardCard[] {
     const r = this.run!;
-    return rollRewards(r.segs, r.perks, this.save.meta("luck"), n, false, this.runRng);
+    return rollRewards(r.segs, r.perks, this.save.meta("luck"), n, false, this.runRng,r.wave);
   }
 
   addPerk(id: string): void {
     if (!this.run) return;
     this.run.perks[id] = (this.run.perks[id] || 0) + 1;
     if (id === "tough") {
-      this.run.segs[0].maxHp += 20;
-      this.run.segs[0].hp += 20;
+      this.run.segs[0].maxHp += 10;
+      this.run.segs[0].hp += 10;
     }
     if (id === "nine") {
-      this.run.segs[0].maxHp += 60;
+      this.run.segs[0].maxHp += 30;
       this.run.segs[0].hp = this.run.segs[0].maxHp;
     }
     if (id === "slot") this.addNormal();
@@ -7026,14 +7038,16 @@ export class Game {
         else {
           const hull = s.kind === "heavy" ? "heavy" : s.kind === "ultimate" ? "ultimate" : s.kind === "weapon" ? "weapon" : "normal";
           const hs = s.kind === "ultimate" ? 54 : s.kind === "heavy" ? 46 : s.kind === "weapon" ? 42 : 36;
-          const body = this.skinOf(`hulls/${hull}`, plate);
-          put("h" + s.id, body.key, s.x, s.y, s.ang, hs * body.grow, s.paralyzed ? 0.42 : 1, true);
+          if (s.support) drawSupport(this, s, i);
+          else {
+            const body = this.skinOf(`hulls/${hull}`, plate);
+            put("h" + s.id, body.key, s.x, s.y, s.ang, hs * body.grow, s.paralyzed ? 0.42 : 1, true);
+          }
           if(s.paralyzed) {
             const d=this.headMark;
             d.circle(s.x,s.y,11).fill({color:0x090e1c,alpha:.92}).stroke({color:0xff9c52,width:1.5});
             for(const x of [-3,3])d.moveTo(s.x+x,s.y-5).lineTo(s.x+x,s.y+5).stroke({width:3,color:0xffbc73,alpha:1});
-          } else if (s.support) drawSupport(this, s, i);
-          else if (s.weaponId) {
+          } else if (!s.support && s.weaponId) {
             const gun = airPose(this, s);
             if (gun !== s) flightShadow(this, s, gun);
             drawMount(this, gun, s.weaponId);
@@ -7084,6 +7098,10 @@ export class Game {
       drawSystems(this);
       for (const s of this.run.segs) {
         if ((s.flash || 0) <= 0) continue;
+        if (s.support) {
+          this.putFlash("sf" + s.id, supportKey(s.support), s.x, s.y, 0, supportSize, (s.flash || 0) / 0.1, put);
+          continue;
+        }
         const hull = s.kind === "head" ? `heads/${this.run.char}` : `hulls/${s.kind}`;
         const size = s.kind === "head" ? 58 : s.kind === "ultimate" ? 54 : s.kind === "heavy" ? 46 : s.kind === "weapon" ? 42 : 36;
         this.putFlash("sf" + s.id, hull, s.x, s.y, s.ang, size, (s.flash || 0) / 0.1, put);
@@ -7138,9 +7156,12 @@ export class Game {
         } else if (b.boomer && this.registry.hasFile("projectiles/proj_blade")) put("pb" + i, "projectiles/proj_blade", b.x, b.y, this.settings.reduceMotion ? ang : this.time * 14, b.r * (b.src === "thousand" ? 2.5 : 2.6), 1, true);
       });
       for (const s of this.run.segs) {
-        if (!s.paralyzed && (s.weaponId === "blade" || s.weaponId === "thousand") && this.registry.hasFile("projectiles/proj_blade")) {
+        if (s.paralyzed) continue;
+        if (s.weaponId === "blade") {
+          drawOrbitBlades(this, s, weaponTuning(s).aoeMul * this.globalArea());
+        } else if (s.weaponId === "thousand" && this.registry.hasFile("projectiles/proj_blade")) {
           const pose = s.bladePose || [];
-          const size = (s.weaponId === "thousand" ? 38 : 22) * weaponTuning(s).aoeMul * this.globalArea();
+          const size = 38 * weaponTuning(s).aoeMul * this.globalArea();
           pose.forEach((b, i) => put("bl" + s.id + "_" + i, "projectiles/proj_blade", b.x, b.y, b.ang, size, 0.95, true));
         }
       }
@@ -8366,7 +8387,7 @@ export class Game {
       const other=guns.slice(0,i).find(x=>x.id===c.id);
       // 先确定保底卡品质，再抽词条，避免重写品质后出现非法的低阶变种。
       const fixed=full && !i && owned.length ? supplyTarget(r.segs,c.id)?.grade??0 : undefined;
-      const rolled=rollGun(c.id,r.segs,this.save.meta("luck"),r.perks.luck??0,this.shopRng,other,fixed);
+      const rolled=rollGun(c.id,r.segs,this.save.meta("luck"),r.perks.luck??0,this.shopRng,other,fixed,r.wave);
       Object.assign(c,rolled);
     }
     r.shopOffers=hand;

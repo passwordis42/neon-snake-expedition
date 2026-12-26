@@ -64,7 +64,7 @@ export function magnetReach(segs: readonly Slot[]) {
   return s ? 70 + rank(s)*20 : 0;
 }
 
-export function repairTick(head: {hp: number; maxHp: number}, unit: {cd: number} & Mounted, dt: number): number {
+export function repairTick(head: {hp: number; maxHp: number}, unit: {cd: number} & Mounted, dt: number, multiplier=1): number {
   if (head.hp <= 0 || head.hp >= head.maxHp) {
     unit.cd = 2;
     return 0;
@@ -72,7 +72,7 @@ export function repairTick(head: {hp: number; maxHp: number}, unit: {cd: number}
   unit.cd -= dt;
   if (unit.cd > 1e-6) return 0;
   unit.cd += 2;
-  const healed = Math.min(3 + rank(unit), head.maxHp - head.hp);
+  const healed = Math.min((3 + rank(unit))*multiplier, head.maxHp - head.hp);
   head.hp += healed;
   return healed;
 }

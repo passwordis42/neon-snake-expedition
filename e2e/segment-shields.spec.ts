@@ -58,15 +58,40 @@ test("一枚敌弹只命中一个身节，先扣盾，破盾溢出才扣该节�
     const blocked = hit(10);
     const invulnerable = hit(50);
     tail.invuln = 0;
-    const broken = hit(27);
+    const broken = hit(12);
     return { head: [h.maxHp, h.shieldMax], max: tail.shieldMax, before, after: others(), blocked, invulnerable, broken };
   });
-  expect(data.head).toEqual([110, 90]);
-  expect(data.max).toBe(30);
+  expect(data.head).toEqual([55, 45]);
+  expect(data.max).toBe(15);
   expect(data.before).toEqual(data.after);
-  expect(data.blocked).toEqual({ shots: 0, shield: 20, hpLoss: 0, shieldFx: true, hitFx: false, delay: 4 });
+  expect(data.blocked).toEqual({ shots: 0, shield: 5, hpLoss: 0, shieldFx: true, hitFx: false, delay: 4 });
   expect(data.invulnerable).toEqual(data.blocked);
   expect(data.broken).toMatchObject({ shots: 0, shield: 0, hpLoss: 7, hitFx: true, shieldFx: true });
+});
+
+test("三节普通装甲合成重甲后独立供盾，蛇头按当前节数取整并保持生命比例", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    const r = g.run!;
+    const cells = () => r.segs.map(s => [s.kind, s.shield, s.shieldMax]);
+    const health = () => [r.segs[0].hp, r.segs[0].maxHp];
+    const before = cells();
+    g.hurtSeg(r.segs[0], 45 + 27.5);
+    g.applyFusion(true);
+    const after = cells();
+    const two = health();
+    g.addNormal();
+    const three = health();
+    g.addNormal();
+    return { before, after, two, three, four: health() };
+  });
+  expect(result.before).toEqual([
+    ["head",45,45], ["normal",15,15], ["normal",15,15], ["normal",15,15], ["weapon",15,15],
+  ]);
+  expect(result.after).toEqual([["head",0,45], ["heavy",23,23], ["weapon",15,15]]);
+  expect(result.two).toEqual([25,50]);
+  expect(result.three).toEqual([26.5,53]);
+  expect(result.four).toEqual([27.5,55]);
 });
 
 test("近战命中单节，范围爆炸最多命中最近两个身体节，核心独立判定", async ({ page }) => {
@@ -118,9 +143,9 @@ test("实战中受击会重新计时，四秒后受损节开始回充，不改�
     const charging = tick(15);
     return { wait, reset, charging, other: segs.slice(0, -1).every(s => s.shield === s.shieldMax) };
   });
-  expect(data.wait).toBe(22);
-  expect(data.reset).toBeCloseTo(15);
-  expect(data.charging).toBeCloseTo(16.25);
+  expect(data.wait).toBe(7);
+  expect(data.reset).toBeCloseTo(0);
+  expect(data.charging).toBeCloseTo(0.625);
   expect(data.other).toBe(true);
 });
 

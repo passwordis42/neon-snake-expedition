@@ -21,7 +21,7 @@ export const MOUNTS: Record<WeaponId, Mount> = {
   tesla:       { size: 36, forward: 3, muzzle: 18 },
   flamer:      { size: 37, forward: 3, muzzle: 21 },
   frost:       { size: 39, forward: 5, muzzle: 24 },
-  blade:       { size: 40, forward: 0, muzzle: 0, rotor: 2.4 },
+  blade:       { size: 50, forward: 0, muzzle: 0, rotor: 2.4 },
   mine:        { size: 33, forward: 0, muzzle: 0, fixed: true },
   sniper:      { size: 47, forward: 9, muzzle: 32 },
   boomerang:   { size: 36, forward: 2, muzzle: 15 },
@@ -136,5 +136,34 @@ export function drawMount(g: Game, s: Seg, id: WeaponId, host: Seg = s): void {
     case "plague": case "thousand": light(0, 0, 27); break;
     case "plasma": case "mine": case "shockwave": light(0, 0, 17); break;
     case "flamer": case "laser": case "tesla": light(muzzle - 3, 0, 15); break;
+  }
+}
+
+// 公转位置只读战斗判定的 bladePose，反转的内环沿自身切线拖出短尾。
+export function drawOrbitBlades(g: Game, s: Seg, scale: number): void {
+  const blades = s.bladePose;
+  if (!blades?.length) return;
+  const reduced = g.settings.reduceMotion;
+  const skin = g.registry.turret("blade", reduced ? s.grade : g.hullFx.displayGrade(s));
+  const size = 31 * scale * skin.size;
+  const outer = Math.hypot(blades[0].x - s.x, blades[0].y - s.y);
+  for (const [i, blade] of blades.entries()) {
+    const { x, y, ang } = blade;
+    const radius = Math.hypot(x - s.x, y - s.y);
+    const sense = radius < outer * 0.8 ? -1 : 1;
+    if (!reduced && radius > 0) {
+      const trail = Math.min(0.6, 34 / radius);
+      const tip = ang - sense * trail;
+      const mid = ang - sense * trail * 0.5;
+      const dx = Math.cos(mid), dy = Math.sin(mid);
+      g.fx.moveTo(x, y).lineTo(s.x + dx * (radius + 3.8), s.y + dy * (radius + 3.8))
+        .lineTo(s.x + Math.cos(tip) * radius, s.y + Math.sin(tip) * radius)
+        .lineTo(s.x + dx * (radius - 2), s.y + dy * (radius - 2))
+        .closePath().fill({ color: 0xb25cff, alpha: 0.53 });
+      g.strokeArc(g.fx, s.x, s.y, radius, Math.min(ang, tip), Math.max(ang, tip),
+        { width: 1.6, color: 0xf0cdff, alpha: 0.8 });
+    }
+    const spin = reduced ? 0 : sense * (s.bladeClockT ?? g.time) * 6;
+    g.sprites.put("bl" + s.id + "_" + i, skin.key, x, y, spin, size, 1, true);
   }
 }

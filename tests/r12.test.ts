@@ -132,7 +132,7 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(turnOmegaMul("agile")).toBeLessThanOrEqual(1.3);
     expect(applyTurnFeel(turnOmega(false, 0, 1), "agile")).toBeCloseTo(turnOmega(false, 0, 1) * 1.28);
     expect(turnFeelPreservesCombat()).toBe(true);
-    expect(MOVE.baseSpeed).toBe(240);
+    expect(MOVE.baseSpeed).toBe(216);
     expect(GRAZE.edgeDist).toBe(28);
     expect(parseSettings({ turnFeel: "agile", reduceMotion: true }).turnFeel).toBe("agile");
     expect(parseSettings({}).reduceMotion).toBe(false);

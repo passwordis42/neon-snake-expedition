@@ -1,61 +1,81 @@
 import { Texture } from "pixi.js";
-import { fieldSpeed, fieldRadius, SUPPORT } from "../gameplay/support";
+import { fieldSpeed, fieldRadius, SUPPORT, type SupportId } from "../gameplay/support";
 import { supportArt } from "../ui/supportArt";
 import type { Game, Seg } from "./Game";
 
 export { supportArt };
 
+export const supportSize = 40;
+const bodyModel = (id: SupportId) => id === "medic" ? "dock" : id;
+export const supportKey = (id: SupportId) => "support/" + bodyModel(id);
+
+function register(g: Game, id: SupportId | "dock") {
+  const key = "support/" + id;
+  if (!g.registry.textures.has(key)) {
+    const image = supportArt(id);
+    g.registry.images.set(key, image); // 受击闪白也要沿用装置的轮廓。
+    const texture = Texture.from(image);
+    texture.source.autoGenerateMipmaps = true;
+    g.registry.textures.set(key, texture);
+  }
+  return key;
+}
+
 export function drawSupport(g: Game, unit: Seg, i: number): void {
   const id = unit.support!;
   const run = g.run!;
-  const key = "support/" + id;
-  if (!g.registry.textures.has(key)) g.registry.textures.set(key, Texture.from(supportArt(id)));
+  const key = register(g, bodyModel(id));
   const t = g.settings.reduceMotion ? 0 : run.runT;
   const color = parseInt(SUPPORT[id].color.slice(1), 16);
   const { x, y } = unit;
   const pulse = 0.5 + 0.5 * Math.sin(4 * t);
-  if (unit.paralyzed) {
-    g.sprites.put("unit" + unit.id, key, x, y, 0, 31, 0.38, true);
-    return;
-  }
+  g.sprites.put("unit" + unit.id, key, x, y, 0, supportSize, unit.paralyzed ? 0.38 : 1, true);
+  if (unit.paralyzed) return;
   g.fxs.draw("glow", "under", x, y, 0, 62, 62, color, 0.27 + pulse * 0.13);
   if (id === "medic") {
     // 机库占一节，出动的无人机只是精灵，没有额外碰撞体。
-    g.fx.circle(x,y,11).fill({color:0x092032,alpha:0.97}).stroke({width:1.8,color,alpha:0.85});
-    g.fx.rect(x-7,y-2,14,4).rect(x-2,y-7,4,14).fill({color});
     const h = run.segs[0];
     if (h.hp <= 0) return;
     const a = t * 2.25 - 1.25;
     const radius = 54 + 3 * Math.sin(3*t);
     const dx = h.x + Math.cos(a) * radius, dy = h.y + Math.sin(a) * radius;
-    g.sprites.put("medic" + unit.id, key, dx, dy, 0.24 * Math.sin(a), 32, 1, true);
+    const tilt = 0.24 * Math.sin(a);
+    g.sprites.put("medic" + unit.id, register(g, id), dx, dy, tilt, 34, 1, true);
     g.fxs.draw("glow","under",dx,dy,0,48,48,color,0.25 + 0.12*pulse);
     if (t) {
       for (const sign of [-1,1]) {
-        const arc = a - 0.31;
-        const r = radius + sign * 8;
-        g.fx.moveTo(h.x + Math.cos(arc)*r,h.y + Math.sin(arc)*r)
-          .lineTo(h.x + Math.cos(arc-0.24)*r,h.y + Math.sin(arc-0.24)*r).stroke({width:1.8,color,alpha:0.62});
+        const rotor = sign * 9.3;
+        const spin = t * 17 * sign;
+        g.strokeArc(g.fx, dx + rotor * Math.cos(tilt), dy + rotor * Math.sin(tilt) - 0.8, 5, spin, spin + 2.2,
+          {color:0xceffef, width:1.3, alpha:0.9});
       }
     }
     if (h.hp < h.maxHp || unit.recoil > 0) {
-      const k = t ? 0.2 + 0.66 * ((t * 1.5) % 1) : 0.52;
-      g.fx.moveTo(dx,dy).lineTo(h.x,h.y).stroke({ color, width: 2 + unit.recoil * 3, alpha: 0.64 });
-      g.fxs.draw("star","over",dx+(h.x-dx)*k,dy+(h.y-dy)*k,0,13,13,color,0.95);
+      const k = t ? 0.2 + 0.55 * ((t * 1.5) % 1) : 0.52;
+      const px = dx+(h.x-dx)*k, py = dy+(h.y-dy)*k;
+      g.fx.moveTo(dx,dy).lineTo(h.x,h.y).stroke({ color, width: 2 + unit.recoil * 3, alpha: 0.52 });
+      g.fx.rect(px-5,py-1.5,10,3).rect(px-1.5,py-5,3,10).fill({color:0xbdffe3});
     }
-    return;
-  }
-  g.sprites.put("unit" + unit.id, key, x, y, id === "relay" ? unit.ang : 0, 35, 1, true);
-  if (id === "relay" || id === "amplifier") {
+  } else if (id === "relay" || id === "amplifier") {
     for (const j of [i - 1, i + 1]) {
-      // 增益由相邻蛇节传递，连线留在挂架上。
+      // 金色箭头表示加速，红晶脉冲表示增伤。均只流向有增益的相邻武器。
       const gun = run.segs[j];
       if (!gun?.weaponId || gun.paralyzed) continue;
-      const k = t ? (t * 1.65) % 1 : 0.5;
+      const fast = id === "relay";
+      const k = t ? (t * (fast ? 2 : 1.25)) % 1 : 0.5;
       const dx = gun.x - x, dy = gun.y - y;
-      g.fx.moveTo(x,y).lineTo(gun.x,gun.y).stroke({ width: 3.4, color, alpha: 0.52 });
-      g.fxs.draw("star","over",x+k*dx,y+k*dy,0,11,11,color,0.97);
-      g.fx.circle(gun.x, gun.y, gun.radius + 3 + pulse*2).stroke({ color, width: 1.8, alpha: 0.45 + 0.35*pulse });
+      const dist = Math.hypot(dx,dy);
+      if (dist < 28) continue;
+      const ux = dx / dist, uy = dy / dist;
+      const px = x + ux * (15 + (dist-28)*k), py = y + uy * (15 + (dist-28)*k);
+      g.fx.moveTo(x+ux*13,y+uy*13).lineTo(gun.x-ux*13,gun.y-uy*13).stroke({ width: 3, color, alpha: 0.5 });
+      if (fast) {
+        g.fx.moveTo(px-uy*4,py+ux*4).lineTo(px+ux*4,py+uy*4).lineTo(px+uy*4,py-ux*4).stroke({color,width:2.4});
+      } else {
+        g.fx.moveTo(px,py-5).lineTo(px+5,py).lineTo(px,py+5).lineTo(px-5,py).closePath().fill({color});
+        g.fx.circle(px,py,2).fill({color:0xfffadc});
+        g.fxs.draw("glow","under",gun.x,gun.y,0,58,58,color,0.6*k);
+      }
     }
   } else if (id === "field") {
     const radius = fieldRadius(unit);
@@ -67,15 +87,29 @@ export function drawSupport(g: Game, unit: Seg, i: number): void {
       const b = e.y + e.r + 3 + pulse * 2;
       g.fx.moveTo(e.x-6,b-3).lineTo(e.x,b).lineTo(e.x+6,b-3).stroke({color,width:2,alpha:0.84});
     }
-  } else {
-    const dest = id === "aegis" ? run.segs[0] : id === "servo" ? run.segs[run.segs.length-1] : unit;
-    const k = t ? (t*1.3)%1 : 0.4;
-    const radius = id === "magnet" ? 44-26*k : dest.radius+4+pulse*3;
-    for (let i=0; i<3; i++) {
-      const a = t*1.8 + i*Math.PI*2/3;
-      g.fx.moveTo(dest.x+radius*Math.cos(a),dest.y+radius*Math.sin(a))
-        .arc(dest.x,dest.y,radius,a,a+1.15).stroke({color,width:2.6,alpha:0.8});
+  } else if (id === "aegis") {
+    // 只给正在回充的护盾画进度流光，避免满盾时用常驻光圈遮住蛇头。
+    for (const s of run.segs) {
+      if (!s.shieldMax || s.paralyzed || s.shieldDelay || (s.shield ?? 0) >= s.shieldMax) continue;
+      const a = (s.shield ?? 0) / s.shieldMax * 2 * Math.PI - Math.PI / 2;
+      g.strokeArc(g.fx,s.x,s.y,s.radius+4,a-0.52,a,{color:0xe2f9ff,width:2.4,alpha:0.55+0.4*pulse});
+      g.fxs.draw("glow","under",s.x,s.y,0,57,57,color,0.16+0.18*pulse);
     }
-    if (unit !== dest) g.fxs.draw("star","over",x+k*(dest.x-x),y+k*(dest.y-y),0,11,11,color,0.9);
+  } else if (id === "magnet") {
+    // 三束碎屑由外向磁极汇入。
+    for (let j=0; j<3; j++) {
+      const a = -Math.PI/2 + j*2*Math.PI/3;
+      const k = t ? (t*1.25+j/3)%1 : 0.5;
+      const r = 39-23*k;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      g.fx.moveTo(x+(r+6)*dx,y+(r+6)*dy).lineTo(x+r*dx,y+r*dy).stroke({color,width:1.4,alpha:k});
+      g.fx.circle(x+r*dx,y+r*dy,1.7).fill({color,alpha:Math.sin(k*Math.PI)});
+    }
+  } else if (id === "servo") {
+    const tail = run.segs[run.segs.length-1];
+    for (const sign of [-1,1]) {
+      const a = tail.ang + sign * (1.2 + 0.35 * pulse);
+      g.strokeArc(g.fx,tail.x,tail.y,tail.radius+5,a-0.36,a+0.36,{color,width:2.6,alpha:0.85});
+    }
   }
 }

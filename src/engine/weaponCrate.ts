@@ -2,7 +2,7 @@ import { gradeLabel, rollGun, sameGun } from "../gameplay/armament";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 import { STARTERS, weaponPool } from "../gameplay/arsenal";
 import { applyReward } from "../gameplay/rewards";
-import { rollLevelDraft, type DraftSeg, type LevelDraftCard } from "../gameplay/weaponMods";
+import { rollLevelDraft, type DraftSeg, type Tier, type LevelDraftCard } from "../gameplay/weaponMods";
 import type { Game, Run } from "./Game";
 
 /** 自动拾取不能像商店主动购买那样拆掉重甲。 */
@@ -14,14 +14,14 @@ export function hasFreeMount(g: Game): boolean {
 type CrateReward = { k: "new"; id: WeaponId } | { k: "copy"; id:number } | { k:"gold"; amount:number } | LevelDraftCard | { k: "global"; damage: number };
 
 /** 在拾取时检查空位和已有型号，连续开箱也只会拿到本局开场已解锁的武器。 */
-export function rollWeaponCrate(r: Pick<Run, "arsenal" | "perks"> & { segs: DraftSeg[] }, free: boolean, luck: number, rng: () => number): CrateReward {
+export function rollWeaponCrate(r: Pick<Run, "arsenal" | "perks"> & { wave?:number; segs: DraftSeg[] }, free: boolean, luck: number, rng: () => number, firstTier?: Tier): CrateReward {
   const pool = weaponPool(r.arsenal ?? STARTERS, r.segs);
   if (free) {
     const missing = pool.filter(id => !r.segs.some(s => s.weaponId === id));
     if (missing.length) return { k: "new", id: missing[Math.floor(rng() * missing.length)] };
   }
   const segs = r.segs.filter(s => !s.trial && s.weaponId && pool.includes(s.weaponId));
-  const [card] = rollLevelDraft({ n: 1, segs, luck, runLuck: r.perks.luck, rng });
+  const [card] = rollLevelDraft({ n: 1, firstTier, wave:r.wave, segs, luck, runLuck: r.perks.luck, rng });
   if (card) return card;
   const copies = segs.filter(s => (s.grade??0) < 3);
   if (copies.length) return { k:"copy", id:copies[Math.floor(rng()*copies.length)].id };
@@ -44,20 +44,23 @@ export function collectWeaponCrate(g: Game): void {
   r.shopUndo = null;
   g.audio.weaponCrate();
   // 空节以补全配方为主，也有机会拿到同型异品质。满装时绝不拆装备或增生一节。
+  // 同型同品质冲突转为新型号或强化时，沿用本箱品质，不再多抽一次。
+  let firstTier: Tier | undefined;
   if (free && g.lootRng() >= .8) {
     const pool = weaponPool(r.arsenal ?? STARTERS, r.segs).filter(id => r.segs.some(s => s.weaponId === id));
     if (pool.length) {
       const id = pool[Math.floor(g.lootRng()*pool.length)];
-      const card = rollGun(id,r.segs,luck,r.perks.luck??0,g.lootRng);
+      const card = rollGun(id,r.segs,luck,r.perks.luck??0,g.lootRng,undefined,undefined,r.wave);
+      firstTier = card.grade;
       if (!sameGun(r.segs,card)) {
         equipCrateGun(g,card);
         return;
       }
     }
   }
-  const reward = rollWeaponCrate(r,free,luck,g.lootRng);
+  const reward = rollWeaponCrate(r,free,luck,g.lootRng,firstTier);
   if (reward.k === "new") {
-    equipCrateGun(g,rollGun(reward.id,r.segs,luck,r.perks.luck??0,g.lootRng));
+    equipCrateGun(g,rollGun(reward.id,r.segs,luck,r.perks.luck??0,g.lootRng,undefined,firstTier,r.wave));
   } else if (reward.k === "gold") {
     r.gold += reward.amount;
     r.goldEarned += reward.amount;

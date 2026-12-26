@@ -11,21 +11,44 @@ const gun = (weaponId: WeaponId = "blaster", weaponLv = 1): DraftSeg & {hp: numb
   id: 3, weaponId, weaponLv, hp: weaponMaxHp(weaponLv), maxHp: weaponMaxHp(weaponLv),
 });
 function special(s: DraftSeg, rarity: 2 | 3) {
-  const rolls = [0, rarity === 2 ? 0.9 : 0.99, 0];
+  const rolls = [0, rarity === 2 ? 0.975 : 0.995, 0];
   return rollLevelDraft({ segs: [s], n: 1, rng: () => rolls.shift() ?? 0 })[0];
 }
 
 describe("武器改装", () => {
   it("每波清场改装提高高阶概率，幸运优先提升史诗且有上限", () => {
-    expect(cardOdds()).toEqual([55, 29, 13, 3]);
-    expect(cardOdds(5)).toEqual([45, 29, 20.5, 5.5]);
-    expect(cardOdds(0, true)).toEqual([20, 40, 31, 9]);
-    expect(cardOdds(8, true)).toEqual([10, 40, 38.5, 11.5]);
+    expect(cardOdds()).toEqual([68, 28, 3, 1]);
+    expect(cardOdds(5)).toEqual([65.5, 28, 5, 1.5]);
+    expect(cardOdds(0, true)).toEqual([56, 34, 8, 2]);
+    expect(cardOdds(8, true)).toEqual([53.5, 34, 10, 2.5]);
     const segs = [{ id: 9, weaponId: "blaster", weaponLv: 1 }] as DraftSeg[];
     const draw = (waveReward: boolean, luck: number) =>
-      rollLevelDraft({ n: 1, waveReward, luck, segs, rng: () => 0.78 })[0].tier;
+      rollLevelDraft({ n: 1, waveReward, luck, segs, rng: () => 0.94 })[0].tier;
     expect([draw(false, 0), draw(false, 5), draw(true, 0)]).toEqual([1, 2, 2]);
   });
+  it("每五波进入下一章，经验和清场分别调整，幸运增益随章节增长且总概率保持百分百", () => {
+    const chapters = [
+      [[68,28,3,1], [56,34,8,2]],
+      [[64,29,6,1], [48,36,13,3]],
+      [[60,29,9,2], [38,38,19,5]],
+      [[55,29,13,3], [28,40,25,7]],
+    ];
+    chapters.forEach(([xp, clear], chapter) => {
+      for (const wave of [chapter * 5, chapter * 5 + 4]) {
+        for (const waveReward of [false, true]) {
+          const base = waveReward ? clear : xp;
+          expect(cardOdds(0, waveReward, 0, wave)).toEqual(base);
+          const capped = cardOdds(5, waveReward, 5, wave);
+          const gain = 5 * (chapter + 1);
+          expect(capped).toEqual([base[0]-gain, base[1], base[2]+gain*0.8, base[3]+gain*0.2]);
+          expect(capped.reduce((a,b)=>a+b)).toBe(100);
+        }
+      }
+    });
+    const draw = (wave:number) => rollLevelDraft({ n:1, segs:[gun()], wave, rng:()=>0.9 })[0].tier;
+    expect([draw(4),draw(5),draw(9),draw(10),draw(15)]).toEqual([1,1,1,2,2]);
+  });
+
   it("单枪始终能抽到三或四张不重复的卡，试用装备不参与", () => {
     const segs = [gun(), { ...gun("frost"), id: 5, trial: true }];
     for (let seed = 0; seed < 120; seed++) {
@@ -41,7 +64,7 @@ describe("武器改装", () => {
 
   it("普通、优秀、史诗、传奇的四种数值增幅逐档增加", () => {
     const old = { damage: 0, rate: 0, range: 0, area: 0 };
-    const rolls = [0, 0.6, 0.9, 0.99];
+    const rolls = [0, 0.8, 0.975, 0.995];
     for (const [tier, roll] of rolls.entries()) {
       const s = gun();
       s.mods = { damage: 0, rate: 0, range: 0, special: 2, variant: 4 };

@@ -45,6 +45,7 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
     while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
     g.enemies = [];
+    g.run!.openingDraft=795; // 固定伤害卡，单独验证无人机的基础修复量。
     g.updateWave(g.waveDur);
     g.updateWave(5);
     g.dispatchAct("waveReward", "0");
@@ -76,9 +77,12 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
     g.updateSupport(1);
     const first = h.hp - hp;
     g.updateSupport(1);
-    return [g.run!.gold, first, h.hp - hp, g.run!.segs.filter(s => s.support === "medic").length];
+    const base=h.hp-hp;
+    g.run!.perks.repairYield=25;
+    g.updateSupport(2);
+    return [g.run!.gold, first, base, h.hp - hp - base, g.run!.segs.filter(s => s.support === "medic").length];
   });
-  expect(stats).toEqual([gold - 26, 0, 3, 1]);
+  expect(stats).toEqual([gold - 26, 0, 3, 3.75, 1]);
 });
 
 test("把火控加速器放在两把超级武器中间，换位和撤销同步改变实战冷却", async ({ page }) => {
@@ -402,4 +406,54 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
     g.installUnit("medic");
     return [gold, healed, g.run!.segs.find(s => s.support === "medic")!.supportLevel];
   })).toEqual([130,7,2]);
+});
+
+test("七款辅助装置在货架、编组与底栏各有独立模型，战场受击、停机不露出枪架", async ({page}) => {
+  const ids: SupportId[] = ["medic","relay","field","amplifier","aegis","magnet","servo"];
+  const result = await page.evaluate(ids => {
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave = 8;
+    g.startRun();
+    const r = g.run!;
+    const units = ids.map((support,i) => ({
+      ...r.segs[1], id: 800+i, kind:"support" as const, support, weaponId:null, flash:0.08,
+      x:r.segs[1].x - 45*(i+1), supportLevel:1
+    }));
+    r.segs.push(...units);
+    r.wave = 1;
+    window.__NS.skipToShop();
+    r.shopOffers = ids.map(id => ({kind:"support",id}));
+    g.renderShop();
+    const models = (sel:string) => {
+      const images = Array.from(document.querySelectorAll<HTMLCanvasElement>(sel), cv => cv.toDataURL());
+      return new Set(images).size;
+    };
+    const shop = models(".shop-ico[data-unit]");
+    g.shopView = "bench";
+    g.renderShop();
+    const bench = models('.bench-sprite[data-kind="support"]');
+    g.startWave();
+    g.renderHud();
+    const hud = Array.from(document.querySelectorAll(".segchip.support [data-unit-art]"), el => getComputedStyle(el).backgroundImage);
+    const put = g.sprites.put;
+    const frames = () => {
+      const textures = new Map<string,string>();
+      g.sprites.put = (...args) => {
+        textures.set(args[0],args[1]);
+        put(...args);
+      };
+      g.renderWorld();
+      g.app.render();
+      g.sprites.put = put;
+      return units.every(s => {
+        const key = "support/" + (s.support === "medic" ? "dock" : s.support);
+        return !textures.has("h"+s.id) && textures.get("unit"+s.id)===key && textures.get("sf"+s.id)==="white/"+key;
+      });
+    };
+    const active = frames();
+    for (const s of units) s.paralyzed = true;
+    const offline = frames();
+    return {shop, bench, hud:new Set(hud.filter(url => url.startsWith("url("))).size, active, offline};
+  }, ids);
+  expect(result).toEqual({shop:7, bench:7, hud:7, active:true, offline:true});
 });

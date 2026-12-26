@@ -20,11 +20,15 @@ export function sameGun(segs:readonly Seg[], card:GunCard) {
   return segs.find(s => !s.trial && s.weaponId === card.id && (s.grade ?? 0) === (card.grade ?? 0));
 }
 
-export function rollGun(id:WeaponId, segs:readonly Seg[], luck:number, runLuck:number, rng:()=>number, other?:GunCard, fixedGrade?:Tier): GunCard {
-  const odds=cardOdds(luck,false,runLuck);
-  // 同型第二张排除第一张品质，剩余品质仍按原相对权重抽取。
-  if (other?.grade !== undefined) odds[other.grade]=0;
-  const grade=fixedGrade ?? tierOf(rng()*odds.reduce((a,b)=>a+b,0)/100,odds);
+export function rollGun(id:WeaponId, segs:readonly Seg[], luck:number, runLuck:number, rng:()=>number, other?:GunCard, fixedGrade?:Tier, wave=0): GunCard {
+  const odds=cardOdds(luck,false,runLuck,wave);
+  // 同型第二张只在同一稀有组内让出概率，排除普通卡不会放大高品概率。
+  if (other?.grade !== undefined) {
+    const skip=other.grade;
+    odds[skip^1]+=odds[skip];
+    odds[skip]=0;
+  }
+  const grade=fixedGrade ?? tierOf(rng(),odds);
   const gun=sameGun(segs,{kind:"weapon",id,grade}) ?? segs.find(s=>!s.trial && s.weaponId===id);
   const stats=gunStats(id,grade).filter(x=>!blocked(x,grade,gun));
   const useful=stats.filter(stat=>gun && canUpgradeGun(gun,{kind:"weapon",id,grade,stat}));

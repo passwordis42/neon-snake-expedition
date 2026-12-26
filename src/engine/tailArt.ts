@@ -28,17 +28,23 @@ export function drawEdge(g: Game, id: TailId, x: number, y: number, a: number, l
   const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
   const rail = Math.max(0, center - width * 0.28);
   if (rail > 4) {
-    const endX = x + rail * dx, endY = y + rail * dy;
     const weight = Math.min(9, height * .16);
-    for (const band of [1, .68, .25]) {
-      g.fx.moveTo(x, y).lineTo(endX, endY).stroke({
-        width:weight * band, color:band === 1 ? 0x081426 : band === .68 ? 0x718aad : color,
-      });
-    }
+    // 暗色套筒、钢轨侧光和内嵌导光条。伸缩时卡箍随原脉冲位置移动。
+    const band = (from:number, to:number, width:number, paint:number, offset=0) => {
+      const ox=x-dy*weight*offset, oy=y+dx*weight*offset;
+      g.fx.moveTo(ox+from*dx, oy+from*dy).lineTo(ox+to*dx, oy+to*dy)
+        .stroke({ width:weight*width, color:paint });
+    };
+    band(0,rail,1,0x070e19);
+    band(0,rail,.74,0x465263);
+    band(0,rail,.16,0xc4d3dc,-.28);
+    band(0,rail,.23,color,.06);
     if (rail > 26) {
-      const offset = rail * (0.48 + pulse * .3);
-      g.fx.circle(x + dx * offset, y + dy * offset, weight * .63)
-        .fill({ color }).stroke({ color:0x081426, width:1.8 });
+      const at=rail*(.48 + pulse*.3);
+      const r=Math.min(rail*.16, weight*.7);
+      band(at-r,at+r,1.29,0x0b111b);
+      band(at-r*.67,at+r*.67,1.14,0x939fab);
+      band(at-r*.34,at+r*.34,1.14,0x354152);
     }
   }
   const rot = id === "disc" ? a + t * (mount ? 6 : Math.PI * 2) : a;

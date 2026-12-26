@@ -5,10 +5,10 @@ import { PathTrail, followOffsets, sampleBody } from "../src/gameplay/path";
 import { TRAIL } from "../src/config/movement";
 
 describe("自由移动", () => {
-  it("最小转弯半径约为 38 px", () => {
+  it("最小转弯半径约为 35 px", () => {
     expect(minTurnRadius()).toBeCloseTo(MOVE.baseSpeed / MOVE.turnRate, 5);
-    expect(minTurnRadius()).toBeGreaterThan(37);
-    expect(minTurnRadius()).toBeLessThan(40);
+    expect(minTurnRadius()).toBeGreaterThan(34);
+    expect(minTurnRadius()).toBeLessThan(36);
   });
 
   it("转向受角速度限制，不能零帧折返", () => {
@@ -44,7 +44,7 @@ describe("自由移动", () => {
   });
 
   it("冲刺速度与耗能恢复符合策划案", () => {
-    expect(currentSpeed(false, 100)).toBe(240);
+    expect(currentSpeed(false, 100)).toBe(216);
     expect(currentSpeed(true, 50)).toBe(450);
     expect(applyDashEnergy(100, true, 1)).toBe(68);
     expect(applyDashEnergy(50, false, 1)).toBe(68);

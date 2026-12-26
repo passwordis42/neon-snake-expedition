@@ -1,3 +1,4 @@
+import { repairMultiplier } from "./survival";
 /** 重甲芯片额外增加核心护盾，过载和反击只属于蛇头，换位或合成不会重置。 */
 import { CHIP_RULES, hasChip, type ChipId } from "../config/chips";
 import { MOVE } from "../config/movement";
@@ -17,6 +18,7 @@ interface Head {
 }
 
 interface Status {
+  perks?: Record<string,number>;
   segs: Head[];
   chips: readonly ChipId[];
   nanobotT: number;
@@ -27,7 +29,7 @@ export function grantHeadShield(run: Status): void {
   if (!hasChip(run.chips, "heavy_shield")) return;
   const heavy = run.segs.filter(s => s.kind === "heavy").length;
   const hp = Math.min(CHIP_RULES.heavyShield, CHIP_RULES.shieldBase + heavy * CHIP_RULES.shieldPerHeavy);
-  run.segs[0].shield = run.segs[0].shieldMax = (run.segs[0].coreCapacity || 0) + hp;
+  run.segs[0].shield = run.segs[0].shieldMax = (run.segs[0].coreCapacity || 0) + (run.perks?.reservoir||0) + hp;
 }
 
 export function beginHeadChipWave(run: Status): void {
@@ -76,7 +78,7 @@ export function tickHeadChips(run: Status, dt: number): number {
   if (run.nanobotT > 1e-8) return 0;
   run.nanobotT += CHIP_RULES.nanobotInterval;
   if (h.hp <= 0 || h.hp >= h.maxHp) return 0;
-  const heal = Math.min(CHIP_RULES.nanobotHeal, h.maxHp - h.hp);
+  const heal = Math.min(CHIP_RULES.nanobotHeal*repairMultiplier(run.perks), h.maxHp - h.hp);
   h.hp += heal;
   return heal;
 }

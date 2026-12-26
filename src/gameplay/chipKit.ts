@@ -1,3 +1,4 @@
+import { chipOdds } from "./rewardOdds";
 import { availableChips, CHIP_IDS, CHIP_RULES, CHIPS, type ChipId } from "../config/chips";
 import type { WeaponId } from "../config/weapons";
 import type { Run } from "../engine/Game";
@@ -36,8 +37,8 @@ const validId = (id: string): id is ChipId => CHIP_IDS.includes(id as ChipId);
 function resetInactiveEffects(r: Run): void {
   const head = r.segs[0];
   if (!r.chips.includes("heavy_shield") && head.coreCapacity !== undefined) {
-    head.shieldMax = head.coreCapacity;
-    head.shield = Math.min(head.shield ?? 0, head.coreCapacity);
+    head.shieldMax = head.coreCapacity + (r.perks?.reservoir || 0);
+    head.shield = Math.min(head.shield ?? 0, head.shieldMax);
   }
   if (!r.chips.includes("apple_surge")) r.appleSurgeT = 0;
   if (!r.chips.includes("auto_nanobot")) r.nanobotT = CHIP_RULES.nanobotInterval;
@@ -137,13 +138,13 @@ export function chipEffect(id: ChipId, grade: Grade = 0): string {
   }
 }
 
-export function rollGrade(boss: boolean, roll: number): Grade {
-  const [legend, epic, fine] = boss ? [0.08, 0.37, 0.82] : [0.02, 0.11, 0.40];
-  return roll < legend ? 3 : roll < epic ? 2 : roll < fine ? 1 : 0;
+export function rollGrade(boss: boolean, roll: number, wave=0): Grade {
+  const [,fine,epic,legend] = chipOdds(boss,wave);
+  return roll < legend/100 ? 3 : roll < (legend+epic)/100 ? 2 : roll < (legend+epic+fine)/100 ? 1 : 0;
 }
 
 /** 优先给新种类，且有一定概率匹配在用的武器。收齐后允许已装低品质型号升品，待拾取的同型号不重复。 */
-export function chooseDrop(r: Pick<Run, "chipBag" | "chips" | "segs">, pending: ChipId[], boss: boolean, rng: () => number): ChipDrop {
+export function chooseDrop(r: Pick<Run, "chipBag" | "chips" | "segs"> & {wave?:number}, pending: ChipId[], boss: boolean, rng: () => number): ChipDrop {
   const stash = availableChips(r.chips);
   const fresh = stash.filter(id => r.chipBag?.[id] === undefined && !pending.includes(id));
   const matches = fresh.filter(id => r.segs.some(s => linksWeapon(id, s.weaponId)));
@@ -151,6 +152,6 @@ export function chooseDrop(r: Pick<Run, "chipBag" | "chips" | "segs">, pending: 
   const spares = stash.filter(id => !pending.includes(id));
   const pool = matches.length && rng() < (boss ? 0.65 : 0.40) ? matches : fresh.length ? fresh : upgrades.length ? upgrades : spares.length ? spares : stash;
   const id = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
-  const grade = Math.max(rollGrade(boss, rng()), Math.min(3, (r.chipBag?.[id] ?? -1) + 1)) as Grade;
+  const grade = Math.max(rollGrade(boss, rng(),r.wave), Math.min(3, (r.chipBag?.[id] ?? -1) + 1)) as Grade;
   return { id, grade, boss };
 }

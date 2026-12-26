@@ -1,219 +1,341 @@
 import { TAILS, type TailId } from "../gameplay/tail";
 import { canvas } from "./drawUtil";
 
-// 战场、编组与商店共用 100 × 100 机械切面。轴心线 y=50，朝右装配。
-// contact 是计算碰撞的位置，搭配 halfSpan 可在加长尾座后保留锤、轮、盾的比例。
-type Panel = [paint:string, path:string, outline?:number];
-interface Model {
-  contact:number;
-  halfSpan:number;
-  icon:string;
-  panels:Panel[];
-}
-
-const shell = "#202d4b", steel = "#6984a5", silver = "#cedff7", light = "#f7ffff";
-export const INK = "#070c20";
-const trim = "tint";
-const joint = (x:number, y:number, r:number): Panel[] => {
-  const hex = (a:number) => `M${x-a} ${y}l${a*.5} ${-a*.87}h${a}l${a*.5} ${a*.87}l${-a*.5} ${a*.87}h-${a}Z`;
-  return [[INK,hex(r)], [trim,hex(r*.72)], [light,hex(r*.37)]];
+// 挂架、刃尖与碰撞沿 100 × 100 画布的 y=50 轴从左到右排列。
+// 卡片只调整摆放角度，战场和编组直接使用同一张贴图。
+const models = {
+  blade:  {contact:94,halfSpan:23,icon:"translate(50 50) scale(.94) rotate(-90) translate(-50 -50)"},
+  saber:  {contact:95,halfSpan:13,icon:"translate(55 54) scale(1.14) rotate(-37) translate(-51 -46)"},
+  axe:    {contact:91,halfSpan:39,icon:"translate(50 44) scale(.94) rotate(-32) translate(-59 -47)"},
+  saw:    {contact:94,halfSpan:21,icon:"translate(50 50) rotate(-43) translate(-47 -50)"},
+  hammer: {contact:74,halfSpan:42,icon:"translate(50 50) scale(.82) rotate(-44) translate(-60 -50)"},
+  lance:  {contact:98,halfSpan:12,icon:"translate(53 47) scale(1.20) rotate(-45) translate(-51 -50)"},
+  hook:   {contact:93,halfSpan:27,icon:"translate(50 50) rotate(-40) translate(-54 -51)"},
+  disc:   {contact:50,halfSpan:46,icon:""},
+  aegis:  {contact:65,halfSpan:45,icon:"rotate(90 50 50)"},
 };
-function rotor(fill:string, d:string, n:number): Panel {
-  let sectors="";
-  for (let i=0; i<n; i++) {
-    const angle = i*Math.PI*2/n;
-    const c = Math.cos(angle), s = Math.sin(angle);
-    sectors += d.replace(/(-?\d+) (-?\d+)/g,(_,x,y)=> Math.round(50+c*x-s*y)+" "+Math.round(50+s*x+c*y));
-  }
-  return [fill,sectors];
-}
-
-const grip:Panel[] = [
-  [shell,"M3 46L8 43H56V57H8L3 54Z",3],
-  [steel,"M5 46H48V49H5Z"],
-  [silver,"M4 47L8 44H13V56H8L4 53Z"],
-  [trim,"M10 48H44L38 52H10Z"],
-  [INK,"M19 44H23L18 56H14ZM28 44H32L27 56H23Z"],
-];
-
-const models:Record<TailId,Model> = {
-  blade: {
-    contact:94, halfSpan:23, icon:"translate(50 50) rotate(-90) translate(-51 -50)",
-    panels:[
-      [shell,"M4 50L19 37H50L75 50L50 63H19Z",3],
-      [steel,"M9 50L24 40L18 50L24 60Z"],
-      [trim,"M13 50L28 40L90 8L72 36L46 50L72 64L90 92L28 60Z",4],
-      [light,"M24 47L90 8L72 25ZM24 53L90 92L72 75Z"],
-      [shell,"M32 42L68 32L61 42L94 50L61 58L68 68L32 58L18 50Z",3],
-      [steel,"M32 42L65 33L55 44L25 50Z"],
-      [silver,"M31 43L65 33L56 39L30 47ZM37 56L56 57L62 64Z"],
-      [shell,"M40 42L45 40L41 46L36 47ZM48 40L53 38L49 44L44 45Z"],
-      [trim,"M46 50L65 44L95 50L65 56Z"],
-      [light,"M55 50L68 47L91 50Z"],
-      ...joint(32,50,11),
-    ]
-  },
-  saber: {
-    contact:95, halfSpan:13, icon:"translate(50 50) scale(1.15) rotate(-37) translate(-53 -46)",
-    panels:[
-      ...grip,
-      [trim,"M26 53L40 36L74 34L97 25L88 42Q71 57 37 61Z",3],
-      ["#0a84bc","M38 42L73 37L91 31L75 44L33 54Z"],
-      [shell,"M34 42L69 38L57 43L46 43L38 53H34Z"],
-      [silver,"M40 39L66 37L59 39L39 42Z"],
-      [trim,"M47 46L50 44L47 50L44 51ZM53 45L56 43L53 49L50 50Z"],
-      [light,"M33 56Q79 48 96 26L87 42Q72 55 38 60Z"],
-      [shell,"M21 32L39 39L44 47L34 53L32 64L20 69L26 52L22 46Z",3],
-      [silver,"M23 34L40 41L35 45L25 42ZM28 54L33 55L24 66Z"],
-      ...joint(32,49,8),
-    ]
-  },
-  axe: {
-    contact:91, halfSpan:39, icon:"translate(50 50) rotate(-43) translate(-58 -46)",
-    panels:[
-      ...grip,
-      [trim,"M27 10L57 17L90 8Q107 45 79 65L64 49L61 34L41 27Z",4],
-      ["#cf4b28","M32 14L63 21L82 16Q93 35 79 53L67 40L61 29L44 26Z"],
-      [light,"M90 9Q105 43 79 64L75 58Q97 35 90 9Z"],
-      [shell,"M44 39L52 23L79 21L69 37L72 53L56 62H43L37 56Z",3],
-      [steel,"M41 47L54 25L70 24L61 35L52 36Z"],
-      [trim,"M42 57H64L56 76L30 87L43 69Z",3],
-      [light,"M61 60L56 74L31 86L51 70Z"],
-      [silver,"M43 45L54 25L69 24L65 29H55ZM68 38L61 57L71 52Z"],
-      [shell,"M71 23L82 20L79 25L70 27ZM71 30L80 28L76 32L69 34Z"],
-      [steel,"M46 60H56L45 72Z"],
-      ...joint(56,49,13),
-    ]
-  },
-  saw: {
-    contact:94, halfSpan:21, icon:"translate(50 50) scale(1.07) rotate(-43) translate(-50 -50)",
-    panels:[
-      ...grip,
-      [trim,"M20 34L78 32Q97 32 97 50Q97 68 78 68H20Z",3],
-      [INK,"M21 40L77 38Q91 38 91 50Q91 62 77 62H21Z"],
-      [steel,"M28 42H78Q86 42 86 50Q86 58 78 58H27Z"],
-      [light,"M33 43H74L63 46H31Z"],
-      [shell,"M11 35L24 27L43 32L36 62L27 72L10 66L16 52Z",3],
-      [trim,"M12 36L25 30L40 34L37 41L23 39L17 47ZM14 64L18 57H32L27 67Z"],
-      [INK,"M39 48H77L70 54H39Z"],
-      [trim,"M43 49H66L59 52H43Z"],
-      [silver,"M42 56H49L46 60H39ZM51 56H58L55 60H48ZM60 56H67L64 60H57Z"],
-      [steel,"M13 39L22 38L17 49L14 46ZM35 40L40 36L35 58L30 61Z"],
-      ...joint(27,50,10), ...joint(78,50,8),
-    ]
-  },
-  hammer: {
-    contact:74, halfSpan:42, icon:"translate(50 50) rotate(-45) translate(-62 -50)",
-    panels:[
-      ...grip,
-      [shell,"M49 8H89V92H49L41 80L50 65L41 56V44L50 35L41 20Z",4],
-      [steel,"M48 21L88 13V37H60ZM48 79L88 87V63H60Z"],
-      [trim,"M37 7H93V22H42L37 17ZM37 93H93V78H42L37 83Z",3],
-      [light,"M40 9H91L83 15H40ZM40 91H91L83 85H40Z"],
-      [silver,"M54 27L65 26L62 38ZM54 73L65 74L62 62Z"],
-      [shell,"M68 24H81L87 30V35H76ZM68 76H81L87 70V65H76Z"],
-      [silver,"M79 26H83L85 31H81ZM79 74H83L85 69H81Z"],
-      [shell,"M51 49L59 35H83L94 49L83 65H59Z",3],
-      [steel,"M54 49L60 38H65L59 49L62 59ZM81 61L89 49L79 55Z"],
-      [trim,"M60 51L72 32H83L74 45H84L65 68L70 51Z"],
-      [light,"M65 48L73 35H78Z"],
-    ]
-  },
-  lance: {
-    contact:98, halfSpan:12, icon:"translate(50 50) scale(1.21) rotate(-45) translate(-51 -50)",
-    panels:[
-      ...grip,
-      [trim,"M33 27L48 37L61 33L98 50L61 67L48 63L33 73L39 50Z",3],
-      [shell,"M24 50L45 39L92 50L45 61Z",2],
-      ["#108fc7","M53 37L61 38L95 50L61 62L53 63L67 50Z"],
-      [trim,"M32 50L58 44L97 50L58 56Z"],
-      [light,"M44 49L62 47L96 50L60 51ZM36 32L48 39L39 40ZM36 68L48 61L39 60Z"],
-      [steel,"M29 43L43 39L52 50L43 61L29 57L35 50Z",2],
-      [silver,"M31 44L42 41L49 49L41 45L34 47Z"],
-      ...joint(41,50,7),
-    ]
-  },
-  hook: {
-    contact:93, halfSpan:27, icon:"translate(50 50) rotate(-49) translate(-54 -53)",
-    panels:[
-      ...grip,
-      [trim,"M24 42L56 35L72 16L65 36Q100 40 93 68Q87 91 58 82L41 91L36 65L64 70L53 74Q76 81 78 62L71 53L27 59Z",4],
-      ["#c52a68","M41 49L66 42Q98 44 87 70Q83 79 75 81Q96 51 41 49Z"],
-      [light,"M44 40L56 36L70 18L61 39ZM43 58L72 52L80 62Q79 46 43 58ZM41 87L37 67L54 69L44 71Z"],
-      [shell,"M19 43L41 36L49 48L40 64L19 58Z",3],
-      [silver,"M21 44L40 38L44 43H32L22 50ZM27 58L39 61L45 50Z"],
-      [shell,"M51 43L55 40L52 50H48ZM57 42L61 40L58 50H54Z"],
-      ...joint(34,50,10),
-    ]
-  },
-  disc: {
-    contact:50, halfSpan:46, icon:"",
-    panels:[
-      [INK,"M8 50A42 42 0 1 1 92 50A42 42 0 1 1 8 50Z"],
-      rotor(trim,"M-7 -14Q-19 -25 -13 -44Q22 -55 42 -21L20 -25L13 -9Z",3),
-      rotor(light,"M-11 -43Q19 -53 42 -21L26 -25Q11 -41 -11 -43Z",3),
-      rotor("#d35216","M-10 -41L-2 -21L17 -14L20 -25Z",3),
-      rotor(steel,"M-18 -32L-24 -25L-15 -11L-9 -15Z",3),
-      rotor(silver,"M-18 -32L-24 -25L-20 -21L-16 -28Z",3),
-      rotor(shell,"M-8 -35L5 -27L4 -24L-7 -31ZM-6 -28L4 -22L2 -19L-5 -23Z",3),
-      ...joint(50,50,19),
-      [INK,"M42 50L55 42V58Z"],
-    ]
-  },
-  aegis: {
-    contact:65, halfSpan:45, icon:"rotate(90 50 50)",
-    panels:[
-      [trim,"M5 50L19 6L64 12L79 25L96 50L79 75L64 88L19 94Z",4],
-      ["#149879","M10 50L21 12L68 19L90 50L68 81L21 88Z"],
-      [shell,"M16 50L30 20L59 25L80 50L59 75L30 80Z",3],
-      [light,"M5 50L19 6L24 12L12 50L24 87L19 94ZM22 9L65 13L90 44L59 17Z"],
-      [steel,"M21 50L33 25L54 28L45 33L27 50Z"],
-      [silver,"M21 50L33 25L38 27L24 53ZM27 60L41 73L33 74Z"],
-      [steel,"M57 29L75 50L57 71L60 62L69 50L60 38Z"],
-      [shell,"M21 14L38 16L32 19H23ZM21 86L38 84L32 81H23Z"],
-      [trim,"M30 50L48 31L72 50L48 69Z"],
-      ["#098470","M30 50H72L48 69Z"],
-      [light,"M32 50L48 32L52 46L69 50L50 53L48 68L42 52Z"],
-    ]
-  },
-};
-
-// 锯链按四个相位缓存。移动的是外齿，轴心和电机不随链条漂移。
-function teeth(phase:number):Panel {
-  let d="";
-  for (let i=0; i<6; i++) {
-    const x=30+i*9+phase*2;
-    d+=`M${x} 34l7 -9l2 10ZM${113-x} 66l-7 9l-2 -10Z`;
-  }
-  return [trim,d,2];
-}
-
-const chain = Array.from({length:4}, (_,phase) => ({
-  ...models.saw, panels:[teeth(phase), ...models.saw.panels]
-}));
-export function tailModel(id:TailId, phase=0): Model {
-  return id==="saw" ? chain[phase] : models[id];
-}
-export function tailPaint(id:TailId, paint:string):string {
-  return paint === trim ? "#" + TAILS[id].color.toString(16).padStart(6,"0") : paint;
-}
+export function tailModel(id:TailId) { return models[id]; }
 
 const textures = new Map<string,HTMLCanvasElement>();
 export function tailCanvas(id:TailId, phase=0):HTMLCanvasElement {
-  const key=id+phase;
-  let image=textures.get(key);
-  if (!image) {
-    const [cv, ctx]=canvas(200,200);
-    ctx.scale(2,2);
-    ctx.strokeStyle=INK;
-    for (const [paint,d,width] of tailModel(id,phase).panels) {
-      const p=new Path2D(d);
-      ctx.fillStyle=tailPaint(id,paint);
-      ctx.fill(p);
-      if (width) { ctx.lineWidth=width; ctx.stroke(p); }
-    }
-    image=cv;
-    textures.set(key,cv);
+  // 链锯仅外齿有四帧动画。所有材质与磨痕只在首次使用时烘焙。
+  const frame = id === "saw" ? phase % 4 : 0;
+  const key = id + frame;
+  const cached = textures.get(key);
+  if (cached) return cached;
+  const [cv,c] = canvas(200,200);
+  c.scale(2,2);
+  forge(c, id, frame);
+  c.globalCompositeOperation="source-atop";
+  c.drawImage(brushing(),0,0,100,100);
+  textures.set(key,cv);
+  return cv;
+}
+
+// 共享一层确定的拉丝与刀痕。只取贴图已有的透明度，链锯切帧时不会跳噪点。
+let grain: HTMLCanvasElement | undefined;
+function brushing() {
+  if (grain) return grain;
+  const [cv,c]=canvas(200,200);
+  let seed=295;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const pixels=c.createImageData(200,200);
+  for (let i=0;i<pixels.data.length;i+=4) {
+    const light=random()>.56;
+    pixels.data.fill(light?255:0,i,i+3);
+    pixels.data[i+3]=random()*(light?22:33);
   }
-  return image;
+  c.putImageData(pixels,0,0);
+  for (let i=0;i<310;i++) {
+    const x=200*random(),y=200*random(),d=1+random()*5;
+    c.strokeStyle=i%4?"#0b142339":"#ffffff62";
+    c.lineWidth=.55+random();
+    c.beginPath();
+    c.moveTo(x,y);
+    c.lineTo(x+d,y-1.5*d);
+    c.stroke();
+  }
+  return grain=cv;
+}
+
+type Paint = string | CanvasGradient;
+function forge(c:CanvasRenderingContext2D, id:TailId, frame:number) {
+  const ink="#090f18", deep="#1d2430", rim="#f1faff";
+  const tint="#"+TAILS[id].color.toString(16).padStart(6,"0");
+  function ramp(x:number,y:number,u:number,v:number,...colors:string[]) {
+    const g=c.createLinearGradient(x,y,u,v);
+    colors.forEach((s,i)=>g.addColorStop(i/(colors.length-1),s));
+    return g;
+  }
+  // 同一组冷钢、钛刃、铣槽。亮面跨越相邻装甲，暗缝和高光在小图上保留剪影。
+  const body=ramp(20,12,80,81,"#111722","#627280","#323c48","#161f29","#485366","#131b28");
+  const plate=ramp(19,27,93,67,"#414957","#d3e1ef","#798493","#414b59","#cbd8df","#656a73");
+  const edge=ramp(39,66,86,30,"#8599ac","#ffffff","#92abbc","#effaff","#6e8199","#fff");
+  const power=ramp(18,22,83,76,tint,tint,tint,"#ffffff",tint,tint,tint,tint,tint,tint);
+  function part(path:string|Path2D, fill:Paint, outline=0) {
+    const p=typeof path==="string"?new Path2D(path):path;
+    if (outline) {
+      c.strokeStyle=ink;
+      c.lineWidth=outline*2;
+      c.stroke(p);
+    }
+    c.fillStyle=fill;
+    c.fill(p);
+  }
+  function glow(path:string|Path2D, outline=0) {
+    c.save();
+    c.shadowColor=tint;
+    c.shadowBlur=8;
+    part(path,power,outline);
+    c.restore();
+  }
+  function pair(draw:()=>void) {
+    draw();
+    c.save();
+    c.translate(0,100);
+    c.scale(1,-1);
+    draw();
+    c.restore();
+  }
+  function circle(x:number,y:number,r:number) {
+    const p=new Path2D();
+    p.arc(x,y,r,0,Math.PI*2);
+    return p;
+  }
+  function rivet(x:number,y:number,r=1.5) {
+    part(circle(x,y,r),plate,.65);
+    part(circle(x,y,r*.56),deep);
+  }
+  function bearing(x:number,y:number,r:number) {
+    const ring=ramp(x-r,y-r,x+r,y+r,ink,rim,"#778495",deep,"#8492a1");
+    part(circle(x,y,r),ring,2);
+    part(circle(x,y,r*.91),body,.5);
+    part(circle(x,y,r*.79),deep,.8);
+    part(circle(x,y,r*.61),ring);
+    for(let i=0; i<4; i++) {
+      const a=Math.PI*(.25+i/2);
+      part(circle(x+.82*r*Math.cos(a),y+.82*r*Math.sin(a),.095*r),ink);
+    }
+    glow(circle(x,y,r*.43),.9);
+    part(circle(x-r*.08,y-r*.11,r*.21),"white");
+  }
+  function vents(x:number,y:number,count:number) {
+    c.save();
+    c.translate(x,y);
+    for(let i=0;i<count;i++) {
+      part("M0 0H2L1 4H-1Z",ink);
+      part("M2 0L1 4H1.8Z","#cad6e0");
+      c.translate(3.5,0);
+    }
+    c.restore();
+  }
+  function socket(end:number) {
+    const shaft=ramp(0,43,0,57,deep,"#92a1ab",rim,"#71808f","#323b49",ink,"#5d7081");
+    part(`M5 44H${end}V56H5L2 54V46Z`,shaft,2);
+    part("M8 42H17L20 45V55L17 58H8L6 56V44Z",body,1.5);
+    part("M8 43H16L18 46H7ZM7 54H18L16 57H8Z",plate);
+    glow("M10 43H13V57H10Z",1);
+  }
+
+  switch(id) {
+    case "blade":
+      socket(42);
+      // 两瓣弯月，暗部留空，让双刃在尾焰上仍可分辨。
+      pair(()=>{
+        part("M21 42L30 29L48 23Q72 17 96 39Q65 29 51 45L36 48Z",body,2);
+        part("M25 38Q62 3 96 39Q67 19 43 36L30 45Z",edge);
+        part("M37 40Q63 17 96 39Q66 27 49 43Z",plate);
+        glow("M44 41Q64 22 94 38Q66 29 51 43Z");
+        part("M11 35L31 31L47 38L36 48L25 47Z",body,1.7);
+        part("M11 35L30 32L45 38L29 36L24 41Z",plate);
+        part("M20 37L29 36L37 39L29 40Z",rim);
+        part("M47 32L55 29L49 35L44 36Z",deep);
+        part("M52 42Q67 30 88 37Q65 32 52 44Z",rim);
+        rivet(30,39,1.3);
+      });
+      part("M17 50L30 42L55 50L30 58Z",plate,1.4);
+      bearing(31,50,8.2);
+      break;
+
+    case "saber":
+      socket(38);
+      part("M23 45C55 44 77 42 97 27Q87 56 28 59Z",body,1.9);
+      part("M26 45Q78 43 97 27Q83 49 25 54Z",plate);
+      part("M32 55Q81 48 97 27Q87 54 28 59Z",edge);
+      glow("M32 51Q81 47 96 29Q83 50 30 56Z",.7);
+      part("M30 46L62 42L53 46L30 50Z",deep);
+      part("M15 39L26 39L38 49L27 61L25 71L19 61L21 50Z",body,1.8);
+      part("M15 39L26 39L37 49L24 44L20 49ZM20 60L29 55L25 70Z",plate);
+      part("M24 42L32 35L45 37L34 44L30 48Z",plate,1.4);
+      glow("M29 42L34 38L43 37L32 43Z");
+      part("M40 55Q83 47 97 27Q85 48 40 57Z",rim);
+      part("M34 48L50 46L45 49L32 51Z",plate);
+      vents(35,45,4);
+      rivet(24,62);
+      bearing(25,51,7.5);
+      break;
+
+    case "axe":
+      socket(69);
+      part("M36 42L53 31L44 18L31 14Q95 7 94 84L72 67L66 52L50 61Z",body,2);
+      part("M31 14Q95 7 94 84L84 67Q84 27 31 14Z",edge);
+      part("M47 19Q84 26 85 69L70 55L62 31Z",plate);
+      glow("M48 18Q85 26 89 72L81 61Q76 31 48 18Z",1);
+      part("M47 34L43 22L61 30L67 47L57 47Z",plate,1.4);
+      part("M46 25L52 33L61 34L56 29ZM59 36L63 44L59 42L55 36Z",deep);
+      part("M30 43L51 35L70 48L53 61L30 56Z",body,1.7);
+      part("M30 43L51 35L43 43L32 47ZM30 56L43 56L53 61Z",plate);
+      part("M39 57L59 55L49 70L26 81L34 70Z",body,2);
+      part("M48 64L59 56L49 70L26 81Z",edge);
+      glow("M36 72L41 61L46 60L44 66Z");
+      bearing(51,49,10.3);
+      rivet(35,49);
+      part("M35 14Q91 8 94 84Q88 12 35 14Z",rim);
+      part("M43 71L49 64L48 68Z",deep);
+      rivet(70,47);
+      rivet(66,39,1.3);
+      rivet(47,64,1.1);
+      break;
+
+    case "saw":
+      socket(39);
+      // 锯齿沿履带往上、下两侧相反方向运行，链轮不随相位移动。
+      for (let i=0;i<2;i++) {
+        c.save();
+        if (i) { c.translate(111,100); c.rotate(Math.PI); }
+        for(let n=0;n<6;n++) {
+          c.save();
+          c.translate(25+n*9+frame*2.25,0);
+          part("M0 37L9 26L8 33L11 37Z",edge,1.25);
+          c.restore();
+        }
+        c.restore();
+      }
+      part("M22 36H80A14 14 0 0 1 80 64H22Z",plate,2.4);
+      part("M26 39H80A11 11 0 0 1 80 61H26Z",body,1);
+      glow("M30 45H81L86 50L81 55H30Z",2);
+      part("M38 48L68 49V51L38 52Z",deep);
+      for(let x=47;x<=70;x+=6) pair(()=>rivet(x,39,1.1));
+      part("M44 43H73L68 45H43ZM44 57H73L68 55H43Z",plate);
+      bearing(80,50,8);
+      pair(()=>{
+        part("M8 41L16 30H33L43 40L38 51H17Z",body,1.8);
+        part("M8 41L16 30H33L29 35H19L15 43Z",plate);
+        glow("M14 39L18 34H27L23 38Z");
+        rivet(34,37);
+      });
+      bearing(28,50,10);
+      break;
+
+    case "hammer":
+      socket(66);
+      pair(()=>{
+        part("M46 45V15H79V45Z",body,2);
+        part("M49 34V18H54V34ZM70 34V18H75V34Z",edge,1);
+        glow("M60 35V21H65V35Z",1.4);
+        part("M30 14L36 8H89L95 14V26L86 32H39L30 24Z",body,2);
+        part("M31 14L36 8H89L94 14L84 12H41Z",edge);
+        part("M33 16L42 10L46 26L40 31L31 24ZM79 10H89L94 14V26L87 30L81 26Z",plate,1);
+        part("M47 13H78L75 26H51Z",deep,1.3);
+        glow("M50 16H75L73 22H52Z");
+        part("M60 14H64V24H60Z",deep);
+        part("M31 14L36 8H89L94 14L89 10H37Z",rim);
+        vents(56,26,4);
+        rivet(38,21);
+        rivet(88,21);
+      });
+      part("M28 43L43 34H80L89 44V56L80 66H43L28 57Z",body,2);
+      pair(()=>{
+        part("M28 43L43 34H79L70 39L47 40L31 48Z",plate);
+        glow("M71 42H79L84 47H75Z");
+      });
+      bearing(58,50,14);
+      rivet(40,50,2);
+      vents(74,48,3);
+      break;
+
+    case "lance":
+      socket(49);
+      pair(()=>{
+        part("M17 29L50 34L98 50H26L33 44Z",body,1.5);
+        part("M17 29L50 34L98 50L46 38L34 40Z",edge);
+        part("M37 38L50 38L93 49L44 44Z",plate,1);
+        glow("M31 45L48 43L94 50H37Z");
+        part("M11 44L20 38L37 44L43 50H17Z",body,1.5);
+        part("M11 44L20 38L37 44L22 42L15 46Z",plate);
+      });
+      pair(()=>{
+        part("M40 33L98 50L62 41Z",rim);
+        part("M27 31L40 34L36 36Z",deep);
+        part("M29 41L47 36L40 44L32 46Z",body,1);
+        rivet(36,41,1.4);
+        rivet(21,42,1);
+      });
+      part("M12 50L23 43L49 50L23 57Z",plate,1.6);
+      glow("M16 50L24 46L39 50L24 54Z",1.2);
+      break;
+
+    case "hook":
+      socket(63);
+      part("M20 44L58 38L68 31L63 20L80 26Q104 49 85 72Q65 93 36 77L28 83L33 60L56 71L47 74Q79 81 80 54L64 50L52 56L21 56Z",body,2);
+      part("M63 20L80 26Q104 49 85 72Q73 85 51 82Q112 74 75 32Z",edge);
+      part("M19 43L55 39L68 32L75 43L63 50H20Z",plate,1.4);
+      part("M28 83L33 60L56 71L36 68Z",edge);
+      glow("M33 62Q70 92 82 56L88 51Q85 87 44 77L41 70Z",.8);
+      glow("M26 48L55 44L62 41L56 49L26 53Z",1.3);
+      part("M14 41L22 39L31 46L26 60L14 57Z",body,1.6);
+      part("M14 41L22 39L31 46L21 44L14 46Z",plate);
+      part("M65 21Q105 46 78 77Q110 47 65 21Z",rim);
+      part("M31 43L51 40L46 51L32 54Z",body,1.2);
+      vents(33,44,4);
+      rivet(83,60);
+      rivet(73,74);
+      bearing(74,43,10);
+      rivet(21,49,2);
+      break;
+
+    case "disc":
+      c.save();
+      for (let i=0;i<4;i++) {
+        part("M35 50L24 38L41 25L60 44Z",body,1.8);
+        part("M28 26L43 23L37 14Q69 -7 91 27Q67 13 56 37L46 42Z",plate,1.9);
+        part("M37 14Q69 -7 91 27Q69 7 42 21Z",edge);
+        glow("M44 22Q66 7 89 26Q66 16 53 33Z",.8);
+        part("M37 30L42 22L51 31L59 47L43 42Z",body,1.4);
+        part("M37 30L42 22L46 27L40 34Z",plate);
+        part("M37 14Q69 -7 91 27Q68 -4 39 17Z",rim);
+        part("M28 27L42 19L40 26L33 32Z",plate,1.3);
+        rivet(44,31);
+        rivet(35,26,1);
+        c.translate(100,0);
+        c.rotate(Math.PI/2);
+      }
+      c.restore();
+      bearing(50,50,15);
+      break;
+
+    case "aegis":
+      part("M12 21L39 5L77 15L91 50L77 85L39 95L12 79Z",body,2.3);
+      pair(()=>{
+        part("M12 21L39 5L77 15L91 50H83L72 22L40 12L12 30Z",edge);
+        glow("M15 26L40 12L72 22L83 50H77L68 27L41 18L17 33Z",1);
+        part("M20 38L40 22L64 30L75 50H36Z",plate,1.8);
+        part("M23 38L41 27L49 33L40 33L31 42Z",body,1);
+        part("M28 41L50 32L69 44V50H21Z",body,1.5);
+        part("M13 23L22 18L31 29L23 39L12 37Z",plate,1.5);
+        part("M39 5L77 15L91 50L75 17L41 8Z",rim);
+        part("M37 11L49 15L47 28L38 29L31 22Z",body,1.4);
+        vents(37,18,3);
+        rivet(21,28,2);
+        rivet(64,22);
+      });
+      part("M20 50L44 31L67 37L83 50L67 63L44 69Z",plate,2);
+      part("M21 50L45 36L69 42L81 50L69 58L45 64Z",deep);
+      glow("M32 50L49 38L73 50L49 62Z");
+      part("M32 50L49 38L49 50ZM49 50L73 50L49 62Z",tint);
+      rivet(68,42);
+      rivet(68,58);
+      part("M42 50L49 44L62 50L49 56Z",rim);
+      break;
+  }
 }

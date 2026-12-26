@@ -59,8 +59,8 @@ describe("机甲芯片背包", () => {
     for (const id of CHIP_IDS) {
       expect(new Set(([0,1,2,3] as const).map(grade => chipEffect(id, grade))).size).toBe(4);
     }
-    expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(true,v))).toEqual([3,3,2,1,0]);
-    expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(false,v))).toEqual([3,2,1,0,0]);
+    expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(true,v,15))).toEqual([3,3,2,1,0]);
+    expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(false,v,15))).toEqual([3,2,1,0,0]);
   });
   it("优先匹配在用武器，地上未拾取的也不重复，全图鉴后已装配芯片也能升品", () => {
     const r = kit();

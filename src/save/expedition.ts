@@ -21,7 +21,7 @@ import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
 export const ENDLESS_KEY = "neonSnakeEndless_v1";
-const CHECKPOINT_VERSION = 5;
+const CHECKPOINT_VERSION = 6;
 export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "补给站", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
 export interface Checkpoint {
@@ -130,6 +130,8 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
         grade: undefined, copies: undefined, twin: false, bladePose: undefined,
         radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });
     }
+    // 已出发的旧远征保留原有核心和长度贡献，新远征使用新数值。
+    if (data.version < 6) r.segs[0].legacyGrowth=true;
     r.segs = normalizeBody(r.segs);
     // 纳米装甲按每层购买时的耐久取整。只收回超出合法上限的旧武器耐久，不补血或重启离线武器。
     const nano = ENDLESS_SHOP.nano;

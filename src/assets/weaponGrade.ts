@@ -40,7 +40,8 @@ export function plateWeapon(id:WeaponId,tier:Plating,image:CanvasImageSource) {
   ctx.scale(2,2);
   ctx.imageSmoothingQuality="high";
   ctx.drawImage(image,-48,-48,96,96);
-  anodize(ctx,tier);
+  // 回旋刃的银色刃口是运动中的识别点，品质色留在轴爪、翼尖与副刃上。
+  if (id !== "blade") anodize(ctx,tier);
   const {shade,mid,rim,strip}=alloys[tier];
   const glow=RARITY[tier].color;
   const epic=tier>=2,royal=tier===3;
@@ -107,14 +108,19 @@ export function plateWeapon(id:WeaponId,tier:Plating,image:CanvasImageSource) {
 
   switch(id) {
     case "blade":
-      spin(4,Math.PI*.25,()=>{
-        panel([10,-5,21,-9,33,-6,24,2,12,6]);
+      spin(4,0,()=>{
+        panel([-7,-11,-9,-24,-4,-28,1,-23,4,-15]);
+        lamp([-4,-23,-2,-16],3.6);
         if(epic) {
-          panel([22,0,34,-4,royal?52:43,8,30,6,19,14]);
-          lamp([25,3,33,1,royal?47:39,6],3.8);
+          panel([-11,-22,-19,-24,-31,-19,-23,-15,-15,-13]);
+          line([-29,-19,-21,-21,-15,-19],rim,2.4);
+        }
+        if(royal) {
+          panel([1,-28,11,-37,22,-38,14,-34,8,-23]);
+          lamp([6,-28,10,-33,16,-36],3.6);
         }
       });
-      crown(0,0,9);break;
+      break;
     case "mine":
       spin(4,Math.PI*.25,()=>{
         const x=royal?54:epic?48:41;

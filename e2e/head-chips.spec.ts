@@ -10,16 +10,20 @@ declare global {
 test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载按顺序生效", async ({page}) => {
   await page.goto("/");
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
-  await page.evaluate(() => {
+  const initial = await page.evaluate(() => {
     const g = window.__NS.game;
     g.app.ticker.stop();
     g.startRun();
+    const head = g.run!.segs[0];
+    const base = [head.hp, head.maxHp, head.shield, head.shieldMax];
     g.run!.chips.push("heavy_shield", "last_stand", "auto_nanobot", "quick_reboot", "explode_normal");
     g.startWave();
     g.renderHud();
+    return base;
   });
+  expect(initial).toEqual([48, 48, 45, 45]);
   await expect(page.locator(".head-shield")).toBeVisible();
-  await expect(page.locator(".head-shield")).toHaveText("盾120/120");
+  await expect(page.locator(".head-shield")).toHaveText("盾75/75");
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const R = g.run!;
@@ -35,7 +39,7 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
       g.hurtSeg(h, damage);
       return { shield: h.shield, loss: h.maxHp - h.hp, energy: R.energy, enemy: enemy.hp };
     };
-    const blocked = hit(110);
+    const blocked = hit(65);
     const hurt = hit(35);
     g.renderHud();
     R.nanobotT = 0.01;
@@ -44,7 +48,7 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
     hit(9999);
     return { blocked, hurt, repaired, hp: h.hp, saved: h.lastStandUsed, grace: h.invuln, overload: h.overloadT };
   });
-  await expect(page.locator(".head-shield")).toHaveText("盾0/120");
+  await expect(page.locator(".head-shield")).toHaveText("盾0/75");
   expect(result.blocked).toEqual({ shield: 10, loss: 0, energy: 60, enemy: 1000 });
   expect(result.hurt).toMatchObject({ shield: 0, loss: 25, energy: 75 });
   expect(result.hurt.enemy).toBeLessThan(1000);

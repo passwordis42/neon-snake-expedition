@@ -17,16 +17,16 @@ describe("蛇节与蛇头生命", () => {
   it("脱落、增节和三合一不改变血量比例，也不会冲销独立生命加成", () => {
     const head = { hp: 45, maxHp: 90, hpLag: 90 };
     syncBodyHp(head, 4);
-    expect(head).toMatchObject({ hp: 55, maxHp: 110, hpLag: 110 });
+    expect(head).toMatchObject({ hp: 50, maxHp: 100, hpLag: 100 });
     for (let i = 0; i < 100; i++) {
       syncBodyHp(head, 2);
-      expect(head.hp).toBe(50);
+      expect(head.hp).toBe(47.5);
       syncBodyHp(head, 4);
     }
     head.maxHp += 20;
     head.hp += 10;
     syncBodyHp(head, 3);
-    expect(head).toMatchObject({ hp: 62.5, maxHp: 125 });
+    expect(head).toMatchObject({ hp: 59, maxHp: 118 });
     head.hp = 0;
     syncBodyHp(head, 4);
     expect(head.hp).toBe(0);
@@ -40,6 +40,6 @@ describe("蛇节与蛇头生命", () => {
     expect(body).toHaveLength(3);
     expect(body[1]).toMatchObject({ weaponLv: 1, twin: false, superTrait: "storm_burst" });
     expect(body[1].mods).toBeUndefined();
-    expect(normalizeBody(body)[0].maxHp).toBe(100);
+    expect(normalizeBody(body)[0].maxHp).toBe(95);
   });
 });

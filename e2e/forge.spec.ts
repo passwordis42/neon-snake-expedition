@@ -30,7 +30,7 @@ test("混池抽卡、重抽可全是武器、变种连升至十级和合体重�
     r.pendingLv = 2;
     r.segs.find(s => s.weaponId)!.weaponLv = 8;
     // 每张依次指定词条和稀有度。首轮抽到幸运、专属、全体伤害，免费重抽取剩余池的第一项。
-    const rolls = [0.68, 0, 0.34, 0, 0.37, 0];
+    const rolls = [0.46, 0, 0.29, 0, 0.29, 0];
     g.runRng = () => rolls.shift() ?? 0;
     g.openLevelUp();
   });
@@ -49,7 +49,7 @@ test("混池抽卡、重抽可全是武器、变种连升至十级和合体重�
   await page.evaluate(() => {
     const g = window.__NS.game;
     // 付费重抽与下一次升级分别给出史诗、传奇变种。
-    const rolls = [0.36, 0.9, 0, 0, 0, 0, 0.36, 0.99];
+    const rolls = [0.32, 0.97, 0, 0, 0, 0, 0.32, 0.995];
     g.runRng = () => rolls.shift() ?? 0;
   });
   await press(reroll);
@@ -170,7 +170,7 @@ test("开战不选卡，首波清场才免费强化，读档保留三选一且�
   });
   expect(paused).toEqual(["waveReward", "ui", false]);
   const cards = page.locator(".wave-reward .lv-card");
-  await expect(page.locator(".wave-reward")).toContainText("40%");
+  await expect(page.locator(".wave-reward")).toContainText("史诗及以上 10%");
   await expect(cards).toHaveCount(3);
   const options = await cards.allInnerTexts();
   await page.reload();

@@ -1,3 +1,4 @@
+import { drawOrbitBlade } from "./orbitBlade";
 import { Texture } from "pixi.js";
 import { GRADE_PADDING, plateWeapon } from "./weaponGrade";
 import type { Tier } from "../gameplay/weaponMods";
@@ -270,7 +271,7 @@ export class LayeredSpriteRegistry {
       return;
     }
     const image = url ? (await tryLoad(url)) || (await tryLoad(url)) : null;
-    const art = image || spec.draw();
+    const art = image && spec.key === "turrets/blade" ? drawOrbitBlade(image) : image || spec.draw();
     const tex = Texture.from(art);
     for (const key of [spec.key, ...(ALIAS_OF.get(spec.key) || [])]) {
       this.textures.set(key, tex);

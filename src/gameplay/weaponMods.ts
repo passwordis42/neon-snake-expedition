@@ -1,3 +1,5 @@
+import { cardOdds } from "./rewardOdds";
+export { cardOdds } from "./rewardOdds";
 import { isAirborne, MAX_WEAPON_LEVEL, weaponLevel, WEAPONS, type WeaponId } from "../config/weapons";
 import { flightEstimate } from "../config/flight";
 import { BOMBER } from "../config/bomber";
@@ -128,13 +130,6 @@ export function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard
   return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };
 }
 
-/** 幸运每级把普通卡的 2 个百分点让给史诗和传奇。 */
-export function cardOdds(luck = 0, waveReward = false, runLuck = 0) {
-  const [common, fine, epic, legendary] = waveReward ? [20, 40, 31, 9] : DRAFT.rarity;
-  const bonus = Math.min(5, Math.max(0, luck)) + Math.min(5, Math.max(0, runLuck));
-  return [common - 2 * bonus, fine, epic + 1.5 * bonus, legendary + 0.5 * bonus];
-}
-
 export function tierOf(r: number, odds: number[]): Tier {
   let point = r * 100;
   for (const tier of [0, 1, 2] as const) {
@@ -144,7 +139,7 @@ export function tierOf(r: number, odds: number[]): Tier {
   return 3;
 }
 
-type DraftInput = { n: number; segs: readonly DraftSeg[]; luck?: number; runLuck?: number; waveReward?: boolean; rng?: () => number };
+type DraftInput = { firstTier?:Tier; wave?:number; n: number; segs: readonly DraftSeg[]; luck?: number; runLuck?: number; waveReward?: boolean; rng?: () => number };
 
 export function statsFor(id: WeaponId): Upgrade[] {
   const stats: Upgrade[] = ["damage", "rate"];
@@ -187,8 +182,8 @@ export function canLevelGun(s: DraftSeg) {
 }
 
 /** 仅供武器箱等限定武器的奖励使用。每轮先给不同武器各抽一张，剩余空位再轮换。同一把枪只会出现互异的升级方向。 */
-export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.random }: DraftInput): LevelDraftCard[] {
-  const odds = cardOdds(luck, waveReward, runLuck);
+export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, wave, firstTier, rng = Math.random }: DraftInput): LevelDraftCard[] {
+  const odds = cardOdds(luck, waveReward, runLuck, wave);
   const guns = segs.filter(canLevelGun);
   const cards: LevelDraftCard[] = [];
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
@@ -201,7 +196,7 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
     if (!round.length) round = options.slice();
     const slot = take(round);
     const { s, stats } = slot;
-    const tier = tierOf(rng(), odds);
+    const tier = cards.length === 0 && firstTier !== undefined ? firstTier : tierOf(rng(), odds);
     const mayMutate = tier >= 2 && !slot.variantTaken && !!variants[s.weaponId!] && (s.mods?.variant || 0) < tier + 1;
     const stat = mayMutate && rng() < DRAFT.variantChance ? "variant"
       : !slot.specialTaken && rng() < 0.4 ? "special" : stats.length ? take(stats) : "focus";

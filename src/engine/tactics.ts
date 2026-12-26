@@ -151,7 +151,8 @@ export class Tactics {
 
   private chase(g: Game, e: Enemy, dt: number): Guide {
     const n = this.nav(e);
-    const flank = !this.boss && FLANKERS.has(e.type) && e.id % HUNT.flankMod === 1;
+    // 清场时包抄点可能隔着墙，改走追击路线。失去视野时仍分守洞口。
+    const flank = (g.phase !== "cleanup" || this.lost) && !this.boss && FLANKERS.has(e.type) && e.id % HUNT.flankMod === 1;
     const m = this.mark!;
     let tx = m.x;
     let ty = m.y;
