@@ -101,7 +101,8 @@ function advance(g:Game,base:Seg,f:Flight,dt:number):boolean {
       f.vx=f.vy=0;
     }
   }
-  if(f.returning) return move(f,base,Math.max(BOMBER.returnSpeed,f.speed*1.55)*dt);
+  const step=f.speed*dt;
+  if(f.returning) return move(f,base,step);
 
   // 用实际位移预判下落期间的移动。急转、冲刺或击退时仍覆盖投放点。
   const e=f.target;
@@ -109,7 +110,7 @@ function advance(g:Game,base:Seg,f:Flight,dt:number):boolean {
   f.vx+=((e.x-f.lastX)/dt-f.vx)*blend;
   f.vy+=((e.y-f.lastY)/dt-f.vy)*blend;
   f.lastX=e.x; f.lastY=e.y;
-  if(move(f,e,f.speed*dt) && f.delay<=0) {
+  if(move(f,e,step) && f.delay<=0) {
     const lead=Math.min(BOMBER.dive,f.radius*.7/Math.max(1,Math.hypot(f.vx,f.vy)));
     g.zones.push({kind:"harrier",color:WEAPONS.harrier.color,
       x:e.x+lead*f.vx,y:e.y+lead*f.vy,r:f.radius,blast:f.damage,t:BOMBER.dive,dps:0,
@@ -158,7 +159,7 @@ export function drawBomber(g:Game,base:Seg,air:Seg) {
   const c=Math.cos(f.angle),s=Math.sin(f.angle);
   for(const side of [-1,1]) {
     const x=air.x-23*c-8*side*s,y=air.y-23*s+8*side*c;
-    g.fxs.draw("streak","under",x,y,f.angle,f.returning?53:36,8,f.returning?0x52ffe9:0xffbc4a,.84,1);
+    g.fxs.draw("streak","under",x,y,f.angle,36,8,f.returning?0x52ffe9:0xffbc4a,.84,1);
     g.fxs.draw("streak","over",x,y,f.angle,18,3,0xfff9cc,.82,1);
   }
 }
