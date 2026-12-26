@@ -15,6 +15,7 @@ export const THREAT = {
   bossDmg: 1.3,
   apples: { start: 3, cap: 4, rate: 0.095 },
   crateGap: [20, 28] as [number, number],
+  timedCrateChance: 0.5,
   /** 击败首领后只修一部分，剩余损伤带进下一章 */
   bossRepair: 0.3,
 } as const;
@@ -125,10 +126,12 @@ export interface PactDef {
   cost: string;
 }
 
+export const HOTBARREL_RATE = 22.5;
+
 /** 保留旧远征存档中已经生效的契约。 */
 export const PACTS = {
   glass: { name: "玻璃炮", gain: "全部伤害 +60%", cost: "蛇头最大生命 -40%" },
-  hotbarrel: { name: "过热弹膛", gain: "武器射速 +45%", cost: "加速能量回复减半" },
+  hotbarrel: { name: "过热弹膛", gain: `武器射速 +${HOTBARREL_RATE}%`, cost: "加速能量回复减半" },
   blood: { name: "血价", gain: "每次击杀回复蛇头 0.6 生命", cost: "苹果回复 -70%" },
   greed: { name: "贪婪协议", gain: "拾取金币 +100%，经验 +25%", cost: "精英出现率 ×1.8" },
   bulwark: { name: "重装甲", gain: "蛇头护甲 +5", cost: "移动速度 -14%" },

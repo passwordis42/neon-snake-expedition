@@ -7,8 +7,8 @@ import { canLevelGun, canLearn, scaleBonuses, cappedUpgrade, applyUpgrade, cardO
 
 /** 品质改变底板。武器等级、卡牌词条和全体强化在底板上分别生效。 */
 export const GRADES = [
-  { damage: 1, rate: 1 }, { damage: 1.24, rate: 1.10 },
-  { damage: 1.56, rate: 1.22 }, { damage: 2.02, rate: 1.36 },
+  { damage: 1, rate: 1 }, { damage: 1.24, rate: 1.05 },
+  { damage: 1.56, rate: 1.11 }, { damage: 2.02, rate: 1.18 },
 ] as const;
 export interface Grade { grade?: Tier; copies?: 1 | 2 }
 export interface GunCard { kind:"weapon"; id:WeaponId; grade?:Tier; stat?:Upgrade; sold?:boolean }

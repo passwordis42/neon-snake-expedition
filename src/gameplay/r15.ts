@@ -383,12 +383,13 @@ export function tickSummoner(state: SummonerState, dt: number, interrupted: bool
   return { state: { ...state, windup }, spawn: 0 };
 }
 
-export function dailyStreams(date: string): { spawn: () => number; loot: () => number; shop: () => number; seed: number } {
+export function dailyStreams(date: string) {
   const seed = hashDateSeed(date) || 1;
   return {
     seed,
     spawn: mulberry32(seed ^ DAILY_STREAM.spawn),
     loot: mulberry32(seed ^ DAILY_STREAM.loot),
+    timedCrate: mulberry32(seed ^ DAILY_STREAM.timedCrate),
     shop: mulberry32(seed ^ DAILY_STREAM.shop),
   };
 }

@@ -204,13 +204,13 @@ test("全体增益实际强化终极火力、射程和射速，护甲减伤",asy
       return [b.dmg,b.life,1-s.cd];
     };
     const prev=measure();
-    Object.assign(r.perks,{allDamage:10,allRate:7,allRange:6,armor:3});
+    Object.assign(r.perks,{allDamage:10,allRate:3.5,allRange:6,armor:3});
     const next=measure();
     const h=r.segs[0], before=h.shield!;
     h.invuln=0;g.hurtSeg(h,10);
-    return {gain:prev.map((n,i)=>Math.round(100*(next[i]/n-1))), loss:before-h.shield!,lv:s.weaponLv};
+    return {gain:prev.map((n,i)=>Math.round(1000*(next[i]/n-1))/10), loss:before-h.shield!,lv:s.weaponLv};
   });
-  expect(out).toEqual({gain:[10,6,7],loss:7,lv:1});
+  expect(out).toEqual({gain:[10,6,3.5],loss:7,lv:1});
 });
 
 test("首领清场卡达标后合体，进补给站不强制选择，下一波到特性站才能升级", async ({page, isMobile}) => {

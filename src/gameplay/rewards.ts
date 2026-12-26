@@ -8,7 +8,7 @@ const utilities = ["luck", "gold", "armor", "magnet", "scholar"] as const;
 type Boost = typeof globalBuffs[number] | typeof utilities[number];
 const effects: Record<Boost, { name: string; icon: string; values: number[]; cap?: number; text: (v: number) => string }> = {
   allDamage: { name: "火力联动", icon: "thunder", values: [6,10,15,22], text: n => `全体伤害 +${n}%` },
-  allRate: { name: "同步齐射", icon: "rapid", values: [4,7,11,16], text: n => `全体攻速 +${n}%` },
+  allRate: { name: "同步齐射", icon: "rapid", values: [2,3.5,5.5,8], text: n => `全体攻速 +${n}%` },
   allRange: { name: "远距瞄准", icon: "eagle", values: [4,6,10,14], text: n => `全体射程 +${n}%` },
   allArea: { name: "广域覆盖", icon: "blast", values: [6,10,15,22], text: n => `全体攻击范围 +${n}%` },
   luck: { name: "幸运校准", icon: "midas", values: [1,2,3,4], cap: 5, text: n => `史诗及以上概率 +${2*n} 个百分点` },

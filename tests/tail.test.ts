@@ -20,14 +20,14 @@ describe("后期近战", () => {
     expect(newTail(["saber"], {unlocked:["blade","hammer"],id:"hammer"}).unlocked).toEqual(["blade"]);
     expect(newTail(["hook"], {id:"hook",unlocked:["hook","hook"]}).unlocked).toEqual(["blade","hook"]);
   });
-  it("九件独立攻速，满级接触攻速+80%且主动冷却速率+40%，技能可完整播放", () => {
+  it("九件独立攻速，满级接触攻速+40%且主动冷却速率+20%，技能可完整播放", () => {
     expect(new Set(TAIL_IDS.map(id=>TAILS[id].period)).size).toBe(TAIL_IDS.length);
     for (const id of TAIL_IDS) {
       const base=tailStats(newTail(TAIL_IDS,{id}),12);
       const max=tailStats(newTail(TAIL_IDS,{id,speed:99}),12);
-      expect(max.period).toBeCloseTo(base.period / 1.8);
+      expect(max.period).toBeCloseTo(base.period / 1.4);
       expect(max.damage).toBe(base.damage);
-      expect(max.cooldown).toBeCloseTo(base.cooldown/1.4);
+      expect(max.cooldown).toBeCloseTo(base.cooldown/1.2);
       expect(COMBOS[id]).toHaveLength(1);
       expect(COMBOS[id][0].duration).toBeCloseTo(.34);
       expect(COMBOS[id].reduce((t,b)=>t+b.duration,0)+.18).toBeLessThan(max.cooldown);

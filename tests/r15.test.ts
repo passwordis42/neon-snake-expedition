@@ -119,8 +119,11 @@ describe("R15 流程与资产", () => {
   it("每日随机流可复现，排名先比通波再比累计分", () => {
     const a = dailyStreams("2026-12-23");
     const b = dailyStreams("2026-12-23");
+    expect(a.timedCrate()).toBe(b.timedCrate());
+    for (let i = 0; i < 10; i++) a.timedCrate();
     expect(a.spawn()).toBe(b.spawn());
     expect(a.loot()).toBe(b.loot());
+    expect(a.shop()).toBe(b.shop());
     expect(dailyRank({ wave: 3, score: 10, time: 40 }, { wave: 2, score: 99, time: 10 })).toBeLessThan(0);
   });
 

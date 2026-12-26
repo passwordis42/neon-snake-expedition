@@ -22,9 +22,10 @@ export const TAILS = {
 } as const;
 export type TailId = keyof typeof TAILS;
 export const TAIL_IDS = Object.keys(TAILS) as TailId[];
+export const TAIL_RATE = { contact: 10, skill: 5 } as const;
 export const TAIL_MODS = {
   power: { name:"重铸", cap:4, price:14, step:8, min:4, desc:"尾武伤害 +25%" },
-  speed: { name:"近战攻速", cap:4, price:14, step:8, min:4, desc:"接触攻速 +20%，技能冷却速率 +10%" },
+  speed: { name:"近战攻速", cap:4, price:14, step:8, min:4, desc:`接触攻速 +${TAIL_RATE.contact}%，技能冷却速率 +${TAIL_RATE.skill}%` },
   reach: { name:"延长轴", cap:3, price:16, step:8, min:4, desc:"尾武长度 +15%" },
   arc: { name:"横扫扩幅", cap:3, price:16, step:8, min:5, desc:"命中宽度和爆震半径 +15%，扇形单侧 +8°" },
   wave: { name:"甩尾剑气", cap:3, price:22, step:12, min:6, desc:"主动出招附带剑气，8 节后可用 S 形蓄能" },
@@ -50,10 +51,10 @@ export function tailStats(rig: TailRig, count: number) {
   const area = 1 + (rig.arc || 0) * .15;
   const extra = Math.min(16,Math.max(0,count - 4));
   return {
-    ...w, period:w.period / (1 + (rig.speed || 0) * .2),
+    ...w, period:w.period / (1 + (rig.speed || 0) * TAIL_RATE.contact / 100),
     reach:Math.round(w.reach * (1 + extra * .04 + rig.reach * .15)),
     radius:w.radius * area, area, arcBonus:(rig.arc || 0) * 8 * Math.PI / 180,
-    cooldown:w.cooldown / (1 + rig.speed * .1), echo:count >= 8,
+    cooldown:w.cooldown / (1 + rig.speed * TAIL_RATE.skill / 100), echo:count >= 8,
     damage:w.damage * (1 + extra * .08) * (1 + rig.power * .25),
     angle:Math.max(26, 50 - Math.max(0,count-8) * 2), wave:count >= 6 ? rig.wave : 0, canReverse:count >= 8,
     distance:(155 + 13 * extra) * (rig.id === "saber" ? 1.5 : 1),

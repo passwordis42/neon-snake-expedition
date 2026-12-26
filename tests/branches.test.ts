@@ -29,7 +29,7 @@ describe("武器特化分支", () => {
   });
 
   it("冷却与伤害分支会改写最终数值", () => {
-    expect(branchedCooldown("shotgun", 5, undefined, "shotgun_rapid")).toBeCloseTo(branchedCooldown("shotgun", 5) * 0.8, 5);
+    expect(branchedCooldown("shotgun", 5, undefined, "shotgun_rapid")).toBeCloseTo(branchedCooldown("shotgun", 5) / 1.125, 5);
     expect(branchedDamage("shotgun", 5, undefined, "shotgun_power")).toBeCloseTo(branchedDamage("shotgun", 5) * 1.35, 5);
   });
 

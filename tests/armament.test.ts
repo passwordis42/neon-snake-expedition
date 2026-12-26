@@ -42,6 +42,7 @@ describe("武器品质和回收",()=>{
     const a=gun(3);
     expect(grantMod(a,{kind:"weapon",id:"blaster",grade:3,stat:"area"},true)).toBe(true);
     expect(a).toMatchObject({weaponLv:1,mods:{area:60}});
+    expect(GRADES.map(g=>g.rate)).toEqual([1,1.05,1.11,1.18]);
     const dps=(grade:Tier)=>Number(inspectWeaponCard({id:"blaster",grade}).dps);
     for (const i of [1,2,3] as const) {
       expect(dps(i)).toBeGreaterThan(dps((i-1) as Tier));

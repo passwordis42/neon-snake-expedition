@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT_IDS, supportLevel } from "../src/gameplay/support";
+import { supportDescription, unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT_IDS, supportLevel } from "../src/gameplay/support";
 
 const empty = { kind: "normal", weaponId: null } as const;
 const relay = { kind: "support", weaponId: null, support: "relay" } as const;
@@ -8,7 +8,7 @@ const ultimate = { kind: "ultimate", weaponId: "zero" } as const;
 
 test("火控只增强紧邻的武器，支持超级武器，不跨空格", () => {
   const slots = [gun, empty, ultimate, relay, gun, gun];
-  expect(slots.map((_,i) => relayRate(slots,i))).toEqual([1, 1, 1.3, 1, 1.3, 1]);
+  expect(slots.map((_,i) => relayRate(slots,i))).toEqual([1, 1, 1.15, 1, 1.15, 1]);
   expect(relayRate([relay,empty],1)).toBe(1);
 });
 
@@ -58,7 +58,11 @@ test("商店强化提升相邻增伤、攻速、拾取半径、盾充、尾刃�
   expect(amplifierPower([gun,amp,ultimate],2)).toBe(1.34);
   expect(amplifierPower([gun,amp,empty,ultimate],3)).toBe(1);
   expect(amplifierPower([gun,{...amp,paralyzed:true}],0)).toBe(1);
-  expect(relayRate([gun,upgraded],0)).toBe(1.5);
+  expect(relayRate([gun,upgraded],0)).toBe(1.25);
+  for (const [index,bonus] of [15,17.5,20,22.5,25].entries()) {
+    expect(supportDescription("relay",index+1)).toContain(`攻速 +${bonus}%`);
+    expect(relayRate([ultimate,{...relay,supportLevel:index+1}],0)).toBeCloseTo(1+bonus/100);
+  }
   expect(shieldRate([{...upgraded,support:"aegis"}])).toBe(1.7);
   expect(tailPower([{...upgraded,support:"servo"}])).toBe(2);
   expect(tailPower([{...upgraded,support:"servo",paralyzed:true}])).toBe(1);

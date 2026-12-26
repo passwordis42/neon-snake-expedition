@@ -12,7 +12,7 @@ export const ELITE = {
   capFromCh2: 0.36,
   goldMul: 1.8,
   xpMul: 3,
-  crateChance: 0.25,
+  crateChance: 0.125,
   radiusMul: 1.22,
 } as const;
 

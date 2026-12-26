@@ -112,12 +112,13 @@ test("把火控加速器放在两把超级武器中间，换位和撤销同步�
   await expect(page.locator(".boosted")).toHaveCount(2);
   await expect(page.locator(".relay-links")).toContainText("风暴加特林");
   await expect(page.locator(".relay-links")).toContainText("绝对零度");
+  await expect(page.locator(".relay-links")).toContainText("攻速 +15%");
   const boosted = await rates();
   await slot(2).click();
   await slot(5).click();
   await expect(page.locator(".boosted")).toHaveCount(0);
   const base = await rates();
-  for (let i = 0; i < 2; i++) expect(boosted[i] / base[i]).toBeCloseTo(1.3);
+  for (let i = 0; i < 2; i++) expect(boosted[i] / base[i]).toBeCloseTo(1.15);
   await page.locator('[data-act="undoShop"]').click();
   await expect(slot(2)).toContainText("火控加速器");
   await expect(page.locator(".boosted")).toHaveCount(2);

@@ -69,11 +69,28 @@ test("精英、金币虫遵守掉落开关，精英金币虫不会重复发箱",
   expect(result).toEqual([0, 1, 2, 2]);
 });
 
+test("首箱与后续定时箱独立减半，错过窗口不补发，不消耗击杀掉落随机数", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    let lootCalls = 0;
+    g.lootRng = () => { lootCalls++; return .99; };
+    const rolls = [.25, .5, .75, .4999];
+    g.timedCrateRng = () => rolls.shift()!;
+    const tick = (dt: number) => {
+      g.updateWave(dt);
+      return [g.pickups.filter(p => p.kind === "crate").length, g.crateT];
+    };
+    return { windows: [tick(5.5), tick(.5), tick(.5), tick(21.5)], lootCalls, remaining: rolls.length };
+  });
+  expect(result).toEqual({ windows:[[0,.5],[0,22],[0,21.5],[1,26]], lootCalls:0, remaining:0 });
+});
+
 test("中期延后定时补给并降低精英掉箱，黄金甲虫和异界宝库保留奖励", async ({page}) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     g.run!.wave = 6; // 第 7 波
     g.startWave();
+    g.timedCrateRng = () => .4999;
     const crates = () => g.pickups.filter(p => p.kind === "crate").length;
     const kill = (type: string, roll: number) => {
       g.lootRng = () => roll;
@@ -87,16 +104,16 @@ test("中期延后定时补给并降低精英掉箱，黄金甲虫和异界宝�
     g.updateWave(.5);
     const timer = [early, crates(), g.crateT];
     g.enemies = [];
-    const kills = [kill("grunt", .17), kill("grunt", .1699), kill("goldbug", .99)];
+    const kills = [kill("grunt", .085), kill("grunt", .0849), kill("goldbug", .99)];
     g.enterPocket("treasure");
     g.flight.skip();
-    return {timer, kills, treasure:[crates(), kill("grunt", .24)]};
+    return {timer, kills, treasure:[crates(), kill("grunt", .125), kill("grunt", .1249)]};
   });
   expect(result.timer.slice(0, 2)).toEqual([0, 1]);
   expect(result.timer[2]).toBeGreaterThanOrEqual(32);
   expect(result.timer[2]).toBeLessThan(44);
   expect(result.kills).toEqual([1, 2, 3]);
-  expect(result.treasure).toEqual([1, 2]);
+  expect(result.treasure).toEqual([1, 1, 2]);
 });
 
 test("长出空节后可开出同型号的传奇武器，保留原炮并分别结算品质", async ({page}) => {

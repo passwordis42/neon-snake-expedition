@@ -48,7 +48,7 @@ test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘�
       const first=g.useTailSkill(), spam=g.useTailSkill();
       for(let i=0;i<65;i++)step();
       const strikes=n;
-      r.runT=begin+cd/(1+.1*speed)-.001;
+      r.runT=begin+cd/(1+.05*speed)-.001;
       const early=g.useTailSkill();
       r.runT+=.002;
       const ready=g.useTailSkill();

@@ -148,7 +148,7 @@ test("同型号两种品质同台，升级和加装独立选择，满装可合�
   await gun.locator(".gun-target").click();
   await expect(gun.locator(".gun-target")).toContainText("第 2 节");
   await gun.locator(".upgrade-gun").click();
-  expect(await page.evaluate(()=>window.__NS.game.run!.segs.map(s=>s.mods?.rate??0))).toEqual([0,0,10,0]);
+  expect(await page.evaluate(()=>window.__NS.game.run!.segs.map(s=>s.mods?.rate??0))).toEqual([0,0,5,0]);
   await page.evaluate(()=>window.__NS.game.undoShop());
   await cards.nth(1).locator(".buy-btn").click();
   expect(await read()).toEqual([[0,1,1,0,0],[0,1,1,0,0],[3,1,1,0,0]]);
