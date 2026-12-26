@@ -7,7 +7,7 @@ import { clamp, dist, TAU } from "../gameplay/math";
 import { wallBetween } from "../gameplay/terrain";
 import { weaponTuning } from "../gameplay/weaponMods";
 import type { Enemy, Game, Seg } from "./Game";
-import { MOUNTS } from "./weaponView";
+import { EXHAUST, MOUNTS } from "./weaponView";
 
 export const ESCORT_ROUND = "#4ffff0";
 export const ESCORT_OFFSET = 27;
@@ -191,12 +191,16 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
   const f = flights.get(base);
   // 甲板上的机型色航标指向离架的飞机，无需跨屏连线。
   const heading = Math.atan2(air.y - base.y, air.x - base.x);
-  if (base.id>=0) g.fxs.draw("wbPod", "over", base.x, base.y, heading, 18, 16, feelOf(air.weaponId!).color, 0.97);
+  if (base.id>=0 && Math.hypot(air.x-base.x,air.y-base.y)>18) {
+    g.fxs.draw("wbDeck","body",base.x,base.y,heading,27,27,0xffffff);
+    g.fxs.draw("wbCompass","over",base.x,base.y,heading,17,16,feelOf(air.weaponId!).color);
+  }
   if (air.weaponId==="harrier") return drawBomber(g,base,air);
   if (!f || g.settings.reduceMotion) return;
   const speed = Math.hypot(f.vx, f.vy);
   if (speed < 60) return;
-  const a = air.aim, along = r * 0.94;
+  const a=air.aim, drive=EXHAUST[f.id], u=MOUNTS[f.id].size/96;
+  const along=40*u;
   if (f.pass) {
     const span = MOUNTS[f.id].size * .34;
     const tone = feelOf(f.id).color;
@@ -208,9 +212,9 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
     }
   }
   for (const side of [-1, 1]) {
-    g.fxs.draw("streak", "under", air.x - Math.cos(a)*along - Math.sin(a)*side*6,
-      air.y - Math.sin(a)*along + Math.cos(a)*side*6, Math.atan2(f.vy, f.vx),
-      14 + Math.min(42, speed * 0.09), 7, 0x4bffe4, 0.76, 1);
+    g.fxs.draw("streak", "under", air.x - Math.cos(a)*along - Math.sin(a)*side*drive.side*u,
+      air.y - Math.sin(a)*along + Math.cos(a)*side*drive.side*u, Math.atan2(f.vy, f.vx),
+      14 + Math.min(42, speed * 0.09), 7, drive.tint, 0.76, 1);
   }
 }
 
@@ -218,9 +222,10 @@ export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: nu
   if (id==="harrier") {
     if (away(s) || (!g.range && g.pocket?.returnT!==undefined)) return false;
     const mates=Array.from({length:Math.min(2,s.mods?.special||0)},(_,i)=>({...s,id:-(s.id*3+i+1),twin:false}));
+    if (!launchBombers(g,s,mates,range,dmg,reach)) return false;
     flights.delete(s);
     formations.set(s,mates);
-    return launchBombers(g,s,mates,range,dmg,reach);
+    return true;
   }
   let fired = fireUnit(g,s,id,range,dmg,reach,syn);
   for (const mate of wingmates(s)) {

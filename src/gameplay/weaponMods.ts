@@ -62,7 +62,7 @@ const variants: Partial<Record<WeaponId, [string, string, string]>> = {
   sawwing: ["锯齿牵引", "切割减速 0.6 秒", "切割减速 1.2 秒"],
   maul: ["裂地震击", "锤击外圈追加 35% 伤害", "锤击外圈追加 70% 伤害"],
   kestrel: ["钨芯穿甲", "双炮可贯穿 1 个目标", "双炮可贯穿 2 个目标"],
-  harrier: ["散布机翼", "主弹两侧各投一枚 35% 威力的副弹", "主弹两侧各投一枚 70% 威力的副弹"],
+  harrier: ["增压航弹", "爆炸半径提高 25%", "爆炸半径提高 50%"],
   kite: ["电磁禁锢", "首个目标减速 0.8 秒", "首个目标减速 1.6 秒"],
   shockwave: ["余震回响", "外圈追加一震，造成 50% 伤害", "外圈追加一震，造成 100% 伤害"],
 };
@@ -80,7 +80,7 @@ export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods
   return [
     mods.damage && `伤害 +${mods.damage}%`,
     mods.rate && `${weaponId==="harrier"?"装填速度":"攻速"} +${mods.rate}%`,
-    mods.range && hasRange(weaponId) && `${weaponId==="harrier"?"航程":"射程"} +${mods.range}%`,
+    mods.range && hasRange(weaponId) && `${weaponId==="harrier"?"出击半径":"射程"} +${mods.range}%`,
     mods.area && `${areaLabel(weaponId)} +${mods.area}%`,
     mods.bombLoad && weaponId==="harrier" && `每架载弹 +${mods.bombLoad} 枚`,
     mods.flightSpeed && isAirborne(weaponId) && `飞行速度 +${mods.flightSpeed}%`,
@@ -91,7 +91,7 @@ export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods
 }
 
 export const GAIN = {
-  bombLoad: [1, 2, 3, 4],
+  bombLoad: [1, 1, 1, 1],
   flightSpeed: [15, 24, 36, 50],
   chillRate: [35, 50, 75, 100],
   damage: [14, 22, 34, 50],
@@ -116,7 +116,7 @@ export function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard
   const spec = stat === "special" ? signature(weaponId, rank) : undefined;
   const name = stat === "variant" ? variantName(weaponId) : stat === "special" ? `${spec!.name} ${rank}/2` : ({
     bombLoad: "扩容弹舱", flightSpeed: "矢量推进", chillRate: "极速凝霜",
-    damage: "火力强化", rate: weaponId==="harrier"?"快速装填":"攻击加速", range: weaponId==="harrier"?"航程延伸":"射程延伸", area: weaponId==="harrier"?"高爆航弹":"攻击范围", focus: "火力增幅",
+    damage: "火力强化", rate: weaponId==="harrier"?"快速装填":"攻击加速", range: weaponId==="harrier"?"扩大出击半径":"射程延伸", area: weaponId==="harrier"?"高爆航弹":"攻击范围", focus: "火力增幅",
   })[stat];
   const desc = spec?.desc ?? (bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus }));
   return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };

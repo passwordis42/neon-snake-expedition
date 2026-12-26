@@ -220,3 +220,32 @@ test("九组同协和超级武器均有独立战斗效果", async ({ page }) => 
     }
   }
 });
+
+test("补给蓝图按已解锁材料筛选，切换配方或检视不会消耗武器", async ({page,isMobile})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.run!.wave=1;
+    window.__NS.skipToShop();
+    g.onAct("openFusion","");
+  });
+  await expect(page.locator(".fusion-choice")).toHaveCount(9);
+  await page.locator('label[for="recipe-carrier"]').click();
+  const plan=page.locator('[data-recipe="carrier"]');
+  await expect(plan).toBeVisible();
+  await expect(plan.locator(".fusion-part.absent")).toHaveCount(3);
+  await expect(plan.locator(".fusion-result")).toContainText("天穹母舰");
+  if(isMobile) await plan.locator(".fusion-result").tap();
+  else await plan.locator(".fusion-result").hover();
+  await expect(page.locator("#inspectLayer")).toContainText("天穹母舰");
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.hideInspect();
+    g.run!.arsenal=["blaster","shotgun","tesla"];
+    g.renderShop();
+  });
+  await expect(page.locator(".fusion-plan")).toHaveCount(1);
+  await expect(page.locator(".fusion-rack")).not.toContainText("天穹母舰");
+  await expect(page.locator(".fusion-part.owned")).toHaveCount(1);
+  await expect(page.locator(".fusion-part.absent")).toHaveCount(2);
+  await expect(page.locator(".fusion-part.owned")).toContainText("脉冲枪");
+});

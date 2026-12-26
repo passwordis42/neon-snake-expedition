@@ -1045,7 +1045,13 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.evaluate(() => (window as unknown as { __NS: { skipToShop: () => void } }).__NS.skipToShop());
     await expect(page.getByRole("heading", { name: "中央补给站" })).toBeVisible();
     await expect(page.locator(".shop-offer canvas.shop-ico").first()).toBeVisible();
-    if (info.project.name === "desktop") await expect(page.locator(".stat-bars").first()).toBeVisible();
+    if (info.project.name === "desktop") {
+      await expect(page.locator(".shop-offer .stat-bars")).toHaveCount(0);
+      await page.locator(".shop-offer .inspect-btn").first().hover();
+      await expect(page.locator("#inspectLayer .stat-bars")).toBeVisible();
+      await page.mouse.move(0,0);
+      await expect(page.locator("#inspectLayer .stat-bars")).toBeHidden();
+    }
     await page.evaluate(() => {
       const ns = (window as unknown as { __NS: { get: () => { run: { wave: number } }; skipToShop: () => void } }).__NS;
       ns.get().run.wave = 5;

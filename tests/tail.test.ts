@@ -1,3 +1,4 @@
+import { drawAftercut } from "../src/engine/tailMotion";
 import { describe, it, expect } from "vitest";
 import { TAIL_IDS, TAILS, newSwing, newTail, swingTurn, tailStats } from "../src/gameplay/tail";
 import { COMBOS } from "../src/engine/tailSkills";
@@ -27,7 +28,8 @@ describe("后期近战", () => {
       expect(max.period).toBeCloseTo(base.period / 1.8);
       expect(max.damage).toBe(base.damage);
       expect(max.cooldown).toBeCloseTo(base.cooldown/1.4);
-      expect(COMBOS[id].length).toBeGreaterThan(1);
+      expect(COMBOS[id]).toHaveLength(1);
+      expect(COMBOS[id][0].duration).toBeCloseTo(.34);
       expect(COMBOS[id].reduce((t,b)=>t+b.duration,0)+.18).toBeLessThan(max.cooldown);
       expect(max.recovery).toBe(base.recovery);
     }
@@ -87,4 +89,25 @@ describe("后期近战", () => {
     tickWing(g,s,1/60);
     expect(wingmates(s)).toHaveLength(0);
   });
+});
+
+it("收刀残光只随命中位置和时间淡出，不依赖当前蛇身，不参与伤害判定",()=>{
+  const marks:number[]=[];
+  const pen={
+    moveTo(){return pen;},lineTo(){return pen;},closePath(){return pen;},
+    fill(style:{alpha:number}){marks.push(style.alpha);return pen;},
+  };
+  const cut={x:20,y:100,a:0,half:1.4,at:1,color:0x55ffff,radius:89};
+  const frame=(time:number,reduceMotion=false)=>{
+    marks.length=0;
+    const g={fx:pen,settings:{reduceMotion},run:{runT:1+time}} as unknown as Game;
+    drawAftercut(g,cut);
+    return Math.max(0,...marks);
+  };
+  expect(frame(-.1)).toBe(0);
+  expect(frame(.16)).toBeGreaterThan(frame(.42));
+  expect(frame(.42)).toBeGreaterThan(frame(.66));
+  expect(frame(.66)).toBeGreaterThan(0);
+  expect(frame(.83)).toBe(0);
+  expect(frame(.5,true)).toBe(0);
 });

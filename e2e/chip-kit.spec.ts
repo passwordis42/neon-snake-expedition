@@ -79,10 +79,19 @@ test("拾取不自动装配，回站可换槽、撤销选择和卸下，续档�
   await page.locator('[data-act="openService"]').click();
   await expect(page.locator('[data-act="buyChip"]')).toHaveCount(0);
   await expect(page.locator(".chip-port.locked")).toHaveCount(5);
-  await expect(page.locator(".chip-grid")).toContainText("传奇 · 爆破扩容");
-  await expect(page.locator(".chip-grid")).toContainText("史诗 · 深冷凝晶");
-  // 不同芯片之间快速点选也必须能进入替换。
-  const equip = (id:string) => page.locator(`[data-act="equipChip"][data-arg="${id}"]`).click();
+  const item = (id:string) => page.locator(`.chip-kit [data-inspect-c="${id}"]`);
+  await expect(item("blast_core")).toContainText("传奇");
+  await expect(item("cryo_core")).toContainText("史诗");
+  await expect(page.locator(".chip-grid")).not.toContainText("伤害");
+  // 查看不会修改装配，明确点选操作后才提交。
+  const equip = async (id:string) => {
+    const before = await active();
+    await item(id).click();
+    await expect(page.locator("#inspectLayer")).toContainText(id==="blast_core" ? "伤害 +48%" : "冻结时间 +60%");
+    expect(await active()).toEqual(before);
+    await page.locator(`[data-act="equipChip"][data-arg="${id}"]`).click();
+    await expect(page.locator("#inspectLayer [role=dialog]")).toHaveCount(0);
+  };
   await equip("blast_core");
   expect(await active()).toEqual(["blast_core"]);
   await equip("cryo_core");
@@ -101,6 +110,70 @@ test("拾取不自动装配，回站可换槽、撤销选择和卸下，续档�
   await equip("cryo_core");
   expect(await active()).toEqual([]);
   await expect(page.locator(".chip-item")).toHaveCount(2);
+});
+
+test("装备格与背包只显示物品，悬停和点按可查看实际品质，关闭不改变装配", async ({page},info) => {
+  await page.evaluate(() => {
+    const g=window.__NS.game, r=g.run!;
+    r.wave=1;
+    r.socketUpgrades=1;
+    r.chips=["arc_core"];
+    r.chipBag={blast_core:3,cryo_core:2,arc_core:1,tail_blade:0};
+    r.chipFinds=["cryo_core"];
+    window.__NS.skipToShop();
+  });
+  const touch=!!info.project.use.hasTouch;
+  const shop=page.locator('[data-act="openService"]');
+  if (touch) await shop.tap(); else await shop.click();
+  const tile=page.locator('.chip-item[data-inspect-c=blast_core]');
+  const port=page.locator('.chip-port[data-inspect-c=arc_core]');
+  const hint=page.locator('#inspectLayer [role=tooltip]');
+  const popup=page.locator('#inspectLayer [role=dialog]');
+  await expect(page.locator(".chip-grid .chip-item").first()).toHaveAttribute("data-inspect-c","cryo_core");
+  await expect(page.locator(".chip-item em")).toHaveText("新");
+  await expect(page.locator(".chip-kit")).not.toContainText("伤害");
+  await expect(tile.locator("b")).toHaveText("爆破扩容");
+  await expect(tile.locator("small")).toHaveText("传奇");
+  if (touch) {
+    if (page.viewportSize()!.width < page.viewportSize()!.height) await page.setViewportSize({width:320,height:568});
+    await expect(page.locator(".chip-kit")).toBeVisible();
+    expect(await page.locator(".shop-body").evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+    await port.tap();
+    await expect(popup).toContainText("跳跃伤害 +20%");
+    await expect(popup.locator(".inspect-equip")).toHaveText("卸下芯片");
+    await popup.locator(".inspect-close").tap();
+    await tile.tap();
+  } else {
+    await tile.hover();
+    await expect(hint).toContainText("爆炸范围 +32%，伤害 +48%");
+    await expect(hint.locator("button")).toHaveCount(0);
+    await port.hover();
+    await expect(hint).toContainText("跳跃伤害 +20%");
+    await page.mouse.move(0,0);
+    await expect(hint).toHaveCount(0);
+    await tile.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(popup).toContainText("伤害 +48%");
+  await expect(popup.locator(".inspect-equip")).toHaveText("装配芯片");
+  await expect(popup.locator(".inspect-equip")).toBeInViewport({ratio:.99});
+  if (touch) {
+    await popup.locator(".inspect-close").tap();
+  } else {
+    await page.keyboard.press("Tab");
+    await expect(popup.locator(".inspect-equip")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(tile).toBeFocused();
+  }
+  await expect(popup).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__NS.game.run!.chips)).toEqual(["arc_core"]);
+  if (touch) {
+    await tile.tap();
+    await popup.locator(".inspect-equip").tap();
+    expect(await page.evaluate(()=>window.__NS.game.run!.chips)).toEqual(["arc_core","blast_core"]);
+  }
+  await page.locator('[data-act="closeBench"]').click();
+  await expect(page.locator(".station-home")).toBeVisible();
 });
 
 test("六类芯片直接改变实战命中、殉爆、冻结、跳跃和刀刃效果", async ({ page }) => {

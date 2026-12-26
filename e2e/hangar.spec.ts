@@ -142,12 +142,16 @@ test("拾取即保存，解锁背包后跨局携带，扩容只在机库生效",
   await page.reload();
   await ready(page);
   await page.locator('.menu-panel [data-arg="chips"]').click();
-  const gun = page.locator('[data-act="equipChip"][data-arg="blast_core"]');
-  await expect(gun).toBeDisabled();
+  const gun = page.locator('.chip-item[data-inspect-c="blast_core"]');
+  await gun.click();
+  await expect(page.locator("#inspectLayer")).toContainText("伤害 +48%");
+  await expect(page.locator('[data-act="equipChip"]')).toBeDisabled();
+  await page.locator('[data-act="inspectClose"]').click();
   await expect(page.locator(".chip-port.locked")).toHaveCount(6);
   await page.locator('[data-act="buyMeta"][data-arg="bag"]').click();
   await expect(page.locator(".chip-port.locked")).toHaveCount(5);
   await gun.click();
+  await page.locator('[data-act="equipChip"][data-arg="blast_core"]').click();
   await expect(page.locator(".chip-port[data-arg=blast_core]")).toContainText("传奇");
   // 增加测试资源后通过实际菜单扩容。
   await page.evaluate(() => {
@@ -159,6 +163,7 @@ test("拾取即保存，解锁背包后跨局携带，扩容只在机库生效",
   for (let i=0; i<5; i++) await expand.click();
   await expect(expand).toBeDisabled();
   await expect(page.locator(".chip-port.locked")).toHaveCount(0);
+  await page.locator('.chip-item[data-inspect-c="cryo_core"]').click();
   await page.locator('[data-act="equipChip"][data-arg="cryo_core"]').click();
   await page.reload();
   await ready(page);
@@ -240,8 +245,9 @@ test("旧远征断点的高品芯片迁到本地，继续游戏沿用机库新�
   await page.reload();
   await ready(page);
   await page.locator('.menu-panel [data-arg="chips"]').click();
-  await expect(page.locator(".chip-grid")).toContainText("传奇 · 深冷凝晶");
+  await expect(page.locator('.chip-grid [data-inspect-c="cryo_core"]')).toContainText("传奇");
   await page.locator('[data-act="buyMeta"][data-arg="bag"]').click();
+  await page.locator('.chip-item[data-inspect-c="cryo_core"]').click();
   await page.locator('[data-act="equipChip"][data-arg="cryo_core"]').click();
   await page.locator(".lab-panel .evo-back").click();
   await page.locator('.menu-panel [data-act="start"]').click();

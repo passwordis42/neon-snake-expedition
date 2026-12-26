@@ -51,6 +51,12 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
     if ((data.stage === "waveReward" || data.stage === "trait") && (!r.reward || !Number.isInteger(r.reward.seed)
         || !Number.isFinite(r.reward.luck) || typeof r.reward.boss !== "boolean" || typeof r.reward.hyper !== "boolean")) return null;
     if (data.stage === "trait" && (!r.reward?.boss || (r.reward.pocketReturn && r.reward.pocketReturn !== "rest"))) return null;
+    // 旧版鹞式允许额外挂载 8 枚。仅折算当时合法的整数，保留其余改装和远征进度。
+    if (Array.isArray(r.segs)) for (const s of r.segs) {
+      if (s.weaponId !== "harrier" || !s.mods) continue;
+      const load = s.mods.bombLoad;
+      if (load !== undefined && Number.isInteger(load) && load > BOMBER.extra && load <= 8) s.mods.bombLoad = BOMBER.extra;
+    }
     const valid = !r.daily && SNAKE_IDS.includes(r.char) && save.chars[r.char] && PROTOCOL_IDS.includes(r.protocol)
       && [r.wave,r.gold,r.uid,r.kills,r.wavesCleared,r.heat,r.runT,r.energy,r.level,r.xp].every(n => Number.isFinite(n) && n >= 0)
       && Number.isSafeInteger(r.wave) && r.heat <= 10 && (!r.route || ROUTE_IDS.includes(r.route))

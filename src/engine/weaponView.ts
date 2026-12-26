@@ -1,5 +1,5 @@
 import { WEAPON_FEEL } from "../config/juice";
-import { WEAPONS, type WeaponId } from "../config/weapons";
+import { WEAPONS, isAirborne, type AircraftId, type WeaponId } from "../config/weapons";
 import { recoilOffset } from "../gameplay/r6";
 import type { Game, Seg } from "./Game";
 
@@ -54,6 +54,43 @@ export function mountPose(id: WeaponId, s: Pick<Seg, "x" | "y" | "aim" | "ang" |
   return { x, y, rotation, size: m.size };
 }
 
+// 喷口距离以 96px 机身为基准。离架时的尾迹按同一组数据定位。
+export const EXHAUST:Record<AircraftId,{side:number;tint:number}>={
+  kestrel:{side:7,tint:0x59ffee},harrier:{side:12,tint:0xffac31},
+  kite:{side:6,tint:0xe9acff},carrier:{side:8,tint:0x64f3ff},
+  swift:{side:8,tint:0x49fff1},sawwing:{side:13,tint:0xffae44},
+  maul:{side:8,tint:0xe792ff},valkyrie:{side:7,tint:0x49fff1},
+};
+
+/** 主机和旧存档的双挂共用相同的局部坐标。刃面是实体着色，白钢高光随引擎保留。 */
+function flightDetails(g:Game,id:AircraftId,x:number,y:number,a:number,size:number,time:number) {
+  const dx=Math.cos(a),dy=Math.sin(a),u=size/96;
+  const power=WEAPON_FEEL[id].color;
+  const lamp=(f:number,s:number,c:number,r:number)=>{
+    g.fxs.draw("glow","over",x+u*(dx*f-dy*s),y+u*(dy*f+dx*s),a,r*u,r*u,c,.74+Math.sin(time*6)*.12);
+  };
+  const edge=id==="swift"?"wbSwiftEdge":id==="maul"?"wbMaulEdge":id==="valkyrie"?"wbRoyalEdge":null;
+  if (edge) g.fxs.draw(edge,"body",x,y,a,size*1.28,size*1.28,0xffffff);
+  const drive=EXHAUST[id];
+  for(const k of [-1,1]) {
+    lamp(-40,k*drive.side,drive.tint,28);
+    switch(id) {
+      case "sawwing": {
+        const side=k*21;
+        g.fxs.draw("wbSawEdge","body",x+u*(dx*18-dy*side),y+u*(dy*18+dx*side),a+time*k*7.4,54*u,54*u,0xffffff);
+        lamp(18,side,0xff9421,19);
+        break;
+      }
+      case "kite": lamp(35,k*8,0xf9abff,26); break;
+      case "harrier": lamp(28,k*11,0xff4925,17); break;
+      case "carrier": lamp(38,k*16,0x55efff,22); break;
+      case "kestrel": lamp(19,k*8,0x52ffd9,18); break;
+      default: lamp(33,k*24,power,17);
+    }
+  }
+  if (id==="valkyrie" || id==="swift" || id==="kite") lamp(-10,0,id==="kite"?0xe178ff:0x55ffed,25);
+}
+
 export function drawMount(g: Game, s: Seg, id: WeaponId): void {
   const reduced = g.settings.reduceMotion;
   const time = reduced ? 0 : g.run!.runT;
@@ -63,7 +100,8 @@ export function drawMount(g: Game, s: Seg, id: WeaponId): void {
     for (const side of [-10, 10]) {
       const x = p.x - dy * side, y = p.y + dx * side;
       g.sprites.put(`t${s.id}:${side}`, `turrets/${id}`, x, y, p.rotation, p.size * 0.7, s.paralyzed ? 0.38 : 1, true);
-      if (!s.paralyzed) g.fxs.draw("glow", "over", x + dx * 8, y + dy * 8, 0, 11, 11, WEAPON_FEEL[id].color, 0.72);
+      if (!s.paralyzed && isAirborne(id)) flightDetails(g,id,x,y,p.rotation,p.size*.7,time);
+      else if (!s.paralyzed) g.fxs.draw("glow", "over", x + dx * 8, y + dy * 8, 0, 11, 11, WEAPON_FEEL[id].color, 0.72);
     }
     return;
   }
@@ -78,19 +116,8 @@ export function drawMount(g: Game, s: Seg, id: WeaponId): void {
   const light = (along: number, side: number, size: number, color = tone) =>
     g.fxs.draw("glow", "over", p.x + dx * along - dy * side, p.y + dy * along + dx * side, 0, size, size, color, pulse);
   if (WEAPONS[id].evo) g.fxs.draw("glow", "under", s.x, s.y, 0, 85, 85, tone, 0.45);
+  if (isAirborne(id)) return flightDetails(g,id,p.x,p.y,p.rotation,p.size,time);
   switch (id) {
-    case "swift": case "sawwing": case "maul": case "valkyrie":
-      for (const side of [-1,1]) {
-        light(-p.size*.39,side*p.size*.08,15+pulse*7,0x49fff1);
-        if(id==="sawwing") {
-          const u=p.size/96;
-          g.fxs.draw("wbRotor","over",p.x+u*(dx*6-dy*side*25),p.y+u*(dy*6+dx*side*25),time*side*10,36*u,36*u,tone,.86);
-        } else light(p.size*.29,side*p.size*.24,9+pulse*4);
-      }
-      break;
-    case "carrier": case "kestrel": case "harrier": case "kite":
-      for (const side of [-1, 1]) light(-p.size * 0.4, side * p.size * 0.08, 15 + pulse * 7, 0x49fff1);
-      break;
     case "stormgun":
       for (const y of [-8, 8]) light(muzzle - 3, y, 16, 0x48eaff);
       break;

@@ -1,36 +1,118 @@
-/* 维修页只分蛇体维护和芯片两区。长背包在面板内随内容滚动。 */
-.chip-kit { text-align: left; }
-.chip-kit h4 { margin: 14px 0 8px; font-size: 15px; color: var(--cyan-soft); }
-.chip-strip.chip-sockets { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; margin: 0 0 8px; scroll-margin: 6px; }
-.chip-sockets h3, .chip-swap { grid-column: 1/-1; margin: 0; }
-.chip-swap { display: flex; align-items: center; justify-content: space-between; color: var(--acid); gap: 5px; }
-.chip-swap button, .chip-item button { min-height: 40px; margin: 0; padding: 8px 12px; flex-shrink: 0; }
-.chip-sockets .chip-port {
-  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px;
-  min-height: 85px; padding: 6px 2px; margin: 0; clip-path: var(--notch-br); --cut: 8px;
-  background: var(--ink-2); color: var(--grade,var(--cyan-soft)); border-top: 2px solid currentColor;
-  font: 500 12px/1.15 var(--font-sans); letter-spacing: 0;
+/* 机库、补给站的背包都沿用六个槽位和固定列宽，单件不拉伸。 */
+.chip-kit { text-align:left; min-width:0; --pack-gap:8px; --ports:6; --cells:8; }
+.chip-strip.chip-sockets, .chip-grid {
+  display:grid; grid-template-columns:repeat(var(--ports),minmax(0,1fr)); gap:var(--pack-gap);
+  margin:0; scroll-margin:6px;
 }
-.chip-port b { font-size: 13px; text-align: center; }
-.chip-port.locked { color: var(--text-3); background: var(--ink-0); border-top-color: var(--line); }
-.chip-port.locked b { font: bold 16px/1.3 var(--font-sans); }
-.chip-swap ~ button.chip-port { border-top-color: var(--acid); }
-.chip-active { padding: 5px 8px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
-.chip-active summary { color: var(--grade); cursor: pointer; }
-.chip-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.chip-item {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-content: start; align-items: center;
-  padding: 12px; border-left: 3px solid var(--grade); background: var(--ink-2); clip-path: var(--notch-br); --cut: 12px;
+.chip-grid { grid-template-columns:repeat(var(--cells),minmax(0,1fr)); }
+.chip-kit :is(h3,h4) {
+  grid-column:1/-1; display:flex; align-items:center; gap:9px;
+  margin:0 0 3px; font:700 16px/1.45 var(--font-sans); letter-spacing:0; color:var(--text);
 }
-.chip-item b { color: var(--grade); font-size: 14px; }
-.chip-item em { margin-left: 5px; color: var(--acid); font: bold 12px var(--font-sans); }
-.chip-item small { display: block; color: var(--cyan-soft); margin-top: 3px; font-size: 12px; }
-.chip-item p { grid-column: 1/-1; font-size: 13px; margin: 0; line-height: 1.45; }
-@media (max-width: 720px) {
-  .chip-grid { grid-template-columns: 1fr; }
-  .chip-kit { padding: 10px; }
+.chip-kit :is(h3,h4) span { font:600 14px/1 var(--font-num); color:var(--cyan-soft); }
+.chip-kit :is(h3,h4) small { margin-left:auto; color:var(--text-2); font:500 12px/1.3 var(--font-sans); }
+.chip-kit h4 { margin:16px 0 10px; padding-top:13px; border-top:1px solid var(--line); }
+.chip-swap {
+  grid-column:1/-1; display:flex; align-items:center; gap:7px;
+  justify-content:space-between; color:var(--text-2); font-size:14px;
 }
-@media (max-width: 540px) {
-  .chip-strip.chip-sockets { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .chip-item { padding: 9px; gap: 7px; }
+.chip-swap b { margin-left:5px; color:var(--acid); }
+.chip-swap button { min-height:40px; margin:0; padding:7px 13px; flex-shrink:0; }
+
+/* 槽位只有接通颜色和锁形，库存只展示芯片、名称、稀有度和状态标记。 */
+.chip-kit .chip-empty,.chip-kit .chip-tile {
+  position:relative; min-width:0; margin:0; padding:7px 3px; border-radius:5px;
+  display:flex; align-items:center; flex-direction:column; justify-content:center;
+  letter-spacing:0; line-height:1.2; color:var(--text); clip-path:none;
 }
+.chip-kit .chip-empty {
+  color:var(--cyan-soft); border:1px dashed rgba(74,214,225,.47);
+  background:#0e212f;
+}
+.chip-kit .chip-empty.locked {
+  color:#838fa9; border:1px solid #22293a; background:#0d1220;
+}
+.chip-kit .chip-tile {
+  gap:3px; border:1px solid #363d55; --halo:rgba(150,177,230,.12);
+  background:radial-gradient(ellipse at 50% 25%,var(--halo),transparent 74%),#141928;
+  box-shadow:inset 0 -2px var(--grade);
+}
+@supports (color:color-mix(in srgb,red 50%,transparent)) {
+  .chip-kit .chip-tile {
+    --halo:color-mix(in srgb,var(--grade) 19%,transparent);
+    border-color:color-mix(in srgb,var(--grade) 30%,#131926);
+  }
+}
+.chip-kit .chip-tile .chip-ico { width:49px; height:49px; filter:drop-shadow(0 2px 2px #070914bb); }
+.chip-kit .chip-tile b { font:700 14px/1.33 var(--font-sans); color:var(--text); }
+.chip-kit .chip-tile small { color:var(--grade); font:600 12px/1.2 var(--font-sans); }
+.chip-kit .chip-tile em {
+  position:absolute; top:3px; right:3px; border-radius:3px; padding:1px 4px;
+  font:700 11px/1.2 var(--font-sans); color:#07191c; background:var(--cyan);
+}
+.chip-kit .chip-port { min-height:74px; }
+.chip-kit .chip-empty { min-height:46px; }
+.chip-kit button.chip-port {
+  display:grid; grid-template-columns:auto auto; grid-template-rows:1fr 1fr; gap:3px 7px;
+  background-position:left center; box-shadow:inset 3px 0 var(--grade);
+}
+.chip-kit button.chip-port .chip-ico { grid-row:span 2; width:42px; height:42px; }
+.chip-kit button.chip-port b { align-self:end; }
+.chip-kit button.chip-port small { align-self:start; text-align:left; }
+.chip-kit .chip-swap ~ button.chip-port,.chip-kit button.chip-tile.picked {
+  border-color:var(--acid); box-shadow:inset 0 0 0 1px var(--acid);
+}
+.chip-kit .chip-tile.picked em { background:var(--acid); }
+.chip-kit button.chip-tile:focus-visible,.chip-kit button.chip-tile:hover:not(:disabled) {
+  border-color:var(--grade); background-color:#233148; box-shadow:inset 0 0 0 1px var(--grade);
+}
+.chip-empty-pack {
+  padding:15px 3px; border-radius:4px; text-align:center; background:#0e1320;
+  color:var(--text-2); font-size:13px;
+}
+.inspect-card .chip-link { color:var(--cyan-soft); font-size:13px; margin-top:7px; }
+.inspect-card .inspect-equip { margin:12px 0 0; min-height:42px; width:100%; padding:7px 10px; }
+
+@media (max-width:970px) {
+  .chip-kit { --cells:7; }
+  .chip-kit button.chip-port { display:flex; }
+  .chip-kit button.chip-port :is(b,small) { align-self:center; }
+}
+@media (max-width:825px) { .chip-kit { --cells:6; } }
+@media (max-width:730px) { .chip-kit { --cells:5; --pack-gap:6px; } }
+@media (max-width:600px) {
+  .station-section.chip-kit { --cells:4; --ports:3; padding:10px; }
+  .chip-kit h4 { margin:12px 0 8px; padding-top:10px; }
+  .chip-kit :is(h3,h4) { font-size:15px; gap:7px; }
+  .chip-kit :is(h3,h4) small { font-size:11px; }
+  .chip-kit .chip-tile { gap:2px; padding:5px 1px 7px; }
+  .chip-kit .chip-tile b { font-size:13px; }
+  .chip-kit .chip-tile small { font-size:11px; }
+  .chip-kit .chip-tile .chip-ico { width:42px; height:42px; }
+  .chip-kit button.chip-port .chip-ico { width:34px; height:34px; }
+  .chip-kit .chip-swap { font-size:12px; }
+}
+@media (max-width:445px) {
+  .chip-kit.station-section { --cells:3; }
+}
+@media (max-width:355px) {
+  .chip-kit.station-section { --pack-gap:5px; padding:7px; }
+  .chip-kit .chip-tile b { font-size:12px; }
+}
+.inspect-pinned [data-inspect=chip] .inspect-title { padding-right:36px; }
+@media(max-width:356px) {
+  #inspectLayer .inspect-card[data-inspect=chip] .inspect-title b { font-size:19px; }
+}
+@media(max-height:645px) and (max-width:600px) {
+  .chip-kit .chip-tile { padding:3px 1px 4px; }
+  .chip-kit .chip-tile .chip-ico { width:36px; height:36px; }
+  .chip-kit .chip-empty { min-height:42px; }
+  .chip-kit button.chip-port { gap:1px; min-height:61px; }
+  .chip-kit button.chip-port .chip-ico { height:29px; width:29px; }
+  .chip-kit h4 { margin-top:8px; padding-top:6px; margin-bottom:6px; }
+}
+#inspectLayer [data-inspect=chip] .inspect-line { text-wrap:balance; }
+
+/* 新存档尚无装配时，一排六个状态图标即可，不为锁定槽占去半块手机屏幕。 */
+.chip-kit .chip-sockets.vacant { --ports:6; }
+.chip-kit .chip-sockets.vacant .chip-empty { min-height:43px; }

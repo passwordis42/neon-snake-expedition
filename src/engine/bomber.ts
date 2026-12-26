@@ -1,38 +1,27 @@
-import { BOMBER } from "../config/bomber";
-import { ARENA } from "../config/movement";
+import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { WEAPONS } from "../config/weapons";
 import { clamp } from "../gameplay/math";
-import type { Game, Seg } from "./Game";
+import type { Enemy, Game, Seg } from "./Game";
 
 type Point = {x:number; y:number};
-type Bounds = {left:number; top:number; right:number; bottom:number};
 interface Flight extends Point {
   angle:number;
-  from:Point; to:Point; bend:Point;
-  dropped:number;
-  distance:number;
-  entryTime:number;
+  target:Enemy;
+  lastX:number; lastY:number;
+  vx:number; vy:number;
+  range:number; speed:number;
+  load:number; dropped:number;
+  radius:number; damage:number;
+  elapsed:number; delay:number;
   returning:boolean;
   docked?:boolean;
-  speed:number;
-  load:number;
-  radius:number;
-  damage:number;
-  split:number;
-  twin:boolean;
-  vertical:boolean;
-  elapsed:number;
 }
 
-const arena:Bounds = {left:28, right:ARENA.width-28, top:28, bottom:ARENA.height-28};
-// 坐标只在出击时确定，途中不查敌人。返航目标始终是正在移动的挂架。
 const flights = new WeakMap<Seg,Flight>();
-const nextVertical = new WeakSet<Seg>();
 const reloadTime = new WeakMap<Seg,number>();
 
 export function recallBombers(s:Seg) {
   flights.delete(s);
-  nextVertical.delete(s);
   reloadTime.delete(s);
 }
 export function away(s:Seg) { return flights.has(s); }
@@ -40,10 +29,9 @@ export function away(s:Seg) { return flights.has(s); }
 export function sortieLabel(s:Seg) {
   const f=flights.get(s);
   if (!f) return s.cd>0 ? "落架装填" : "准备起飞";
-  const axis=f.vertical?"纵向":"横向";
   if (f.docked) return "等待僚机";
   if (f.returning) return "返航";
-  return f.elapsed < f.entryTime ? axis+"入航" : axis+"投弹 "+f.dropped+"/"+f.load;
+  return f.dropped ? "投弹 "+f.dropped+"/"+f.load : "追击";
 }
 
 export function bomberPose(s:Seg): Seg {
@@ -51,97 +39,84 @@ export function bomberPose(s:Seg): Seg {
   return f && !f.docked ? {...s,x:f.x,y:f.y,aim:f.angle,recoil:0} : {...s,aim:s.ang,recoil:0};
 }
 
-/** 用起飞时的蛇头位置作为航带中心。靠近边缘时平移整条航线，不让炸弹堆在边界。 */
+const active=(e:Enemy)=>!e.dead && e.hp>0 && (e.armT??0)<=0;
+const distSq=(a:Point,b:Point)=>(a.x-b.x)**2+(a.y-b.y)**2;
+
+// 出击时只评估一次覆盖数，优先敌群中心。编队优先分头投弹，单一目标可集火。
+function targets(g:Game, origin:Point, range:number, radius:number) {
+  const pool=g.enemies.filter(e=>active(e) && distSq(origin,e)<=range*range);
+  return pool.map(e=>{
+    let score=(e.boss?1:0)-distSq(origin,e)/(range*range+1)*.25;
+    for(const other of pool) {
+      const d=distSq(e,other)/(radius*radius);
+      if(d<=1) score+=1-d*.5;
+    }
+    return {e,score};
+  }).sort((a,b)=>b.score-a.score);
+}
+
 export function launchBombers(g:Game, base:Seg, mates:readonly Seg[], range:number, damage:number, area:number) {
   if (flights.has(base)) return false;
-  const field = g.range?.flightBounds() ?? arena;
-  const h=g.run!.segs[0];
-  const vertical=nextVertical.has(base);
-  if (vertical) nextVertical.delete(base);
-  else nextVertical.add(base);
-  const lo=vertical?field.top:field.left, hi=vertical?field.bottom:field.right;
-  const sideLo=vertical?field.left:field.top, sideHi=vertical?field.right:field.bottom;
-  const distance=Math.min(hi-lo, 2*range);
-  const start=clamp((vertical?h.y:h.x)-distance/2,lo,hi-distance);
-  const cross=vertical?h.x:h.y;
-  const space=Math.min(BOMBER.gap,(sideHi-sideLo)/3);
-  // 编队尽可能保留蛇头所在的中心航带，贴边时将护航机移向场内。
-  const sign=cross < (sideLo+sideHi)/2 ? 1 : -1;
-  const center=clamp(cross,sideLo,sideHi);
-  const lanes=[center,center+sign*space];
-  const opposite=center-sign*space;
-  lanes.push(opposite>=sideLo && opposite<=sideHi ? opposite : center+sign*space*2);
+  const radius=BOMBER.radius*area*bombRadiusScale(base.mods?.variant);
+  const choices=targets(g,base,range,radius);
+  if (!choices.length) return false;
   const speed=BOMBER.speed*(1+(base.mods?.flightSpeed||0)/100);
-  const load=BOMBER.load+(base.mods?.bombLoad||0);
-  const units=[base,...mates];
-  for (const [i,unit] of units.entries()) {
-    const lane=clamp(lanes[i],sideLo,sideHi);
-    const to=vertical ? {x:lane,y:start} : {x:start,y:lane};
-    const from={x:base.x,y:base.y};
-    const side=lane<(sideHi+sideLo)/2 ? 1:-1;
-    const arc=clamp(lane+side*110,sideLo,sideHi);
-    const bend=vertical ? {x:arc,y:Math.max(lo,start-85)} : {x:Math.max(lo,start-85),y:arc};
-    const entryTime=(Math.hypot(from.x-to.x,from.y-to.y)+100)/(speed*1.28) + i*.08;
+  const load=BOMBER.load+Math.min(BOMBER.extra,base.mods?.bombLoad||0);
+  for (const [i,unit] of [base,...mates].entries()) {
+    const target=choices[i%choices.length].e;
     flights.set(unit,{
-      ...from,from,to,bend,vertical,speed,entryTime,load,distance,
-      angle:Math.atan2(bend.y-from.y,bend.x-from.x),
-      elapsed:0,dropped:0,returning:false,
-      radius:BOMBER.radius*area, damage:i?damage*BOMBER.escortPower:damage,
-      split:(base.mods?.variant??2)-2,twin:!i&&!!base.twin,
+      x:base.x,y:base.y,angle:Math.atan2(target.y-base.y,target.x-base.x),
+      target,lastX:target.x,lastY:target.y,vx:0,vy:0,range,speed,load,radius,
+      damage:damage*(i?BOMBER.escortPower:base.twin?2:1),
+      elapsed:0,delay:0,dropped:0,returning:false,
     });
   }
   return true;
 }
 
-function drop(g:Game,f:Flight,pitch:number) {
-  const along=(f.dropped+.5)*pitch;
-  const x=f.to.x+(f.vertical?0:along),y=f.to.y+(f.vertical?along:0);
-  // 下落中沿航向保留一点惯性。最后一枚和第一枚距端点均为半个弹距。
-  const lead=pitch*.28;
-  const emit=(offset:number,r:number,blast:number,delay:number)=>{
-    const px=x+(f.vertical?offset:0);
-    const py=y+(f.vertical?0:offset);
-    g.zones.push({ kind:"harrier", color:WEAPONS.harrier.color, x:px,y:py, r, blast,
-      t:delay, dps:0, airDrop:{x:x-(f.vertical?0:lead),y:y-(f.vertical?lead:0),duration:delay} });
-  };
-  for(const barrel of f.twin?[-10,10]:[0]) {
-    emit(barrel,f.radius,f.damage,BOMBER.dive);
-    if (f.split) for(const side of [-1,1]) {
-      emit(barrel+side*f.radius*.6,f.radius*.65,f.damage*.35*f.split,BOMBER.dive+.09);
-    }
+function move(f:Flight,to:Point,step:number) {
+  const dx=to.x-f.x,dy=to.y-f.y,d=Math.hypot(dx,dy);
+  if(d>.01) f.angle=Math.atan2(dy,dx);
+  if(d<=step) {
+    f.x=to.x; f.y=to.y;
+    return true;
   }
+  f.x+=dx*step/d;
+  f.y+=dy*step/d;
+  return false;
 }
 
 function advance(g:Game,base:Seg,f:Flight,dt:number):boolean {
+  if(dt<=0) return false;
   f.elapsed+=dt;
-  const {from,to,bend,vertical}=f;
-  const x=f.x,y=f.y;
-  if(f.elapsed<f.entryTime) {
-    const k=f.elapsed/f.entryTime, a=1-k;
-    f.x=a*a*from.x+2*a*k*bend.x+k*k*to.x;
-    f.y=a*a*from.y+2*a*k*bend.y+k*k*to.y;
-  } else if (!f.returning) {
-    const progress=Math.min(f.distance,(f.elapsed-f.entryTime)*f.speed);
-    f.x=to.x+(vertical?0:progress);
-    f.y=to.y+(vertical?progress:0);
-    const pitch=f.distance/f.load;
-    // 按距离跨越投放点。同一帧跨多枚时按顺序完整投下，低帧率不漏弹。
-    while(f.dropped<f.load && (f.dropped+.22)*pitch<=progress) {
-      drop(g,f,pitch);
-      f.dropped++;
+  f.delay-=dt;
+  // 追击时间有限，防止冲出场的高速目标拖住全队。
+  if(f.elapsed>2+f.range/f.speed) f.returning=true;
+  if(!f.returning && (!active(f.target) || !g.enemies.includes(f.target))) {
+    const replacement=targets(g,f,Math.min(f.range,240),f.radius)[0]?.e;
+    if(!replacement) f.returning=true;
+    else {
+      f.target=replacement;
+      f.lastX=replacement.x; f.lastY=replacement.y;
+      f.vx=f.vy=0;
     }
-    f.angle=vertical?Math.PI/2:0;
-    f.returning=progress>=f.distance;
-    return false;
-  } else {
-    const dx=base.x-x,dy=base.y-y;
-    const step=Math.max(BOMBER.returnSpeed,f.speed*1.55)*dt;
-    const distance=Math.hypot(dx,dy);
-    if(distance<=step) return true;
-    f.x+=dx*step/distance;
-    f.y+=dy*step/distance;
   }
-  f.angle=Math.atan2(f.y-y,f.x-x);
+  if(f.returning) return move(f,base,Math.max(BOMBER.returnSpeed,f.speed*1.55)*dt);
+
+  // 用实际位移预判下落期间的移动。急转、冲刺或击退时仍覆盖投放点。
+  const e=f.target;
+  const blend=1-Math.exp(-dt*22);
+  f.vx+=((e.x-f.lastX)/dt-f.vx)*blend;
+  f.vy+=((e.y-f.lastY)/dt-f.vy)*blend;
+  f.lastX=e.x; f.lastY=e.y;
+  if(move(f,e,f.speed*dt) && f.delay<=0) {
+    const lead=Math.min(BOMBER.dive,f.radius*.7/Math.max(1,Math.hypot(f.vx,f.vy)));
+    g.zones.push({kind:"harrier",color:WEAPONS.harrier.color,
+      x:e.x+lead*f.vx,y:e.y+lead*f.vy,r:f.radius,blast:f.damage,t:BOMBER.dive,dps:0,
+      airDrop:{x:f.x,y:f.y,duration:BOMBER.dive}});
+    f.delay=BOMBER.salvo;
+    f.returning=++f.dropped>=f.load;
+  }
   return false;
 }
 
@@ -175,13 +150,9 @@ export function drawBomber(g:Game,base:Seg,air:Seg) {
     return;
   }
   if (!f.returning) {
-    const step=f.distance/f.load;
-    for (let i=f.dropped; i<f.load;i++) {
-      const pos=(i+.5)*step;
-      const x=f.to.x+(f.vertical?0:pos),y=f.to.y+(f.vertical?pos:0);
-      g.fxs.draw("wbLock","under",x,y,Math.PI/4,19,19,0x4effec,.48);
-      if(i===f.dropped) g.fxs.draw("ring","under",x,y,0,31,31,0xffce5f,.74);
-    }
+    const {x,y}=f.target;
+    g.fxs.draw("wbLock","under",x,y,Math.PI/4,23,23,0x4effec,.58);
+    g.fxs.draw("ring","under",x,y,0,33,33,0xffce5f,.74);
   }
   if(g.settings.reduceMotion) return;
   const c=Math.cos(f.angle),s=Math.sin(f.angle);

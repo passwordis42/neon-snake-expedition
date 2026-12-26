@@ -56,7 +56,7 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
   await expect(page.locator(".unit-offer")).toContainText("修复无人机");
   await press("installUnit");
   await expect(page.locator(".unit-offer")).toContainText("已购入");
-  await expect(page.locator(".unit-offer button")).toBeDisabled();
+  await expect(page.locator(".unit-offer .buy-btn")).toBeDisabled();
   expect(await page.evaluate(() => window.__NS.game.run!.shopOffers[1].sold)).toBe(true);
   await press("undoShop");
   await expect(page.locator('[data-act="installUnit"]')).toBeVisible();
@@ -325,11 +325,15 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
   await expect(page.locator(".unit-offer")).toHaveCount(4);
   await expect(page.locator(".supply-card")).toHaveCount(5);
   await expect(medicCard).toContainText("修复无人机");
-  await expect(medicCard).toContainText("每 2 秒修复 4 点生命");
+  await expect(medicCard).not.toContainText("每 2 秒修复 4 点生命");
+  await medicCard.locator(".inspect-btn").click();
+  await expect(page.locator("#inspectLayer")).toContainText("每 2 秒修复 4 点生命");
+  await click("inspectClose");
+  expect(await level()).toBeUndefined();
   // 未抽到不能通过调用旧接口安装，不能用已消耗的卡继续升级。
   await page.evaluate(() => window.__NS.game.installUnit("amplifier"));
   for (const id of ["medic","relay","field"]) await click("installUnit",id);
-  await expect(medicCard.locator("button")).toBeDisabled();
+  await expect(medicCard.locator(".buy-btn")).toBeDisabled();
   await page.evaluate(() => window.__NS.game.installUnit("medic", true));
   expect(await level()).toBe(2);
   await click("installUnit","magnet");
@@ -340,17 +344,17 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
   await expect(medicCard).toContainText("升级至 Lv.3");
   await click("upgradeUnit","medic");
   expect(await level()).toBe(3);
-  await expect(medicCard.locator("button")).toBeDisabled();
+  await expect(medicCard.locator(".buy-btn")).toBeDisabled();
   await click("undoShop");
   expect(await level()).toBe(2);
-  await expect(medicCard.locator("button")).toBeEnabled();
+  await expect(medicCard.locator(".buy-btn")).toBeEnabled();
   for (let i=3; i<=5; i++) {
     if (i>3) await offerSupport(page,"medic","amplifier");
     await expect(medicCard).toContainText("升级至 Lv."+i);
     await click("upgradeUnit","medic");
     expect(await level()).toBe(i);
   }
-  await expect(medicCard.locator("button")).toBeDisabled();
+  await expect(medicCard.locator(".buy-btn")).toBeDisabled();
   const snapshot = await page.evaluate(() => {
     const g = window.__NS.game;
     g.installUnit("medic",true);
@@ -372,7 +376,7 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   await page.locator(".menu-panel .start-btn").click();
-  await expect(medicCard.locator("button")).toBeDisabled();
+  await expect(medicCard.locator(".buy-btn")).toBeDisabled();
   await expect(medicCard).toContainText("已购入");
   await click("openBench");
   await expect(medicSlot).toContainText("辅助 Lv.5");

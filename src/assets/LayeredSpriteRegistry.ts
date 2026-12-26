@@ -1,6 +1,6 @@
 import { Texture } from "pixi.js";
 import { SNAKE_IDS, type SnakeId } from "../config/snakes";
-import { BASE_WEAPON_IDS, EVOS } from "../config/weapons";
+import { BASE_WEAPON_IDS, EVOS, isAirborne, type WeaponId } from "../config/weapons";
 import { drawBoss, drawCutin, drawDeployedMine, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
 import { drawEnemy, drawFloorTile, drawHazardSprite, drawPickup, drawSegmentPart, ENEMY_TYPES } from "./proceduralWorld";
 import { assetBase } from "./assetUrl";
@@ -231,7 +231,8 @@ export class LayeredSpriteRegistry {
     for (const rel of [`${key}.webp`, `webp/${key}.webp`, `${key}.png`, `webp/${key}.png`]) {
       if (!this.present.has(rel)) continue;
       // 战场炮塔与箱体沿用原文件名，旧存档玩家也应加载重绘版本。
-      const rev = key.startsWith("turrets/") || key === "pickups/crate" ? "?v=9.4.0" : "";
+      const rev = key.startsWith("turrets/") && isAirborne(key.slice(8) as WeaponId) ? "?v=9.23.0"
+        : key.startsWith("turrets/") || key === "pickups/crate" ? "?v=9.4.0" : "";
       return this.baseUrl + rel + rev;
     }
     return null;

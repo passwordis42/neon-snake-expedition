@@ -30,7 +30,7 @@ export class TailPreview {
     r.tail = newTail(TAIL_IDS, { id, wave:Number(mode), speed, reach, arc });
   }
 
-  /** 保持同一朝向，便于对比主动连招与接触伤害。 */
+  /** 保持同一朝向，便于对比主动攻击与接触伤害。 */
   pose(r: Run, anchor: Point): void {
     const x = anchor.x + this.headX, y = anchor.y;
     Object.assign(r.segs[0], { x, y, ang: Math.PI, aim: Math.PI });

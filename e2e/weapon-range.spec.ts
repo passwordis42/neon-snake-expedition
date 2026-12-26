@@ -241,19 +241,26 @@ test("键盘切换 0–5、布阵上限与重测清场", async ({ page }, info) 
   expect(await page.evaluate(() => window.__NS.game.enemies.length)).toBe(0);
 });
 
-test("鹞式弹舱实测载弹、平行轰炸与返航装填",async ({page})=>{
+test("鹞式空场待命，扩编后追击并按载弹量投放，返航再装填",async ({page})=>{
   await page.evaluate(()=>window.__NS.game.app.ticker.stop());
   const weapon=page.locator("#rangeWeapon");
   await weapon.selectOption("harrier");
-  await page.selectOption("#rangeLoad","4");
+  expect(await page.locator("#rangeLoad option").evaluateAll(nodes=>nodes.map(n=>(n as HTMLOptionElement).value))).toEqual(["0","1"]);
+  await expect(page.locator("#rangeSpec")).toContainText("每架 1 枚");
+  await page.selectOption("#rangeLoad","1");
   await page.selectOption("#rangeArea","50");
   await page.selectOption("#rangeSpecial","1");
-  await expect(page.locator("#rangeSpec")).toContainText("每架 11 枚 · 爆炸半径 108");
+  await expect(page.locator("#rangeSpec")).toContainText("每架 2 枚 · 爆炸半径 108");
   const sortie=await page.evaluate(()=>{
     const g=window.__NS.game,s=g.run!.segs[1];
     g.enemies=[];
     const tick=()=>{g.tickWeaponTraits(1/60);g.updateWeapons(1/60);};
-    tick();
+    for(let i=0;i<180;i++) tick();
+    const idle=g.zones.length, idleCd=s.cd;
+    for(const y of [-115,115]) Object.assign(g.spawnEnemy("grunt")!,{
+      x:s.x+190,y:s.y+y,armT:0,spd:0,hp:10000,maxHp:10000,
+    });
+    for(let i=0;i<15 && s.cd<1;i++) tick();
     const cd=s.cd,instant=g.zones.length;
     let frames=0;
     for(;frames<330 && s.cd>=cd;frames++) {
@@ -261,11 +268,14 @@ test("鹞式弹舱实测载弹、平行轰炸与返航装填",async ({page})=>{
       if(frames%15===0) g.renderWorld();
     }
     const bombs=g.zones.filter(z=>z.kind==="harrier");
-    return {cd,instant,frames,after:s.cd,total:bombs.length,lanes:new Set(bombs.map(z=>z.y)).size,
+    return {cd,instant,idle,idleCd,frames,after:s.cd,total:bombs.length,
+      targets:bombs.every(z=>g.enemies.some(e=>Math.hypot(z.x-e.x,z.y-e.y)<20)),
       radius:bombs.every(z=>z.r===108)};
   });
-  expect(sortie).toMatchObject({instant:0,total:22,lanes:2,radius:true});
-  expect(sortie.frames).toBeGreaterThan(40);
+  expect(sortie).toMatchObject({idle:0,instant:0,total:4,targets:true,radius:true});
+  expect(sortie.idleCd).toBeLessThan(.2);
+  expect(sortie.cd).toBeCloseTo(1.4);
+  expect(sortie.frames).toBeGreaterThan(20);
   expect(sortie.after).toBeLessThan(sortie.cd);
   expect(sortie.after).toBeGreaterThan(sortie.cd-.05);
   await weapon.selectOption("kite");

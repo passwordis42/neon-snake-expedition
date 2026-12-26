@@ -1,5 +1,7 @@
 /** 20 种基础武器，9 组三件同协与超级武器。站位和邻接独立结算。 */
 
+export const MINE_FIELD = { lifetime:9, capacity:9, interval:2.2 } as const;
+
 export type WeaponSchool = "kinetic" | "melee" | "pierce" | "element" | "blast";
 
 export type WeaponFx =
@@ -75,7 +77,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   flamer: { id: "flamer", name: "火焰喷射器", tag: "melee", school: "melee", fx: "fire", dmg: 4.2, cd: 0.15, range: 165, desc: "双股火流向外扩张，穿透灼烧", color: "#ff6a1a", melee: true },
   frost: { id: "frost", name: "冰霜射线", tag: "element", school: "element", fx: "frost", dmg: 17, cd: 0.88, range: 350, desc: "冰锥贯穿，每层减速 12%，叠满 4 层冻结 0.3 秒", color: "#b8f4ff" },
   blade: { id: "blade", name: "回旋刃", tag: "melee", school: "melee", fx: "orbit", dmg: 12, cd: 0, range: 78, desc: "绕本节旋转切割，10 级内每两级 +1 刃", color: "#c9a0ff", melee: true },
-  mine: { id: "mine", name: "地雷", tag: "blast", school: "blast", fx: "trap", dmg: 48, cd: 1.65, range: 0, desc: "在蛇尾轨迹布设感应雷", color: "#ff5d78", rear: true },
+  mine: { id: "mine", name: "地雷", tag: "blast", school: "blast", fx: "trap", dmg: 48, cd: MINE_FIELD.interval, range: 0, desc: `蛇尾布雷，保留 ${MINE_FIELD.lifetime} 秒，最多 ${MINE_FIELD.capacity} 颗`, color: "#ff5d78", rear: true },
   sniper: { id: "sniper", name: "狙击炮", tag: "pierce", school: "pierce", fx: "sniper", dmg: 64, cd: 1.95, range: 680, desc: "远射贯穿，自动优先首领与精英", color: "#f4f7ff", rear: true },
   boomerang: { id: "boomerang", name: "回旋镖", tag: "pierce", school: "pierce", fx: "boomerang", dmg: 22, cd: 1.18, range: 290, desc: "飞出折返双段穿透", color: "#e0a36a" },
   poison: { id: "poison", name: "剧毒瓶", tag: "element", school: "element", fx: "poison", dmg: 18, cd: 1.55, range: 310, desc: "越过前排，落地铺毒 3.2 秒", color: "#9dff4a" },
@@ -86,7 +88,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   maul: { id: "maul", name: "破城锤机", tag: "melee", school: "melee", fx: "shock", dmg: 31, cd: 1.42, range: 340, desc: "双翼重甲冲撞，震击周围敌人", color: "#b49aff", airborne: true, melee: true },
   valkyrie: { id: "valkyrie", name: "御刃天枢", tag: "melee", school: "melee", fx: "orbit", dmg: 185, cd: 0.72, range: 450, desc: "复制当前尾武飞行斩击，甩尾时同步追击", color: "#ffdc60", airborne: true, evo: true, melee: true },
   kestrel: { id: "kestrel", name: "隼翼截击机", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 7, cd: 0.58, range: 390, desc: "自主追敌免伤 · 双管机炮平行齐射", color: "#55f5ce", airborne: true },
-  harrier: { id: "harrier", name: "鹞式轰炸机", tag: "blast", school: "blast", fx: "blast", dmg: 34, cd: 1.4, range: 420, desc: "挂架起飞 · 横纵交替铺弹，返航后装填", color: "#ffc359", airborne: true },
+  harrier: { id: "harrier", name: "鹞式轰炸机", tag: "blast", school: "blast", fx: "blast", dmg: 34, cd: 1.4, range: 420, desc: "追击敌群 · 飞到目标上空投弹，返航后装填", color: "#ffc359", airborne: true },
   kite: { id: "kite", name: "风筝电磁机", tag: "element", school: "element", fx: "lightning", dmg: 12, cd: 1, range: 335, desc: "优先密集敌群 · 电磁脉冲连跳两次", color: "#9bafff", airborne: true },
   carrier: { id: "carrier", name: "天穹母舰", tag: "blast", school: "blast", fx: "blast", dmg: 64, cd: 1, range: 510, desc: "自主追敌免伤 · 贯穿双炮、电网与重型空袭协同打击", color: "#fff086", airborne: true, evo: true },
   stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 36, cd: 0.12, range: 480, desc: "双管高速齐射，穿透弹命中后连锁电击 2 个目标", color: "#c8fbff", evo: true },

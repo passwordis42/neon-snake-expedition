@@ -2,7 +2,7 @@ import { clamp, lerp } from "../gameplay/math";
 import type { TailId, tailStats } from "../gameplay/tail";
 import type { Game, Seg } from "./Game";
 import { drawEdge } from "./tailArt";
-import { COMBOS, SWEEP } from "./tailSkills";
+import { COMBOS } from "./tailSkills";
 
 export interface Strike {
   x:number; y:number; a:number; length:number; half:number;
@@ -33,6 +33,30 @@ function crescent(g:Game, p:Point, from:number, to:number, radius:number, width:
   g.fx.fill({color,alpha});
 }
 
+/** 只保存命中瞬间的世界坐标。余痕不会跟着尾座移动，也不参与碰撞。 */
+export interface Aftercut extends Point {
+  a:number; half:number; radius:number; at:number; color:number;
+}
+
+export function drawAftercut(g:Game,cut:Aftercut) {
+  const age=g.run!.runT-cut.at;
+  const reduced=g.settings.reduceMotion;
+  const t=age/(reduced?.46:.82);
+  if(t<=0 || t>=1) return;
+  const light=smooth(age/.085)*(1-smooth(t));
+  const span=cut.half*2;
+  const from=cut.a-cut.half+span*.24*t*t;
+  const to=cut.a+cut.half* Math.min(1,age/.08);
+  const r=cut.radius+(reduced?0:7*t);
+  const width=15-11*t;
+  if(!reduced) crescent(g,cut,from,to,r+3,width*1.95,cut.color,.23*light);
+  crescent(g,cut,from,to,r,width,cut.color,.78*light);
+  if(!reduced) {
+    crescent(g,cut,from,to,r,4,0xf4ffff,.96*light);
+    crescent(g,cut,from+span*.17,to,r+3+8*t,2,cut.color,.65*light);
+  }
+}
+
 /** 由宽到细的光锋与刃口后方的碎屑。所有尺寸相对实际命中半径。 */
 function sweep(g:Game, st:Strike, id:TailId, radius:number, color:number, u:number) {
   const progress=smooth((u-.14)/.48);
@@ -60,10 +84,6 @@ function sweep(g:Game, st:Strike, id:TailId, radius:number, color:number, u:numb
     const flare=smooth((u-.25)*4);
     crescent(g,st,start,end,outer+8+flare*12,5*fade,color,.83*fade);
     if(st.charged) crescent(g,st,start,end,outer+16+flare*20,7*fade,0xffffff,.92*fade);
-    if (id==="axe") {
-      const cross=st.a+Math.sign(st.side)*.68;
-      crescent(g,st,cross+st.half*(1-2*progress),cross+st.half,outer*.93,21,0xffce76,.53*fade);
-    }
   }
   const inner=st.length*(id==="blade" ? .72 : .85);
   crescent(g,st,start-.085*span,end-.065*span,inner,id==="blade"?13:6,color,.84*fade);
@@ -162,7 +182,7 @@ export function drawEcho(g:Game,id:TailId,stats:Stats,st:Strike) {
   }
 }
 
-/** 静置只绘制固定在最后一节上的武器。连段的起势、掠过、停顿和收刀不改变蛇身朝向。 */
+/** 静置只绘制固定在最后一节上的武器。单次起势、掠过和收刀不改变蛇身朝向。 */
 export function drawTailMotion(g:Game, s:Seg, id:TailId, color:number, stats:Stats, st?:Strike) {
   const facing=s.ang+Math.PI;
   if (!st || g.run!.runT>=st.start+st.period) {
@@ -186,12 +206,7 @@ export function drawTailMotion(g:Game, s:Seg, id:TailId, color:number, stats:Sta
   if(thrust || id==="disc") swing=0;
   if(id==="aegis") swing*=.24;
   if(id==="saw" && !st.last) swing*=.35;
-  // 承接前一拍的实际末角，尤其是前刺转横斩、短锯转大回旋。收招回到尾座中线。
-  const moves=COMBOS[id], previous=moves[st.index-1];
-  const sweepScale=id==="hook"?0:id==="saw"?.35:id==="aegis"?.24:1;
-  const prevHalf=SWEEP[id] ? SWEEP[id]+stats.arcBonus : 0;
-  const start=previous?(previous.turn??0)-st.side*prevHalf*sweepScale:0;
-  const angle=facing+lerp(start,(moves[st.index].turn??0)+swing,rise)*release;
+  const angle=facing+((COMBOS[id][0].turn??0)+swing)*rise*release;
   const lunge=hammer || thrust || id==="aegis";
   const wind=lunge ? Math.sin(Math.PI*unit(u/.32))*stats.reach*.18 : 0;
   const length=stats.reach-wind+(id==="disc" ? 0 : st.length-stats.reach)*strike;
