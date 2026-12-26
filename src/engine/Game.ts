@@ -362,7 +362,7 @@ import { STAGES, type Checkpoint, type Stage } from "../save/expedition";
 import { SaveManager } from "../save/SaveManager";
 import { AudioBus } from "./audio";
 import { adjustMix, mixAction, mixPanel } from "../ui/mixPanel";
-import { CombatStats, opening, killCalls, partCalls, phaseCalls, pressure, squadCall, type Call, type Priority } from "../gameplay/radio";
+import { CombatStats, opening, killCalls, partCalls, phaseCalls, pressure, squadCall, isContact, type Call, type Priority } from "../gameplay/radio";
 import { battleTrack } from "./music";
 import { Input } from "./input";
 import { bindDualStick, drawStickStatus } from "./dualStick";
@@ -810,6 +810,21 @@ export class Game {
   private newWeapons: WeaponId[] = [];
   audio = new AudioBus();
   private radioStats = new CombatStats();
+  private arrival?: { key: Call; priority: Priority };
+
+  private stopRadio(reset = false): void {
+    this.arrival = undefined;
+    this.audio.radio.stop(reset);
+  }
+
+  // The flight dialog covers the HUD and suspends play. Start the clock only on landing,
+  // including when the player skips the animation or returns from a rift.
+  private announceArrival(): void {
+    if (!this.arrival || this.flight.active || !this.run) return;
+    const { key, priority } = this.arrival;
+    this.arrival = undefined;
+    this.report(key, priority, "arrival", 0);
+  }
 
   report(key: Call, priority: Priority = 2, group: string = key, gap = 10000, live?: () => boolean): void {
     if (this.range || !this.run || this.run.settled || this.state === "pause" || this.state === "menu") return;
@@ -831,8 +846,8 @@ export class Game {
     } else if (key === "safe") {
       this.report(key, 2, "safe", 18000, () => h.hp >= h.maxHp * .5);
     } else if (key === "contact" || key === "contact2") {
-      if (r.wave > 0 && !isBossWave(r.wave) && !this.pocket)
-        this.report(key, 2, "contact", 68000, () => this.enemies.some(e => !e.dead && !e.boss && !e.clone));
+      if ((r.wave > 0 || this.waveT > 16) && !isBossWave(r.wave) && !this.pocket && this.phase === "fight")
+        this.report(key, 2, "contact", 45000, () => this.enemies.some(isContact));
     } else {
       this.report(key, 3, "closeThreat", 18500, () => pressure(this.enemies, h, r.heading) === key);
     }
@@ -1220,7 +1235,7 @@ export class Game {
   }
 
   autoPauseForBackground(): void {
-    this.audio.radio.stop();
+    this.stopRadio();
     if (this.range) { this.range.pause(true); return; }
     // 选卡已生效，待合体决定后再结清本次升级。切到后台必须保留这个事务。
     if (this.assembly.active) {
@@ -1494,6 +1509,7 @@ export class Game {
     }
     this.tickAbandonTimer(dt);
     if (this.state === "play" && this.run) {
+      this.announceArrival();
       this.updatePlay(dt);
       this.checkRadio();
       const h = this.run.segs[0];
@@ -2723,7 +2739,7 @@ export class Game {
     // 最后一名首领被击破时播放一次。最终波的通关面板、续玩和结算不重复触发。
     if (!this.range) {
       this.audio.stinger("ST04");
-      this.audio.radio.stop();
+      this.stopRadio();
       this.report(killCalls[e.kind], 5, "bossDown", 0);
     }
     if (this.pocket) {
@@ -2833,7 +2849,7 @@ export class Game {
       this.report("revive", 4);
     } else {
       this.state = "dying";
-      this.audio.radio.stop();
+      this.stopRadio();
       this.report("lost", 5);
       if (!R.daily) this.save.finishRun();
       this.bannerT = 1.2;
@@ -4260,9 +4276,9 @@ export class Game {
     this.syncRestNextBtn();
     this.syncBgm();
     this.audio.stinger("ST03");
-    this.audio.radio.stop();
+    this.stopRadio();
     this.radioStats.begin(this.run.segs[0].hp / this.run.segs[0].maxHp);
-    this.report(type, 3, "riftEntry", 0);
+    this.arrival = { key: type, priority: 3 };
     this.hazards = [];
     this.gizmos = [];
     this.pickups = [];
@@ -4329,7 +4345,7 @@ export class Game {
       this.report("riftClock", 3, "riftClock", 15000, () => room === this.pocket && room.returnT === undefined && !room.won);
     if (tickPocketClock(this.pocket, dt) && this.enemies.some(e => !e.dead)) {
       this.withdrawPocketFoes(this.pocket);
-      this.audio.radio.stop();
+      this.stopRadio();
       this.report("retreat", 5);
     }
     if (this.phase === "cleanup") {
@@ -4397,8 +4413,11 @@ export class Game {
     else {
       this.syncBgm();
       this.showBanner("返回主世界");
-      this.audio.radio.stop();
-      if (plan.restoreWave) this.report("return", 2);
+      this.stopRadio();
+      if (plan.restoreWave) {
+        this.radioStats.begin(this.run.segs[0].hp / this.run.segs[0].maxHp);
+        this.arrival = { key: "return", priority: 2 };
+      }
     }
   }
 
@@ -4469,7 +4488,7 @@ export class Game {
   }
 
   startRun(point?: Checkpoint | null): void {
-    this.audio.radio.stop(true);
+    this.stopRadio(true);
     this.clearCombatInput();
     this.assembly.abort();
     this.lvOpts = [];
@@ -4926,9 +4945,9 @@ export class Game {
     this.newWeapons = [];
     this.audio.wave();
     this.syncBgm();
-    this.audio.radio.stop();
+    this.stopRadio();
     this.radioStats.begin(this.run.segs[0].hp / this.run.segs[0].maxHp);
-    this.report(opening(w, this.run.route, this.run.char), isBossWave(w) ? 4 : 2, "waveStart", 0);
+    this.arrival = { key: opening(w, this.run.route, this.run.char), priority: isBossWave(w) ? 4 : 2 };
     beginHeadChipWave(this.run);
     fullyCharge(this.run.segs);
     this.beginMicroGuide();
@@ -5242,7 +5261,7 @@ export class Game {
   }
 
   showMenu(): void {
-    this.audio.radio.stop(true);
+    this.stopRadio(true);
     this.touchTutorial.close();
     this.cutin = null;
     this.hideCutinDom();
@@ -5662,7 +5681,7 @@ export class Game {
 
   runEnd(win: boolean): void {
     if (!this.run || this.run.settled) return;
-    if (this.state !== "dying") this.audio.radio.stop();
+    if (this.state !== "dying") this.stopRadio();
     this.run.settled = true;
     if (!this.run.daily) this.save.finishRun();
     const winNow = win || !!this.run.campaignCleared;
@@ -5791,7 +5810,7 @@ export class Game {
   }
 
   renderPause(): void {
-    this.audio.radio.stop();
+    this.stopRadio();
     $("overlay").classList.remove("hidden", "settle-scene", "settle-win", "settle-lose");
     $("overlay").innerHTML = `<div class="panel pause-panel"><h2>暂停</h2>
       ${this.pauseBuildHtml()}
@@ -5961,7 +5980,7 @@ export class Game {
       if (act === "radioTest") this.audio.radio.preview();
       else this.audio.dash();
     } else if (mixAction(this.settings, act, arg)) {
-      this.audio.radio.stop();
+      this.stopRadio();
       this.applySettings();
       this.showSettings(this.settingsFrom);
       if (act === "radioLang" && this.settings.radioOn && this.settings.voiceVolume > 0) {
@@ -7077,7 +7096,12 @@ export class Game {
     this.p2Banner = 2.2;
     this.showBanner("二阶段形态展开");
     if (!e.clone && !this.range && !this.pocket) this.syncBgm();
-    if (!e.clone && e.hp > 0) this.report(phaseCalls[e.kind], 4, "phase", 3000, () => !e.dead && e.hp > 0);
+    if (!e.clone && e.hp > 0) this.report(phaseCalls[e.kind], 4, "phase", 3000, () => {
+      if (e.dead || e.hp <= 0) return false;
+      if (e.kind === 4) return this.enemies.some(c => c.clone && !c.dead);
+      if (e.kind === 0) return true;
+      return this.bossParts.some(p => p.parentId === e.id && !p.dead && !p.broken && p.part !== "wreck");
+    });
     this.playBossP2Cue(e);
     if ((this.run?.heat || 0) >= 9) {
       this.bullets = this.bullets.filter((b) => !b.enemy || dist(b.x, b.y, e.x, e.y) > HEAT_FAIR.heat9ClearRadius);

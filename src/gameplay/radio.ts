@@ -49,7 +49,7 @@ export class RadioQueue {
     }
     // Critical health and confirmed outcomes may interrupt routine chatter.
     if (speaking && (p.priority < 4 || speaking >= p.priority)) return;
-    const gap = [0, 5900, 4400, 2400, 700, 0][p.priority];
+    const gap = p.key === "charge" || p.key === "laser" ? 900 : [0, 5900, 4400, 2400, 700, 0][p.priority];
     if (now - this.last < gap * (density === "live" ? .66 : 1)) return;
     return p;
   }
@@ -80,6 +80,10 @@ export function opening(w: number, route: RouteId | null, pilot: Call): Call {
 }
 
 type Threat = { x: number; y: number; dead: boolean; boss: boolean; clone?: boolean; elite: boolean; type: string };
+export function isContact(e: Threat): boolean {
+  return !e.dead && !e.boss && !e.clone && e.type !== "goldbug" && e.type !== "medicDrone";
+}
+
 export function squadCall(id: string, spawned: readonly Threat[]): Call | undefined {
   const live = spawned.filter(e => !e.dead);
   if (!live.length) return;
@@ -103,7 +107,7 @@ export function pressure(foes: readonly Threat[], head: {x: number; y: number}, 
   let left = 0, right = 0, near = 0, total = 0;
   const dx = Math.cos(heading), dy = Math.sin(heading);
   for (const e of foes) {
-    if (e.dead || e.boss || e.clone || e.type === "goldbug" || e.type === "medicDrone") continue;
+    if (!isContact(e)) continue;
     const x = e.x - head.x, y = e.y - head.y;
     if (x*x + y*y > 335*335) continue;
     total++;
@@ -123,7 +127,7 @@ export class CombatStats {
   private kills: number[] = [];
   private critical = false;
   private alerted = false;
-  private contact = false;
+  private lastContact = -Infinity;
   private attempt = 0;
   private nextScan = 0;
 
@@ -131,7 +135,7 @@ export class CombatStats {
     this.kills.length = 0;
     this.critical = hp <= .28;
     this.alerted = false;
-    this.contact = false;
+    this.lastContact = -Infinity;
     this.nextScan = 0;
     this.attempt++;
   }
@@ -148,11 +152,12 @@ export class CombatStats {
       this.critical = false;
       if (this.alerted) { this.alerted = false; return "safe"; }
     }
-    if (!this.contact && foes.some(e => !e.dead && !e.boss && !e.clone)) {
-      this.contact = true;
-      return this.attempt % 2 ? "contact" : "contact2";
-    }
-    return pressure(foes, head, heading);
+    if (!foes.some(isContact)) return;
+    const fresh = now - this.lastContact > 2;
+    this.lastContact = now;
+    const threat = pressure(foes, head, heading);
+    if (threat) return threat;
+    if (fresh) return this.attempt % 2 ? "contact" : "contact2";
   }
 
   kill(now: number): Call | undefined {

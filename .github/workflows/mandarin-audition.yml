@@ -25,9 +25,9 @@ jobs:
       - run: npx playwright install chromium --only-shell
         if: always()
       - name: Check playback and mobile controls
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         run: |
-          npm run dev -- --host 127.0.0.1 > /tmp/qa-server.log 2>&1 &
-          for i in {1..40}; do curl -sSf http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/qa-server.log 2>&1 &
+          for i in {1..40}; do curl -sSf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           cat /tmp/qa-server.log
           node scripts/battle-radio-qa.mjs
