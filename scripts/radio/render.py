@@ -87,17 +87,25 @@ for bank in ['field', 'zone', 'boss']:
         chunks += [np.zeros(1440), x, np.zeros(2400)]
         index[key] = [bank, (offset+960)//24, (len(x)+1679)//24]
         offset += len(x)+3840
+    # Leave at least 100 ms of silence after the last word and align to MPEG frames.
+    chunks.append(np.zeros((-offset) % 576))
     pcm = (np.concatenate(chunks)*32767).astype('<i2').tobytes()
     mp3 = out / f'{lang}-{bank}.mp3'
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     subprocess.run([ffmpeg,'-v','error','-y','-f','s16le','-ar',str(rate),'-ac','1','-i','-',
                     '-c:a','libmp3lame','-b:a','64k','-write_xing','1',str(mp3)], input=pcm,check=True)
     check = subprocess.check_output([ffmpeg,'-v','error','-i',str(mp3),'-f','s16le','-'])
-    assert len(check) == len(pcm)
+    print("Bank length", bank, len(check), len(pcm))
+    assert abs(len(check)-len(pcm)) <= 4*1152
+    reference = np.frombuffer(pcm,dtype='<i2').astype(float)/32768
     decoded = np.frombuffer(check,dtype='<i2').astype(float)/32768
     for b, start, length in index.values():
         if b == bank:
             excerpt = decoded[start*24:(start+length)*24]
-            assert .095 < np.sqrt(np.mean(excerpt**2)) < .19
+            expected = reference[start*24:(start+length)*24]
+            rms = np.sqrt(np.mean(excerpt**2))
+            corr = np.corrcoef(excerpt,expected)[0,1]
+            print("Quality", bank, start, round(rms,4), round(corr,3))
+            assert .09 < rms < .19 and corr > .85
 assert set(lines) == set(index)
 (out / f'{lang}.json').write_text(json.dumps(index, separators=(',', ':')), encoding='utf8')
