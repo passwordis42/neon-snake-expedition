@@ -1,14 +1,9 @@
 from pathlib import Path
-import sherpa_onnx as so, numpy as np, lameenc, base64
-root = Path("kokoro-multi-lang-v1_1")
-kokoro = so.OfflineTtsKokoroModelConfig(
-    model=str(next(root.glob('*.onnx'))), voices=str(root/'voices.bin'),
-    tokens=str(root/'tokens.txt'), data_dir=str(root/'espeak-ng-data'),
-    lexicon=f"{root}/lexicon-zh.txt,{root}/lexicon-us-en.txt",
-)
-config = so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(kokoro=kokoro, num_threads=2))
-assert config.validate()
-tts = so.OfflineTts(config)
+import numpy as np, lameenc, base64
+from misaki import ja
+from kokoro_onnx import Kokoro
+tts = Kokoro("kokoro-v1.0.onnx","voices-v1.0.bin")
+g2p = ja.JAG2P()
 out=Path("out")
 out.mkdir(exist_ok=True)
 def mp3(x, rate, kb=48):
@@ -23,11 +18,12 @@ def preview(data):
     for i in range(0,len(sample),3072):
         print("RadioSample",sample[i:i+3072])
 clips=[]
-for sid in [3,8,20,32,48,58,62,72,85,99]:
-    a=tts.generate("敌群逼近，准备接战！",sid=sid,speed=1.1)
-    x=np.asarray(a.samples)
-    print(sid, a.sample_rate,round(len(x)/a.sample_rate,3))
-    clips.extend([x,np.zeros(int(a.sample_rate*.23))])
-result=mp3(np.concatenate(clips),a.sample_rate,40)
+for voice in ['af_heart','af_bella','af_sarah','am_michael','am_fenrir','am_onyx','jf_alpha','jf_gongitsune','jf_nezumi','jf_tebukuro','jm_kumo']:
+    jp = voice.startswith("j")
+    phrase = g2p("敵機接近、迎撃開始！")[0] if jp else "Hostiles inbound. Weapons hot!"
+    x, rate = tts.create(phrase,voice=voice,speed=1.06,is_phonemes=jp)
+    print(voice,rate,round(len(x)/rate,3))
+    clips.extend([x,np.zeros(int(rate*.25))])
+result=mp3(np.concatenate(clips),rate,40)
 (out/'audition.mp3').write_bytes(result)
 preview(result)
