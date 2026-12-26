@@ -276,3 +276,24 @@
   .shop-panel:not(.workbench) .shop-title-row {padding-bottom:4px;margin-bottom:0}
   .shop-panel:not(.workbench) .shop-title-row h2 {font-size:25px}
 }
+
+.stock-actions.gun-actions button small {font:500 11px/1.1 var(--font-sans);letter-spacing:0}
+.stock-actions.gun-actions button b {font-size:12px}
+.tracked-part {background:#143a41;color:var(--cyan);padding:1px 4px;white-space:nowrap}
+.shop-panel .shop-footer button[data-act="rerollShop"] {padding-block:6px;letter-spacing:0}
+.reroll-budget {display:block;font:500 12px/1.1 var(--font-sans);margin-top:3px;color:var(--cyan)}
+[data-act="rerollShop"]:hover:not(:disabled) .reroll-budget {color:inherit}
+@media(max-width:680px),(max-height:480px){
+  .stock-actions.gun-actions button small {font-size:10px}
+  .stock-actions.gun-actions button b {font-size:11px}
+  .shop-panel .shop-footer button[data-act="rerollShop"] {padding-block:3px;font-size:12px}
+  .reroll-budget {font-size:11px;margin-top:2px}
+}
+@media (max-height:600px) and (max-width:620px) and (orientation:portrait){
+  .shop-panel.station-home .shop-title-row {padding-bottom:4px;margin-bottom:3px}
+  .station-home .supply-card.card {padding-block:2px}
+  .station-home .stock-meta .gold-badge {padding-block:0}
+  .station-home .stock-price {font-size:13px}
+  .station-home .stock-face .nm {padding-bottom:14px}
+  .station-home .stock-actions button {padding-block:2px}
+}

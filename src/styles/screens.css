@@ -282,3 +282,9 @@
 @media (min-height:650px) and (max-height:775px) {
   .settings-panel .set-row { padding-block:7px }
 }
+
+.evo-node .capacity-note { color:var(--amber); margin-top:6px; line-height:1.45; }
+.evo-node .capacity-note button { display:block; margin-top:4px; }
+.evo-node[data-meta="slots"]:focus { outline:2px solid var(--cyan-soft); outline-offset:2px; }
+.station-service .chip-apply { display:grid; gap:3px; width:100%; padding:9px 15px; white-space:normal; }
+.station-service .chip-apply small { font:600 12px/1.4 var(--font-sans); color:inherit; }

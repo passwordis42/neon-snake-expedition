@@ -455,7 +455,7 @@ export function updateStrikes(g: Game, dt: number): void {
     s.t -= dt;
     if (s.t > 0) continue;
     detonate(g, s.x, s.y, s.r, s.dmg, s.src, s.color);
-    if (s.burn) g.zones.push({ x: s.x, y: s.y, r: s.r * 0.8, t: 2.6, dps: 14, color: "#ff5a22", kind: "vent" });
+    if (s.burn) g.zones.push({ x: s.x, y: s.y, r: s.r * 0.8, t: 2.6, dps: 14, color: "#ff5a22", kind: "vent", side: "enemy" });
   }
   g.strikes = g.strikes.filter((s) => s.t > 0);
   for (const p of g.spirals) {

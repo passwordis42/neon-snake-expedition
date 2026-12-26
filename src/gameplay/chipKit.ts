@@ -17,7 +17,20 @@ export function openSockets(r: Loadout): number {
   return r.bagUnlocked === false ? 0 : socketsAt(r.socketUpgrades);
 }
 
-type Kit = Pick<Run, "chips" | "chipBag">;
+type Kit = Pick<Run, "chips" | "chipBag" | "chipInUse">;
+
+// 背包拿到最高品质，已装型号先锁定实战中的品质。只有补给站确认或重新装配才切换。
+export function equippedGrade(r: Kit, id: ChipId): Grade {
+  return r.chipInUse?.[id] ?? r.chipBag?.[id] ?? 0;
+}
+
+export function pendingChips(r: Kit): ChipId[] {
+  return r.chips.filter(id => equippedGrade(r,id) < (r.chipBag?.[id] ?? 0));
+}
+
+export function confirmChipGrades(r: Kit): void {
+  delete r.chipInUse;
+}
 const validId = (id: string): id is ChipId => CHIP_IDS.includes(id as ChipId);
 
 function resetInactiveEffects(r: Run): void {
@@ -43,6 +56,12 @@ export function restoreKit(r: Run): void {
   r.chipBag = bag;
   r.chips = active.slice(0, openSockets(r));
   r.chipFinds = [...new Set((r.chipFinds ?? []).filter(id => validId(id) && bag[id] !== undefined && !r.chips.includes(id)))];
+  const locked: ChipBag = {};
+  for (const id of r.chips) {
+    const grade = r.chipInUse?.[id];
+    if (grade !== undefined && Number.isInteger(grade) && grade >= 0 && grade < (bag[id] ?? 0)) locked[id] = grade;
+  }
+  r.chipInUse = locked;
   resetInactiveEffects(r);
 }
 
@@ -67,6 +86,7 @@ export function equipChip(r: Run, id: string, replacing: ChipId | null) {
   const shield = r.chips.includes("heavy_shield");
   const result = switchChip(r, id, replacing);
   if (result === "applied") {
+    if (r.chipInUse) for (const key of CHIP_IDS) if (!r.chips.includes(key)) delete r.chipInUse[key];
     if (!shield && r.chips.includes("heavy_shield")) grantHeadShield(r);
     resetInactiveEffects(r);
   }
@@ -89,13 +109,13 @@ export function linksWeapon(id: ChipId, weapon?: string | null): boolean {
 }
 
 export function chipPower(r: Kit | null, id: ChipId): number {
-  return r?.chips.includes(id) ? 1 + (r.chipBag?.[id] ?? 0) : 0;
+  return r?.chips.includes(id) ? 1 + equippedGrade(r,id) : 0;
 }
 
 const damageBonus = [0, 3, 6, 10];
 export function utilityDamageMul(r: Kit): number {
   let bonus = 0;
-  for (const id of r.chips) if (CHIPS[id].group !== "build") bonus += damageBonus[r.chipBag?.[id] ?? 0];
+  for (const id of r.chips) if (CHIPS[id].group !== "build") bonus += damageBonus[equippedGrade(r,id)];
   return 1 + bonus / 100;
 }
 
@@ -122,13 +142,14 @@ export function rollGrade(boss: boolean, roll: number): Grade {
   return roll < legend ? 3 : roll < epic ? 2 : roll < fine ? 1 : 0;
 }
 
-/** 优先给新种类，且有一定概率匹配在用的武器。图鉴全满后只替换未装备的低品质芯片。 */
+/** 优先给新种类，且有一定概率匹配在用的武器。收齐后允许已装低品质型号升品，待拾取的同型号不重复。 */
 export function chooseDrop(r: Pick<Run, "chipBag" | "chips" | "segs">, pending: ChipId[], boss: boolean, rng: () => number): ChipDrop {
   const stash = availableChips(r.chips);
   const fresh = stash.filter(id => r.chipBag?.[id] === undefined && !pending.includes(id));
   const matches = fresh.filter(id => r.segs.some(s => linksWeapon(id, s.weaponId)));
-  const upgrades = stash.filter(id => (r.chipBag?.[id] ?? 0) < 3 && !pending.includes(id));
-  const pool = matches.length && rng() < (boss ? 0.65 : 0.40) ? matches : fresh.length ? fresh : upgrades.length ? upgrades : stash;
+  const upgrades = CHIP_IDS.filter(id => r.chipBag?.[id] !== undefined && r.chipBag[id]! < 3 && !pending.includes(id));
+  const spares = stash.filter(id => !pending.includes(id));
+  const pool = matches.length && rng() < (boss ? 0.65 : 0.40) ? matches : fresh.length ? fresh : upgrades.length ? upgrades : spares.length ? spares : stash;
   const id = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
   const grade = Math.max(rollGrade(boss, rng()), Math.min(3, (r.chipBag?.[id] ?? -1) + 1)) as Grade;
   return { id, grade, boss };

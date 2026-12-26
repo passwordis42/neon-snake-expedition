@@ -1,5 +1,5 @@
 import { importLegacyChips } from "../gameplay/hangar";
-import { RESUME_KEY, readCheckpoint, writeCheckpoint, type Checkpoint } from "./expedition";
+import { ENDLESS_KEY, RESUME_KEY, readCheckpoint, writeCheckpoint, type Checkpoint } from "./expedition";
 import { defaultSave, SAVE_KEY_V2, SAVE_KEY_V3, loadAndMigrate, persistSave, type SaveData } from "./migrate";
 
 export class SaveManager {
@@ -9,11 +9,34 @@ export class SaveManager {
   constructor(storage: Storage | null = localStorage) {
     this.storage = storage;
     this.data = storage ? loadAndMigrate(storage) : defaultSave();
-    const legacy = this.resume()?.run;
-    if (legacy && importLegacyChips(this.data, legacy)) this.persist();
+    if (!storage) return;
+    const legacy = readCheckpoint(storage, this.data);
+    const endless = readCheckpoint(storage, this.data, ENDLESS_KEY);
+    if (legacy?.run.endless) {
+      // 早期仅有一个断点。新键写入、读回并通过结构校验前，绝不复用旧键。
+      this.legacyEndless = true;
+      if (endless?.run.endless || (writeCheckpoint(storage, legacy) && readCheckpoint(storage, this.data, ENDLESS_KEY)?.run.endless)) {
+        this.removeLegacy();
+      }
+    } else if (legacy?.stage === "victory" && endless?.run.campaignCleared && endless.run.runId === legacy.run.runId) {
+      // 切换完成后若在删除旧断点前中断，以已写入的续战为准。
+      this.finishRun(false);
+    }
+    for (const point of [legacy, endless]) {
+      if (point && importLegacyChips(this.data, point.run)) this.persist();
+    }
   }
 
   private readonly storage: Storage | null;
+  private legacyEndless = false;
+  private activeEndless = false;
+
+  private removeLegacy() {
+    try {
+      this.storage?.removeItem(RESUME_KEY);
+      this.legacyEndless = false;
+    } catch { /* 保留原键供下次迁移 */ }
+  }
 
   get hasProgress(): boolean {
     const d = this.data;
@@ -23,12 +46,33 @@ export class SaveManager {
       Object.values(d.achievements).some(a => a.unlocked || a.progress));
   }
 
-  resume() { return this.storage ? readCheckpoint(this.storage, this.data) : null; }
+  resume(endless?: boolean): Checkpoint | null {
+    if (!this.storage) return null;
+    if (endless === undefined && this.activeEndless) return this.resume(true) ?? this.resume(false);
+    if (endless !== true && !this.legacyEndless) {
+      const point = readCheckpoint(this.storage, this.data);
+      if (point && !point.run.endless) return point;
+    }
+    if (endless === false) return null;
+    const point = readCheckpoint(this.storage, this.data, ENDLESS_KEY);
+    if (point?.run.endless) return point;
+    return this.legacyEndless ? readCheckpoint(this.storage, this.data) : null;
+  }
 
-  checkpoint(point: Checkpoint) { return this.storage ? writeCheckpoint(this.storage, point) : false; }
+  checkpoint(point: Checkpoint) {
+    if (!this.storage || (this.legacyEndless && !point.run.endless)) return false;
+    if (!writeCheckpoint(this.storage, point)) return false;
+    this.activeEndless = !!point.run.endless;
+    if (point.run.endless && this.legacyEndless && readCheckpoint(this.storage, this.data, ENDLESS_KEY)?.run.endless) this.removeLegacy();
+    return true;
+  }
 
-  finishRun() {
-    try { this.storage?.removeItem(RESUME_KEY); } catch { /* 禁用本地存储仍可结算 */ }
+  finishRun(endless = false) {
+    if (this.legacyEndless) {
+      if (!endless) return;
+      this.removeLegacy();
+    }
+    try { this.storage?.removeItem(endless ? ENDLESS_KEY : RESUME_KEY); } catch { /* 禁用本地存储仍可结算 */ }
   }
 
   resetProgress(): boolean {
@@ -39,6 +83,8 @@ export class SaveManager {
       this.storage.setItem(SAVE_KEY_V3, JSON.stringify(fresh));
       this.storage.removeItem(SAVE_KEY_V2);
       this.storage.removeItem(RESUME_KEY);
+      this.storage.removeItem(ENDLESS_KEY);
+      this.legacyEndless = false;
       this.data = fresh;
       return true;
     } catch { return false; }
@@ -48,7 +94,7 @@ export class SaveManager {
     return this.data.meta[id] || 0;
   }
 
-  persist(): void {
-    if (this.storage) persistSave(this.storage, this.data);
+  persist(): boolean {
+    return !!this.storage && persistSave(this.storage, this.data);
   }
 }

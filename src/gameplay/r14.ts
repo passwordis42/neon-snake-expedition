@@ -50,6 +50,7 @@ export interface BattleReportInput {
   score: number;
   rank: string;
   dmgByWeapon: Record<string, number>;
+  damageSummary?: string;
   maxCombo: number;
   graze: number;
   bounty: number;
@@ -184,6 +185,7 @@ export function formatBattleReport(input: BattleReportInput): string {
     `波次 ${Math.max(0, Math.floor(input.wave))}`,
     `得分 ${Math.max(0, Math.floor(input.score))}`,
     `评级 ${rank}`,
+    ...(input.damageSummary ? [input.damageSummary] : []),
     `Top 3 武器占比 ${topText}`,
     `最高连击 ${Math.max(0, Math.floor(input.maxCombo))}`,
     `擦弹 ${Math.max(0, Math.floor(input.graze))}`,

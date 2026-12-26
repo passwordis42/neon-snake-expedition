@@ -76,7 +76,8 @@ export const GIZMO = {
   countMax: 3,
   clearance: 360,
   capacitor: { cd: 10, radius: 240, stun: 1.4, dmgBase: 45, dmgPerWave: 6, chargeNeed: 1 },
-  heatvent: { cycle: 12, warn: 1.2, erupt: 3.5, radius: 118, burnMul: 2, dashBuff: 4, fireMul: 1.2, playerDps: 16 },
+  // 旧喷口逐帧扣血并触发无敌，实际三秒约 7 点。改用独立结算后按秒标定。
+  heatvent: { cycle: 12, warn: 1.2, erupt: 3.5, radius: 118, burnMul: 2, dashBuff: 4, fireMul: 1.2, playerDps: 2.5 },
   frost: { cd: 12, radius: 260, slow: 0.4, slowDur: 3, triggerR: 72 },
   gravity: { cd: 14, dur: 3, radius: 280, pull: 92 },
 } as const;

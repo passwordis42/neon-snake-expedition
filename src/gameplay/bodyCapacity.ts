@@ -15,6 +15,11 @@ export function syncBodyHp(head: Pick<Seg, "hp" | "maxHp" | "hpLag" | "bodyHp">,
   head.bodyHp = next;
 }
 
+/** 补给优先用空装甲节，再替换重甲节。预览、成交和邻接模拟共用位置。 */
+export function supplyMount<T extends { kind: string }>(segs: readonly T[]) {
+  return segs.find(s => s.kind === "normal") ?? segs.find(s => s.kind === "heavy");
+}
+
 /** 原有超长编组不拆装备。只有空闲的装甲可复用，并且已装武器与辅助的总数不能继续越过上限。 */
 export function canFitEquipment(segs: readonly Pick<Seg, "kind">[], capacity: number) {
   return segs.filter(s => s.kind === "weapon" || s.kind === "ultimate" || s.kind === "support").length < capacity;

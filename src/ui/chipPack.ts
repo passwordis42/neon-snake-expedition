@@ -78,6 +78,9 @@ export function chipPackDetails(g: Game, id: ChipId, fromHover: boolean): string
   const slots = openSockets(kit);
   const active = kit.chips.includes(id);
   const links = linkText(kit,id);
+  const current = inLab ? undefined : g.run?.chipInUse?.[id];
+  const pending = active && current !== undefined && current < grade
+    ? `<div class="chip-link">实战仍为${RARITY[current].name}，请在维修与芯片确认升品</div>` : "";
   let extra = links ? `<div class="chip-link">${links}</div>` : "";
   if (!fromHover && (inLab || inShop) && (active || kit.chipBag?.[id] !== undefined)) {
     const target = g.chipTarget;
@@ -87,7 +90,7 @@ export function chipPackDetails(g: Game, id: ChipId, fromHover: boolean): string
     extra += `<button type="button" class="inspect-equip${active && !target ? " alt" : ""}" data-act="equipChip" data-arg="${id}"
       ${!slots || target === id ? "disabled" : ""}>${label}</button>`;
   }
-  return inspectChipHtml(id,grade,extra);
+  return inspectChipHtml(id,grade,pending+extra);
 }
 
 /** 暂停可查阅库存，回机库或补给站装配。 */

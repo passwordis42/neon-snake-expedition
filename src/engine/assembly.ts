@@ -4,6 +4,7 @@ import { findEvolution, ingredients, WEAPONS, type Evolution, type WeaponId } fr
 import type { Game } from "./Game";
 import { guardDialogClick } from "./input";
 import "../styles/assembly.css";
+import { fusionPreviewHtml } from "../ui/fusionPreview";
 
 const TAU = Math.PI * 2;
 const unit = (x: number) => Math.max(0, Math.min(1, x));
@@ -41,11 +42,8 @@ export class Assembly {
     const dialog = this.create();
     const icon = (id: WeaponId) => `<canvas width="100" height="100" data-part="${id}"></canvas>${WEAPONS[id].name}`;
     dialog.innerHTML = `<h2 id="assembly-heading">合体为超级武器？</h2>
-      ${recipes.map(ev => `<section style="--tone:${WEAPONS[ev.to].color}">
-        <div class="assembly-parts">${ingredients(ev).map(id => `<span>${icon(id)}</span>`).join("<i>+</i>")}<i>›</i><b>${icon(ev.to)}</b></div>
-        <p>${WEAPONS[ev.to].desc}</p><button data-fuse="${ev.to}">确认合体 · ${WEAPONS[ev.to].name}</button>
-      </section>`).join("")}
-      <p>三个蛇节合为一节，释放两个主武器位。材料品质与改装不会保留，同款超级武器限装一把。</p>
+      <p>三节合一，释放两个主武器名额。材料品质、改装与变种不保留。</p>
+      ${recipes.map(ev => fusionPreviewHtml(g, ev, icon)).join("")}
       <button class="alt" autofocus>暂不合体</button>`;
     dialog.querySelectorAll<HTMLCanvasElement>("canvas").forEach(el => {
       const id = el.dataset.part as WeaponId;
@@ -56,6 +54,7 @@ export class Assembly {
     });
     dialog.querySelector<HTMLButtonElement>(".alt")!.onclick = () => this.skip();
     showGameDialog(dialog);
+    dialog.scrollTop = 0;
   }
 
   play(g: Game, id: WeaponId) {
@@ -70,7 +69,8 @@ export class Assembly {
     const skip = dialog.querySelector("button")!;
     skip.onclick = () => this.skip();
     showGameDialog(dialog);
-    skip.focus();
+    dialog.scrollTop = 0;
+    skip.focus({preventScroll:true});
     this.commit = () => g.confirmEvolve(id);
     this.elapsed = 0;
     this.duration = g.settings.reduceMotion ? 0.35 : 2.1;

@@ -4,8 +4,9 @@ import { MAX_WEAPON_LEVEL } from "../src/config/weapons";
 import { weaponMaxHp } from "../src/config/segments";
 import { ENDLESS_SHOP } from "../src/config/r5";
 import { newTail } from "../src/gameplay/tail";
-import { readCheckpoint, RESUME_KEY, writeCheckpoint } from "../src/save/expedition";
-import { defaultSave } from "../src/save/migrate";
+import { readCheckpoint, ENDLESS_KEY, RESUME_KEY, writeCheckpoint } from "../src/save/expedition";
+import { SAVE_KEY_V3, defaultSave } from "../src/save/migrate";
+import { SaveManager } from "../src/save/SaveManager";
 
 function checkpoint(parts:Partial<Seg>[], version=5, nanoArmor=0, perks:Record<string,number>={allRate:12}) {
   const save=defaultSave();
@@ -128,5 +129,39 @@ describe("远征断点的攻速调整",()=>{
       }
     }
     for (const version of [0,4.5,6]) expect(checkpoint([{}],version).read()).toBeNull();
+  });
+});
+
+describe("旧无尽断点迁移", () => {
+  it.each(["ok","quota","invalid"])("副本写入后才释放原键，失败后仍可续关 · %s", (failure) => {
+    const { storage, read } = checkpoint([{}]);
+    const old = read()!;
+    Object.assign(old.run,{endless:true,wave:29});
+    delete old.run.runId;
+    const original = JSON.stringify(old);
+    const d = defaultSave();
+    d.stats.runs = 9;
+    storage.setItem(SAVE_KEY_V3,JSON.stringify(d));
+    storage.setItem(RESUME_KEY,original);
+    const write=storage.setItem;
+    storage.removeItem = key => write(key,"");
+    storage.setItem = (key,val) => {
+      if (key === ENDLESS_KEY) {
+        if (failure === "quota") throw new Error("no space");
+        if (failure === "invalid") val = "{}";
+      }
+      write(key,val);
+    };
+    const mgr = new SaveManager(storage);
+    expect(mgr.resume(false)).toBeNull();
+    expect(mgr.resume(true)?.run).toMatchObject({wave:29,runId:9,endless:true});
+    expect(storage.getItem(RESUME_KEY)).toBe(failure === "ok" ? "" : original);
+    old.run.endless = false;
+    old.run.wave = 13;
+    expect(mgr.checkpoint(old)).toBe(failure === "ok");
+    expect(mgr.resume(true)?.run.wave).toBe(29);
+    expect(mgr.resetProgress()).toBe(true);
+    expect(mgr.resume(true)).toBeNull();
+    expect(mgr.resume(false)).toBeNull();
   });
 });

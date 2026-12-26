@@ -12,6 +12,7 @@ import { heatMods } from "../gameplay/r4";
 import { scaleDmgR5 } from "../gameplay/r5";
 import { pushOutOfWalls, rockNear } from "../gameplay/terrain";
 import type { Enemy, Game } from "./Game";
+import { attackTargets } from "./bossTargets";
 
 export interface CoilRig {
   s: CoilState;
@@ -175,11 +176,11 @@ function launch(g: Game): void {
   if (level >= 2) g.triggerHitstop(0.04);
 }
 
-function strikeHit(g: Game, e: Enemy): void {
+function strikeHit(g: Game, e: Enemy, core?: Enemy): void {
   const c = g.coil;
   const h = g.run!.segs[0];
   c.hits.add(e.id);
-  g.hurtEnemy(e, strikeStats(g), { src: "strike", ram: true, ignoreShield: true, fromX: h.x, fromY: h.y });
+  g.hurtEnemy(e, strikeStats(g), { core, src: "strike", ram: true, ignoreShield: true, fromX: h.x, fromY: h.y });
   const side = Math.atan2(e.y - h.y, e.x - h.x);
   g.knockEnemy(e, c.aim + clamp(angDiff(c.aim, side), -1.1, 1.1), STRIKE.knock + STRIKE.knockCharge * c.s.power);
   if (e.dead) c.kills++;
@@ -380,9 +381,10 @@ export function moveStrike(g: Game, dt: number, speed: number): number {
     h.y += (dy * go) / steps;
     const stopped = g.collideHeadWalls(false, true);
     g.trail.push(h.x, h.y);
-    for (const e of [...g.enemies, ...g.bossParts]) {
-      if (e.dead || e.broken || e.part === "wreck" || (e.armT || 0) > 0 || c.hits.has(e.id)) continue;
-      if (segDist(e.x, e.y, x0, y0, h.x, h.y) < h.radius + STRIKE.reach + e.r) strikeHit(g, e);
+    const hit = (e: Enemy) => segDist(e.x, e.y, x0, y0, h.x, h.y) < h.radius + STRIKE.reach + e.r;
+    for (const {target, core} of attackTargets(g.enemies, g.bossParts, hit)) {
+      if ((target.armT || 0) > 0 || c.hits.has(target.id)) continue;
+      strikeHit(g, target, core);
     }
     if (stopped || (go === edge && i === steps - 1)) {
       c.s.strikeT = 0;

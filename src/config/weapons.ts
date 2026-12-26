@@ -86,7 +86,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   swift: { id: "swift", name: "燕刃突击机", tag: "melee", school: "melee", fx: "orbit", dmg: 13, cd: 0.67, range: 360, desc: "双翼刃掠过敌阵，沿冲撞路径切割", color: "#4cffe1", airborne: true, melee: true },
   sawwing: { id: "sawwing", name: "轮锯猎机", tag: "melee", school: "melee", fx: "orbit", dmg: 5, cd: 0.24, range: 310, desc: "双轮锯贴身环绕，持续切割近敌", color: "#ffb738", airborne: true, melee: true },
   maul: { id: "maul", name: "破城锤机", tag: "melee", school: "melee", fx: "shock", dmg: 31, cd: 1.42, range: 340, desc: "双翼重甲冲撞，震击周围敌人", color: "#b49aff", airborne: true, melee: true },
-  valkyrie: { id: "valkyrie", name: "御刃天枢", tag: "melee", school: "melee", fx: "orbit", dmg: 185, cd: 0.72, range: 450, desc: "复制当前尾武飞行斩击，甩尾时同步追击", color: "#ffdc60", airborne: true, evo: true, melee: true },
+  valkyrie: { id: "valkyrie", name: "御刃天枢", tag: "melee", school: "melee", fx: "orbit", dmg: 215, cd: 0.72, range: 450, desc: "复制当前尾武飞行斩击，甩尾时同步追击", color: "#ffdc60", airborne: true, evo: true, melee: true },
   kestrel: { id: "kestrel", name: "隼翼截击机", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 7, cd: 0.58, range: 390, desc: "自主追敌免伤 · 双管机炮平行齐射", color: "#55f5ce", airborne: true },
   harrier: { id: "harrier", name: "鹞式轰炸机", tag: "blast", school: "blast", fx: "blast", dmg: 34, cd: 1.4, range: 420, desc: "追击敌群 · 飞到目标上空投弹，返航后装填", color: "#ffc359", airborne: true },
   kite: { id: "kite", name: "风筝电磁机", tag: "element", school: "element", fx: "lightning", dmg: 12, cd: 1, range: 335, desc: "优先密集敌群 · 电磁脉冲连跳两次", color: "#9bafff", airborne: true },

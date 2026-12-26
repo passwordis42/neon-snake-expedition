@@ -337,7 +337,7 @@ export class Tactics {
     for (const seg of R.segs) {
       if (!seg.cover || dist(seg.x, seg.y, c.gasX, c.gasY) > reach || !insideCave(c, seg.x, seg.y)) continue;
       const rate = seg.kind === "head" ? CAVE.gasHead + CAVE.gasHeadRamp * c.gasT : CAVE.gasBody;
-      g.hurtSeg(seg, seg.maxHp * rate * CAVE.gasTick * amp + seg.armor, GAS);
+      g.hurtSeg(seg, seg.maxHp * rate * CAVE.gasTick * amp + seg.armor, GAS, true);
     }
   }
 

@@ -251,3 +251,10 @@ button:hover .arsenal-count { color: inherit; }
   .fusion-plan.ready footer span { flex: none; }
   .fusion-orbit { width: 64px; }
 }
+.fusion-plan footer .track-rule {font-size:13px;color:#b7cce5}
+.fusion-plan footer [data-act="trackRecipe"] {padding:9px 14px;color:var(--cyan);font-size:14px;background:#10383e;border:1px solid #2c8c8e;clip-path:none}
+.fusion-plan footer [data-act="trackRecipe"][aria-pressed="true"] {background:var(--cyan);color:#061624}
+@media(max-width:690px) and (max-height:600px) {
+  .fusion-plan footer .track-rule {font-size:11px}
+  .fusion-plan footer [data-act="trackRecipe"] {min-height:36px;padding-block:6px}
+}

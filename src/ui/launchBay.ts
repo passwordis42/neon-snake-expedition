@@ -2,7 +2,7 @@ import type { SaveData } from "../save/migrate";
 import { SNAKES, SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { WEAPONS } from "../config/weapons";
 import { assetUrl } from "../assets/assetUrl";
-import { missingSignature } from "../gameplay/hangar";
+import { missingSignature, signatureGoal } from "../gameplay/hangar";
 import { snakeRoleOf } from "../gameplay/r14";
 import { snakeIcon, svgIcon } from "./icons";
 import { heroArt, mountHangar } from "./hangarMotion";
@@ -63,7 +63,7 @@ export function roster() {
 function dossier(data: SaveData, id: SnakeId) {
   const c = SNAKES[id];
   const required = missingSignature(data, id);
-  const need = required ? `先合成${WEAPONS[required].name} · ${c.cost} 蛇魂` :
+  const need = required ? `<span>先合成${WEAPONS[required].name} · ${c.cost} 蛇魂<br>${signatureGoal(data, required)}</span>` :
     data.souls < c.cost ? `还差 ${c.cost - data.souls} 蛇魂` : "";
   const unlock = data.chars[id] ? "" : `<div class="unlock-note">${svgIcon("lock",14)} ${need ||
     `<button data-act="unlockSnake" data-arg="${id}">花 ${c.cost} 蛇魂解锁并装配</button>`}</div>`;

@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
+declare const process: { env: { NEON_DEV_PASSWORD?: string } };
+
 // 登录走和玩家相同的界面。只在测试进程中读取密码，不将其打包、写入测试代码或持久化到磁盘。
 export async function unlockFromMenu(page: Page) {
   const password = process.env.NEON_DEV_PASSWORD;
