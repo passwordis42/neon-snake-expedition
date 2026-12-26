@@ -41,6 +41,17 @@ describe("battle radio", () => {
     expect(pressure(Array.from({length:10},()=>foe(310,2)),head,0)).toBe("horde");
   });
 
+  it("rearms after a quiet field and prioritizes a verified flank over generic contact", () => {
+    const s = new CombatStats();
+    s.begin(1);
+    const near = [foe(20,-80),foe(30,-80),foe(25,80),foe(40,100)];
+    expect(s.scan(0,1,[foe(0,0,"goldbug")],head,0)).toBeUndefined();
+    expect(s.scan(1,1,near,head,0)).toBe("flank");
+    expect(s.scan(2,1,[near[0]],head,0)).toBeUndefined();
+    expect(s.scan(3,1,[],head,0)).toBeUndefined();
+    expect(s.scan(5,1,[near[0]],head,0)).toBe("contact");
+  });
+
   it("counts real kills inside three seconds and clears data between rooms", () => {
     const r = new CombatStats();
     r.begin(1);

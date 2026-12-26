@@ -71,12 +71,13 @@ export class BattleRadio {
   say(key: Call, priority: Priority = 2, group: string = key, cooldown = 10000, live?: () => boolean): void {
     if (!this.available || !this.settings || !this.ctx || document.hidden) return;
     const now = performance.now();
-    const ttl = key === "test" ? 9000 : priority === 5 ? 1450 : priority === 4 ? 700 : 850;
+    const ttl = key === "test" ? 9000 : group === "arrival" ? 2400
+      : priority === 5 ? 1450 : priority === 4 ? 700 : 850;
     if (!this.queue.offer({ key, priority, group, gap: cooldown, expires: now + ttl, live }, now, this.settings.radioDensity)) return;
     const [bank] = timings[this.lang][key];
     this.load(String(bank));
     // Coalesce hits in the same simulation step. Danger calls go out on the next task.
-    this.schedule(priority >= 4 ? 0 : priority === 1 ? 120 : 45);
+    this.schedule(priority >= 4 || key === "charge" || key === "laser" ? 0 : priority === 1 ? 120 : 45);
   }
 
   preview(): void {
