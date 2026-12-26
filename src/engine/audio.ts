@@ -1,3 +1,5 @@
+import { BattleRadio } from "./battleRadio";
+import { DEFAULT_SETTINGS, type GameSettings } from "../config/r5";
 import type { WeaponId } from "../config/weapons";
 import type { ImpactStyle } from "../config/juice";
 import { AUDIO_MIX } from "../config/r6";
@@ -76,10 +78,35 @@ export class AudioBus {
   private master: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private sfxVoices = 0;
+  readonly radio = new BattleRadio();
+  private mix = { ...DEFAULT_SETTINGS };
+  private score?: GainNode;
+  private weapons?: GainNode;
+  private alerts?: GainNode;
+  private talking = false;
+
+  setMix(s: GameSettings): void {
+    this.mix = { ...s };
+    this.radio.configure(s, this.enabled);
+    this.balance();
+  }
+
+  // Keep short danger cues legible under speech. Music and continuous fire make room first.
+  private balance(): void {
+    if (!this.ctx || !this.score || !this.weapons || !this.alerts) return;
+    const t = this.ctx.currentTime;
+    const smooth = this.talking ? .018 : .14;
+    this.score.gain.setTargetAtTime(this.mix.musicVolume * (this.talking ? .35 : 1), t, smooth);
+    this.weapons.gain.setTargetAtTime(this.mix.effectsVolume * (this.talking ? .60 : 1), t, smooth);
+    this.alerts.gain.setTargetAtTime(this.mix.effectsVolume * (this.talking ? .86 : 1), t, smooth);
+  }
+
   private unlockBound = false;
 
   setEnabled(v: boolean): void {
+    if (v === this.enabled) return;
     this.enabled = v;
+    this.radio.configure(this.mix, v);
     if (!v) {
       this.stopBgm(BGM_FADE);
       this.silenceMaster();
@@ -105,6 +132,7 @@ export class AudioBus {
   }
 
   setBgmOn(v: boolean): void {
+    if (v === this.bgmOn) return;
     this.bgmOn = v;
     if (!v) this.stopBgm(BGM_FADE);
     else if (this.bgm) {
@@ -149,6 +177,7 @@ export class AudioBus {
   }
 
   suspend(): void {
+    this.radio.stop();
     this.music?.suspend();
     const ctx = this.ctx;
     if (!ctx || ctx.state !== "running") return;
@@ -183,7 +212,17 @@ export class AudioBus {
     this.master.connect(this.compressor);
     this.compressor.connect(ctx.destination);
     this.recordings = new Recordings(ctx);
-    this.music = new Music(ctx, this.master, this.recordings);
+    this.score = ctx.createGain();
+    this.weapons = ctx.createGain();
+    this.alerts = ctx.createGain();
+    this.score.gain.value = this.mix.musicVolume;
+    this.weapons.gain.value = this.alerts.gain.value = this.mix.effectsVolume;
+    for (const bus of [this.score, this.weapons, this.alerts]) bus.connect(this.master);
+    this.music = new Music(ctx, this.score, this.recordings);
+    this.radio.connect(ctx, this.master, active => {
+      this.talking = active;
+      this.balance();
+    });
     this.loadEffects();
   }
 
@@ -236,7 +275,7 @@ export class AudioBus {
     src.buffer = buffer;
     src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
     amp.gain.value = volume;
-    src.connect(amp).connect(this.master);
+    src.connect(amp).connect((important ? this.alerts : this.weapons) ?? this.master);
     this.sfxVoices++;
     src.onended = () => {
       this.sfxVoices--;
@@ -255,25 +294,25 @@ export class AudioBus {
 
   shoot(id: WeaponId | "sub"): void {
     if (id === "sub") {
-      if (this.due("sub", 147)) this.play("pop", 0.088, 0.94);
+      if (this.due("sub", 147)) this.play("pop", 0.068, 0.94);
       return;
     }
     if (!this.due(id, id === "flamer" ? 275 : 72) || !this.due("gun", AUDIO_MIX.shootGapMs)) return;
-    this.play(GUNS[id], id === "stormgun" ? 0.15 : 0.24, id === "laser" ? 1.35 : 1);
+    this.play(GUNS[id], id === "stormgun" ? 0.118 : 0.19, id === "laser" ? 1.35 : 1);
     if (["cluster", "zero", "plague", "starbreaker", "thousand"].includes(id)) this.play("bass", 0.14, 1.18);
   }
 
   hit(style: ImpactStyle, crit: boolean): void {
     if (!this.due("impact", AUDIO_MIX.hitGapMs * 2)) return;
-    this.play(IMPACTS[style], crit ? 0.16 : 0.085, crit ? 0.86 : 1.12);
+    this.play(IMPACTS[style], crit ? 0.14 : 0.074, crit ? 0.86 : 1.12);
   }
 
   explode(r: number): void {
-    if (this.due("blast", 145)) this.play("bass", 0.26, r > 100 ? 0.85 : 1.2);
+    if (this.due("blast", 145)) this.play("bass", 0.215, r > 100 ? 0.85 : 1.2);
   }
 
   kill(tier: 0 | 1 | 2 | 3): void {
-    if (tier === 3) { this.play("power", 0.55, 0.96, true); this.play("break", 0.26); }
+    if (tier === 3) { this.play("power", 0.44, 0.96, true); this.play("break", 0.26); }
     else if (this.due("kill", 140)) this.play(tier === 2 ? "break" : tier ? "scrap" : "armor", tier ? 0.22 : 0.16, 1);
   }
 
@@ -293,7 +332,7 @@ export class AudioBus {
   }
 
   weaponCrate(): void { this.cue("pickup", 0.44, 1.05); }
-  experience(): void { if (this.due("shard", 82)) this.cue("shard", 0.13, 1.06); }
+  experience(): void { if (this.due("shard", 82)) this.cue("shard", 0.092, 1.06); }
   hover(): void { if (this.due("hover", 95)) this.cue("hover", 0.12); }
   confirm(): void { this.cue("accept", 0.24); }
   travel(): void { this.cue("travel", 0.45, 1.28); }
@@ -307,7 +346,7 @@ export class AudioBus {
   ult(): void { this.play("power", 0.52, 1, true); }
   evo(): void { this.play("power", 0.48, 1.15, true); }
   ram(): void { if (this.due("ram", 110)) this.play("boom", 0.38, 0.78); }
-  dash(): void { if (this.due("dash", 330)) this.play("thrust", 0.36, 1.15, true); }
+  dash(): void { if (this.due("dash", 330)) this.play("thrust", 0.28, 1.15, true); }
   coilUp(): void { this.play("charge", 0.32, 1.1); }
   coilBlock(charge: number): void {
     if (this.due("block", 130)) this.play("block", 0.26, 0.86 + charge * 0.28);
@@ -317,7 +356,7 @@ export class AudioBus {
   coilDenied(): void { if (this.due("denied", 340)) this.play("click", 0.16, 0.63); }
   coilBreak(): void { this.play("ice", 0.35, 0.73, true); this.play("crack", 0.31); }
   strike(level: number): void {
-    this.play("thrust", 0.43, 1, true);
+    this.play("thrust", 0.35, 1, true);
     this.play("rush", 0.3, 1.1 - Math.min(3, level) * 0.08);
   }
   wallBreak(): void { if (this.due("wall", 135)) this.play("metal", 0.29, 0.77); }
@@ -334,8 +373,8 @@ export class AudioBus {
   comboGoldPulse(): void { this.pick(); }
   graze(): void { if (this.due("graze", 370)) this.play("rush", 0.12, 1.6); }
   selectSnake(_id: string): void { this.play("bolt", 0.26, 0.89); }
-  bossAlarm(): void { if (this.due("boss", 1200)) this.play("gate", 0.48, 1, true); }
-  bossP2(): void { this.play("relay", 0.43, 0.88, true); }
+  bossAlarm(): void { if (this.due("boss", 1200)) this.play("gate", 0.37, 1, true); }
+  bossP2(): void { this.play("relay", 0.36, 0.88, true); }
   fusionChord(): void { this.play("metal", 0.22, 1.05); }
   bountyClear(): void { this.play("medic", 0.32, 1.22); }
 
