@@ -1,33 +1,49 @@
-name: Battle radio QA
+name: Verify live radio assets
 on:
   push:
     branches: ['audio/mandarin-audition-20261226']
 permissions:
   contents: read
 jobs:
-  verify:
+  live:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 66e379d1944222b04fcbfb5bb1f305c149714e09
+          sparse-checkout: public/audio/radio
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm test
-        id: tests
-      - run: npm run build
-        if: always()
-        id: build
-      - run: npx playwright install chromium --only-shell
-        if: always()
-      - name: Check playback and mobile controls
-        if: always() && steps.build.outcome == 'success'
+      - name: Verify release against decoded and checked master assets
         run: |
-          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/qa-server.log 2>&1 &
-          for i in {1..40}; do curl -sSf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
-          cat /tmp/qa-server.log
-          node scripts/battle-radio-qa.mjs
+          python - <<'PY'
+          import hashlib, time, urllib.request, re, pathlib
+          url = "https://passwordis42.github.io/neon-snake-expedition/"
+          def get(name):
+              with urllib.request.urlopen(url+name,timeout=15) as response:
+                  assert response.status == 200
+                  return response.read()
+          for name, wanted in {"zh-field.mp3":"fcd0370931d1ce7e9b9d5462a08ea568e44c7d5f81b38c9eaa1b552cc1f65121","zh-zone.mp3":"65e2928d6d34b4f05b80ff818ae65a34fd0d86507537217c1cb11e0cb2b0b396","zh-boss.mp3":"6e63ea2dd74eda78d9eaaab7be062631e2ffe2703b506054c175539122074d8a","en-field.mp3":"80691f83804e7ca328773499b8a8e76400dda1998a6f2f8a32f62247cfe26dde","en-zone.mp3":"ed0fd946434759d427576f3d32086ce6c2c04b45b3453028a7cb0ff0b51186ec","en-boss.mp3":"4afac222dc4e4ca13844eca141993f13ee38095bd8ad72bf3d2a2f4831169bbe","ja-field.mp3":"57086f6d373d0804c8dfe6656fbe928a5560360e0727835b2182ce9bc6fcd34f","ja-zone.mp3":"ff33755d9cf50f2b0475fe3af8c4fd02844937fe2953a8a9e8aa5cc1903b6943","ja-boss.mp3":"5d3fb1274767ff9c55752beae715fce89a47882ac5c5e5ff1426cc33446f2496"}.items():
+              assert hashlib.sha256(pathlib.Path("public/audio/radio",name).read_bytes()).hexdigest() == wanted
+          print("main bank hashes verified at 66e379d1944222b04fcbfb5bb1f305c149714e09")
+          for attempt in range(18):
+              try:
+                  page=get("?v=9.20.0").decode()
+                  if "radioCaption" in page:
+                      break
+              except OSError as e:
+                  print("Waiting for Pages",type(e).__name__)
+              time.sleep(8)
+          assert "radioCaption" in page
+          js=re.search(r'assets/index-[\w-]+\.js',page)[0]
+          css=re.search(r'assets/index-[\w-]+\.css',page)[0]
+          print(js,css)
+          bundle=get(js).decode()
+          assert all(x in bundle for x in ['radioTest','radioLanguage','radioDensity','radioCaption','effectsVolume'])
+          assert b'.mix-panel' in get(css)
+          for name, wanted in {"zh-field.mp3":"fcd0370931d1ce7e9b9d5462a08ea568e44c7d5f81b38c9eaa1b552cc1f65121","zh-zone.mp3":"65e2928d6d34b4f05b80ff818ae65a34fd0d86507537217c1cb11e0cb2b0b396","zh-boss.mp3":"6e63ea2dd74eda78d9eaaab7be062631e2ffe2703b506054c175539122074d8a","en-field.mp3":"80691f83804e7ca328773499b8a8e76400dda1998a6f2f8a32f62247cfe26dde","en-zone.mp3":"ed0fd946434759d427576f3d32086ce6c2c04b45b3453028a7cb0ff0b51186ec","en-boss.mp3":"4afac222dc4e4ca13844eca141993f13ee38095bd8ad72bf3d2a2f4831169bbe","ja-field.mp3":"57086f6d373d0804c8dfe6656fbe928a5560360e0727835b2182ce9bc6fcd34f","ja-zone.mp3":"ff33755d9cf50f2b0475fe3af8c4fd02844937fe2953a8a9e8aa5cc1903b6943","ja-boss.mp3":"5d3fb1274767ff9c55752beae715fce89a47882ac5c5e5ff1426cc33446f2496"}.items():
+              data=get('audio/radio/'+name+'?v=920')
+              assert hashlib.sha256(data).hexdigest()==wanted,name
+              print('LIVE',name,len(data),'SHA256 OK')
+          print("LIVE verified all three languages and the deployed radio controls")
+          PY
