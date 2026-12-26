@@ -20,7 +20,7 @@ export const ZONE_BANNER: Record<RouteId, string> = {
 export const GUIDE_DURATION = 8;
 
 export const GUIDE_COPY = {
-  desktop: "WASD/方向键移动 · 鼠标瞄准 · 按住空格加速撞开敌人 · 左键/F 轻点收身，长按松开冲刺",
+  desktop: "鼠标指向即射击 · WASD 移动 · Shift 加速 · F 盘踞，蓄满松开冲刺 · 右键/E 尾技 · Q 大招",
   mobile: "外圈加速 · 右上角切换自动攻击\n按住盘踞，拖动选向，蓄满松手冲刺",
 } as const;
 

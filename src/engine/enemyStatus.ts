@@ -32,13 +32,28 @@ export function shatterIce(g: Game, e: Enemy): void {
 export function drawEnemyStatus(g: Game, e: Enemy, width: number): void {
   const fire = Math.max(e.poisonT, e.fireTouchT ?? 0);
   const frozen = e.freezeT > 0;
-  if ((!frozen && !e.chill && fire <= 0) || e.dead || e.part || e.mind?.phase === "fade" || !inView(g, e)) return;
+  const slowed = e.slowT>0 || (e.plagueSlowT??0)>0 || !!e.chill;
+  if ((!frozen && !slowed && fire <= 0) || e.dead || e.part || e.mind?.phase === "fade" || !inView(g, e)) return;
   const { x, y, boss } = e;
   const fx = g.fxs;
   const reduced = g.settings.reduceMotion;
   const detail = g.quality.profile.softGlow && !reduced;
   const t = (reduced ? 0 : g.run!.runT) + (e.id % 17) * 0.127;
   const size = Math.max(width, 30);
+  if (!frozen && slowed) {
+    // 减速只画脚下双箭头。差一层冻结时两侧收拢冰棱，低画质也保留轮廓。
+    const near=(e.chill??0)>=CHILL.max-1;
+    if (near) {
+      const pulse=reduced ? 1 : .9+.1*Math.sin(t*10);
+      for (const side of [-1,1]) {
+        fx.draw("crystal","status",x+side*size*.42,y,-side*.28,size*.31,size*.82,0x8df4ff,pulse);
+      }
+    } else {
+      const cy=y+size*.37;
+      for(const offset of [0,5]) g.fx.moveTo(x-6,cy+offset).lineTo(x,cy+offset+3)
+        .lineTo(x+6,cy+offset).stroke({width:2,color:0x85d9ff,alpha:.83});
+    }
+  }
   if (!frozen && e.chill) {
     // 四瓣冰晶逐渐点亮。浅色外沿对应寒霜层数，完整冰壳只在真的冻结后出现。
     const fraction = e.chill / CHILL.max;

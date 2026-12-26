@@ -101,6 +101,18 @@ describe("九号线 · 界面通讯", () => {
     expect(d.offer("treasure",17)?.line).toEqual(script.treasure.lines[0]);
   });
 
+  it("操作提示只让普通对白延时两秒，战斗预警按原时限结束", () => {
+    const d = new Dispatch(() => 0);
+    d.offer("hunters", 0);
+    d.defer(1);
+    d.defer(8);
+    expect(d.expire(3.6)).toBe(false);
+    expect(d.expire(6.7)).toBe(true);
+    d.offer("laser", 7);
+    d.defer(8);
+    expect(d.expire(11.7)).toBe(true);
+  });
+
   it("濒危阈值有回差，复活或过载不会被同帧低血提示覆盖", () => {
     const d = new Dispatch();
     const scan = (t:number,hp:number) => d.scan(t,hp,[],head,0,"ember");

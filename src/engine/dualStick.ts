@@ -1,3 +1,4 @@
+import { TOUCH_COIL_DEAD } from "./input";
 import type { Game } from "./Game";
 import { COIL } from "../config/coil";
 import { strikeReady } from "../gameplay/coil";
@@ -30,7 +31,10 @@ export function bindDualStick(g: Game): void {
     input.endTouchCoil(cancelled);
     if (coil.hasPointerCapture?.(id)) coil.releasePointerCapture?.(id);
     delete coil.dataset.held;
+    for (const prop of ["--anchor-x","--anchor-y","--cancel-size"]) coil.style.removeProperty(prop);
+    app.classList.remove("coil-focus");
     drawCoilButton(g);
+    g.hints.place(g);
   }
 
   coil.addEventListener("pointerdown", e => {
@@ -40,8 +44,14 @@ export function bindDualStick(g: Game): void {
     press = { id:e.pointerId, x:e.clientX, y:e.clientY };
     try { coil.setPointerCapture?.(press.id); } catch { /* 触摸的隐式捕获仍可用 */ }
     coil.dataset.held = "true";
+    app.classList.add("coil-focus");
+    const origin = coil.getBoundingClientRect();
+    coil.style.setProperty("--anchor-x", (press.x - origin.left) + "px");
+    coil.style.setProperty("--anchor-y", (press.y - origin.top) + "px");
+    coil.style.setProperty("--cancel-size", (2 * TOUCH_COIL_DEAD) + "px");
     input.beginTouchCoil();
     drawCoilButton(g);
+    g.hints.place(g);
   });
   // 旧内置浏览器可能不支持显式捕获。拖出按钮甚至越过左杆也只跟踪最初的指针。
   window.addEventListener("pointermove", e => {
@@ -86,7 +96,7 @@ export function bindDualStick(g: Game): void {
     if (e.pointerType === "mouse" || !g.run || !g.acceptsCombatInput()) return;
     if (!(e.target instanceof Element) || !e.target.closest("#stage, .combat-stick")) return;
     const stick = e.clientX < g.viewW / 2 ? move : aim;
-    if (stick.pointer !== null) return;
+    if (stick.pointer !== null || (stick === aim && press)) return;
     g.syncTouchChrome();
     const box = stick.root.getBoundingClientRect();
     if (!box.width) return;
@@ -106,7 +116,11 @@ export function bindDualStick(g: Game): void {
         : Math.max(center+inset, Math.min(g.viewW-inset, stick.x));
       stick.ring.style.setProperty("--label-offset", (x-stick.x)+"px");
     }
-    stick.ring.style.transform = `translate(${stick.x - box.left - box.width / 2}px, ${stick.y - box.top - box.height / 2}px)`;
+    // 触点贴着底栏时只上移圆环的绘制位置，方向与加速阈值仍按实际落指点计算。
+    const strip = portrait ? document.querySelector(".segstrip")?.getBoundingClientRect() : undefined;
+    const reach = Math.max(box.height/2, stick.radius + stick.knob.offsetHeight/2);
+    const ringY = strip?.height ? Math.min(stick.y, strip.top-reach-6) : stick.y;
+    stick.ring.style.transform = `translate(${stick.x - box.left - box.width / 2}px, ${ringY - box.top - box.height / 2}px)`;
     stick.root.classList.add("live");
     if (stick === move) {
       input.beginMoveStick();
@@ -178,14 +192,18 @@ function drawCoilButton(g: Game) {
   const mode = s.phase === "broken" || (s.phase === "idle" && s.hp < COIL.startMin)
     ? "drained" : ready ? "ready" : held ? "charge" : "idle";
   const text = !held ? "" : mode === "drained" ? "护盾恢复中" : ready
-    ? aiming ? "松手冲刺" : "拖动选向" : "按住蓄力";
+    ? aiming ? "松手冲刺" : btn.hasAttribute("data-aimed") ? "松手取消" : "拖动选向" : "按住蓄力";
   if (hint.textContent !== text) hint.textContent = text;
   if (btn.dataset.mode !== mode) btn.dataset.mode = mode;
   if (held) {
     btn.style.setProperty("--charge", Math.min(100, Math.round(s.heldT * 100 / COIL.holdTime)) + "%");
     btn.classList.toggle("directed", aiming);
-    if (aiming) btn.style.setProperty("--direction", g.input.touchCoilAngle + "rad");
+    if (aiming) {
+      btn.dataset.aimed = "true";
+      btn.style.setProperty("--direction", g.input.touchCoilAngle + "rad");
+    }
   } else if (btn.style.length) {
+    delete btn.dataset.aimed;
     btn.classList.remove("directed");
     btn.style.removeProperty("--charge");
     btn.style.removeProperty("--direction");

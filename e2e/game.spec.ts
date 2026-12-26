@@ -460,7 +460,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     if (info.project.name === "desktop") {
-      await expect(page.locator(".menu-help.desk-help")).toContainText(/鼠标瞄准.*Shift\s*加速.*Q\s*大招/);
+      await expect(page.locator(".menu-help.desk-help")).toContainText(/鼠标指向即射击.*Shift\s*加速.*Q\s*大招/);
     } else if (info.project.name === "mobile-compact") {
       await expect(page.locator(".menu-help.touch-help").filter({hasText:"右半屏滑动瞄准"})).toBeVisible();
       await expect(page.locator(".desk-help")).toBeHidden();
@@ -489,8 +489,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.waitForTimeout(250);
     if (info.project.name === "desktop") {
       await expect(page.locator(".skill-keys .skill-key")).toHaveCount(2);
-      await expect(page.locator(".skill-keys")).toContainText("Space");
-      await expect(page.locator(".skill-keys")).toContainText("左键/F");
+      await expect(page.locator(".skill-keys")).toContainText("Shift");
+      await expect(page.locator(".skill-keys")).toContainText("F");
       await expect(page.locator(".hud-tl")).not.toContainText(/超频齐射|护盾脉冲/);
 
     }
@@ -884,11 +884,10 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.waitForTimeout(250);
     if (info.project.name === "desktop") {
       await expect(page.locator("#microGuide")).toBeVisible();
-      await expect(page.locator("#microGuide")).toContainText("鼠标瞄准");
+      await expect(page.locator("#microGuide")).toContainText("鼠标指向即射击");
     }
     if (info.project.name === "mobile-compact") {
-      await expect(page.locator("#microGuide")).toBeVisible();
-      await expect(page.locator("#microGuide")).toContainText("切换自动攻击");
+      await expect(page.locator("#microGuide")).toBeHidden();
       await expectTwinSticks(page);
     }
 
@@ -1121,11 +1120,19 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await page.waitForTimeout(280);
 
     if (info.project.name === "mobile-compact") {
-      await expect(page.locator("#microGuide")).toBeVisible();
-      await expect(page.locator("#microGuide")).toContainText("切换自动攻击");
+      await expect(page.locator("#microGuide")).toBeHidden();
       await expect(page.locator(".segstrip")).toBeVisible();
       await page.waitForTimeout(80);
-      const guideBox = await boxOf(page, "#microGuide");
+      // 老账号不再复读教学。用当前零件提示核对新共享通道的避让。
+      await page.evaluate(() => {
+        const g=window.__NS.game;
+        g.app.ticker.stop();
+        g.combatToasts = { current:null, pending:[] };
+        g.pushCombatToast("lesson","拾取零件，生长蛇节并升级");
+        g.renderHud();
+      });
+      await expect(page.locator("#r14Toast")).toBeVisible();
+      const guideBox = await boxOf(page, "#r14Toast");
       const stripBox = await boxOf(page, ".segstrip");
       const hudBox = await boxOf(page, ".hud-tl");
       expect(guideBox).toBeTruthy();
@@ -1134,6 +1141,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
       expect(boxesOverlap(guideBox, stripBox)).toBeFalsy();
       expect(boxesOverlap(guideBox, hudBox)).toBeFalsy();
       expect(guideBox!.y + guideBox!.height).toBeLessThanOrEqual(stripBox!.y - 12 + 0.5);
+      await page.evaluate(() => window.__NS.game.app.ticker.start());
       await shot(page, "r9_mobile_micro_guide.png");
     }
 
@@ -1651,7 +1659,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByText("平滑稳走位 / 敏捷快回转")).toBeVisible();
     if (info.project.name === "desktop") {
       await expect(page.locator('[data-act="setTouchAttack"]')).toHaveCount(0);
-      await expect(page.locator(".settings-panel .ctrl-help.desk-help")).toContainText("鼠标瞄准");
+      await expect(page.locator(".settings-panel .ctrl-help.desk-help")).toContainText("鼠标指向即射击");
       await expect(page.locator(".settings-panel .ctrl-help.touch-help")).toBeHidden();
     } else {
       const toggle = page.locator('[data-act="setTouchAttack"]');
@@ -2324,7 +2332,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
         const chrome = [...document.querySelectorAll(".hud-tl, .hud-tc, .banner-line, .minimap, .hud-tr, .segstrip, #stick, #aimStick, #coilBtn, #ultBtn, #tailBtn, #autoAttackBtn")];
         const out = {
           phase: g.coil.s.phase,
-          shown: hints.every((el) => !el.classList.contains("hidden")),
+          shown: document.documentElement.classList.contains("touch-ui")
+            ? hints[0].classList.contains("hidden") && !hints[1].classList.contains("hidden")
+            : hints.every((el) => !el.classList.contains("hidden")),
           inView: [a, b].every((q) => q.left >= 0 && q.top >= 0 && q.right <= g.viewW && q.bottom <= g.viewH),
           stacked: hit(a, b),
           onSnake: [a, b].map((q) => Math.hypot(Math.max(q.left - cx, 0, cx - q.right), Math.max(q.top - cy, 0, cy - q.bottom)) < r),

@@ -277,7 +277,7 @@ test("盘踞无方向、拖回按钮或手势中断时安全展开，不会误�
     if (mode !== "stay") await cdp.send("Input.dispatchTouchEvent", { type:"touchMove", touchPoints:[pull] });
     if (mode === "center") await cdp.send("Input.dispatchTouchEvent", { type:"touchMove", touchPoints:[{ ...press, x:press.x+6 }] });
     await advance(page, 1);
-    if (mode === "stay" || mode === "center") await expect(page.locator("#coilStatus")).toHaveText("拖动选向");
+    if (mode === "stay" || mode === "center") await expect(page.locator("#coilStatus")).toHaveText(mode === "center" ? "松手取消" : "拖动选向");
     if (mode === "pause") await page.evaluate(() => window.__NS.game.togglePause());
     if (mode === "blur") await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await cdp.send("Input.dispatchTouchEvent", { type:mode === "cancel" ? "touchCancel" : "touchEnd", touchPoints:[] });

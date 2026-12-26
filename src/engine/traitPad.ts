@@ -40,7 +40,8 @@ export function markTraitPad(ctx: CanvasRenderingContext2D, pad: Point, kx: numb
   ctx.restore();
 }
 
-export function traitSignal(head: Point, pad: Point, count: number) {
+export function traitSignal(head: Point, pad: Point, count: number, ready = true) {
+  if (!ready) return `<div class="trait-signal banked"><span>◆ 特性点 ×${count}</span> 已存，可稍后使用</div>`;
   const axis = Math.round(4 * Math.atan2(pad.y-head.y,pad.x-head.x) / Math.PI);
   const arrow = ["→","↘","↓","↙","←","↖","↑","↗"][(axis+8)%8];
   return `<div class="trait-signal"><span>◆ 特性点 ×${count}</span> 特性站 ${arrow}</div>`;

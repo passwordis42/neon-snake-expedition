@@ -1,3 +1,5 @@
+import { FLIGHT } from "../config/flight";
+import { chipPower, BUILD } from "../gameplay/chipKit";
 import { escortPower } from "../gameplay/signature";
 import { away, bomberPose, drawBomb, drawBomber, launchBombers, recallBombers, tickBombers } from "./bomber";
 import { fireStriker, isStriker } from "./striker";
@@ -12,16 +14,6 @@ import { EXHAUST, MOUNTS } from "./weaponView";
 
 export const ESCORT_ROUND = "#4ffff0";
 export const ESCORT_OFFSET = 27;
-
-const FLIGHT = {
-  swift: { speed: 425, radius: 62, turn: 3 },
-  sawwing: { speed: 345, radius: 13, turn: -4.2 },
-  maul: { speed: 305, radius: 90, turn: 1.7 },
-  valkyrie: { speed: 495, radius: 74, turn: -2.6 },
-  kestrel: { speed: 360, radius: 85, turn: 1.85 },
-  kite:    { speed: 340, radius: 113, turn: -1.62 },
-  carrier: { speed: 305, radius: 148, turn: 0.76 },
-};
 
 interface Flight {
   id: AircraftId;
@@ -338,7 +330,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
 }
 
 /** 主动尾技在收招时发出剑气，御刃天枢可额外追斩一次。 */
-export function echoStrike(g: Game) {
+export function echoStrike(g: Game, color=0xffea48) {
   const r = g.run!;
   const i = r.segs.findIndex(s=>s.weaponId==="valkyrie" && !s.paralyzed && s.hp>0);
   if (i<1) return;
@@ -346,7 +338,10 @@ export function echoStrike(g: Game) {
   if (!f?.target || f.target.dead || !g.enemies.includes(f.target)) return;
   if (g.fireWeapon(s,i,{ dmgMul:1,cdMul:1,rangeMul:1,armor:0,superconduct:false,detonate:false,overload:0 })) {
     s.recoil=.12;
-    g.fxs.ring(f.x,f.y,0xffea48,12,85,.36);
+    // 只在尾技确实触发追斩时给出同色轨迹，普通出击不画。
+    const a=s.aim, length=dist(f.x,f.y,f.target.x,f.target.y)+52;
+    g.fxs.beam(f.x,f.y,a,length,1.5,color,.24);
+    g.fxs.ring(f.x,f.y,color,12,72,.26);
   }
 }
 
@@ -382,7 +377,20 @@ export function drawMines(g: Game): void {
     const scale = z.r / 28;
     g.sprites.put("mine" + g.sprites.idOf(z), "projectiles/mine_deployed", z.x, z.y, 0, z.r, 1, true);
     g.fxs.draw("glow", "under", z.x, z.y, 0, 54 * scale, 43 * scale, 0x26ffd2, blink);
-    if (scale > 1) g.fx.circle(z.x, z.y, z.r).stroke({ width: 1.3, color: 0x4effd7, alpha: blink * 0.65 });
+    // 内刻度标触发距离，外虚线标实际爆破范围，含已生效芯片倍率。
+    const blast = z.r * 2.5 * (1 + chipPower(g.run, "blast_core") * BUILD.blastRadius / 100);
+    const nearby = g.enemies.some(e=>!e.dead && dist(e.x,e.y,z.x,z.y) < blast + e.r + 36);
+    if (nearby) {
+      for (const radius of [z.r,blast]) {
+        const steps=radius===z.r?4:16;
+        for (let i=0;i<steps;i++) {
+          const a=i*TAU/steps;
+          g.fx.moveTo(z.x+Math.cos(a)*radius,z.y+Math.sin(a)*radius)
+            .arc(z.x,z.y,radius,a,a+.57*TAU/steps)
+            .stroke({color:0x62ffcf,width:steps===4?2:1.35,alpha:steps===4?.92:.56});
+        }
+      }
+    }
     for (const side of [-1, 1]) {
       const x = z.x + 16 * side * scale;
       g.fx.moveTo(x - side * 5, z.y - 9).lineTo(x, z.y - 4).lineTo(x, z.y + 4).lineTo(x - side * 5, z.y + 9)

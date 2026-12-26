@@ -237,7 +237,7 @@ export function stationHtml(g: Game, view: StationView, transmission = ""): stri
     : workshopHtml(r.segs, g.shopSel, r.chips);
   return `<div class="panel shop-panel ${view === "bench" ? "workbench" : "station-" + view}">
     <div class="shop-title-row">
-      <div><h2>${titles[view]}</h2>${home ? `<span class="next-zone">下一区 · ${destination}${r.pendingRift ? " · " + POCKET_GOAL[r.pendingRift] : isBossWave(r.wave) ? " · 首领战" : ""}</span>` : ""}</div>
+      <div><h2>${titles[view]}</h2>${home ? `<span class="next-zone">下一区 · ${destination}${r.pendingRift ? " · " + POCKET_GOAL[r.pendingRift] + " · 返回后开始下一波" : isBossWave(r.wave) ? " · 首领战" : ""}</span>` : ""}</div>
       <div class="shop-head">
         <span>${svgIcon("gold",16)} 金币 ${r.gold}</span>
         <span class="${g.armoryFull() ? "alert" : ""}">主武器位 ${g.armoryUsed()}/${g.armorySlots()}</span>

@@ -26,9 +26,13 @@ export function drawCoil(g: Game): void {
   }
   if (c.s.phase === "broken") {
     const k = c.s.breakT / COIL.breakT;
-    const on = Math.sin(g.time * 26) > 0;
-    d.circle(h.x, h.y, 40).stroke({ width: 5, color: 0x1a0508, alpha: 0.7 });
-    g.strokeArc(d, h.x, h.y, 40, -Math.PI / 2, -Math.PI / 2 + TAU * k, { width: 5, color: on ? RED : AMBER, alpha: 1 });
+    const radius=44+(g.settings.reduceMotion?0:(1-k)*16);
+    for(let i=0;i<6;i++){
+      const a=i*TAU/6;
+      g.strokeArc(d,h.x,h.y,radius,a+.1,a+.88,{width:4,color:AMBER,alpha:k});
+    }
+    d.circle(h.x,h.y,37).stroke({width:4,color:0x231708,alpha:.8});
+    g.strokeArc(d,h.x,h.y,37,-Math.PI/2,-Math.PI/2+TAU*k,{width:4,color:AMBER,alpha:1});
     return;
   }
   if (!shieldUp(c.s)) return;

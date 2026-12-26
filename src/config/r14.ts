@@ -45,4 +45,4 @@ export const BOSS_P2_HINT = "二阶段过载！优先击破弱点";
 
 export type FirstToastKind = keyof typeof FIRST_TOAST_COPY;
 
-export type CombatToastKind = FirstToastKind | "bossWarn" | "bossP2";
+export type CombatToastKind = FirstToastKind | "lesson" | "bossWarn" | "bossP2";

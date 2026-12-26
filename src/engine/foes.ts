@@ -31,6 +31,7 @@ export interface Strike {
 }
 
 export interface FoeMind {
+  lessonAim?: number;
   phase: "chase" | "aim" | "leap" | "rest" | "fuse" | "lock" | "latched" | "fade";
   t: number;
   cd: number;
@@ -93,6 +94,7 @@ function lunge(g: Game, e: Enemy, dt: number, spec: { range: number; aim: number
     if (m.t <= 0) {
       m.phase = "leap";
       m.t = spec.leap;
+      delete m.lessonAim;
       g.fxs.sparks(e.x, e.y, parseInt(e.color.slice(1), 16), 4, 200, m.a + Math.PI, 0.6);
     }
     return;
@@ -117,6 +119,7 @@ function lunge(g: Game, e: Enemy, dt: number, spec: { range: number; aim: number
   }
   const { s, d } = targetHead(g, e);
   if (m.cd <= 0 && d < spec.range && !g.tactics.waits(e) && !wallBetween(g.terrain, e.x, e.y, s.x, s.y)) {
+    g.audio.windup();
     m.phase = "aim";
     m.t = spec.aim;
     m.a = Math.atan2(s.y - e.y, s.x - e.x);
@@ -247,6 +250,7 @@ function tank(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number)
   const wall = wallAt(g.terrain, e.x + ux * (e.r + 6), e.y + uy * (e.r + 6), 2);
   if (wall) g.breakWall(wall, Math.atan2(uy, ux));
   if (m.cd <= 0 && targetHead(g, e).d < FOE.tank.range && !g.tactics.waits(e) && canStartStrike(g)) {
+    g.audio.windup();
     m.phase = "aim";
     m.t = FOE.tank.warn + 0.25;
     strike(g, e.x, e.y, FOE.tank.r, FOE.tank.warn, e.dmg * 1.15, 0xb57bff, "重甲践踏");
@@ -528,6 +532,13 @@ export function drawFoeTells(g: Game): void {
     const k = 1 - s.t / s.max;
     d.circle(s.x, s.y, s.r).fill({ color: s.color, alpha: 0.05 + k * 0.07 }).stroke({ width: 2, color: 0xff4460, alpha: 0.95 });
     d.circle(s.x, s.y, s.r * k).fill({ color: 0xff2e4d, alpha: 0.16 });
+    // 落点保持实边，四道刻度从圈外向内收拢，低画质同样保留。
+    const radius=s.r*(1-.55*k);
+    for(let i=0;i<4;i++){
+      const x=Math.cos(i*Math.PI/2),y=Math.sin(i*Math.PI/2);
+      d.moveTo(s.x+x*(radius+7)-y*4,s.y+y*(radius+7)+x*4).lineTo(s.x+x*radius,s.y+y*radius)
+        .lineTo(s.x+x*(radius+7)+y*4,s.y+y*(radius+7)-x*4).stroke({color:0xff8479,width:2,alpha:.96});
+    }
     if (s.shell) {
       const z = (1 - k) * 420;
       g.fxs.draw("streak", "over", s.x, s.y - z, Math.PI / 2, 70, 16, s.color, 0.4 + k * 0.6);
@@ -539,7 +550,7 @@ export function drawFoeTells(g: Game): void {
     if (e.dead || !m) continue;
     if (m.phase === "aim" && (e.type === "grunt" || e.type === "runner")) {
       const spec = e.type === "grunt" ? FOE.grunt : FOE.runner;
-      const k = 1 - m.t / spec.aim;
+      const k = 1 - m.t / (m.lessonAim ?? spec.aim);
       const len = spec.speed * spec.leap;
       const x2 = e.x + Math.cos(m.a) * len;
       const y2 = e.y + Math.sin(m.a) * len;

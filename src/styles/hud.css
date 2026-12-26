@@ -150,7 +150,7 @@ html.touch-ui #coilBtn[data-mode=drained] {--rim:#99837a; color:#ffbe8d; --face:
   clip-path:polygon(0 0,100% 50%,0 100%,25% 50%); background:#fff;
 }
 @media (orientation:portrait) {
-  html.touch-ui :is(#coilBtn,#ultBtn,#tailBtn) {bottom:calc(clamp(60px,11%,116px) + clamp(86px,26vw,110px) + 10px)}
+  html.touch-ui :is(#coilBtn,#ultBtn,#tailBtn) {bottom:calc(clamp(82px,11%,116px) + clamp(90px,26vw,110px) + 10px)}
   html.touch-ui #ultBtn {right:3%}
   html.touch-ui #coilBtn {right:calc(3% + clamp(50px,14vw,62px) + clamp(7px,2.2vw,14px))}
   html.touch-ui #tailBtn {right:calc(3% + clamp(50px,14vw,62px) + clamp(62px,17vw,76px) + clamp(14px,4.4vw,28px))}
@@ -506,9 +506,9 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
 
 /* 竖屏双摇杆在左右拇指自然落点，底部武装条留在手势安全区内。 */
 @media (orientation:portrait) {
-  html.touch-ui #touch {--diameter:clamp(86px,26vw,110px)}
+  html.touch-ui #touch {--diameter:clamp(90px,26vw,110px)}
   html.touch-ui :is(#stick,#aimStick) {
-    width:var(--diameter); bottom:clamp(60px,11%,116px);
+    width:var(--diameter); bottom:clamp(82px,11%,116px);
     height:var(--diameter); -webkit-touch-callout:none;
   }
   html.touch-ui #stick {--diameter:clamp(112px,32vw,142px);left:calc(23.5% - var(--diameter) / 2)}
@@ -566,3 +566,31 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
 .growth-chip .hp i {background:#60edc4}
 .segchip .grade-pip {position:absolute;top:3px;right:2px;color:var(--grade);font:8px/1 sans-serif;text-shadow:0 1px 2px #030914}
 @media(max-width:420px){ .segstrip .growth-chip{flex-basis:61px;width:61px;font-size:10px} }
+
+.segchip.para {min-width:56px}
+.segchip.para .chip-ico,.segchip.para .grade-pip,.segchip.para .para-ico {display:none}
+.segchip.para .offline-state {display:grid;color:#fff;line-height:1.2;font-size:12px;text-align:center;font-weight:800;white-space:nowrap}
+.segchip.para .offline-state b {font-size:10px;color:#ffcf99;letter-spacing:0}
+/* 轰炸机出击时复用原等级行，避免挤占竖屏视野。 */
+.segchip .lv.sortie { color:#70fbe1; }
+.segchip .lv[data-flight="投弹"] { color:#ffdf84; }
+.segchip .lv[data-flight="返航"] { color:#96c9ff; }
+/* 自动寻敌时保留右半屏落指能力，手指一落下就恢复准星。 */
+html.touch-ui #aimStick[data-auto]:not(.live) .stick-ring {opacity:0}
+@media (prefers-reduced-motion:no-preference) {
+  html.touch-ui #aimStick[data-auto]:not(.live) .stick-ring {transition:opacity .24s ease-out .18s}
+}
+html.touch-ui #app.coil-focus :is(#tailBtn,#ultBtn,#aimStick) {visibility:hidden;pointer-events:none}
+.coil-return,.coil-cancel {display:none}
+#coilBtn[data-held] .coil-cancel {
+  display:grid; place-items:center; position:absolute; left:var(--anchor-x); top:var(--anchor-y);
+  width:var(--cancel-size); height:var(--cancel-size); transform:translate(-50%,-50%); border-radius:50%;
+  background:#0b1725e8; border:1.5px dashed #ffe49c; color:#ffe49c; box-shadow:0 0 0 2px #090d16a8;
+}
+#coilBtn[data-held] .coil-cancel::after {content:"×"; font:700 24px/1 system-ui}
+#coilBtn[data-held] .coil-face > * {visibility:hidden}
+#coilBtn[data-held].directed .coil-return {
+  display:block; position:absolute; top:calc(100% + 14px); padding:3px 6px;
+  white-space:nowrap; color:#ffe49c; background:#0b1725e8; font:700 12px/1.2 var(--font-sans);
+}
+#coilBtn[data-held][data-aimed]:not(.directed) .coil-cancel {background:#ffe49c; color:#0b1725}

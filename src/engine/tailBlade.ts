@@ -150,7 +150,7 @@ function contact(g:Game,rt:Runtime,s:Seg,tip:Point,stats:Stats,radius:number,dmg
     g.hurtEnemy(e,dmg*power,{src:"tail_blade",fromX:s.x,fromY:s.y});
     if(chipPower(r,"arc_core")) g.chain(e,0,dmg*.44,"tail_blade");
     if(id==="hammer") hitHammer=true;
-    rt.hit=t;
+    if(id!=="saber" || power>1) rt.hit=t;
     g.fxs.sparks(e.x,e.y,stats.color,power>1?6:3,112);
   }
   if(hitHammer && rt.hammerReady<=t+1e-6) {
@@ -215,6 +215,7 @@ function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number
       const d=ring ? dist(tip.x,tip.y,e.x,e.y) : 0;
       if (ring ? d>size+e.r : !inSweep(s,a,st.half,st.length,radius,e)) continue;
       const bonus=id==="saber" || id==="axe"?contactPower(id,1,dist(s.x,s.y,e.x,e.y),stats.reach,e):1;
+      if(!echo && id==="saber" && bonus>1) rt.hit=g.run!.runT;
       const dealt=ring ? (d<=inner+e.r ? damage : 0) + power*(hammer?1.65:1.2) : damage*bonus;
       g.hurtEnemy(e,dealt,{src:"tail_blade",fromX:s.x,fromY:s.y});
       if(id==="hook" && !echo && pulled<2 && reel(g,s,e,128)) pulled++;
@@ -228,7 +229,7 @@ function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number
       hit=true;
     }
   }
-  if(hit) rt.hit=g.run!.runT;
+  if(hit && id!=="saber") rt.hit=g.run!.runT;
   if(st.last && !echo) {
     if(hit && !g.settings.reduceMotion) {
       g.triggerHitstop(hammer?.048:.027);
@@ -237,7 +238,7 @@ function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number
     g.audio.shoot(hammer?"maul":id==="lance"?"sniper":"swift", true);
     if(power) {
       if(!ring && id!=="disc") wave(g,rt,s,bladeTip(g.run!.segs,stats.reach),stats,radius,power);
-      echoStrike(g);
+      echoStrike(g,color);
     }
     if(stats.echo) {
       rt.echo=beat(g.run!.segs[0],id,stats,st.index,st.start+.18,st.charged,true);
@@ -289,7 +290,10 @@ export function tickTail(g:Game,dt=1/60):void {
     rt.swing=newSwing(s.ang,t);
   }
   if(!stats.wave || !stats.canReverse) rt.charged=false;
-  if(free && !rt.strike && !rt.charged && swingTurn(rt.swing,s.ang,t,stats)) rt.charged=true;
+  if(free && !rt.strike && !rt.charged && swingTurn(rt.swing,s.ang,t,stats)) {
+    rt.charged=true;
+    g.audio.tailCharge();
+  }
   if((free || boost) && !rt.strike) {
     if(rig.id==="aegis" && t+1e-6>=rt.guardAt && reflect(g,tip,radius+19,1,dmg*1.5,"tail_blade")) rt.guardAt=t+.55;
     contact(g,rt,s,tip,stats,radius,dmg);

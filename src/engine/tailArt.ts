@@ -46,6 +46,11 @@ export function drawEdge(g: Game, id: TailId, x: number, y: number, a: number, l
   g.fxs.draw("glow", "under", u, v, a, width * 1.65, radius * 4.2 * scale, color, .35 + .15 * pulse);
 
   // 动效不改变实际刃尖和碰撞位置。非放大版飞机保留外轮廓。
+  // 白色刃尖只由长刀外三分之一的实际增伤命中触发，随刀尖而非敌人移动。
+  if (id==="saber" && color===0xffffff && !mount) {
+    g.fxs.draw("star","over",x+dx*len,y+dy*len,a,38,26,0xffffff,1);
+    g.fxs.draw("streak","over",x+dx*len,y+dy*len,a,len/3,5,0xffffff,.95,1);
+  }
   if (len < 40) return;
   if (id === "aegis" || id === "disc") {
     const angle = id === "disc" ? rot : a;

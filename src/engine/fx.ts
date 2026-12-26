@@ -9,7 +9,7 @@ import { paintStarPlagueArt, isStarPlagueTex, STAR_PLAGUE_TEX, type StarPlagueTe
 import { paintIceClusterArt, isIceClusterTex, ICE_CLUSTER_TEX, type IceClusterTex } from "./iceClusterArt";
 import { paintStatus, STATUS_TEX, type StatusTex } from "./statusArt";
 
-export type FxTex = "glow" | "core" | "ring" | "shock" | "streak" | "spark" | "beam" | "smoke" | "shard" | "slash" | "star" | "scorch" | "bubble" | "crystal" | StormDragonTex | WingBladeTex | StarPlagueTex | IceClusterTex | StatusTex;
+export type FxTex = "glow" | "core" | "ring" | "burstEdge" | "shock" | "streak" | "spark" | "beam" | "smoke" | "shard" | "slash" | "star" | "scorch" | "bubble" | "crystal" | StormDragonTex | WingBladeTex | StarPlagueTex | IceClusterTex | StatusTex;
 export type FxLayer = "ground" | "under" | "status" | "body" | "over";
 
 interface Part {
@@ -46,7 +46,7 @@ interface Bolt {
 
 const ATLAS = 1024;
 const CELL = 128;
-const TEX_ORDER: FxTex[] = ["glow", "core", "ring", "shock", "streak", "spark", "beam", "smoke", "shard", "slash", "star", "scorch", "bubble", "crystal", ...STORM_DRAGON_TEX, ...WING_BLADE_TEX, ...STAR_PLAGUE_TEX, ...ICE_CLUSTER_TEX, ...STATUS_TEX];
+const TEX_ORDER: FxTex[] = ["glow", "core", "ring", "burstEdge", "shock", "streak", "spark", "beam", "smoke", "shard", "slash", "star", "scorch", "bubble", "crystal", ...STORM_DRAGON_TEX, ...WING_BLADE_TEX, ...STAR_PLAGUE_TEX, ...ICE_CLUSTER_TEX, ...STATUS_TEX];
 const CAP = 720;
 const LAYERS: FxLayer[] = ["ground", "under", "status", "body", "over"];
 /** 闪电三遍描边：宽度倍率、是否白芯、透明度 */
@@ -66,6 +66,16 @@ function paint(g: CanvasRenderingContext2D, tex: FxTex, s: number): void {
   if (tex === "glow") radial(g, r, [[0, 1], [0.18, 0.62], [0.45, 0.2], [0.75, 0.05], [1, 0]]);
   else if (tex === "core") radial(g, r, [[0, 1], [0.62, 1], [0.8, 0.55], [1, 0]]);
   else if (tex === "ring") radial(g, r, [[0, 0], [0.76, 0], [0.86, 0.9], [0.9, 1], [0.95, 0.4], [1, 0]]);
+  else if (tex === "burstEdge") {
+    g.save();
+    g.beginPath();
+    g.arc(0,0,r*.87,0,Math.PI*2);
+    g.lineWidth=r*.065;
+    g.strokeStyle="#fff";
+    g.setLineDash([r*.30,r*.1555]);
+    g.stroke();
+    g.restore();
+  }
   else if (tex === "shock") radial(g, r, [[0, 0], [0.4, 0.02], [0.78, 0.32], [0.92, 1], [0.97, 0.5], [1, 0]]);
   else if (tex === "bubble") radial(g, r, [[0, 0.16], [0.66, 0.2], [0.82, 0.9], [1, 0]]);
   else if (tex === "streak") {
@@ -375,12 +385,13 @@ export class FxSystem {
 
   // ---- 组合表现 ----
 
-  explosion(x: number, y: number, r: number, color: number, hot = 0xfff0c8, light = 1): void {
+  explosion(x: number, y: number, r: number, color: number, hot = 0xfff0c8, light = 1, friendly = false): void {
     this.scorch(x, y, r * 0.8);
     this.emit("glow", "under", x, y, { w0: r * 4.2, w1: r * 2, color, alpha: 0.5 * light, life: 0.34 });
     this.emit("core", "over", x, y, { w0: r * 1.1, w1: r * 0.2, color: 0xffffff, alpha: light, life: 0.09 });
     this.emit("glow", "over", x, y, { w0: r * 2.6, w1: r * 1.2, color: hot, alpha: light, life: 0.2 });
-    this.ring(x, y, color, r * 0.3, r * 1.12, 0.32, 0.4 + light * 0.6, true);
+    if(friendly)this.emit("burstEdge","over",x,y,{w0:r*.6,w1:r*2.24,color,alpha:.35+.5*light,life:.32});
+    else this.ring(x, y, color, r * 0.3, r * 1.12, 0.32, 0.4 + light * 0.6, true);
     this.ring(x, y, hot, r * 0.2, r * 0.8, 0.22, 0.7 * light);
     this.smoke(x, y, 0x2a2c38, 5, r * 0.8, 0.6, 1);
     this.sparks(x, y, hot, 10, r * 6);

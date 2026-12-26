@@ -51,6 +51,7 @@ export interface BattleReportInput {
   rank: string;
   dmgByWeapon: Record<string, number>;
   damageSummary?: string;
+  crateReport?: string;
   maxCombo: number;
   graze: number;
   bounty: number;
@@ -86,9 +87,18 @@ export function toastDuration(kind: CombatToastKind): number {
   return R14_TOAST.firstSec;
 }
 
+function warningToast(kind: CombatToastKind): boolean {
+  return kind === "bossWarn" || kind === "bossP2" || kind === "coilBreak";
+}
+
 export function enqueueCombatToast(queue: CombatToastQueue, kind: CombatToastKind, text: string): CombatToastQueue {
   const item: CombatToast = { kind, text, remain: toastDuration(kind), duration: toastDuration(kind) };
   if (!queue.current) return { current: item, pending: queue.pending.slice() };
+  // 预警必须在攻击发生前展示。被打断的操作说明稍后继续，过期预警不重播。
+  if (warningToast(kind)) {
+    const interrupted = warningToast(queue.current.kind) ? [] : [queue.current];
+    return { current: item, pending: [...interrupted, ...queue.pending] };
+  }
   return { current: queue.current, pending: [...queue.pending, item] };
 }
 
@@ -102,7 +112,7 @@ export function tickCombatToast(queue: CombatToastQueue, dt: number): CombatToas
   if (remain > 0) return { current: { ...queue.current, remain }, pending: queue.pending.slice() };
   if (!queue.pending.length) return { current: null, pending: [] };
   const [next, ...rest] = queue.pending;
-  return { current: { ...next, remain: next.duration }, pending: rest };
+  return { current: next, pending: rest };
 }
 
 export function bossWarnText(kind: number): string {
@@ -185,6 +195,7 @@ export function formatBattleReport(input: BattleReportInput): string {
     `波次 ${Math.max(0, Math.floor(input.wave))}`,
     `得分 ${Math.max(0, Math.floor(input.score))}`,
     `评级 ${rank}`,
+    ...(input.crateReport ? [input.crateReport] : []),
     ...(input.damageSummary ? [input.damageSummary] : []),
     `Top 3 武器占比 ${topText}`,
     `最高连击 ${Math.max(0, Math.floor(input.maxCombo))}`,
