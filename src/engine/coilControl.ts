@@ -196,6 +196,7 @@ function land(g: Game): void {
   }
   if (c.hits.size >= 3) {
     g.triggerHighlight("ram");
+    g.report("strike", 2, "ram", 18000);
     g.showBanner(c.kills ? `出击命中 ${c.hits.size} 个 · 击破 ${c.kills}` : `出击命中 ${c.hits.size} 个`);
   }
 }
@@ -211,6 +212,7 @@ function broken(g: Game): void {
   const c = g.coil;
   const h = g.run!.segs[0];
   g.audio.coilBreak();
+  g.report("coilBreak", 3, "coilBreak", 15000);
   g.addShake(12);
   g.triggerHitstop(0.07);
   g.fxs.shards(h.x, h.y, 0x9ff6ff, 26, 460, 13);
