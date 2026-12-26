@@ -7913,9 +7913,22 @@ export class Game {
     const owned=pool.filter(c=>c.kind==="weapon" && r.segs.some(s=>s.weaponId===c.id));
     // 型号池扩大后仍留出追同款的机会。没有空位时首张主炮必定可用。
     const full=this.armoryFull() || !hasFreeMount(this);
-    if (guns.length && owned.length && (full || this.shopRng()<.42))
-      guns[0].id=owned[Math.floor(this.shopRng()*owned.length)].id as WeaponId;
+    if (guns.length && owned.length && (full || this.shopRng()<.42)) {
+      const preferred=owned[Math.floor(this.shopRng()*owned.length)].id as WeaponId;
+      // 已经抽到目标型号时调换顺序，避免保底逻辑把一手改成三张同型号。
+      const existing=guns.find(c=>c.id===preferred);
+      if (existing) existing.id=guns[0].id;
+      guns[0].id=preferred;
+    }
     if (guns.length>1 && this.shopRng()<.18) guns[1].id=guns[0].id;
+    // 型号少于已解锁的卡位时，用同型号的另一品质补位。每款最多两张。
+    while (hand.length < r.supplySize) {
+      const spare=pool.filter((c):c is GunCard=>c.kind==="weapon" && guns.filter(x=>x.id===c.id).length<2);
+      if (!spare.length) break;
+      const extra={...spare[Math.floor(this.shopRng()*spare.length)]};
+      hand.push(extra);
+      guns.push(extra);
+    }
     for (const [i,c] of guns.entries()) {
       const other=guns.slice(0,i).find(x=>x.id===c.id);
       const rolled=rollGun(c.id,r.segs,this.save.meta("luck"),r.perks.luck??0,this.shopRng,other);
