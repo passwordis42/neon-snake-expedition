@@ -4,7 +4,7 @@ import type { ScreenBox } from "./camera";
 
 /** 提示能待的地方：从屏幕上沿或下沿往里排，遇到控件就让过去 */
 export interface HintSlot {
-  id: "top" | "bottom" | "left" | "right";
+  id: "top" | "bottom" | "left" | "right" | "wide";
   from: "top" | "bottom";
   /** align 对应的那条边（或中线）的横坐标 */
   x: number;
@@ -42,7 +42,9 @@ export function hintSlots(
     const wide = Math.floor(width * (viewH >= viewW ? .72 : .30)) - HINT_GAP.chrome;
     const left: HintSlot = { id:"left", from:"top", x:safe.left + HINT_GAP.chrome, align:"left", maxW:Math.min(340, wide) };
     const right: HintSlot = { ...left, id:"right", x:safe.right - HINT_GAP.chrome, align:"right" };
-    return viewH >= viewW ? [left, { ...left, id:"top", maxW:Math.floor(width * .35) }, right] : [left, right];
+    // 双指都落在上方时，窄屏可能只剩一行高度，允许利用两杆下方的整行空间。
+    const row: HintSlot = { ...left, id:"wide", maxW:width - 2 * HINT_GAP.chrome };
+    return viewH >= viewW ? [left, { ...left, id:"top", maxW:Math.floor(width * .35) }, right, row] : [left, right];
   }
   const mid = { x: viewW / 2, align: "center", maxW: viewW / 2 } as const;
   const bottom: HintSlot = { id: "bottom", from: "bottom", ...mid };

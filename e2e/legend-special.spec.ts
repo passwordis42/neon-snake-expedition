@@ -40,7 +40,7 @@ test("传奇第三阶改变十四款地面武器的弹道、命中、范围和�
     const damage=(e:typeof base)=>e.maxHp-e.hp;
     const equip=(id:NonNullable<typeof s.weaponId>,variant?:4)=>{
       g.bullets=[];g.zones=[];g.enemies=[];
-      Object.assign(s,{weaponId:id,grade:3,weaponLv:12,cd:10,twin:false,
+      Object.assign(s,{weaponId:id,grade:3,weaponLv:10,cd:10,twin:false,
         mods:{damage:0,range:0,rate:0,special:3,variant}});
     };
     const fire=()=>{

@@ -45,7 +45,7 @@ import {
 import { canSpawnFoe, encounter, isRanged } from "../config/encounters";
 import { ENEMY, enemyPool, scaleDmg, scaleHp } from "../config/enemies";
 import { META, META_GROUPS, supplySlots } from "../config/meta";
-import { GRADES, gradeLabel, sameGun, copyCount, canCombine, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
+import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supplyTarget, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
 import { cardOdds, weaponTuning, variantName, variantDesc, type WeaponMods } from "../gameplay/weaponMods";
 import { PERKS, RARITY } from "../config/perks";
@@ -76,7 +76,7 @@ import { SNAKES, SNAKE_IDS, type SnakeId } from "../config/snakes";
 import {
   BASE_WEAPON_IDS,
   EVOS,
-  FUSION_LEVEL,
+  FUSION_LEVEL, weaponLevel,
   WEAPONS,
   WEAPON_SCHOOLS,
   computeSynergy,
@@ -3580,7 +3580,7 @@ export class Game {
     if (!additional && sameGun(R.segs,{kind:"weapon",id,grade})) return false;
     const mount = this.obtainMount();
     if (!mount) return false;
-    lv = Math.max(1, Math.floor(lv));
+    lv = weaponLevel(lv);
     const hp = weaponMaxHp(lv);
     recallWing(mount);
     Object.assign(mount, {
@@ -5606,7 +5606,7 @@ export class Game {
         + arsenalGoalsHtml(this.save.data)
         + unlocked.map((id) => `<div class="mi codex-card"><canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><b>${WEAPONS[id].name}</b><div>${SCHOOL_NAME[weaponSchool(id)]}</div><div>${WEAPONS[id].desc}</div><div>伤害 ${WEAPONS[id].dmg} · ${WEAPONS[id].cd ? `冷却 ${WEAPONS[id].cd} 秒` : "持续切割"}</div><div class="forge-variant">${variantName(id)}</div><div>史诗 · ${variantDesc(id)}</div><div>传奇 · ${variantDesc(id, 4)}</div></div>`).join("");
     } else if (tab === "triads") {
-      body = `<div class="triad-guide">三件基础武器解锁后显示配方。凑齐三件正式装备就能触发同协，无需相邻。三件都达到 Lv${FUSION_LEVEL} 后，在暂停页或补给站选择合体。合体会消耗三件材料、改装和变种，空出两个主武器位。也可保留原武器继续升级。</div>`
+      body = `<div class="triad-guide">三件基础武器解锁后显示配方。凑齐三件正式装备就能触发同协，无需相邻。三件都达到 Lv${FUSION_LEVEL} 后，在暂停页或补给站选择合体。合体会消耗三件材料、改装和变种，空出两个主武器位。也可保留满级武器。</div>`
         + EVOS.filter((ev) => ingredients(ev).every((id) => unlocked.includes(id))).map((ev) => `<div class="mi codex-card"><canvas class="shop-ico" data-weapon="${ev.to}" width="56" height="56"></canvas><b>${WEAPONS[ev.to].name}</b><div>${this.save.data.evos[ev.to] ? "已合成" : "未合成"}</div><div class="triad-parts">${ingredients(ev).map((id) => `<span>${weaponIcon(id, 22)}${WEAPONS[id].name}</span>`).join("")}</div><div class="triad-guide">${ev.name} · ${ev.effect}</div><div>合体后 · ${WEAPONS[ev.to].desc}</div></div>`).join("");
     } else if (tab === "chips") {
       body = (Object.keys(CHIPS) as ChipId[]).map((id) => `<div class="mi codex-card">${chipIcon(id, 52)}<b>${CHIPS[id].name}</b><div>${CHIPS[id].desc}</div></div>`).join("");
@@ -5657,19 +5657,19 @@ export class Game {
     const tier = RARITY[o.tier];
     const weapon = WEAPONS[o.weaponId];
     const symbol = { bombLoad: "ammo", flightSpeed: "dashInv", chillRate: "chill", damage: "thunder", rate: "rapid", range: "eagle", area: "blast", special: "ultpower", variant: "multi", focus: "crit" }[o.stat];
-    const next = o.lv + 1;
+    const next = weaponLevel(o.lv + 1);
     const targets = this.run?.segs.filter(s=>s.weaponId===o.weaponId && !s.trial) ?? [];
     const match = targets.find(s=>String(s.id)===o.id && (targets.length>1 || s.grade===3));
     const label = match ? RARITY[match.grade??0].name + "·" + weapon.name : weapon.name;
     const step = next >= FUSION_LEVEL
-      ? "已达合体等级" : `合体 Lv${FUSION_LEVEL} · 还差 ${FUSION_LEVEL - next} 级`;
+      ? "已满级 · 可用于合体" : `合体 Lv${FUSION_LEVEL} · 还差 ${FUSION_LEVEL - next} 级`;
     return `<div class="card lv-card forge-card" data-act="${action}" data-arg="${i}" data-hot="${i + 1}" data-key="${o.key}" style="--tier:${tier.color}">
       <span class="hotkey-cap">${i + 1}</span>
-      <span class="lv-cat">${match?.grade===3 && o.stat==="special" ? "传奇专属特性" : tier.name+(o.stat === "variant" ? "变种" : o.stat === "special" ? "专属" : "")}</span>
+      <span class="lv-cat">${tier.name+(o.stat === "variant" ? "变种" : o.stat === "special" ? "专属" : "")}</span>
       <canvas class="shop-ico lv-thumb" data-weapon="${o.weaponId}" width="108" height="108"></canvas>
       <div class="forge-name">${label} <span>Lv${o.lv} → ${next}</span></div>
       <div class="nm">${perkIcon(symbol, 22)}${o.name}</div><div class="ds">${o.desc}</div>
-      <div class="forge-step">${step}</div></div>`;
+      <div class="forge-step">${match && targets.length>1 ? "第 "+this.run!.segs.indexOf(match)+" 节 · " : ""}${step}</div></div>`;
   }
 
   finishLevelPick(): void {
@@ -7994,7 +7994,8 @@ export class Game {
     const segs=this.run!.segs;
     const choices=segs.filter(s=>s.kind==="weapon" && s.weaponId===card.id && !s.trial);
     const selected=choices.find(s=>s.id===this.upgradeTargets.get(card))
-      ?? sameGun(choices,card) ?? choices[0];
+      ?? choices.find(s=>(s.grade??0)===(card.grade??0) && canUpgradeGun(s,card))
+      ?? choices.find(s=>canUpgradeGun(s,card)) ?? sameGun(choices,card) ?? choices[0];
     return {choices, selected};
   }
 
@@ -8017,13 +8018,13 @@ export class Game {
     const price=shopWeaponPrice(r.wave,r.heat,r.shopDiscount);
     const limit=this.dailyMods().shopBuyLimit;
     const upgrade=action==="upgradeW";
-    if (upgrade && !selected) return;
+    if (upgrade && (!selected || !canUpgradeGun(selected,card))) return;
     const merge=!upgrade && canCombine(r.segs,card);
     if (!upgrade && !merge && this.armoryFull()) {
-      return stationAlert("主武器位已满", `已使用 ${this.armoryUsed()}/${this.armorySlots()} 个主武器位。可升级已有武器，也可以合体或去蛇身编组卖出武器。`, r.wave>=1);
+      return stationAlert("主武器位已满", `已使用 ${this.armoryUsed()}/${this.armorySlots()} 个主武器位。可合体或去蛇身编组卖出武器。`, r.wave>=1);
     }
     if (!upgrade && !merge && !this.canMountBody()) {
-      return stationAlert("蛇节已装满", `当前 ${r.segs.length-1}/${this.bodySlots()} 节。拾取零件长出新节，或去编组腾出位置。仍可升级已有武器。`, true);
+      return stationAlert("蛇节已装满", `当前 ${r.segs.length-1}/${this.bodySlots()} 节。拾取零件长出新节，或去编组腾出位置。`, true);
     }
     if (limit>0 && r.shopBuys>=limit) return stationAlert("已达购买上限",`本次挑战最多可购买 ${limit} 件装备。`);
     if (r.gold<price) return stationAlert("金币不足", `购买${WEAPONS[card.id].name}还差 ${price-r.gold} 金币。`);
@@ -8116,7 +8117,7 @@ export class Game {
     const pool=supplyPool(r,this.save.data);
     const hand=dealSupply(pool,r.supplySize,r.shopOffers,this.shopRng);
     const guns=hand.filter((c):c is GunCard=>c.kind==="weapon");
-    const owned=pool.filter(c=>c.kind==="weapon" && r.segs.some(s=>s.weaponId===c.id));
+    const owned=pool.filter(c=>c.kind==="weapon" && supplyTarget(r.segs,c.id));
     // 型号池扩大后仍留出追同款的机会。没有空位时首张主炮必定可用。
     const full=this.armoryFull() || !hasFreeMount(this);
     if (guns.length && owned.length && (full || this.shopRng()<.42)) {
@@ -8138,7 +8139,7 @@ export class Game {
     for (const [i,c] of guns.entries()) {
       const other=guns.slice(0,i).find(x=>x.id===c.id);
       // 先确定保底卡品质，再抽词条，避免重写品质后出现非法的低阶变种。
-      const fixed=full && !i && owned.length ? r.segs.find(s=>s.weaponId===c.id && !s.trial)?.grade??0 : undefined;
+      const fixed=full && !i && owned.length ? supplyTarget(r.segs,c.id)?.grade??0 : undefined;
       const rolled=rollGun(c.id,r.segs,this.save.meta("luck"),r.perks.luck??0,this.shopRng,other,fixed);
       Object.assign(c,rolled);
     }

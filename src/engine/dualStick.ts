@@ -2,6 +2,11 @@ import type { Game } from "./Game";
 import { COIL } from "../config/coil";
 import { strikeReady } from "../gameplay/coil";
 
+/** 左杆以外圈为速度阈值，右杆保持短行程。提示避让也按同一行程计算。 */
+export function stickTravel(width: number, aim: boolean): number {
+  return width * (aim ? 0.36 : 0.5);
+}
+
 /** 只在按下时划分左右半屏；跨过中线、按钮或另一根手指后仍由原指针控制。 */
 export function bindDualStick(g: Game): void {
   const app = document.getElementById("app")!;
@@ -73,6 +78,7 @@ export function bindDualStick(g: Game): void {
       if (cancelled) input.touchFireTap = false;
     }
     // 手动模式保留最后的射向，自动模式恢复各武器独立寻敌。
+    g.hints.place(g);
   }
   input.resetSticks = () => { release(move); release(aim); finishCoil(true); };
 
@@ -90,8 +96,7 @@ export function bindDualStick(g: Game): void {
     stick.pointer = e.pointerId;
     stick.x = e.clientX;
     stick.y = e.clientY;
-    // 左杆以外圈为速度阈值，右杆保持原来的短行程。
-    stick.radius = box.width * (stick === move ? 0.5 : 0.36);
+    stick.radius = stickTravel(box.width, stick === aim);
     const portrait = g.viewH > g.viewW;
     if (portrait) {
       // 窄屏双指接近中线时，两个提示各留在所属半区。
@@ -120,6 +125,8 @@ export function bindDualStick(g: Game): void {
       input.mouseAim = false;
       if (Math.hypot(dx, dy) > 2) input.touchAim = Math.atan2(dy, dx);
     }
+    // 落指即重排，拖动期间不必逐次读取布局。
+    g.hints.place(g);
   });
   app.addEventListener("pointermove", (e) => {
     const stick = owner(e.pointerId);

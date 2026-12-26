@@ -50,7 +50,7 @@ test("同协提示可点击，双配方可选，合体仅消耗所选三件，�
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
   await page.evaluate(() => {
     const g = window.__NS.game;
-    for (const s of g.run!.segs) if (s.weaponId) { s.weaponLv = 11; s.mods = { damage: 40, rate: 30, range: 25, variant: 4 }; }
+    for (const s of g.run!.segs) if (s.weaponId) { s.weaponLv = 10; s.mods = { damage: 40, rate: 30, range: 25, variant: 4 }; }
     g.checkEvolve();
     g.renderPause();
   });
@@ -87,7 +87,7 @@ test("九级材料不能合体，出售后取消同协，补给站合体后不�
   await page.locator('[data-act="openFusion"]').click();
   expect(await page.evaluate(() => {
     const g = window.__NS.game;
-    for (const s of g.run!.segs) if (s.weaponId && s.weaponId !== "shotgun") s.weaponLv = 11;
+    for (const s of g.run!.segs) if (s.weaponId && s.weaponId !== "shotgun") s.weaponLv = 10;
     g.checkEvolve();
     g.confirmEvolve("stormgun");
     return g.run!.segs.some(s => s.weaponId === "stormgun");

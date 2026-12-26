@@ -11,7 +11,7 @@ export function hasFreeMount(g: Game): boolean {
   return !!r && g.canMountBody() && r.segs.some(s => s.kind === "normal");
 }
 
-type CrateReward = { k: "new"; id: WeaponId } | LevelDraftCard | { k: "global"; damage: number };
+type CrateReward = { k: "new"; id: WeaponId } | { k: "copy"; id:number } | { k:"gold"; amount:number } | LevelDraftCard | { k: "global"; damage: number };
 
 /** 在拾取时检查空位和已有型号，连续开箱也只会拿到本局开场已解锁的武器。 */
 export function rollWeaponCrate(r: Pick<Run, "arsenal" | "perks"> & { segs: DraftSeg[] }, free: boolean, luck: number, rng: () => number): CrateReward {
@@ -20,10 +20,14 @@ export function rollWeaponCrate(r: Pick<Run, "arsenal" | "perks"> & { segs: Draf
     const missing = pool.filter(id => !r.segs.some(s => s.weaponId === id));
     if (missing.length) return { k: "new", id: missing[Math.floor(rng() * missing.length)] };
   }
-  const segs = r.segs.filter(s => s.weaponId && pool.includes(s.weaponId));
+  const segs = r.segs.filter(s => !s.trial && s.weaponId && pool.includes(s.weaponId));
   const [card] = rollLevelDraft({ n: 1, segs, luck, runLuck: r.perks.luck, rng });
+  if (card) return card;
+  const copies = segs.filter(s => (s.grade??0) < 3);
+  if (copies.length) return { k:"copy", id:copies[Math.floor(rng()*copies.length)].id };
+  if (segs.length) return { k:"gold", amount:8 };
   // 已经只剩超级武器时，按一张普通全体火力卡结算，不写入单件属性。
-  return card ?? { k: "global", damage: 6 };
+  return { k: "global", damage: 6 };
 }
 
 function equipCrateGun(g: Game, card: ReturnType<typeof rollGun>) {
@@ -54,13 +58,24 @@ export function collectWeaponCrate(g: Game): void {
   const reward = rollWeaponCrate(r,free,luck,g.lootRng);
   if (reward.k === "new") {
     equipCrateGun(g,rollGun(reward.id,r.segs,luck,r.perks.luck??0,g.lootRng));
+  } else if (reward.k === "gold") {
+    r.gold += reward.amount;
+    r.goldEarned += reward.amount;
+    g.showBanner(`武器箱 · 已满级 · +${reward.amount} 金币`);
+  } else if (reward.k === "copy") {
+    const gun = r.segs.find(s=>s.id===reward.id)!;
+    const grade = gun.grade;
+    g.addWeaponCopy(gun);
+    if (gun.grade === grade) g.showBanner(`武器箱 · ${WEAPONS[gun.weaponId!].name} 已满级 · ${gradeLabel(gun)}`);
+    const ready = g.checkEvolve();
+    if (ready.length) g.assembly.offer(g,ready);
   } else if (reward.k === "global") {
     r.perks.allDamage = (r.perks.allDamage || 0) + reward.damage;
     g.showBanner(`武器箱 · 全体伤害 +${reward.damage}%`);
   } else if (reward.k === "wup" && applyReward(r, reward)) {
     const weapon=r.segs.find(s=>String(s.id)===reward.id)!;
     const bonus = reward.stat === "variant" || reward.stat === "special" ? reward.name : reward.desc;
-    g.showBanner(`${WEAPONS[reward.weaponId].name} Lv.${reward.lv + 1} · ${bonus}`);
+    g.showBanner(`${WEAPONS[reward.weaponId].name} Lv.${weapon.weaponLv} · ${bonus}`);
     g.addWeaponCopy(weapon);
     const ready = g.checkEvolve();
     if (ready.length) g.assembly.offer(g, ready);

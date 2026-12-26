@@ -22,6 +22,14 @@ describe("武器箱按开局武器库和拾取时的空位结算", () => {
     expect(rollWeaponCrate({ ...starter, arsenal: [...STARTERS, "frost"], segs: STARTERS.map(gun) }, true, 0, first))
       .toEqual({ k: "new", id: "frost" });
   });
+  it("优先强化未满级的枪，满级只补份数，传奇满级时折金币",()=>{
+    const full={...gun("blaster",1),weaponLv:10};
+    const draw=(segs:typeof full[])=>rollWeaponCrate({...starter,segs},false,0,first);
+    expect(draw([full,gun("shotgun",2)])).toMatchObject({k:"wup",id:"2"});
+    expect(draw([full])).toEqual({k:"copy",id:1});
+    const legendary={...full,grade:3 as const};
+    expect(draw([legendary])).toEqual({k:"gold",amount:8});
+  });
   it("满装且没有可强化的基础型号时，只提供全体火力", () => {
     const segs = [gun("stormgun", 1), { ...gun("tesla", 2), trial: true }];
     expect(rollWeaponCrate({ ...starter, segs }, false, 0, first)).toEqual({ k: "global", damage: 6 });

@@ -107,3 +107,63 @@ test("预警出现的首帧可切换自动攻击，暂停后可回看，桌面�
   await page.locator(".pause-log summary").click();
   await expect(page.locator(".pause-log .dispatch")).toContainText("蛇头危急");
 });
+
+test("浮动双杆落指、拉满、收回及重新落指时，紧急播报即时让开圆环和杆芯",async({page,isMobile,browserName})=>{
+  test.skip(!isMobile || browserName!=="chromium");
+  const cdp=await page.context().newCDPSession(page);
+  const check=async(move:boolean, aim:boolean)=>{
+    // CDP 可能先确认 touchEnd/touchCancel，随后才派发指针事件。时钟已停止，等待输入落地不会推进 HUD。
+    await page.waitForFunction(({move,aim})=>{
+      const input=window.__NS.game.input;
+      return input.stickActive===move && input.touchAiming===aim;
+    },{move,aim},{timeout:3000});
+    const seen=await page.evaluate(()=>{
+      const g=window.__NS.game, message=document.getElementById("battleDispatch")!;
+      const b=message.getBoundingClientRect();
+      const hits=[...document.querySelectorAll(".stick-ring,.stick-knob,.stick-status,#coilBtn,#tailBtn,#ultBtn,#autoAttackBtn")].filter(c=>{
+        const r=c.getBoundingClientRect();
+        return r.width && r.height && b.left<r.right && b.right>r.left && b.top<r.bottom && b.bottom>r.top;
+      }).map(c=>c.id||c.className);
+      const safe=document.getElementById("hud")!.getBoundingClientRect();
+      return {move:g.input.stickActive,aim:g.input.touchAiming,visible:b.width>0 && b.height>0 && b.top>=safe.top && b.bottom<=safe.bottom,hits};
+    });
+    expect(seen).toEqual({move,aim,visible:true,hits:[]});
+  };
+  for (const [width,height,top,bottom] of [[390,844,0,0],[320,568,0,0],[393,852,59,34]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(()=>window.__NS.game.viewW===innerWidth && window.__NS.game.viewH===innerHeight);
+    const left=await page.evaluate(({top,bottom})=>{
+      const g=window.__NS.game;
+      const style=document.getElementById("app")!.style;
+      style.setProperty("--safe-top",top+"px");
+      style.setProperty("--safe-bottom",bottom+"px");
+      g.settings.touchAutoAttack=false;
+      g.bannerT=0;
+      g.time+=60;
+      g.renderHud();
+      g.report("low",0);
+      const b=document.getElementById("battleDispatch")!.getBoundingClientRect();
+      return {id:1,x:Math.round((b.left+b.right)/2),y:Math.round((b.top+b.bottom)/2)};
+    },{top,bottom});
+    await check(false,false);
+    // 刻意按在文字原位置，先检查下一个 HUD 帧之前的落点。
+    const pushed={...left,y:left.y+75}, right={id:2,x:Math.round(width*.65),y:left.y+34};
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[left]});
+    await check(true,false);
+    await page.evaluate(()=>window.__NS.game.renderHud());
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[pushed]});
+    await check(true,false);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[pushed,right]});
+    await check(true,true);
+    await page.evaluate(()=>{const g=window.__NS.game;g.time+=60;g.report("phase1",0)});
+    await expect(page.locator("#battleDispatch")).toContainText("双喷口过载");
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[pushed,{...right,y:right.y+75}]});
+    await check(true,true);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    await check(false,false);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{id:3,x:left.x+14,y:136+top}]});
+    await check(true,false);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
+    await check(false,false);
+  }
+});

@@ -1,3 +1,5 @@
+import { weaponLevel } from "./weapons";
+
 /** 核心初始耐久拆分为生命与护盾，蛇身分段承伤 */
 
 export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate" | "support";
@@ -54,5 +56,5 @@ export function heavyMaxHp(wave: number, overclock = 0): number {
 }
 
 export function weaponMaxHp(level: number): number {
-  return SEG.weapon.hp + SEG.weapon.hpPerLevel * Math.max(0, level - 1);
+  return SEG.weapon.hp + SEG.weapon.hpPerLevel * (weaponLevel(level) - 1);
 }
