@@ -39,7 +39,7 @@ test("主武器满位时可继续强化同款同品质武器，买新品提示�
   const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
   const buy = `.shop-offer[data-arg="${next}"] .buy-btn`;
   await expect(page.locator(".shop-head .alert")).toBeVisible();
-  await expect(page.locator('.shop-offer[data-arg="blaster"] .buy-btn')).toContainText("强化");
+  await expect(page.locator('.shop-offer[data-arg="blaster"] .upgrade-gun')).toContainText("升级");
   const gold = await page.evaluate(() => window.__NS.game.run!.gold);
   await press(buy);
   await expect(page.getByRole("dialog")).toContainText("主武器位已满");
@@ -103,16 +103,16 @@ test("初始补给三张，分页保留整手卡与金币，离线状态可在�
     window.__NS.game.run!.gold = 0;
     window.__NS.game.renderShop();
   });
-  await page.locator(".buy-btn").first().click();
+  await page.locator(".upgrade-gun").first().click();
   await expect(page.getByRole("dialog")).toContainText("金币不足");
   await page.locator("[data-act=closeAlert]").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("同型号两种品质同台，所见词条直接成交，续局、撤销、三合一和回场装配不串位",async({page})=>{
+test("同型号两种品质同台，升级和加装独立选择，满装可合成且续局保留",async({page})=>{
   const layout=await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!;
-    g.addNormal();
+    g.addNormal();g.addNormal();
     window.__NS.skipToShop();
     r.shopOffers=[
       {kind:"weapon",id:"blaster",grade:0,stat:"damage"},
@@ -123,25 +123,32 @@ test("同型号两种品质同台，所见词条直接成交，续局、撤销�
     return r.gold;
   });
   const cards=page.locator(".shop-offer");
-  await expect(cards.nth(0)).toContainText("普通");
-  await expect(cards.nth(0)).toContainText("伤害 +14%");
-  await expect(cards.nth(1)).toContainText("传奇");
-  await expect(cards.nth(1)).toContainText("弹径 +60%");
+  await expect(cards.nth(0).locator(".upgrade-gun")).toContainText("伤害 +14%");
+  await expect(cards.nth(1).locator(".upgrade-gun")).toContainText("弹径 +60%");
+  await expect(cards.nth(1).locator(".buy-btn")).toContainText("额外加装");
   await cards.nth(1).locator(".inspect-btn").click();
   await expect(page.locator("#inspectLayer")).toContainText("传奇");
   await page.locator("[data-act=inspectClose]").click();
-  await cards.nth(1).locator(".buy-btn").click();
-  await expect(page.locator(".shop-mod")).toHaveCount(0);
-  const read=()=>page.evaluate(()=>window.__NS.game.run!.segs.filter(s=>s.weaponId).map(s=>[s.grade,s.copies,s.weaponLv,s.mods?.damage,s.mods?.rate,s.mods?.area]));
-  expect(await read()).toEqual([[0,1,1,undefined,undefined,undefined],[3,1,1,0,0,60]]);
+  const read=()=>page.evaluate(()=>window.__NS.game.run!.segs.filter(s=>s.weaponId).map(s=>[s.grade,s.copies,s.weaponLv,s.mods?.damage??0,s.mods?.area??0]));
+  await cards.nth(1).locator(".upgrade-gun").click();
+  expect(await read()).toEqual([[0,1,2,0,60]]);
+  await expect(cards.nth(1).locator(".buy-btn")).toBeDisabled();
   await page.evaluate(()=>window.__NS.game.undoShop());
   expect(await page.evaluate(()=>window.__NS.game.run!.gold)).toBe(layout);
   await cards.nth(0).locator(".buy-btn").click();
-  await expect(cards.nth(0).locator(".buy-btn")).toBeDisabled();
-  await expect(cards.nth(2)).toContainText("合成升阶");
+  expect(await read()).toEqual([[0,1,1,0,0],[0,1,1,0,0]]);
+  await expect(cards.nth(0).locator(".upgrade-gun")).toBeDisabled();
+  const gun=cards.nth(2);
+  await gun.locator(".gun-target").click();
+  await expect(gun.locator(".gun-target")).toContainText("第 2 节");
+  await gun.locator(".upgrade-gun").click();
+  expect(await page.evaluate(()=>window.__NS.game.run!.segs.map(s=>s.mods?.rate??0))).toEqual([0,0,10,0]);
+  await page.evaluate(()=>window.__NS.game.undoShop());
   await cards.nth(1).locator(".buy-btn").click();
-  await cards.nth(2).locator(".buy-btn").click();
-  expect(await read()).toEqual([[1,1,3,14,10,0],[3,1,1,0,0,60]]);
+  expect(await read()).toEqual([[0,1,1,0,0],[0,1,1,0,0],[3,1,1,0,0]]);
+  await expect(gun).toContainText("合成升阶");
+  await gun.locator(".buy-btn").click();
+  expect(await read()).toEqual([[1,1,1,0,0],[3,1,1,0,0]]);
   const summary=await page.evaluate(()=>{
     const g=window.__NS.game;
     const saved=g.save.resume()!.run;
@@ -155,9 +162,33 @@ test("同型号两种品质同台，所见词条直接成交，续局、撤销�
   });
   expect(summary.slice(0,2)).toEqual(["merge",0]);
   expect(summary[2]).toBeGreaterThan(0);
-  expect(summary[3]).toEqual([-1,1,3]);
-  // 后两张同类卡按品质和词条区分，各自记录已购买状态。
+  expect(summary[3]).toEqual([-1,1,-1,3]);
   expect(summary[4]).toEqual([true,true,true]);
+});
+
+test("同品质双炮独立开火、读档后仍是双炮，未持有武器禁止升级",async({page})=>{
+  const got=await page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!;
+    g.addNormal();
+    window.__NS.skipToShop();
+    r.shopOffers=[{kind:"weapon",id:"blaster",grade:0,stat:"rate"},{kind:"weapon",id:"shotgun",grade:1,stat:"damage"}];
+    g.renderShop();
+    g.dispatchAct("upgradeW","shotgun");
+    const left=r.gold;
+    g.dispatchAct("buyW","blaster");
+    const saved=g.save.resume()!;
+    g.startRun(saved);
+    const weapons=g.run!.segs.filter(s=>s.weaponId==="blaster");
+    g.startWave();
+    g.input.touchAim=0;
+    g.input.touchAiming=true;
+    g.settings.touchAutoAttack=false;
+    for(const s of weapons) s.cd=0;
+    g.bullets=[];
+    g.updateWeapons(.01);
+    return [left,weapons.length,g.bullets.filter(b=>b.src==="blaster").length];
+  });
+  expect(got).toEqual([999,2,2]);
 });
 
 test("一节开局先开箱只强化，吃够四个零件再开箱才装第二把",async({page})=>{

@@ -2,10 +2,11 @@ import { clamp, lerp } from "../gameplay/math";
 import type { TailId, tailStats } from "../gameplay/tail";
 import type { Game, Seg } from "./Game";
 import { drawEdge } from "./tailArt";
+import { COMBOS, SWEEP } from "./tailSkills";
 
 export interface Strike {
   x:number; y:number; a:number; length:number; half:number;
-  side:number; start:number; period:number;
+  side:number; start:number; period:number; index:number; last:boolean; charged:boolean; hit:boolean;
 }
 type Point = { x:number; y:number };
 type Stats = ReturnType<typeof tailStats>;
@@ -14,7 +15,8 @@ const smooth = (v:number) => { const u=unit(v); return u*u*(3-2*u); };
 
 /** 沿弧线铺一条两端收尖的切面。内缘的切线比外缘稍慢，前端有厚度、后端拉出丝线。 */
 function crescent(g:Game, p:Point, from:number, to:number, radius:number, width:number, color:number, alpha:number) {
-  if (alpha<.015 || Math.abs(to-from)<.025) return;
+  if (alpha<.015 || radius<1 || Math.abs(to-from)<.025) return;
+  width=Math.min(width,radius);
   const n=Math.ceil(4+Math.abs(to-from)*6);
   // WebGL 矢量层按凸多边形填色，弯月需分成独立的四边形条带，首尾各一枚三角形。
   let x=p.x+radius*Math.cos(from), y=p.y+radius*Math.sin(from), ix=x, iy=y;
@@ -33,14 +35,14 @@ function crescent(g:Game, p:Point, from:number, to:number, radius:number, width:
 
 /** 由宽到细的光锋与刃口后方的碎屑。所有尺寸相对实际命中半径。 */
 function sweep(g:Game, st:Strike, id:TailId, radius:number, color:number, u:number) {
-  const progress=smooth(.12+u*2.35);
+  const progress=smooth((u-.14)/.48);
   const a=st.a-st.half*st.side;
   const span=st.half*st.side*2;
-  const start=a+span*smooth((u-.22)*2.05), end=a+span*progress;
-  const fade=1-smooth((u-.26)*2.25);
+  const start=a+span*smooth((u-.47)*2), end=a+span*progress;
+  const fade=1-smooth((u-.61)*2.95);
   if (fade<=0) return;
   const outer=st.length+radius*.65;
-  const width=id==="axe"?32:id==="saber"?16:id==="saw"?12:22;
+  const width=(id==="axe"?32:id==="saber"?16:id==="saw"?12:22)*(st.last?1.18:.76);
   const reduced=g.settings.reduceMotion;
   const saw=id==="saw", shield=id==="aegis";
   const segments=shield?6:saw?8:1;
@@ -53,6 +55,16 @@ function sweep(g:Game, st:Strike, id:TailId, radius:number, color:number, u:numb
     if (!reduced) crescent(g,st,from,to,outer,6,0xf4ffff,fade);
   }
   if (reduced) return;
+  if (st.last) {
+    // 收锋时从主刃分离出一条外侧流光，快速割开后破碎。
+    const flare=smooth((u-.25)*4);
+    crescent(g,st,start,end,outer+8+flare*12,5*fade,color,.83*fade);
+    if(st.charged) crescent(g,st,start,end,outer+16+flare*20,7*fade,0xffffff,.92*fade);
+    if (id==="axe") {
+      const cross=st.a+Math.sign(st.side)*.68;
+      crescent(g,st,cross+st.half*(1-2*progress),cross+st.half,outer*.93,21,0xffce76,.53*fade);
+    }
+  }
   const inner=st.length*(id==="blade" ? .72 : .85);
   crescent(g,st,start-.085*span,end-.065*span,inner,id==="blade"?13:6,color,.84*fade);
   crescent(g,st,start-.085*span,end-.065*span,inner,3,0xffffff,.87*fade);
@@ -73,12 +85,12 @@ function sweep(g:Game, st:Strike, id:TailId, radius:number, color:number, u:numb
 
 /** 锤头砸出的地裂、枪尖穿越时的双侧气流与飞轮的旋出轨。 */
 function impact(g:Game, st:Strike, id:TailId, stats:Stats, u:number) {
-  const fade=1-smooth(u*1.7);
+  const fade=1-smooth(u*1.5);
   if (fade<=0 || g.settings.reduceMotion) return;
   const x=st.x+Math.cos(st.a)*st.length, y=st.y+Math.sin(st.a)*st.length;
   const color=stats.color;
   if (id==="hammer") {
-    const size=82*stats.area*smooth(u*3.5);
+    const size=(st.last?114:82)*stats.area*smooth(u*3.5);
     for(let i=0;i<7;i++) {
       const a=st.a+2*Math.PI*i/7;
       g.fx.moveTo(x,y).lineTo(x+Math.cos(a)*size*.48,y+Math.sin(a)*size*.48)
@@ -115,7 +127,42 @@ function whip(g:Game, s:Seg, a:number, bend:number, length:number, color:number)
   return {x,y};
 }
 
-/** 出刀、掠过、收刀、反向蓄势。身节走位由轨迹决定，尾座关节不牵动主炮或改变碰撞体。 */
+/** 余辉、刃口、冲击线单独绘制，8 节的前方回响只借用能量轨迹，不额外挂武器。 */
+function trails(g:Game, id:TailId, stats:Stats, st:Strike, u:number, color:number) {
+  if (st.half>0) sweep(g,st,id,stats.radius,color,u);
+  if (u>=.38 && !st.half) impact(g,st,id,stats,u-.38);
+  if (id==="aegis" && u>.38) {
+    const x=st.x+Math.cos(st.a)*st.length, y=st.y+Math.sin(st.a)*st.length;
+    const size=(st.last?108:66)*stats.area;
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3+st.a;
+      crescent(g,{x,y},a,a+.95,size*smooth((u-.38)*3),8,color,1-smooth((u-.62)*2.7));
+    }
+  }
+  if (g.settings.reduceMotion) return;
+  if (id==="lance") {
+    const d=st.length*smooth(u*2.65), a=st.a;
+    const x=st.x+Math.cos(a)*d,y=st.y+Math.sin(a)*d;
+    const w=st.last?13:7;
+    for(const k of [-1,1]) {
+      g.fx.moveTo(x,y).lineTo(st.x-Math.sin(a)*k*w,st.y+Math.cos(a)*k*w)
+        .lineTo(st.x+Math.cos(a)*d*.3,st.y+Math.sin(a)*d*.3)
+        .closePath().fill({color,alpha:.87*(1-u)});
+    }
+  }
+}
+
+export function drawEcho(g:Game,id:TailId,stats:Stats,st:Strike) {
+  const u=unit((g.run!.runT-st.start)/st.period);
+  const color=st.charged?0xffef6e:stats.color;
+  trails(g,id,stats,st,u,color);
+  if(!g.settings.reduceMotion) for(const d of [-1,1]) {
+    const a=st.a+d*.55, k=st.length*(.3+.25*u);
+    g.fxs.draw("streak","over",st.x+k*Math.cos(a),st.y+k*Math.sin(a),a,k,9,color,1-u);
+  }
+}
+
+/** 静置只绘制固定在最后一节上的武器。连段的起势、掠过、停顿和收刀不改变蛇身朝向。 */
 export function drawTailMotion(g:Game, s:Seg, id:TailId, color:number, stats:Stats, st?:Strike) {
   const facing=s.ang+Math.PI;
   if (!st || g.run!.runT>=st.start+st.period) {
@@ -123,31 +170,46 @@ export function drawTailMotion(g:Game, s:Seg, id:TailId, color:number, stats:Sta
     return;
   }
   const u=unit((g.run!.runT-st.start)/st.period);
-  const fast=id==="saw";
-  const drive=smooth(.12+u*2.35);
-  const recovery=smooth((u-.42)/.33);
-  const wind=smooth((u-.78)/.22);
-  const kick=(1-recovery)*smooth(u*6+.6);
-  const moving=!g.settings.reduceMotion;
-  const sweepOffset=st.side*st.half*((2*drive-1)*(1-recovery)+.92*wind);
-  const swing=id==="hammer"?st.side*(.18*kick-.7*wind):sweepOffset;
-  const angle=facing+(moving?swing:0);
-  const extra=(st.length-stats.reach)*(1-smooth((u-.27)/.37));
-  const length=stats.reach+extra;
-  if (st.half>0) sweep(g,st,id,stats.radius,stats.color,u);
-  else impact(g,st,id,stats,u);
-  if (!moving) {
-    drawEdge(g,id,s.x,s.y,facing,length,stats.radius,color);
+  const glow=st.charged && st.last?0xffef6e:stats.color;
+  trails(g,id,stats,st,u,glow);
+  if (g.settings.reduceMotion) {
+    drawEdge(g,id,s.x,s.y,facing,stats.reach,stats.radius,color);
     return;
   }
-  const bend=st.half ? st.side*(fast ? .34 : .9)*Math.sin(Math.PI*drive) : 0;
-  const neck=Math.min(44,stats.reach*.34)*(kick+.55*wind);
-  const base=neck>6 ? whip(g,s,angle,bend,neck,color) : s;
+  const drive=smooth((u-.14)/.48);
+  const rise=smooth(u/.14);
+  const release=st.last?1-smooth((u-.68)/.32):1;
+  const strike=smooth((u-.08)/.30)*(1-smooth((u-.5)/.4));
+  const hammer=id==="hammer", thrust=id==="lance" || id==="hook" && !st.last;
+  let swing=st.side*st.half*(2*drive-1);
+  if(hammer) swing=st.last?.14*Math.sin(2*Math.PI*u):-.72*smooth(u*5)*(1-smooth((u-.2)/.18));
+  if(thrust || id==="disc") swing=0;
+  if(id==="aegis") swing*=.24;
+  if(id==="saw" && !st.last) swing*=.35;
+  // 承接前一拍的实际末角，尤其是前刺转横斩、短锯转大回旋。收招回到尾座中线。
+  const moves=COMBOS[id], previous=moves[st.index-1];
+  const sweepScale=id==="hook"?0:id==="saw"?.35:id==="aegis"?.24:1;
+  const prevHalf=SWEEP[id] ? SWEEP[id]+stats.arcBonus : 0;
+  const start=previous?(previous.turn??0)-st.side*prevHalf*sweepScale:0;
+  const angle=facing+lerp(start,(moves[st.index].turn??0)+swing,rise)*release;
+  const lunge=hammer || thrust || id==="aegis";
+  const wind=lunge ? Math.sin(Math.PI*unit(u/.32))*stats.reach*.18 : 0;
+  const length=stats.reach-wind+(id==="disc" ? 0 : st.length-stats.reach)*strike;
+  const bend=st.side*(id==="saw"?.16:.78)*Math.sin(Math.PI*drive);
+  const neck=lunge ? 0 : Math.min(39,stats.reach*.32)*strike;
+  const base=neck>6 ? whip(g,s,angle,bend,neck,glow) : s;
   const len=length-(neck>6?neck:0);
-  drawEdge(g,id,base.x,base.y,angle,len,stats.radius,color);
-  if (u<.46 && !fast) {
-    const x=base.x+len*Math.cos(angle), y=base.y+len*Math.sin(angle);
-    g.fxs.draw("star","over",x,y,angle+st.side*1.45,30,12,0xfaffff,.93*(1-u));
+  drawEdge(g,id,base.x,base.y,angle,len,stats.radius,color,0,u);
+  const x=base.x+len*Math.cos(angle), y=base.y+len*Math.sin(angle);
+  if(id==="hook" && !st.last) {
+    for(let i=1;i<=8;i++) {
+      g.fx.circle(lerp(s.x,x,i/9),lerp(s.y,y,i/9),3.5).fill({color:0x0a1930})
+        .stroke({color:glow,width:1.4});
+    }
+  }
+  if(strike>.08) {
+    g.fxs.draw("star","over",x,y,angle+st.side*1.45,st.last?49:32,15,0xfaffff,strike);
+    if(st.last) g.fxs.draw("streak","over",x,y,angle+Math.PI*.5,74,12,glow,.84*strike);
   }
 }
 

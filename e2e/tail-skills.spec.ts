@@ -23,42 +23,42 @@ test.beforeEach(async ({page}) => {
   });
 });
 
-test("九种尾武自主按独立攻速计时，盘踞不补发，收身结束恢复挥击",async({page})=>{
-  const result=await page.evaluate(ids=>{
+test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘踞和冷却内的输入",async({page})=>{
+  const data=await page.evaluate(ids=>{
     const g=window.__NS.game,r=g.run!;
     let n=0;
     g.audio.shoot=()=>n++;
     const step=()=>{r.runT+=1/60;g.updatePassives(1/60);g.updateFx(1/60);};
     const tail=r.segs.at(-1)!;
     Object.assign(g.spawnEnemy("grunt")!,{x:tail.x-22,y:tail.y,hp:1e7,maxHp:1e7,armT:0});
-    step();
-    const tap=n;
-    for(let i=0;i<10;i++) step();
-    const spam=n;
-    g.coil.s.phase="hold";
-    for(let i=0;i<45;i++) step();
-    const coil=n;
-    g.coil.s.phase="idle";
-    step();
-    const resumed=n;
-    const timing=[0,4].flatMap(speed=>ids.map(id=>{
+    return [0,4].flatMap(speed=>ids.map(([id,cd])=>{
       Object.assign(r.tail!,{id,speed});
-      // 更换尾武时测试从第一击计时。第一把沿用已冷却的空闲双月尾刃。
       n=0;
-      for(let i=0;i<180;i++)step();
       g.bullets=[];
-      return {id,speed,attacks:n};
+      for(let i=0;i<180;i++)step();
+      const idle=n;
+      const shots=g.bullets.length;
+      g.coil.s.phase="hold";
+      const held=g.useTailSkill();
+      g.coil.s.phase="idle";
+      step();
+      const begin=r.runT;
+      const first=g.useTailSkill(), spam=g.useTailSkill();
+      for(let i=0;i<65;i++)step();
+      const strikes=n;
+      r.runT=begin+cd/(1+.1*speed)-.001;
+      const early=g.useTailSkill();
+      r.runT+=.002;
+      const ready=g.useTailSkill();
+      return {id,speed,idle,shots,held,first,spam,strikes,early,ready};
     }));
-    return {tap,spam,coil,resumed,timing};
-  },TAIL_IDS);
-  expect(result).toMatchObject({tap:1,spam:1,coil:1,resumed:2});
-  for(const x of result.timing) {
-    const expected=Math.ceil(3*(1+.2*x.speed)/TAILS[x.id].period);
-    expect(Math.abs(x.attacks-expected),x.id+" · "+x.speed).toBeLessThanOrEqual(1);
-  }
+  },TAIL_IDS.map(id=>[id,TAILS[id].cooldown] as const));
+  for(const x of data) expect(x,x.id+" · "+x.speed).toMatchObject({
+    idle:0,shots:0,held:false,first:true,spam:false,strikes:2,early:false,ready:true,
+  });
 });
 
-test("自动挥击命中侧面、勾回、穿刺、折返、挡弹均在实际碰撞中生效",async({page})=>{
+test("主动连段可以命中侧面、勾回、穿刺、折返和反射敌弹",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!,s=r.segs.at(-1)!;
     const spawn=(x:number,y=0)=>Object.assign(g.spawnEnemy("grunt")!,{
@@ -66,8 +66,12 @@ test("自动挥击命中侧面、勾回、穿刺、折返、挡弹均在实际�
     });
     const hit=(id:TailId)=>{
       r.tail!.id=id;
-      r.runT+=1/60;
-      g.updatePassives(1/60);
+      if(!g.useTailSkill()) throw Error(id+" rejected");
+      const frames=id==="disc" ? 8 : 38;
+      for(let i=0;i<frames;i++){
+        r.runT+=1/60;
+        g.updatePassives(1/60);
+      }
       g.renderWorld();g.app.render();
     };
     const edge=spawn(22,43), back=spawn(-60);
@@ -111,7 +115,7 @@ test("自动挥击命中侧面、勾回、穿刺、折返、挡弹均在实际�
   expect(result.boss).toBe(123);
   expect(result.out).toBeGreaterThan(0);
   expect(result.both).toBeCloseTo(result.out*2);
-  expect(result.shots).toEqual(["red","tail_blade"]);
+  expect(result.shots).toEqual(["tail_blade","tail_blade"]);
   expect(result.foe).toBeLessThan(10000);
 });
 
@@ -189,7 +193,7 @@ test("御刃天枢复制枪的贯穿、钩的牵引、轮的折返与盾的反�
   expect(result).toEqual({lance:true,hook:true,disc:true,aegis:true});
 });
 
-test("六节学会剑气后直线移动也会自动发射，近战长度与横扫角度可分开强化", async ({page})=>{
+test("六节学会剑气后只有按键收招才发射，近战长度与横扫角度可分开强化", async ({page})=>{
   const result = await page.evaluate(()=>{
     const g=window.__NS.game, r=g.run!;
     for(let i=r.segs.length;i<=6;i++) g.addNormal();
@@ -201,8 +205,12 @@ test("六节学会剑气后直线移动也会自动发射，近战长度与横�
       Object.assign(r.tail!,{id:"blade",reach,arc,wave:0});
       g.enemies=[];
       const long=spawn(130,0),wide=spawn(83,1.78);
-      r.runT+=1;
-      g.updatePassives(1/60);
+      r.runT+=5;
+      if (!g.useTailSkill()) throw Error("unavailable");
+      for(let i=0;i<43;i++) {
+        r.runT+=1/60;
+        g.updatePassives(1/60);
+      }
       return [long.hp<long.maxHp,wide.hp<wide.maxHp];
     };
     const base=hit(0,0),length=hit(3,0),area=hit(0,3);
@@ -214,9 +222,10 @@ test("六节学会剑气后直线移动也会自动发射，近战长度与横�
       g.updatePassives(1/60);
       g.updateFx(1/60);
     };
-    for(let i=0;i<72;i++) step();
+    for(let i=0;i<270;i++) step();
     const early=enemy.hp;
-    for(let i=0;i<56;i++) step();
+    if (!g.useTailSkill()) throw Error("unavailable");
+    for(let i=0;i<62;i++) step();
     g.renderWorld();
     g.app.render();
     return {base,length,area,early,late:enemy.hp};
@@ -228,7 +237,7 @@ test("六节学会剑气后直线移动也会自动发射，近战长度与横�
   expect(result.late).toBeLessThan(result.early);
 });
 
-test("自动横扫带动实体刀尖从一侧扫到另一侧，减弱动态时保持静态尾座", async ({page})=>{
+test("待机刀尖静止，主动出招后收刀归位，减弱动态时保持静态", async ({page})=>{
   const frames=await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!;
     const put=g.sprites.put;
@@ -237,20 +246,69 @@ test("自动横扫带动实体刀尖从一侧扫到另一侧，减弱动态时�
       if (args[0]==="melee:0") result.push({y:args[3],angle:args[4]});
       put(...args);
     };
-    for (const reduced of [false,true]) {
+    const step=(dt:number)=>{
+      r.runT+=dt;
+      g.updatePassives(dt);
+      g.renderWorld();
+      g.app.render();
+    };
+    step(.4);step(.12);
+    for(const reduced of [false,true]) {
       g.settings.reduceMotion=reduced;
-      for (const dt of [.4,.12]) {
-        r.runT+=dt;
-        g.updatePassives(1/60);
-        g.renderWorld();
-        g.app.render();
-      }
+      if (!g.useTailSkill()) throw Error("unavailable");
+      step(.03);step(.09);step(3);
     }
     g.sprites.put=put;
     return result;
   });
-  expect(frames).toHaveLength(4);
-  expect(Math.abs(frames[0].angle-frames[1].angle)).toBeGreaterThan(2);
-  expect(Math.abs(frames[0].y-frames[1].y)).toBeGreaterThan(65);
-  expect(frames[2]).toEqual(frames[3]);
+  expect(frames).toHaveLength(8);
+  expect(frames[1]).toEqual(frames[0]);
+  expect(Math.abs(frames[2].angle-frames[3].angle)).toBeGreaterThan(2);
+  expect(Math.abs(frames[2].y-frames[3].y)).toBeGreaterThan(65);
+  for(const frame of frames.slice(4))expect(frame).toEqual(frames[0]);
+});
+
+test("长蛇的收招延迟回响只向前释放一次，S 形蓄能强化主动收招",async({page})=>{
+  const data=await page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!;
+    g.save.data.meta.slots=2;
+    while(r.segs.length<9 && g.addNormal()) {}
+    const h=r.segs[0],tail=r.segs.at(-1)!;
+    Object.assign(tail,{x:h.x-350,y:h.y,ang:0});
+    h.ang=0;
+    const front=Object.assign(g.spawnEnemy("grunt")!,{x:h.x+64,y:h.y,r:8,hp:1e5,maxHp:1e5,armT:0});
+    const step=(deg:number)=>{
+      tail.ang=deg*Math.PI/180;
+      r.runT+=1/60;
+      g.updatePassives(1/60);
+    };
+    const cast=()=>{
+      if(!g.useTailSkill()) throw Error("not ready");
+      const start=front.hp;
+      for(let i=0;i<37;i++)step(0);
+      const early=start-front.hp;
+      for(let i=0;i<15;i++)step(0);
+      const late=start-front.hp;
+      for(let i=0;i<144;i++)step(0);
+      return [early,late,start-front.hp];
+    };
+    const uncharged=cast();
+    r.tail!.wave=1;
+    for (const d of [0,30,60,30,0]) step(d);
+    const stored=front.hp;
+    const charged=cast();
+    r.chips=["tail_blade"];
+    const plasma=cast();
+    r.tail!.speed=4;
+    const faster=cast();
+    return {uncharged,charged,stored,plasma,faster};
+  });
+  expect(data.uncharged[0]).toBe(0);
+  expect(data.uncharged[1]).toBeCloseTo(14*1.32*2.4*.5);
+  expect(data.uncharged[2]).toBe(data.uncharged[1]);
+  expect(data.stored).toBeCloseTo(1e5-data.uncharged[1]);
+  expect(data.charged[1]).toBeCloseTo(1.5*data.uncharged[1]);
+  expect(data.charged[2]).toBe(data.charged[1]);
+  expect(data.plasma[1]).toBeGreaterThan(data.uncharged[1]);
+  expect(data.faster[1]).toBeCloseTo(data.plasma[1]);
 });

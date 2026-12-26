@@ -78,7 +78,7 @@ export class FieldMarkers {
   watchHud(root: HTMLElement): void {
     this.observer?.disconnect();
     if (typeof ResizeObserver === "undefined") return;
-    const panels = [...root.querySelectorAll(".hud-tl, .hud-tc, .hud-tr, .hud-bc, #ultBtn")];
+    const panels = [...root.querySelectorAll(".hud-tl, .hud-tc, .hud-tr, .hud-bc, #ultBtn, #tailBtn")];
     const coil = document.getElementById("coilBtn");
     if (coil) panels.push(coil);
     this.observer = new ResizeObserver(() => {

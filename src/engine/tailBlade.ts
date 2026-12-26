@@ -4,10 +4,10 @@ import { chipPower } from "../gameplay/chipKit";
 import { protocolDmgMul } from "../gameplay/r12";
 import { dist, segDist } from "../gameplay/math";
 import { tailPower } from "../gameplay/support";
-import { newSwing, newTail, swingTurn, tailStats, type Swing, type TailId } from "../gameplay/tail";
+import { TAILS, newSwing, newTail, swingTurn, tailStats, type Swing, type TailId } from "../gameplay/tail";
 import { striking } from "./coilControl";
-import { drawTailMotion, drawTailWave, type Strike } from "./tailMotion";
-import { SWEEP, castDisc, inSweep, reel, reflect } from "./tailSkills";
+import { drawTailMotion, drawTailWave, drawEcho, type Strike } from "./tailMotion";
+import { COMBOS, SWEEP, castDisc, inSweep, reel, reflect } from "./tailSkills";
 import { echoStrike } from "./airWing";
 
 interface Contact {
@@ -20,7 +20,8 @@ interface Wave {
 }
 interface Runtime {
   last:Seg; prevX:number; prevY:number; swing:Swing; waves:Wave[]; hit:number; hammerReady:number; scene:unknown;
-  kind:TailId; attackAt:number; combo:number; strike?:Strike; guardAt:number; contacts:WeakMap<Enemy,Contact>;
+  kind:TailId; attackAt:number; charged:boolean; strike?:Strike; echo?:Strike; guardAt:number;
+  contacts:WeakMap<Enemy,Contact>;
 }
 const runtime = new WeakMap<Run,Runtime>();
 export function resetTail(r: Run): void { runtime.delete(r); }
@@ -67,103 +68,99 @@ function impact(g:Game, tip:{x:number;y:number}, rt:Runtime, dmg:number, color:n
     g.hurtEnemy(other,dmg*.45,{src:"tail_blade",fromX:tip.x,fromY:tip.y});
 }
 
-export function tickTail(g:Game, dt=1/60, preview?:boolean):void {
-  const r=g.run!, s=r.segs[r.segs.length-1], t=r.runT;
-  const rig=r.tail ?? starter, stats=tailStats(rig,r.segs.length-1);
-  const tip=bladeTip(r.segs,stats.reach);
-  const free=g.coil.s.phase==="idle" && !g.coil.unwind;
-  // 盘踞收身、弹射和安全拾取时停摆。测试场可单独取样接触伤害。
-  if (preview===undefined && (g.phase==="return" || g.phase==="rest" || g.pickupT!==undefined || g.pocket?.returnT!==undefined)) {
-    resetTail(r);
-    return;
-  }
-  const attack = preview ?? true;
+type Stats = ReturnType<typeof tailStats>;
+type Point = { x:number; y:number };
+
+function runtimeFor(g:Game,s:Seg,tip:Point,id:TailId) {
+  const r=g.run!, t=r.runT;
   let rt=runtime.get(r);
-  if(!rt || rt.kind!==rig.id || rt.scene!==g.terrain) {
+  if(!rt || rt.kind!==id || rt.scene!==g.terrain) {
     rt={last:s,prevX:tip.x,prevY:tip.y,swing:newSwing(s.ang,t),waves:[],hit:-1,hammerReady:0,scene:g.terrain,
-      kind:rig.id,attackAt:0,combo:0,guardAt:0,contacts:new WeakMap()};
+      kind:id,attackAt:0,charged:false,guardAt:0,contacts:new WeakMap()};
     runtime.set(r,rt);
   } else if(rt.last!==s || dist(rt.prevX,rt.prevY,tip.x,tip.y)>190) {
-    // 生长、合体与瞬移都不连线，也不重置出手间隔和已发出的剑气。
+    // 换尾、生长、瞬移不产生穿越地图的碰撞线，连段与冷却继续跟随新尾座。
     rt.last=s;
-    rt.strike=undefined;
     rt.prevX=tip.x;rt.prevY=tip.y;
     rt.swing={...newSwing(s.ang,t),ready:rt.swing.ready};
   }
-  advance(g,rt,dt);
-  const plasma=hasChip(r.chips,"tail_blade");
-  const radius=stats.radius+(plasma?CHIP_RULES.tailBladeRadius-10:0);
-  const boost=g.dashHeld||striking(g);
-  const ram=boost?(hasChip(r.chips,"ram_breaker")?2.25:1.5):1;
-  const base=stats.damage+(plasma?CHIP_RULES.tailBladeDps*stats.period:0);
-  const dmg=base*ram*tailPower(r.segs)*protocolDmgMul(g.dmgMul(),g.protocolMods());
-  const startX=s.x-Math.cos(s.ang)*14, startY=s.y-Math.sin(s.ang)*14;
-  const hammer=rig.id==="hammer", disc=rig.id==="disc";
-  const facing=s.ang+Math.PI;
-  const active=free && attack && t+1e-6>=rt.attackAt;
-  const half=SWEEP[rig.id] ? SWEEP[rig.id] + stats.arcBonus : 0;
-  const length=stats.reach+(rig.id==="lance"?120:rig.id==="hook"?98:0);
-  if(active) {
-    // 保留不足一帧的时间余量，低帧时每帧最多一击，不在盘踞后补发。
-    const carry=rt.attackAt>0 && t-rt.attackAt<dt ? Math.max(0,t-rt.attackAt) : 0;
-    rt.attackAt=t+stats.period-carry;
-    rt.strike={x:s.x,y:s.y,a:facing,length,half,side:-(rt.strike?.side ?? -1),start:t,period:stats.period};
-    if (stats.wave) rt.combo++;
-    if (disc) castDisc(g,s,s,facing,stats.reach+128,radius,dmg*.65,"tail_blade");
-    if (rig.id==="lance") g.fxs.beam(s.x,s.y,facing,length,6,stats.color,.14);
-    if (rig.id==="aegis") g.fxs.ring(tip.x,tip.y,stats.color,12,58,.18);
-    // 无目标时保留动作，不播放连续空挥声。高攻速时沿用武器音效限频。
-    if (g.range || g.enemies.some(e => !e.dead && dist(e.x,e.y,s.x,s.y)<length+e.r+60)) {
-      g.audio.shoot(hammer?"maul":rig.id==="saw"?"sawwing":"swift");
-    }
-  }
-  if(rig.id==="aegis" && t+1e-6>=rt.guardAt && reflect(g,tip,radius+19,1,dmg*1.5,"tail_blade")) rt.guardAt=t+.55;
+  return rt;
+}
 
-  // 自动横扫与触碰共享目标冷却。飞轮用实体弹，命中在飞行时单独结算。
-  const passive=!active && (!attack || free || boost) && (!disc || !attack);
-  let pulled=0, hitHammer=false;
-  if((active && !disc) || passive) for(const e of g.enemies) {
+function fieldActive(g:Game) {
+  return g.phase!=="return" && g.phase!=="rest" && g.pickupT===undefined && g.pocket?.returnT===undefined;
+}
+
+function freeToSwing(g:Game) {
+  return g.coil.s.phase==="idle" && !g.coil.unwind;
+}
+
+/** HUD 和手动施放共享条件。冷却仅按实际战斗时间流逝，不缓存被拒绝的按键。 */
+export function tailSkillState(g:Game) {
+  const r=g.run;
+  const rig=r?.tail ?? starter;
+  const stats=tailStats(rig,r ? r.segs.length-1 : 0);
+  const stored=r && runtime.get(r);
+  const rt=stored?.kind===rig.id && stored.scene===g.terrain ? stored : undefined;
+  const left=Math.max(0,(rt?.attackAt??0)-(r?.runT??0));
+  const active=!!(rt?.strike || rt?.echo);
+  const usable=g.range ? !g.range.paused : g.state==="play" && fieldActive(g) && !g.flight.active &&
+    !g.bossCutin && !g.cutin && !g.ultFx && !g.inspectHtml && !g.touchTutorial.active && !g.assembly.active && !document.hidden;
+  return {ready:!!r && !!r.tail && usable && freeToSwing(g) && !active && left<=1e-6,
+    left,cooldown:stats.cooldown,active,charged:!!rt?.charged && stats.canReverse && !!stats.wave};
+}
+
+function beat(s:Seg,id:TailId,stats:Stats,index:number,start:number,charged:boolean,echo=false):Strike {
+  const sequence=COMBOS[id], move=sequence[index], last=index===sequence.length-1;
+  const spread=move.spread ?? SWEEP[id];
+  return { x:s.x,y:s.y,a:s.ang+(echo?0:Math.PI)+(move.turn??0),
+    half:spread ? spread+stats.arcBonus : 0, length:stats.reach+(move.length??0),
+    side:index%2 ? -1 : 1, start, period:move.duration, index,last, charged, hit:false };
+}
+
+export function castTail(g:Game):boolean {
+  const status=tailSkillState(g);
+  if(!status.ready) return false;
+  const r=g.run!, rig=r.tail!, s=r.segs.at(-1)!;
+  const stats=tailStats(rig,r.segs.length-1);
+  const rt=runtimeFor(g,s,bladeTip(r.segs,stats.reach),rig.id);
+  rt.attackAt=r.runT+stats.cooldown;
+  rt.strike=beat(s,rig.id,stats,0,r.runT,status.charged);
+  rt.swing=newSwing(s.ang,r.runT);
+  rt.charged=false;
+  g.audio.shoot(rig.id==="hammer"?"maul":rig.id==="saw"?"sawwing":"swift");
+  return true;
+}
+
+/** 触碰只取静置刀身与尾尖扫过的轨迹。没有主动输入时不会产生扇形斩击或剑气。 */
+function contact(g:Game,rt:Runtime,s:Seg,tip:Point,stats:Stats,radius:number,dmg:number) {
+  const r=g.run!, t=r.runT, id=rt.kind;
+  const x=s.x-Math.cos(s.ang)*14, y=s.y-Math.sin(s.ang)*14;
+  let hitHammer=false;
+  for(const e of g.enemies) {
     if(e.dead || (e.armT??0)>0) continue;
     const previous=rt.contacts.get(e);
     if(previous && previous.ready>t+1e-6) continue;
-    if (active) {
-      if (hammer ? dist(tip.x,tip.y,e.x,e.y)>radius+e.r :
-          !inSweep(s,facing,half,length,radius,e)) continue;
-    } else {
-      const d=hammer?dist(e.x,e.y,tip.x,tip.y):segDist(e.x,e.y,startX,startY,tip.x,tip.y);
-      if(Math.min(d,segDist(e.x,e.y,rt.prevX,rt.prevY,tip.x,tip.y))>e.r+radius) continue;
-    }
-    const count=(previous && (rig.id!=="saw" || t-previous.ready<=.25) ? previous.count : 0)+1;
-    rt.contacts.set(e,{ready:active?rt.attackAt:t+stats.period,count});
-    const power=contactPower(rig.id,count,dist(s.x,s.y,e.x,e.y),stats.reach,e);
+    const d=id==="hammer"?dist(e.x,e.y,tip.x,tip.y):segDist(e.x,e.y,x,y,tip.x,tip.y);
+    if(Math.min(d,segDist(e.x,e.y,rt.prevX,rt.prevY,tip.x,tip.y))>e.r+radius) continue;
+    const count=(previous && (id!=="saw" || t-previous.ready<=.25) ? previous.count : 0)+1;
+    rt.contacts.set(e,{ready:t+stats.period,count});
+    const power=contactPower(id,count,dist(s.x,s.y,e.x,e.y),stats.reach,e);
     g.hurtEnemy(e,dmg*power,{src:"tail_blade",fromX:s.x,fromY:s.y});
-    if (power>1) {
-      g.fxs.emit(rig.id==="saw"?"star":"slash","over",e.x,e.y,
-        {rot:facing+(rig.id==="blade"?1.2:0),w0:34,w1:83,h0:24,h1:54,color:stats.color,life:.18});
-    }
-    if(active && rig.id==="hook" && pulled<2 && reel(g,s,e,108)) pulled++;
     if(chipPower(r,"arc_core")) g.chain(e,0,dmg*.44,"tail_blade");
-    if(hammer) hitHammer=true;
+    if(id==="hammer") hitHammer=true;
     rt.hit=t;
-    g.fxs.sparks(e.x,e.y,plasma?0xff8dff:stats.color,6,128);
+    g.fxs.sparks(e.x,e.y,stats.color,power>1?6:3,112);
   }
-  if(hammer && (active || hitHammer) && rt.hammerReady<=t+1e-6) {
-    rt.hammerReady=active?rt.attackAt:t+stats.period;
+  if(hitHammer && rt.hammerReady<=t+1e-6) {
+    rt.hammerReady=t+stats.period;
     impact(g,tip,rt,dmg,stats.color,82*stats.area);
   }
-  rt.prevX=tip.x;rt.prevY=tip.y;
-  // 盘踞、弹射和换图时的瞬间扭转不可当作手动甩尾。
-  if(!free || !attack) {
-    rt.strike=undefined;
-    rt.swing={...newSwing(s.ang,t),ready:rt.swing.ready};
-    return;
-  }
-  // 自动战技按真实出手次数计，不依赖瞄准和转向。长蛇仍能用 S 形额外发动一击。
-  const reverse=swingTurn(rt.swing,s.ang,t,stats);
-  const pulse=active && stats.wave && rt.combo>=stats.waveEvery;
-  if(!pulse && !reverse) return;
-  if(pulse) rt.combo=0;
-  rt.hit=t;
+}
+
+function wave(g:Game,rt:Runtime,s:Seg,tip:Point,stats:Stats,radius:number,dmg:number) {
+  const rig=g.run!.tail!, t=g.run!.runT;
+  const hammer=rig.id==="hammer", disc=rig.id==="disc";
   const power=dmg*(1+(stats.wave-1)*.5);
   if(hammer || rig.id==="aegis") {
     const size=(110+stats.reach*.4)*stats.area;
@@ -198,12 +195,109 @@ export function tickTail(g:Game, dt=1/60, preview?:boolean):void {
       dmg:power*(rig.id==="saw"?1.4:rig.id==="axe"?1.05:2.2),
     });
   }
-  if (edgeOffscreen(g,tip)) {
-    const h=r.segs[0];
-    g.fxs.emit("slash","over",h.x,h.y,{rot:h.ang+Math.PI,w0:52,w1:86,h0:60,h1:82,color:stats.color,life:.22});
-  }
-  if (!active) g.audio.shoot(hammer?"maul":"swift");
   echoStrike(g);
+}
+
+/** 每拍只判定一次，技能与触碰各用独立节拍。蛇头回响只复制收招的直接伤害，不再引出剑气。 */
+function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number,base:number,echo:boolean) {
+  const id=rt.kind, a=st.a, multiplier=st.last && st.charged?1.5:1;
+  const damage=base*COMBOS[id][st.index].power*multiplier*(echo?.5:1);
+  const tip={x:s.x+Math.cos(a)*st.length,y:s.y+Math.sin(a)*st.length};
+  const color=st.last && st.charged?0xffee71:stats.color;
+  const hammer=id==="hammer", shield=id==="aegis", ring=hammer || shield;
+  const size=(hammer ? st.last ? 114 : 82 : st.last ? 108 : 66)*stats.area;
+  let hit=false, pulled=0;
+  if(id==="disc") castDisc(g,s,s,a,st.length,radius,damage,"tail_blade");
+  else {
+    if (id==="lance") g.fxs.beam(s.x,s.y,a,st.length,st.last?10:5,color,.16);
+    if (ring) {
+      g.fxs.ring(tip.x,tip.y,color,14,size,.3);
+      g.fxs.ring(tip.x,tip.y,0xffffff,18,size*.87,.18);
+      if(shield && st.last && !echo) {
+        reflect(g,tip,size,3,base*1.5,"tail_blade");
+        rt.guardAt=g.run!.runT+.55;
+      }
+    }
+    for (const e of g.enemies) {
+      if(e.dead || (e.armT??0)>0) continue;
+      if (ring ? dist(tip.x,tip.y,e.x,e.y)>size+e.r : !inSweep(s,a,st.half,st.length,radius,e)) continue;
+      const bonus=id==="saber" || id==="axe"?contactPower(id,1,dist(s.x,s.y,e.x,e.y),stats.reach,e):1;
+      g.hurtEnemy(e,damage*bonus,{src:"tail_blade",fromX:s.x,fromY:s.y});
+      if(id==="hook" && !st.last && pulled<2 && reel(g,s,e,128)) pulled++;
+      if(shield && st.last) g.knockEnemy(e,Math.atan2(e.y-s.y,e.x-s.x),390);
+      if(!hit && chipPower(g.run!,"arc_core")) g.chain(e,0,damage*.44,"tail_blade");
+      if(!g.settings.reduceMotion) {
+        g.fxs.emit("slash","over",e.x,e.y,{rot:a+st.side*1.18,w0:15,w1:st.last?84:52,h0:12,h1:32,color,life:.17});
+      }
+      g.fxs.sparks(e.x,e.y,color,st.last?8:4,st.last?210:140);
+      hit=true;
+    }
+  }
+  if(hit) rt.hit=g.run!.runT;
+  if(st.last && !echo) {
+    if(hit && !g.settings.reduceMotion) {
+      g.triggerHitstop(hammer?.048:.027);
+      g.addShake(hammer?4:2);
+    }
+    g.audio.shoot(hammer?"maul":id==="lance"?"sniper":"swift");
+    if(stats.wave) wave(g,rt,s,bladeTip(g.run!.segs,stats.reach),stats,radius,base*multiplier);
+    if(stats.echo) {
+      rt.echo=beat(g.run!.segs[0],id,stats,st.index,st.start+.18,st.charged,true);
+      g.fxs.emit("star","over",s.x,s.y,{rot:a,w0:42,w1:8,h0:30,h1:8,color,life:.19});
+    }
+  }
+}
+
+function sequence(g:Game,rt:Runtime,s:Seg,stats:Stats,radius:number,dmg:number,echo=false) {
+  const t=g.run!.runT, key=echo?"echo":"strike";
+  // 连段按战斗时间推进，低帧时也不会漏掉短促的锯齿打击。
+  while(rt[key]) {
+    const st:Strike=rt[key]!;
+    if(t<st.start) return;
+    st.x=s.x;st.y=s.y;
+    st.a=s.ang+(echo?0:Math.PI)+(COMBOS[rt.kind][st.index].turn??0);
+    if(!st.hit && t>=st.start+.38*st.period) {
+      st.hit=true;
+      resolveBeat(g,rt,s,st,stats,radius,dmg,echo);
+    }
+    if(t<st.start+st.period) return;
+    rt[key]=st.last?undefined:beat(s,rt.kind,stats,st.index+1,st.start+st.period,st.charged);
+  }
+}
+
+export function tickTail(g:Game,dt=1/60):void {
+  const r=g.run!, s=r.segs.at(-1)!, t=r.runT;
+  if (!g.range && !fieldActive(g)) {
+    resetTail(r);
+    return;
+  }
+  const rig=r.tail ?? starter, stats=tailStats(rig,r.segs.length-1);
+  const tip=bladeTip(r.segs,stats.reach);
+  const rt=runtimeFor(g,s,tip,rig.id);
+  advance(g,rt,dt);
+  const plasma=hasChip(r.chips,"tail_blade");
+  const radius=stats.radius+(plasma?CHIP_RULES.tailBladeRadius-10:0);
+  const boost=g.dashHeld||striking(g);
+  const ram=boost?(hasChip(r.chips,"ram_breaker")?2.25:1.5):1;
+  const scale=ram*tailPower(r.segs)*protocolDmgMul(g.dmgMul(),g.protocolMods());
+  // 接触按实际间隔分摊芯片秒伤。主动连招使用原始间隔，避免升级攻速后每拍反而变弱。
+  const chipDps=plasma?CHIP_RULES.tailBladeDps:0;
+  const dmg=(stats.damage+chipDps*stats.period)*scale;
+  const skillDmg=(stats.damage+chipDps*TAILS[rig.id].period)*scale;
+  const free=freeToSwing(g);
+  if(!free) {
+    rt.strike=rt.echo=undefined;
+    rt.swing=newSwing(s.ang,t);
+  }
+  if(!stats.wave || !stats.canReverse) rt.charged=false;
+  if(free && !rt.strike && !rt.charged && swingTurn(rt.swing,s.ang,t,stats)) rt.charged=true;
+  if((free || boost) && !rt.strike) {
+    if(rig.id==="aegis" && t+1e-6>=rt.guardAt && reflect(g,tip,radius+19,1,dmg*1.5,"tail_blade")) rt.guardAt=t+.55;
+    contact(g,rt,s,tip,stats,radius,dmg);
+  }
+  if(rt.strike) sequence(g,rt,s,stats,radius,skillDmg);
+  if(rt.echo) sequence(g,rt,r.segs[0],stats,radius,skillDmg,true);
+  rt.prevX=tip.x;rt.prevY=tip.y;
 }
 
 export function drawTail(g:Game, hue:number):void {
@@ -214,6 +308,7 @@ export function drawTail(g:Game, hue:number):void {
   const strike=rt?.kind===rig.id && s===rt.last && rt.scene===g.terrain ? rt.strike : undefined;
   drawTailMotion(g,s,rig.id,color,stats,strike);
   if(!rt || rt.scene!==g.terrain) return;
+  if(rt.echo && r.runT>=rt.echo.start) drawEcho(g,rig.id,stats,rt.echo);
   if(stats.wave && stats.canReverse && rt.swing.first && rt.swing.until>=r.runT) {
     // 长蛇尾尖常在手机视野外，反向提示随之移到蛇头后侧。
     const end=bladeTip(r.segs,stats.reach);

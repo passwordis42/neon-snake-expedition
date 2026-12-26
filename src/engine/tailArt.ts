@@ -5,9 +5,9 @@ import type { Game } from "./Game";
 
 /** 尾座与机载武器共用贴图。用挂架编号区分僚机，不能以型号为精灵键。 */
 export function drawEdge(g: Game, id: TailId, x: number, y: number, a: number, len: number,
-  radius: number, color: number, mount = 0) {
-  const t = g.settings.reduceMotion ? 0 : g.run!.runT;
-  const phase = id === "saw" ? Math.floor(t * 18) % 4 : 0;
+  radius: number, color: number, mount = 0, progress = 0) {
+  const t = g.settings.reduceMotion ? 0 : mount ? g.run!.runT : progress;
+  const phase = id === "saw" ? Math.floor(t * (mount ? 18 : 4)) % 4 : 0;
   const key = "melee/" + id + phase;
   if (!g.registry.textures.has(key)) {
     const texture = Texture.from(tailCanvas(id, phase));
@@ -39,7 +39,7 @@ export function drawEdge(g: Game, id: TailId, x: number, y: number, a: number, l
         .fill({ color }).stroke({ color:0x081426, width:1.8 });
     }
   }
-  const rot = id === "disc" ? a + t * 6 : a;
+  const rot = id === "disc" ? a + t * (mount ? 6 : Math.PI * 2) : a;
   g.sprites.put("melee:" + mount, key, u, v, rot, width, 1, true, height);
   g.fxs.draw("glow", "under", u, v, a, width * 1.65, radius * 4.2, color, .35 + .15 * pulse);
 

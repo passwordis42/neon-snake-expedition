@@ -64,7 +64,6 @@ export function cloneShopSegs(segs: ShopSegLite[]): ShopSegLite[] {
 
 export function simulateBuyWeapon(segs: ShopSegLite[], id: WeaponId, grade = 0): { segs: ShopSegLite[]; placedIndex: number; upgraded: boolean } {
   const next = cloneShopSegs(segs);
-  if (next.some(s => s.weaponId === id && (s.grade ?? 0) === grade)) return { segs: next, placedIndex: -1, upgraded: false };
   let idx = next.findIndex((s, i) => i > 0 && s.kind === "normal");
   if(idx<0) idx = next.findIndex(s=>s.kind==="heavy");
   if (idx >= 0) {
@@ -99,7 +98,7 @@ export function previewShopPurchase(segs: ShopSegLite[], id: WeaponId, grade = 0
 
 export function shopPreviewHtml(badges: ShopPreviewBadge[]): string {
   if (!badges.length) return "";
-  return `<div class="shop-preview">${badges.map((b) => `<span class="gold-badge ${b.kind}">${b.label}</span>`).join("")}</div>`;
+  return `<div class="shop-preview">${badges.map((b) => `<span class="gold-badge ${b.kind}" title="${b.label}">${b.label.replace("触发 ","").replace("+邻接元素共鸣","邻接共鸣")}</span>`).join("")}</div>`;
 }
 
 export function shouldShowMicroGuide(save: GuideSaveLike): boolean {

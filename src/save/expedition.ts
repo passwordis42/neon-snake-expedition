@@ -7,6 +7,7 @@ import { CHIPS } from "../config/chips";
 import { PACT_IDS } from "../config/threat";
 import { PROTOCOL_IDS } from "../config/r12";
 import { RIFT_POCKETS, ROUTE_IDS, type RouteId } from "../config/r4";
+import { BOMBER } from "../config/bomber";
 import { WEAPONS, BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { SUPPORT_IDS } from "../gameplay/support";
 import { arsenalFor, STARTERS } from "../gameplay/arsenal";
@@ -67,6 +68,7 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
         && (s.copies === undefined || [1,2].includes(s.copies))
         && (s.mods === undefined || ([s.mods.damage, s.mods.rate, s.mods.range].every(x => Number.isFinite(x) && x >= 0)
           && (s.mods.area === undefined || (Number.isFinite(s.mods.area) && s.mods.area >= 0))
+          && (s.mods.bombLoad === undefined || (Number.isInteger(s.mods.bombLoad) && s.mods.bombLoad>=0 && s.mods.bombLoad<=BOMBER.extra))
           && (s.mods.flightSpeed === undefined || (Number.isFinite(s.mods.flightSpeed) && s.mods.flightSpeed >= 0))
           && (s.mods.chillRate === undefined || (Number.isFinite(s.mods.chillRate) && s.mods.chillRate >= 0))
           && (s.mods.special === undefined || [0, 1, 2].includes(s.mods.special))

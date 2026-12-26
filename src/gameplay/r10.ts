@@ -1,3 +1,4 @@
+import { BOMBER } from "../config/bomber";
 import { superTraits } from "./superTraits";
 /** R10：每日种子、机关状态机、详情速查与高光反馈 */
 
@@ -442,7 +443,7 @@ export function inspectWeaponHtml(input: WeaponDetail): string {
     <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查 · " + gradeLabel(input)}</div>
     <b>${card.name}${ev ? "" : " · Lv" + (input.lv ?? 1)}</b>
     <div>${WEAPONS[input.id].desc}</div>
-    <div>预估 DPS ${card.dps} · ${hasRange(input.id) ? "射程 " + card.range : input.id === "mine" ? "尾部布雷" : "原地释放"} · ${areaLabel(input.id)} ${card.area}</div>
+    <div>${input.id==="harrier" ? `每架 ${BOMBER.load+(input.mods?.bombLoad??0)} 枚 · 航程 ${Number(card.range)*2}` : `预估 DPS ${card.dps} · ${hasRange(input.id) ? "射程 " + card.range : input.id === "mine" ? "尾部布雷" : "原地释放"}`} · ${areaLabel(input.id)} ${card.area}</div>
     <div>羁绊 ${card.school}</div>
     ${ev ? "" : `<div>${rank ? "专属效果" : "可选专属 · " + spec.name} · ${spec.desc}</div>`}
     <div>${card.active}</div>${details}

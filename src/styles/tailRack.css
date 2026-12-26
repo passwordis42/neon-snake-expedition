@@ -4,3 +4,12 @@
 .tail-summary span {margin-left:10px; color:#e8c583}
 @media(max-width:880px){ .tail-summary span{display:none} }
 @media(max-height:480px){ .tail-summary{font-size:12px} .tail-summary svg{width:24px;height:24px} }
+/* 短竖屏把改装说明移到图标和购买键下面，保留可点按的按钮高度。 */
+@media (orientation:portrait) and (max-width:620px) and (max-height:610px) {
+  .supply-card.card.tail-offer {row-gap:1px; padding-block:4px}
+  .supply-card.tail-offer .buy-btn {align-self:start; min-height:46px; gap:2px}
+  .supply-card.tail-offer .offer-notes {grid-column:1 / -1; text-align:center; line-height:1.2}
+  .supply-card.tail-offer .ds {line-height:1.2}
+  .supply-card.tail-offer .supply-type {line-height:1.1}
+  .supply-card.tail-offer .nm {margin-bottom:0}
+}

@@ -56,7 +56,7 @@ export function hangarTails(d: SaveData, focus?: string): string {
       ${tailIcon(id)}<span>${w.name}<small>${label}</small></span></button>`;
   }).join("");
   const w = TAILS[selected];
-  const control = "尾武自动挥击，掠过敌群时用尾端横扫";
+  const control = "接触可伤敌。点尾技或按右键 / E 释放连招";
   const cost = RESEARCH_COST[selected], learned = researched.includes(selected);
   const gated = best < w.wave;
   const action = learned ? selected === "blade" ? "初始尾武 · 每局自带" : "已研发 · 下局可抽取"
@@ -70,8 +70,8 @@ export function hangarTails(d: SaveData, focus?: string): string {
       <div class="tail-design-hero">${tailIcon(selected)}
         <div><h3>${w.name}</h3><small>伤害 ${w.damage}　间隔 ${w.period} 秒　长度 ${w.reach}</small></div>
       </div>
-      <p><b>${w.skill}</b>${w.skillDesc}<small>${control}</small></p>
-      <p><b>甩尾技</b>${w.effect}<small>6 节可学自动剑气，8 节后走 S 形可追加</small></p>
+      <p><b>${w.skill} · ${w.cooldown} 秒</b>${w.skillDesc}<small>${control}</small></p>
+      <p><b>剑气</b>${w.effect}<small>6 节可改装剑气。8 节时蛇头追加 50% 收招伤害。装有剑气时，S 形蓄能可使下次收招、剑气和回响增伤 50%</small></p>
       <button data-act="researchTail" data-arg="${selected}" class="${learned ? "known" : ""}"
         ${learned || gated || d.souls < cost ? "disabled" : ""}>${action}</button>
     </section>

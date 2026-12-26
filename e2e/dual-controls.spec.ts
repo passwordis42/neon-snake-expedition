@@ -187,6 +187,26 @@ async function advance(page: Page, frames: number) {
   }, frames);
 }
 
+test("移动时第二触点可放尾技，瞄准滑过尾技键不误触", async ({ page, isMobile, browserName }) => {
+  test.skip(!isMobile || browserName !== "chromium");
+  const cdp = await page.context().newCDPSession(page);
+  const fire = await finger(page, "#tailBtn", 2), aim = await finger(page, "#aimStick", 2);
+  const button = page.locator("#tailBtn");
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[aim]});
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[fire]});
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]});
+  await expect(button).toBeEnabled();
+
+  const left = await finger(page, "#stick", 1), moved = {...left, y:left.y-32};
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[left]});
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[moved]});
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[moved,fire]});
+  expect(await advance(page, 1)).toMatchObject({move:true, coiling:false});
+  await expect(page.locator("#aimStick.live")).toHaveCount(0);
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]});
+  await expect(button).toHaveAccessibleName(/尾技.*连击中/);
+});
+
 test("左杆轻点、停住和回中只控制移动，靠近外圈仍能巡航，推到边缘才加速", async ({ page, isMobile }) => {
   test.skip(!isMobile);
   const cdp = await page.context().newCDPSession(page);

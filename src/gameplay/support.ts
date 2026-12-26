@@ -8,7 +8,7 @@ export const SUPPORT = {
   amplifier: { name: "弹头增幅器", color: "#ff786d", price: 34, wave: 4, info: "相邻主武器伤害 +18%。" },
   aegis: { name: "护盾电容", color: "#5bafff", price: 42, wave: 5, info: "全身护盾回充速度 +30%。" },
   magnet: { name: "牵引磁极", color: "#c391ff", price: 32, wave: 6, info: "拾取半径 +70。" },
-  servo: { name: "尾刃伺服器", color: "#ff984d", price: 38, wave: 7, info: "尾刃接触伤害 +40%。" },
+  servo: { name: "尾刃伺服器", color: "#ff984d", price: 38, wave: 7, info: "尾武接触与技能伤害 +40%。" },
 } as const;
 export type SupportId = keyof typeof SUPPORT;
 export const SUPPORT_IDS = Object.keys(SUPPORT) as SupportId[];
@@ -30,7 +30,7 @@ export function supportDescription(id: SupportId, level = 1) {
     case "amplifier": return `前后紧邻的武器伤害 +${18+4*k}%，包含超级武器。`;
     case "aegis": return `全身护盾回充速度 +${30+10*k}%，受击延迟不变。`;
     case "magnet": return `拾取半径 +${70+20*k}。`;
-    case "servo": return `尾刃接触伤害 +${40+15*k}%。`;
+    case "servo": return `尾武接触与技能伤害 +${40+15*k}%。`;
   }
 }
 

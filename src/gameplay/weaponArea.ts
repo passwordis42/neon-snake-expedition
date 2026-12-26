@@ -1,3 +1,4 @@
+import { BOMBER } from "../config/bomber";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 
 /** 原地布雷与环形脉冲没有独立的投射距离，避免出现无效射程卡。 */
@@ -12,7 +13,7 @@ const areaInfo: Record<WeaponId, [string, number]> = {
   frost: ["冰锥直径", 12], blade: ["刀刃宽度", 20], mine: ["爆炸半径", 70],
   sniper: ["弹径", 10], boomerang: ["飞镖直径", 20], poison: ["毒区半径", 70],
   plasma: ["球体直径", 32], shockwave: ["冲击半径", WEAPONS.shockwave.range],
-  kestrel: ["弹径", 8], harrier: ["爆炸半径", 72], kite: ["连锁半径", 180],
+  kestrel: ["弹径", 8], harrier: ["爆炸半径", BOMBER.radius], kite: ["连锁半径", 180],
   swift: ["斩击宽度", 30], sawwing: ["切割半径", 42], maul: ["锤击半径", 65],
   stormgun: ["弹径", 12], dragon: ["爆炸半径", 48], zero: ["光束宽度", 40],
   cluster: ["爆炸半径", 110], thousand: ["刀刃宽度", 20], starbreaker: ["光束宽度", 54],

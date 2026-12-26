@@ -95,7 +95,7 @@ export class Input {
     return angle;
   }
 
-  attach(target: HTMLElement, enabled: () => boolean): void {
+  attach(target: HTMLElement, enabled: () => boolean, castTail?: () => void): void {
     window.addEventListener("keydown", (e) => {
       if (!enabled()) return;
       this.keys.add(e.code);
@@ -130,6 +130,7 @@ export class Input {
     // 鼠标按住第一键后再加按另一键时，浏览器可能只派发 pointermove。
     const buttons = (mask:number) => {
       if ((mask & 1) && !(this.mouseButtons & 1)) this.coil("pointer");
+      if ((mask & 2) && !(this.mouseButtons & 2)) castTail?.();
       if (!(mask & 1) && this.coilBy === "pointer") this.coiling = false;
       this.mouseButtons = mask;
     };

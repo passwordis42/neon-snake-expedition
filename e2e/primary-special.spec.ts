@@ -46,7 +46,7 @@ test("七款地面武器的两档专属在实际射击中生效，且不会覆�
       Math.random = () => .75;
       const pellet = fire("shotgun", rank, 4);
       Math.random = random;
-      const spread = ratio(Math.atan2(pellet.vy, pellet.vx) / .19);
+      const spread = ratio(Math.max(...g.bullets.map(b => Math.abs(Math.atan2(b.vy,b.vx)))) / .38);
       const velocity = ratio(Math.hypot(pellet.vx, pellet.vy) / 525);
 
       const line = target(80), near = target(80, 100), far = target(80, -140);

@@ -60,10 +60,11 @@ test("尾武换装只有一个专位，升级、撤销、重进和新档限制�
   await expect(page.locator('[data-act="fitTail"][data-arg="hammer"]')).toHaveCount(0);
 });
 
-test("真身转向触发甩尾，尾武不可损坏，御刃天枢同步追斩",async({page})=>{
+test("真身转向只蓄能，末节损毁仍可主动甩尾，御刃天枢同步追斩",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!,s=r.segs.at(-1)!;
     const h=r.segs[0];
+    h.ang=Math.PI; // 让蛇头回响背对追斩目标。
     const core=r.segs[1];
     Object.assign(core,{x:h.x,y:h.y,weaponId:"valkyrie",kind:"ultimate",weaponLv:1,cd:0});
     const testTarget=g.spawnEnemy("grunt")!;
@@ -81,12 +82,17 @@ test("真身转向触发甩尾，尾武不可损坏，御刃天枢同步追斩",
     for(let i=0;i<=60;i+=4)step(i);
     const before=[testTarget.hp,other.hp];
     for(let i=60;i>=0;i-=4)step(i);
-    for(let i=0;i<33;i++)step(0);
+    for(let i=0;i<80;i++)step(0);
+    const idle=[testTarget.hp,other.hp];
+    const used=g.useTailSkill();
+    for(let i=0;i<65;i++)step(0);
     g.renderWorld();g.app.render();
-    return {before,after:[testTarget.hp,other.hp],n:r.segs.length-1};
+    return {before,idle,used,after:[testTarget.hp,other.hp],n:r.segs.length-1};
   });
   expect(result.n).toBe(12);
   expect(result.before).toEqual([10000,10000]);
+  expect(result.idle).toEqual(result.before);
+  expect(result.used).toBe(true);
   expect(result.after[0], "长刀剑气").toBeLessThan(10000);
   expect(result.after[1], "御刃天枢追斩").toBeLessThan(10000);
 });
@@ -98,7 +104,7 @@ test("飞行专属增加真实机体与各自火力，不占额外装甲节",asy
     const targets=[0,2,4].map(a=>Object.assign(g.spawnEnemy("grunt")!,{
       x:s.x+Math.cos(a)*200,y:s.y+Math.sin(a)*200,r:16,hp:5000,maxHp:5000,armT:0,
     }));
-    return [0,1,2].flatMap(rank=>(["kestrel","harrier","kite","swift","sawwing","maul"] as const).map(id=>{
+    return [0,1,2].flatMap(rank=>(["kestrel","kite","swift","sawwing","maul"] as const).map(id=>{
       Object.assign(s,{weaponId:id,kind:"weapon",cd:0,mods:{rate:0,damage:0,range:0,special:rank}});
       targets.forEach(e=>{e.hp=5000;e.kx=e.ky=0;});
       g.bullets=[];g.zones=[];
@@ -108,7 +114,7 @@ test("飞行专属增加真实机体与各自火力，不占额外装甲节",asy
       const shots=g.bullets.filter(b=>b.src===id);
       const tex=g.registry.get("turrets/"+id);
       const planes=g.actorLayer.children.filter(sp=>sp.visible && sp.alpha>0 && "texture" in sp && sp.texture===tex).length;
-      return {id,rank,n:r.segs.length-n,planes,hits:id==="kestrel"?shots.length:id==="harrier"?g.zones.filter(z=>z.kind===id).length:targets.filter(e=>e.hp<5000).length};
+      return {id,rank,n:r.segs.length-n,planes,hits:id==="kestrel"?shots.length:targets.filter(e=>e.hp<5000).length};
     }));
   });
   for(const c of data) {
