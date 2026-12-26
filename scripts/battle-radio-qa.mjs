@@ -36,10 +36,13 @@ for(const [width,height] of [[1280,720],[390,844],[667,375]]) {
    assert.equal(snapshot.lang,lang);
    await page.waitForFunction(()=>window.__NS.game.audio.radio.buffers.size===3);
   }
+  await page.waitForFunction(()=>!!window.__NS.game.audio.effects);
+  // Exercise both effect buses; a disconnected, idle node can report its last rendered block.
+  await page.evaluate(()=>{const a=window.__NS.game.audio;a.shoot("laser");a.wave()});
   await page.waitForTimeout(210);
   const mix=(await state()).levels;
   console.log('MIX',width,'on-air',mix,'banks',audioRequests);
-  assert(mix[0]<.115 && mix[1]<.53 && mix[2]>.7 && mix[3]>.58);
+  assert(Math.abs(mix[0]-.105)<.02 && Math.abs(mix[1]-.51)<.02 && Math.abs(mix[2]-.731)<.02 && Math.abs(mix[3]-.612)<.02);
   await act('radioOn');
   await page.waitForTimeout(700);
   const off=await state();
