@@ -1,3 +1,4 @@
+import { TRAIT_RADIUS } from "./traitStation";
 import { bayLabel } from "./repairBay";
 import { CHIPS } from "../config/chips";
 import { RARITY } from "../config/perks";
@@ -12,6 +13,7 @@ const labels = {
   crate: ["武器箱", "#ffda36", VISUAL.crateWidth / 2],
   drop: [`装备空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
   supply: ["补给站", "#7dff9a", 61],
+  trait: ["特性站", "#dfb2ff", TRAIT_RADIUS],
   repair: ["修复站", "#7dff9a", 36],
   relic: ["芯片", "#e4b3ff", VISUAL.relicWidth / 2],
   portal: ["异界入口", "#8beaff", RIFT.radius],
@@ -42,7 +44,7 @@ export interface FieldMarker extends Point {
 }
 
 type Scene = Pick<Game, "run" | "state" | "phase" | "pickups" | "altars" | "portals" | "liveEvent" | "gizmos" |
-  "station" | "repairPad" | "cam" | "camPad" | "zoom" | "viewW" | "viewH" | "settings" | "bullets" | "strikes" | "enemies">;
+  "station" | "traitPad" | "repairPad" | "cam" | "camPad" | "zoom" | "viewW" | "viewH" | "settings" | "bullets" | "strikes" | "enemies">;
 
 /** 只标实际可触发的物件。黑市地标只表示路线，金币与经验等密集掉落不显示文字。 */
 function visibleTargets(g: Scene, head: Point): Target[] {
@@ -60,6 +62,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
     }
   }
   if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.run?.pendingRift ? "盘踞进入" + POCKETS[g.run.pendingRift].name : "开始下一波");
+  if (g.traitPad) add("trait", g.traitPad, "特性站 · 进入升级");
   if (g.repairPad && g.run) add("repair", g.repairPad, bayLabel(g.run, g.repairPad));
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);
   for (const portal of g.portals) if (portal.life > 0) add("portal", portal, POCKETS[portal.type].name + " · 盘踞进入");
@@ -67,7 +70,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
   for (const m of g.gizmos) {
     if (m.phase === "idle" && m.cd <= 0 && (m.kind === "capacitor" || m.kind === "frostpillar")) add(m.kind, m);
   }
-  const priority = (k: Kind) => k === "crate" ? 0 : k === "drop" || k === "supply" ? 1 : k === "capacitor" || k === "frostpillar" ? 3 : 2;
+  const priority = (k: Kind) => k === "crate" ? 0 : k === "drop" || k === "supply" || k === "trait" ? 1 : k === "capacitor" || k === "frostpillar" ? 3 : 2;
   return items.sort((a, b) => priority(a.kind) - priority(b.kind) || a.distance - b.distance);
 }
 

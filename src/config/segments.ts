@@ -3,7 +3,7 @@
 export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate" | "support";
 
 // 蛇头单独计数。最后一节可装装备，同时携带常驻尾刃。
-export const BODY = { base: 4, max: 20, hpPerSegment: 5 } as const;
+export const BODY = { base: 6, max: 20, hpPerSegment: 5 } as const;
 
 export function bodyCapacity(level: number): number {
   return Math.min(BODY.max, BODY.base + Math.max(0, Math.floor(level)));

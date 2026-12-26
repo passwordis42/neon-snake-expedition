@@ -41,7 +41,7 @@ test("解锁全部基础武器后图鉴展示九套配方与前后效果", async
 test("同协提示可点击，双配方可选，合体仅消耗所选三件，返回战场可辨识", async ({ page }) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
-    for (const id of ["tesla", "shotgun", "laser", "frost"] as const) g.giveWeapon(id, 1);
+    for (const id of ["tesla", "shotgun", "laser", "frost"] as const) g.grantTestGun(id, 1);
     g.renderHud();
   });
   await expect(page.locator(".hud-evo")).toContainText("同协");
@@ -80,8 +80,8 @@ test("九级材料不能合体，出售后取消同协，补给站合体后不�
     const g = window.__NS.game;
     g.run!.wave = 1;
     g.run!.gold = 1000;
-    g.giveWeapon("shotgun", 9);
-    g.giveWeapon("tesla", 1);
+    g.grantTestGun("shotgun", 9);
+    g.grantTestGun("tesla", 1);
     window.__NS.skipToShop();
   });
   await page.locator('[data-act="openFusion"]').click();
@@ -110,7 +110,7 @@ test("九级材料不能合体，出售后取消同协，补给站合体后不�
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.snapshotShop();
-    g.giveWeapon("tesla", 10);
+    g.grantTestGun("tesla", 10);
     g.renderShop();
   });
   await page.locator('[data-act="fuseEvo"]').click();
@@ -130,7 +130,7 @@ test("九组同协和超级武器均有独立战斗效果", async ({ page }) => 
       r.pendingBranches = [];
       r.dmgByWeapon = {};
       g.checkEvolve();
-      for (const id of [ev.c, ev.b, ev.a]) g.giveWeapon(id, 1);
+      for (const id of [ev.c, ev.b, ev.a]) g.grantTestGun(id, 1);
       g.syncBody();
       g.terrain.walls = [];
       g.terrain.barrels = [];
@@ -142,7 +142,7 @@ test("九组同协和超级武器均有独立战斗效果", async ({ page }) => 
         g.bullets = [];
         g.zones = [];
         const enemy = g.spawnEnemy("grunt")!;
-        const distance = ev.to === "thousand" ? 195 : ev.to === "valkyrie" ? 60 : 90;
+        const distance = ev.to === "thousand" ? 195 : ev.to === "valkyrie" ? 23 : 90;
         Object.assign(enemy, { x: s.x + distance, y: s.y, hp: 100000, maxHp: 100000, r: 24, armT: 0 });
         const other = g.spawnEnemy("grunt")!;
         Object.assign(other, { x: s.x + distance, y: s.y + 120, hp: 100000, maxHp: 100000, armT: 0 });
@@ -154,7 +154,7 @@ test("九组同协和超级武器均有独立战斗效果", async ({ page }) => 
         const jump = other.maxHp - other.hp;
         if (enemy.infection) g.killEnemy(enemy);
         for (let i = 0; i < 24; i++) g.updateBullets(1 / 60);
-        return { bullets, hit, jump, zones, burnSrc: enemy.burnSrc, freeze: enemy.freezeT, poison: enemy.infection?.src, cloud: g.zones.some((z) => z.kind === "plague"),
+        return { bullets, hit, jump, zones, burnSrc: enemy.burnSrc, freeze: enemy.freezeT, layers: enemy.chill, poison: enemy.infection?.src, cloud: g.zones.some((z) => z.kind === "plague"),
           returning: g.bullets.some((b) => b.ret), after: g.zones.filter((z) => z.kind === "cluster").length };
       }
       if (ev.to === "cluster") s.branch3 = "missile_burn";
@@ -182,8 +182,8 @@ test("九组同协和超级武器均有独立战斗效果", async ({ page }) => 
         expect(b.zones).toContain("dragon");
         break;
       case "zero":
-        expect(a.freeze).toBe(0.6);
-        expect(b.freeze).toBe(1.5);
+        expect([a.layers, a.freeze]).toEqual([1, 0]);
+        expect([b.layers, b.freeze]).toEqual([2, 0]);
         break;
       case "cluster":
         expect(a.bullets.filter((v) => v.homing)).toHaveLength(2);

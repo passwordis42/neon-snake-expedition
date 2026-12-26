@@ -307,8 +307,6 @@ html.touch-ui #coilBtn[data-mode=drained] {--rim:#99837a; color:#ffbe8d; --face:
 }
 #stick { left: 10px; }
 #aimStick { right: 10px; --accent: var(--cyan); }
-#aimStick[data-mode=melee] { --accent:#ffce54; }
-#aimStick[data-mode=melee] .stick-ring { border-color:var(--accent); box-shadow:inset 0 0 0 4px #ffce5426; }
 .stick-ring {
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   border-radius: 50%; border: 1px solid var(--accent); background: #090a1244; opacity: .64;
@@ -529,3 +527,9 @@ html:not(.touch-ui) .ctrl-help.touch-help { display: none; }
   html.touch-ui #stick {--diameter:100px}
   html.touch-ui #autoAttackBtn {min-width:68px; padding:0 4px; font-size:11px;}
 }
+
+.segstrip .growth-chip {flex-basis:74px; width:74px; color:#7af9dd; border-color:#60edc4; font-variant-numeric:tabular-nums}
+.growth-chip span+span {font-size:10px;color:#c7e8ef}
+.growth-chip .hp i {background:#60edc4}
+.segchip .grade-pip {position:absolute;top:3px;right:2px;color:var(--grade);font:8px/1 sans-serif;text-shadow:0 1px 2px #030914}
+@media(max-width:420px){ .segstrip .growth-chip{flex-basis:61px;width:61px;font-size:10px} }

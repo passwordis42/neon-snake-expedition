@@ -108,7 +108,7 @@ export function chipEffect(id: ChipId, grade: Grade = 0): string {
   const n = grade + 1;
   switch (id) {
     case "blast_core": return `爆炸范围 +${n * BUILD.blastRadius}%，伤害 +${n * BUILD.blastDamage}%。也强化热能殉爆。`;
-    case "cryo_core": return `冰弹可冻结，武器冻结时间 +${n * BUILD.freeze}%，对冻结目标伤害 +${n * BUILD.frozenDamage}%。`;
+    case "cryo_core": return `满层寒霜冻结时间 +${n * BUILD.freeze}%，对冻结目标伤害 +${n * BUILD.frozenDamage}%。`;
     case "heat_core": return `火焰附加 2 秒灼烧，燃烧目标被击毁时爆炸，基础伤害 ${n * BUILD.heatDamage}。`;
     case "arc_core": return `尾刃命中释放电弧，闪电额外跳跃 ${n} 次，跳跃伤害 +${n * BUILD.jumpDamage}%。`;
     case "kinetic_core": return `动能弹直接命中时，暴击率 +${n * BUILD.crit}%。`;

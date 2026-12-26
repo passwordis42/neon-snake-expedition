@@ -62,8 +62,8 @@ test("武器、全体和辅助三选一、连续升级、变种进阶、金币�
     const r = g.run!;
     const main = r.segs.find(s => s.weaponId)!;
     const before = { level: main.weaponLv, variant: main.mods?.variant, pending: r.pendingLv };
-    g.giveWeapon("tesla", 10);
-    g.giveWeapon("shotgun", 10);
+    g.grantTestGun("tesla", 10);
+    g.grantTestGun("shotgun", 10);
     g.confirmEvolve("stormgun");
     return {
       before, id: main.weaponId, level: main.weaponLv, clean: !main.mods,
@@ -104,6 +104,8 @@ test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({
     const missile = fire("missile");
     const tesla = fire("tesla");
     const flamer = fire("flamer");
+    for (let i=0;i<3;i++) { fire("frost"); g.updateBullets(0.1); }
+    const chilled = [target.chill, target.freezeT];
     fire("frost");
     g.updateBullets(0.1);
     fire("blade");
@@ -113,13 +115,13 @@ test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({
     const shards = g.bullets.filter(b => b.r === 3).length;
     return {
       pulseHits: pulse.hit.size, shotgun: [shotgun.count, shotgun.bullet.pierce], laser: laser.dmg,
-      missile: missile.count, tesla: tesla.dmg, flamer: flamer.count, freeze: target.freezeT,
+      missile: missile.count, tesla: tesla.dmg, flamer: flamer.count, chilled, freeze: target.freezeT,
       blade: gun.bladePose?.length, mine: mine.zones.length, shards, boomerang: fire("boomerang").count,
       poison: fire("poison").zones.length, plasma: fire("plasma").count, shockwave: fire("shockwave").dmg,
     };
   });
   expect(result).toMatchObject({
-    pulseHits: 3, shotgun: [6, 2], missile: 3, flamer: 6, freeze: 1.1, blade: 5, mine: 3,
+    pulseHits: 3, shotgun: [6, 2], missile: 3, flamer: 6, chilled: [3,0], freeze: 1.4, blade: 5, mine: 3,
     shards: 4, boomerang: 3, poison: 3, plasma: 3,
   });
   expect(result.laser).toBeGreaterThan(70);
@@ -210,8 +212,8 @@ test("自动指定武器，满十级可拒绝或拼装，连升不会吃掉下�
       const main = g.run!.segs.find(s => s.weaponId)!;
       main.weaponLv = 10;
       main.twin = true;
-      g.giveWeapon("tesla", 10);
-      g.giveWeapon("shotgun", 9);
+      g.grantTestGun("tesla", 10);
+      g.grantTestGun("shotgun", 9);
       g.run!.pendingLv = 2;
       g.runRng = () => 0.9;
       g.openLevelUp();

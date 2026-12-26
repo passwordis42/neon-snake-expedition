@@ -6,6 +6,16 @@ import { R14_TOAST } from "../src/config/r14";
 
 test.beforeEach(learnedControls);
 
+function watchFailedRequests(page: Page, notFound: string[]) {
+  page.on("requestfailed", req => {
+    const error = req.failure()?.errorText || "failed";
+    // 换曲会取消旧媒体流。音效、非媒体请求及其他网络错误仍需报错。
+    if (error === "net::ERR_ABORTED" && req.resourceType() === "media" &&
+        /\/audio\/ost\/[^/]+\.mp3$/.test(new URL(req.url()).pathname)) return;
+    notFound.push(`${req.url()} ${error}`);
+  });
+}
+
 async function expectRandomDistrict(page: Page) {
   await page.evaluate(() => window.__NS.game.openRouteSelect());
   await expect(page.locator(".route-card")).toHaveCount(0);
@@ -212,9 +222,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await page.addInitScript(() => {
       localStorage.setItem(
@@ -385,9 +393,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     if (info.project.name === "mobile-compact") await page.setViewportSize({ width: 390, height: 844 });
     await openGame(page);
@@ -447,9 +453,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
@@ -513,9 +517,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
@@ -612,9 +614,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await page.addInitScript(() => {
       localStorage.setItem(
@@ -710,9 +710,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     if (info.project.name === "mobile-compact") await page.setViewportSize({ width: 390, height: 844 });
     await openGame(page);
@@ -839,9 +837,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
@@ -958,9 +954,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
@@ -1106,9 +1100,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await page.addInitScript(() => {
       localStorage.removeItem("neonSnakeArmed_v3");
@@ -1257,9 +1249,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
@@ -1372,9 +1362,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
@@ -1479,9 +1467,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     if (info.project.name === "mobile-compact") await page.setViewportSize({ width: 390, height: 844 });
     await openGame(page);
@@ -1602,9 +1588,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
@@ -1751,9 +1735,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
     page.on("response", (res) => {
       if (res.status() === 404) notFound.push(res.url());
     });
-    page.on("requestfailed", (req) => {
-      notFound.push(`${req.url()} ${req.failure()?.errorText || "failed"}`);
-    });
+    watchFailedRequests(page, notFound);
 
     if (info.project.name === "mobile-compact") await page.setViewportSize({ width: 390, height: 844 });
     await openGame(page);
@@ -2209,7 +2191,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         };
         // 旧版长蛇超出当前容量，也应完整显示。
         for (let id = g.run.segs.length; id < 28; id++) {
-          const seg = { ...g.run.segs[2], id: 500 + id };
+          const seg = { ...g.run.segs[1], kind:'normal', weaponId:null, id: 500 + id };
           g.run.segs.push(seg);
         }
         g.terrain.walls = [];
@@ -2295,7 +2277,7 @@ test.describe("霓虹蛇武装远征 v3", () => {
         g.minimapOpen = true;
         // 旧版长蛇超出当前容量，也应完整显示。
         for (let id = g.run.segs.length; id < 28; id++) {
-          const seg = { ...g.run.segs[2], id: 500 + id };
+          const seg = { ...g.run.segs[1], kind:'normal', weaponId:null, id: 500 + id };
           g.run.segs.push(seg);
         }
         g.terrain.walls = [];

@@ -8,7 +8,7 @@ function speed(t:number) { return +(1/t).toFixed(2)+" 次/秒"; }
 
 export function tailSummary(t:TailRig, count:number) {
   const s=tailStats(t,count);
-  return `<div class="tail-summary">${tailIcon(t.id)}<b>${s.name}</b> · ${speed(s.period)}<span>${s.skill} · ${s.wave?`S 形两侧各 ${s.angle}°`:count<8?"8 节可学剑气":"可抽甩尾剑气"}</span></div>`;
+  return `<div class="tail-summary">${tailIcon(t.id)}<b>${s.name}</b> · ${speed(s.period)}<span>${s.skill} · ${s.wave?`每 ${s.waveEvery} 次自动释放${s.canReverse?` · S 形各 ${s.angle}°`:""}`:count<6?"6 节可学剑气":"可抽甩尾剑气"}</span></div>`;
 }
 
 export function tailOffer(card:Extract<SupplyCard,{kind:"tail"|"mod"}>, t:TailRig, count:number) {
@@ -22,8 +22,9 @@ export function tailOffer(card:Extract<SupplyCard,{kind:"tail"|"mod"}>, t:TailRi
   const note=id==="speed"?`${+(1/old.period).toFixed(2)} → ${speed(upgraded.period)}`
     :id==="power"?`伤害 ${+old.damage.toFixed(1)} → ${+upgraded.damage.toFixed(1)}`
     :id==="reach"?`长度 ${old.reach} → ${upgraded.reach}`
-    :`S 形两侧各甩 ${old.angle}°`;
-  const desc=id==="wave" ? (lv?"剑气伤害再提高 50%":TAILS[t.id].effect) : rule.desc;
+    :id==="arc"?`宽度 +${lv*15}% → +${(lv+1)*15}%`
+    :`每 ${old.waveEvery} 次自动释放 · 8 节可追加`;
+  const desc=id==="wave" ? (lv?`剑气倍率 ${100+(lv-1)*50}% → ${100+lv*50}%`:TAILS[t.id].effect) : rule.desc;
   return {type:"尾武改装",name:rule.name,tone:"#ffce57",art:tailIcon(t.id),price:tailCost(t,id),act:"modTail",
     action:`升至 ${Math.min(rule.cap,lv+1)} 级`, desc,note};
 }

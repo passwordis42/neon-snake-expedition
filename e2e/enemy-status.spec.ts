@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-test("冰火同协跟随目标，刷新、暂停和到期与战斗状态一致", async ({ page }) => {
+test("冰火同协跟随目标，叠层、暂停和到期与战斗状态一致", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => !!window.__NS?.game.engineReady);
   const result = await page.evaluate(() => {
@@ -48,15 +48,15 @@ test("冰火同协跟随目标，刷新、暂停和到期与战斗状态一致",
       }
     }
 
-    g.hurtEnemy(e, 1, { src: "frost", slow: 1.6 });
+    g.hurtEnemy(e, 1, { src: "frost" });
     e.infection = { src: "plague", dps: 1, t: 3 };
     g.zones.push({ x: e.x, y: e.y, r: 50, t: 1, dps: 10, color: "#9dff4a", kind: "poison" });
     g.updateBullets(1 / 60);
-    const slowAndPoison = status();
+    const slowAndPoison = { ...status(), chill: e.chill, frozen:e.freezeT };
     g.zones = [];
     e.infection = undefined;
 
-    for (const id of ["laser", "tesla", "frost", "shotgun", "flamer", "missile"] as const) g.giveWeapon(id, 1);
+    for (const id of ["laser", "tesla", "frost", "shotgun", "flamer", "missile"] as const) g.grantTestGun(id, 1);
     function shoot(id: "laser" | "shotgun") {
       const segs = g.run!.segs;
       const s = segs.find((seg) => seg.weaponId === id)!;
@@ -64,6 +64,9 @@ test("冰火同协跟随目标，刷新、暂停和到期与战斗状态一致",
       s.y = e.y;
       g.fireWeapon(s, segs.indexOf(s), { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 });
     }
+    shoot("laser");
+    shoot("laser");
+    const beforeFreeze = [e.chill,e.freezeT];
     shoot("laser");
     shoot("shotgun");
     for (let i = 0; i < 12; i++) g.updateBullets(1 / 60);
@@ -76,7 +79,7 @@ test("冰火同协跟随目标，刷新、暂停和到期与战斗状态一致",
     shoot("laser");
     const afterRefresh = e.hp;
     step(24);
-    const refreshed = { ...status(), dot: e.hp < afterRefresh };
+    const thawing = { ...status(), dot: e.hp < afterRefresh };
     step(20);
     const thawed = status();
     step(59); // 共 121 帧，刚超过 2 秒灼烧时间。
@@ -94,14 +97,15 @@ test("冰火同协跟随目标，刷新、暂停和到期与战斗状态一致",
     g.spawnBoss(0);
     const boss = g.enemies.find((enemy) => enemy.boss)!;
     Object.assign(boss, { x: g.cam.x, y: g.cam.y });
-    g.hurtEnemy(boss, 1, { src: "zero", freeze: 1.5 });
+    for(let i=0;i<2;i++) g.hurtEnemy(boss, 1, { src: "zero", freeze: 1.5 });
     const resistant = { ...status(), freeze: boss.freezeT };
-    return { slowAndPoison, both, paused, refreshed, thawed, expired, ground, leftFire, resistant };
+    return { slowAndPoison, beforeFreeze, both, paused, thawing, thawed, expired, ground, leftFire, resistant };
   });
-  expect(result.slowAndPoison).toMatchObject({ ice: false, fire: false });
+  expect(result.slowAndPoison).toMatchObject({ ice: false, fire: false, frost: true, chill: 1, frozen: 0 });
+  expect(result.beforeFreeze).toEqual([3,0]);
   expect(result.both).toMatchObject({ ice: true, fire: true, freeze: 0.6, burn: 2, source: "shotgun" });
   expect(result.paused).toMatchObject({ state: "pause", ice: true, fire: true, freeze: 0.6, burn: 2 });
-  expect(result.refreshed).toMatchObject({ ice: true, fire: true, dot: true });
+  expect(result.thawing).toMatchObject({ ice: false, fire: true, dot: true });
   expect(result.thawed).toMatchObject({ ice: false, fire: true });
   expect(result.expired.burn).toBeLessThanOrEqual(0);
   expect(result.expired.fire).toBe(false);

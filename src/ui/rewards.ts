@@ -16,11 +16,16 @@ export function bonusHtml(o: BonusCard, i: number, action: string): string {
   </div>`;
 }
 
-export function traitHtml(id: WeaponId, traits: SuperTrait[], left: number) {
+export function traitHtml(id: WeaponId, traits: SuperTrait[], points: number, targets: WeaponId[]) {
   const gun = WEAPONS[id];
   return `<div class="panel lv-panel forge-panel trait-panel">
     <h2>终极特性 · ${gun.name}</h2>
-    <div class="sub">每款仅选一次，持续至本局结束${left > 1 ? " · 待强化 " + left + " 件" : ""}<span class="desk-key"> · 按 1 至 3 选择</span></div>
+    <div class="sub">选定消耗 1 点，每款仅强化一次<span class="desk-key"> · 按 1 至 3 选择</span></div>
+    <div class="lv-tools trait-controls">
+      <b>◆ 特性点 ×${points}</b>
+      ${targets.length > 1 ? targets.map(target => `<button type="button" data-act="switchTrait" data-arg="${target}" aria-pressed="${target === id}">${WEAPONS[target].name}</button>`).join("") : ""}
+      <button type="button" data-act="leaveTrait">保留点数离开</button>
+    </div>
     <div class="cards">${traits.map((t,i) => `<div class="card lv-card forge-card" data-act="pickTrait" data-arg="${t.id}" data-hot="${i+1}" data-key="${t.id}" style="--tier:#ffd24a">
       <span class="hotkey-cap">${i+1}</span><span class="lv-cat">专属特性</span>
       <canvas class="shop-ico lv-thumb" data-weapon="${id}" width="108" height="108"></canvas>

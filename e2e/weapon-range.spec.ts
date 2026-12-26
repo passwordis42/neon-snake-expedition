@@ -240,3 +240,23 @@ test("键盘切换 0–5、布阵上限与重测清场", async ({ page }, info) 
   await page.click("#rangeReset");
   expect(await page.evaluate(() => window.__NS.game.enemies.length)).toBe(0);
 });
+
+test("凝霜和飞速只在对应基础武器显示，切换型号不携带加成", async ({page})=>{
+  const weapon=page.locator("#rangeWeapon");
+  const frost=page.locator("#rangeChill");
+  const jet=page.locator("#rangeFlight");
+  const mods=()=>page.evaluate(()=>window.__NS.game.run!.segs[1].mods);
+  await weapon.selectOption("frost");
+  await expect(jet).toBeHidden();
+  await frost.selectOption("100");
+  expect((await mods())?.chillRate).toBe(100);
+  await weapon.selectOption("swift");
+  await expect(frost).toBeHidden();
+  await jet.selectOption("50");
+  expect((await mods())?.flightSpeed).toBe(50);
+  expect((await mods())?.chillRate).toBe(0);
+  await weapon.selectOption("valkyrie");
+  await expect(frost).toBeHidden();
+  await expect(jet).toBeHidden();
+  expect(await mods()).toBeUndefined();
+});

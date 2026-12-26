@@ -15,6 +15,7 @@ export interface ShopSegLite {
   kind: string;
   weaponId: WeaponId | null;
   weaponLv: number;
+  grade?: number;
 }
 
 export interface ShopPreviewBadge {
@@ -58,24 +59,24 @@ export type HotkeyAction =
   | { type: "resume" };
 
 export function cloneShopSegs(segs: ShopSegLite[]): ShopSegLite[] {
-  return segs.map((s) => ({ kind: s.kind, weaponId: s.weaponId, weaponLv: s.weaponLv }));
+  return segs.map((s) => ({ kind: s.kind, weaponId: s.weaponId, weaponLv: s.weaponLv, grade: s.grade }));
 }
 
-export function simulateBuyWeapon(segs: ShopSegLite[], id: WeaponId): { segs: ShopSegLite[]; placedIndex: number; upgraded: boolean } {
+export function simulateBuyWeapon(segs: ShopSegLite[], id: WeaponId, grade = 0): { segs: ShopSegLite[]; placedIndex: number; upgraded: boolean } {
   const next = cloneShopSegs(segs);
-  if (next.some(s => s.weaponId === id)) return { segs: next, placedIndex: -1, upgraded: false };
-  const idx = next.findIndex((s, i) => i > 0 && s.kind === "normal");
+  if (next.some(s => s.weaponId === id && (s.grade ?? 0) === grade)) return { segs: next, placedIndex: -1, upgraded: false };
+  let idx = next.findIndex((s, i) => i > 0 && s.kind === "normal");
+  if(idx<0) idx = next.findIndex(s=>s.kind==="heavy");
   if (idx >= 0) {
-    next[idx] = { kind: "weapon", weaponId: id, weaponLv: 1 };
+    next[idx] = { kind: "weapon", weaponId: id, grade, weaponLv: 1 };
     return { segs: next, placedIndex: idx, upgraded: false };
   }
-  next.push({ kind: "weapon", weaponId: id, weaponLv: 1 });
-  return { segs: next, placedIndex: next.length - 1, upgraded: false };
+  return { segs: next, placedIndex: -1, upgraded: false };
 }
 
-export function previewShopPurchase(segs: ShopSegLite[], id: WeaponId): ShopPreviewBadge[] {
+export function previewShopPurchase(segs: ShopSegLite[], id: WeaponId, grade = 0): ShopPreviewBadge[] {
   const beforeIds = segs.map((s) => s.weaponId);
-  const sim = simulateBuyWeapon(segs, id);
+  const sim = simulateBuyWeapon(segs, id, grade);
   const afterIds = sim.segs.map((s) => s.weaponId);
   const school: WeaponSchool = WEAPONS[id].school;
   const beforeTier = schoolBond(countSchool(beforeIds, school)).tier;

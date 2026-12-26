@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
     const g = window.__NS.game;
     g.app.ticker.stop();
     g.startRun();
+    g.addNormal();g.addNormal();g.addNormal();
     g.startWave();
     g.enemies = [];
     g.bullets = [];

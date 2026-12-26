@@ -70,10 +70,7 @@ export function bindDualStick(g: Game): void {
     }
     if (stick === aim) {
       input.touchAiming = false;
-      input.aimCenter(Infinity);
-      if (cancelled) input.touchFireTap = input.meleeTap = false;
-      aim.root.removeAttribute("data-mode");
-      document.getElementById("aimStatus")!.textContent = "";
+      if (cancelled) input.touchFireTap = false;
     }
     // 手动模式保留最后的射向，自动模式恢复各武器独立寻敌。
   }
@@ -114,7 +111,6 @@ export function bindDualStick(g: Game): void {
     } else {
       input.touchAiming = true;
       input.touchFireTap = !g.touchAutoAttack();
-      input.aimCenter(0);
       if (!portrait) stick.ring.style.setProperty("--label-offset", Math.min(0,g.viewW - 46 - stick.x) + "px");
       stick.ring.classList.toggle("hint-below", stick.y < stick.radius + 55);
       // 点按时直接朝按下处射击；开始拖动后按相对摇杆位移瞄准。
@@ -136,8 +132,7 @@ export function bindDualStick(g: Game): void {
     if (stick === move) {
       input.moveStick(dx * scale / stick.radius, dy * scale / stick.radius);
     } else {
-      input.aimCenter(d / stick.radius);
-      if (scale && !input.melee) input.touchAim = Math.atan2(dy, dx);
+      if (scale) input.touchAim = Math.atan2(dy, dx);
     }
   });
   const end = (e: PointerEvent) => {
@@ -155,15 +150,8 @@ export function drawStickStatus(g: Game): void {
   const label = document.getElementById("stickStatus")!;
   const c = g.coil.s;
   drawCoilButton(g);
-  const aim = document.getElementById("aimStick")!;
-  const aimStatus = document.getElementById("aimStatus")!;
-  const melee = g.input.melee && c.phase === "idle" && aim.classList.contains("live");
-  if (melee !== (aim.dataset.mode === "melee")) {
-    aim.dataset.mode = melee ? "melee" : "aim";
-    aimStatus.textContent = melee ? "缓行连击" : "";
-  }
   let mode = "move", text = "";
-  if (g.input.stickMode === "boost" && c.phase === "idle" && !melee) {
+  if (g.input.stickMode === "boost" && c.phase === "idle") {
     mode = g.dashHeld ? "boost" : "drained";
     text = g.dashHeld ? "加速中" : "能量恢复中";
   }

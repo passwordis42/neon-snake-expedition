@@ -41,6 +41,14 @@ test("九种终极武器的 45 项特性分别改变弹道、命中、场地或�
         hp: 1e6, maxHp: 1e6, armT: 0, elite: false, affix: undefined,
       }));
       const [target, second] = g.enemies;
+      // 让实体双刃接触目标。各特性使用同一命中点，而非让机体隔空出刀。
+      if (gun === "valkyrie") {
+        for (const e of g.enemies) {e.x -= 69; e.y -= 34;}
+      }
+      // 先积累部分寒霜，验证对应攻击的满层冻结时长。
+      if (trait==="zero_deep" || trait==="carrier_cage" || trait==="val_freeze") target.chill=2;
+      if (trait==="zero_cross") second.chill=2;
+      if (trait==="blade_frost") target.chill=3;
       if (trait === "zero_guard" || trait === "carrier_guard") {
         for (const offset of [60, 40, 200, 30, 300]) {
           g.spawnBullet(head.x + offset, head.y, 0, { enemy: true, spd: 0, life: 3, dmg: 1, r: 1, color: "#ffffff", alpha: 1 });

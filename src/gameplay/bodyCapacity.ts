@@ -30,6 +30,8 @@ export function normalizeBody(segs: Seg[]): Seg[] {
     s.kind = "ultimate";
     s.weaponLv = 1;
     s.twin = false;
+    delete s.grade;
+    delete s.copies;
     delete s.branch3;
     delete s.branch5;
     delete s.mods;

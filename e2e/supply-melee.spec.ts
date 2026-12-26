@@ -17,6 +17,7 @@ test.beforeEach(async ({page}) => {
     g.save.persist();
     g.startRun();
     g.startWave();
+    for (let i=g.run!.segs.length;i<5;i++) g.addNormal();
     g.run!.gold = 200;
     g.run!.wave = 2;
     g.terrain.walls = [];
@@ -62,7 +63,9 @@ test("补给扩容五张，整排付费刷新，编组返回和续局不重发",
   await page.evaluate(() => window.__NS.skipToShop());
   const read = () => page.evaluate(() => {
     const r = window.__NS.game.run!;
-    return { gold:r.gold, n:r.shopRerollN, hand:r.shopOffers.map(c=>c.kind+"/"+c.id), seed:r.shopModSeed };
+    // 同型号允许不同品质和词条，完整牌面才是可比较的商品。
+    const hand=r.shopOffers.map(c=>c.kind==="weapon" ? [c.kind,c.id,c.grade,c.stat].join("/") : c.kind+"/"+c.id);
+    return {gold:r.gold,n:r.shopRerollN,hand,seed:r.shopModSeed};
   });
   const press = (selector:string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
   const first = await read();
@@ -71,7 +74,9 @@ test("补给扩容五张，整排付费刷新，编组返回和续局不重发",
   await press('[data-act="rerollShop"]');
   const next = await read();
   expect(next).toMatchObject({gold:195,n:1});
-  expect(next.hand.some(c=>first.hand.includes(c))).toBe(false);
+  expect(next.hand).toHaveLength(5);
+  expect(next.hand).not.toEqual(first.hand);
+  expect(next.hand.filter(c=>!c.startsWith("weapon/")).some(c=>first.hand.includes(c))).toBe(false);
   await press('[data-act="openBench"]');
   await page.keyboard.press("KeyR");
   await press('[data-act="closeBench"]');
@@ -114,16 +119,16 @@ test("只允许换装已抽到的尾武，攻速随换装保留，可撤销换�
   expect(await read()).toEqual([186,"blade",1,true,false]);
 });
 
-test("右键点按只挥一次，长按缓行连击，仍能瞄准，松手与失焦解除", async ({page,isMobile}) => {
+test("蛇尾无输入自动投轮，右键不改变移速、出击节拍或瞄准", async ({page,isMobile}) => {
   test.skip(isMobile);
   const {width,height}=page.viewportSize()!;
   await page.mouse.move(width*.7,height*.5);
   await page.evaluate(() => {
     const g=window.__NS.game;
-    document.body.dataset.slashes="0";
-    g.audio.shoot = (id) => {
-      if (id==="swift") document.body.dataset.slashes=String(Number(document.body.dataset.slashes)+1);
-    };
+    g.run!.tail!.id="disc";
+    g.terrain.barrels=[];
+    g.hazards=[];
+    g.updateEnemies=()=>{};
   });
   const tick = (steps:number) => page.evaluate(n=>{
     const g=window.__NS.game, h=g.run!.segs[0];
@@ -133,43 +138,53 @@ test("右键点按只挥一次，长按缓行连击，仍能瞄准，松手与�
       g.updatePlay(1/60);
       speed=Math.hypot(h.x-x,h.y-y);
     }
-    return {speed,held:g.input.melee,swings:Number(document.body.dataset.slashes),aim:g.manualAim(),coil:g.input.coiling};
+    return {speed,shots:g.bullets.filter(b=>b.src==="tail_blade").length,aim:g.manualAim(),coil:g.input.coiling};
   },steps);
   const normal=await tick(2);
+  expect(normal.shots).toBe(1);
   await page.mouse.click(width*.7,height*.5,{button:"right"});
-  expect(await tick(26)).toMatchObject({held:false,swings:1,coil:false});
+  expect(await tick(5)).toMatchObject({shots:1,coil:false});
   await page.mouse.down({button:"right"});
   await page.mouse.move(width*.65,height*.8);
-  const active=await tick(45);
-  expect(active).toMatchObject({held:true,swings:4,coil:false});
+  const active=await tick(21);
   expect(active.aim).not.toEqual(normal.aim);
-  expect(active.speed/normal.speed).toBeCloseTo(.4);
+  expect(active.shots).toBeGreaterThanOrEqual(1);
+  expect(active.speed / normal.speed).toBeCloseTo(1);
   await page.mouse.up({button:"right"});
   expect((await tick(2)).speed/normal.speed).toBeCloseTo(1);
-  await page.mouse.down({button:"right"});
-  await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
-  expect((await tick(0)).held).toBe(false);
-  await page.mouse.up({button:"right"});
 });
 
-test("右杆中心停留四分之一秒缓行连击，推出内圈立即恢复瞄准", async ({page,isMobile,browserName}) => {
+test("右杆长按只接管瞄准，无缓行且尾武自动出击", async ({page,isMobile,browserName}) => {
   test.skip(!isMobile || browserName!=="chromium");
   const {width,height}=page.viewportSize()!;
   const cdp=await page.context().newCDPSession(page);
   const right={id:2,x:Math.round(width*.73),y:Math.round(height*.5)};
-  const tick = (steps:number) => page.evaluate(n=>{
+  await page.evaluate(()=>{
     const g=window.__NS.game;
-    for(let i=0;i<n;i++) g.updatePlay(1/60);
+    g.run!.tail!.id="disc";
+    g.hazards=[];
+    g.terrain.barrels=[];
+  });
+  const tick = (steps:number) => page.evaluate(n=>{
+    const g=window.__NS.game,h=g.run!.segs[0];
+    let speed=0;
+    for(let i=0;i<n;i++){
+      const {x,y}=h;
+      g.updatePlay(1/60);
+      speed=Math.hypot(h.x-x,h.y-y);
+    }
     g.renderHud();
     g.syncTouchChrome();
-    return [g.input.melee,g.input.touchAim];
+    return {speed,aim:g.input.touchAim,held:g.input.touchAiming,shots:g.bullets.filter(b=>b.src==="tail_blade").length};
   },steps);
+  const initial=await tick(2);
   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[right]});
-  expect((await tick(14))[0]).toBe(false);
-  expect((await tick(1))[0]).toBe(true);
-  await expect(page.locator("#aimStatus")).toHaveText("缓行连击");
+  const held=await tick(20);
+  expect(held.speed/initial.speed).toBeCloseTo(1);
+  expect(held.held).toBe(true);
+  expect(held.shots).toBeGreaterThan(0);
   await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...right,y:right.y+55}]});
-  expect(await tick(1)).toEqual([false,Math.PI/2]);
+  expect(await tick(1)).toMatchObject({held:true,aim:Math.PI/2});
   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-  expect(await tick(20)).toEqual([false,Math.PI/2]);
+  expect(await tick(10)).toMatchObject({held:false,aim:Math.PI/2});
 });

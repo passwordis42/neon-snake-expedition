@@ -12,6 +12,7 @@ test.beforeEach(async ({page}) => {
     const g = window.__NS.game;
     g.app.ticker.stop();
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
     g.lootRng = () => 0.99;
     g.enemies = [];
@@ -232,7 +233,7 @@ test("其他四名角色的被动和大招在战场生效",async ({page})=>{
     g.state="play"; // 跳过前一名角色的大招特写。
     g.cutin=null;
     r.char="volt";
-    g.giveWeapon("shotgun",1);
+    g.grantTestGun("shotgun",1);
     r.segs[1].cd=3;
     const gun=r.segs[2];
     g.updateWeapons(0.1);
@@ -249,12 +250,17 @@ test("其他四名角色的被动和大招在战场生效",async ({page})=>{
     g.ultFx=null;
     r.char="frost";
     g.ramHit(e,10);
+    const firstRam=[e.chill,e.freezeT];
+    g.ramHit(e,10);
     hp=e.hp;
     g.hurtEnemy(e,100,{src:"blaster"});
-    const frost=[e.freezeT,hp-e.hp];
+    const frost=[...firstRam,e.freezeT,hp-e.hp];
+    g.updateEnemies(1.6);
     r.ult=100;
     g.tryUlt();
-    const ice=[e.freezeT,e.vulnT];
+    const ice=[e.chill,e.freezeT,e.vulnT];
+    g.updateEnemies(.6);
+    ice.push(e.freezeT);
     g.state="play";
     g.cutin=null;
     r.char="midas";
@@ -270,5 +276,5 @@ test("其他四名角色的被动和大招在战场生效",async ({page})=>{
     return {neon,nova,linked,isolated,storm,frost,ice,coins,bonus,dead:e.dead};
   });
   expect(result.linked).toBeGreaterThan(result.isolated);
-  expect(result).toMatchObject({neon:true,nova:true,storm:"storm",frost:[1.5,125],ice:[5,5],coins:13,bonus:1.4,dead:true});
+  expect(result).toMatchObject({neon:true,nova:true,storm:"storm",frost:[2,0,1.5,125],ice:[1,0,5,5],coins:13,bonus:1.4,dead:true});
 });

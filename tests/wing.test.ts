@@ -79,3 +79,16 @@ describe("飞行武器独立追击", () => {
     expect(airPose(g,s)).toMatchObject({x:s.x,y:s.y-42});
   });
 });
+
+describe("飞行速度与贴身冲撞", () => {
+  it.each(["swift","sawwing","maul","harrier","kite","kestrel"] as const)("%s 推进改装只改变飞行，半秒内不隔空近战", id=>{
+    const normal=sortie(id), turbo=sortie(id);
+    turbo.s.mods={range:0,damage:0,rate:0,flightSpeed:50};
+    expect(patrolRadius(turbo.g,turbo.s)).toBe(patrolRadius(normal.g,normal.s));
+    const home=airPose(normal.g,normal.s);
+    const slow=normal.fly(30), fast=turbo.fly(30);
+    expect(distance(slow,home)).toBeLessThan(210);
+    expect(distance(fast,home)).toBeGreaterThan(distance(slow,home)*1.32);
+    expect(distance(fast,turbo.e)).toBeGreaterThan(120);
+  });
+});

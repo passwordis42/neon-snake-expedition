@@ -26,8 +26,8 @@ export function firstInSight<T extends Point & { r: number; dead?: boolean }>(
 /** 鼠标给出精确落点。摇杆只给角度，取射线上目标的投影作为会聚距离，绝不改动玩家给出的方向。 */
 export function sightFor(g: Game): Sight | null {
   if (g.range || !g.run) return null;
-  // 空瞄点让各炮台按各自射程索敌。右杆接管时保留手动弹道，缓行连击时继续自动掩护。
-  if (g.touchAutoAttack() && (!g.input.touchAiming || g.input.melee)) return null;
+  // 空瞄点让各炮台按各自射程索敌。右杆接管时保留手动弹道。
+  if (g.touchAutoAttack() && !g.input.touchAiming) return null;
   const angle = g.manualAim();
   if (angle === null) return { angle: g.run.heading, manual: false };
   const head = g.run.segs[0], ux = Math.cos(angle), uy = Math.sin(angle);

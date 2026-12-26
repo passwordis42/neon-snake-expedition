@@ -1,4 +1,9 @@
 import { expect, test } from "@playwright/test";
+import type { Game } from "../src/engine/Game";
+
+declare global {
+  interface Window { __NS: { game: Game; skipToShop(): void } }
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -31,65 +36,140 @@ test("从第一波连过四章和无尽首领，每波只给一次三选一，�
       const title = document.querySelector(".wave-reward h2")?.textContent;
       g.dispatchAct("waveReward","0");
       g.dispatchAct("waveReward","0");
-      log.push([r.wave,r.wavesCleared,cardCount,title,r.gold===gold,r.segs[1].weaponLv,g.save.resume()?.stage]);
+      log.push([r.wave,r.wavesCleared,cardCount,title,r.gold===gold,r.segs[1].weaponLv,r.traitPoints,g.save.resume()?.stage]);
       g.flight.skip();
     }
     return log;
   });
   for(let i=1; i<=25; i++) {
-    expect(log[i-1]).toEqual([i,i,3,`第 ${i} 波 · 清场奖励`,true,i+1,i===25?"hyper":i===20?"victory":"shop"]);
+    expect(log[i-1]).toEqual([i,i,3,`第 ${i} 波 · 清场奖励`,true,i+1,Math.min(3,Math.floor(i/5)),i===25?"hyper":i===20?"victory":"shop"]);
   }
 });
 
-test("同场两把终极分别三选一，半途读档保留选择，下个首领不再发同款特性", async ({ page, isMobile }) => {
-  await page.evaluate(()=>{
-    const g=window.__NS.game, r=g.run!;
+test("首章没有特性站，先攒点后合体，紫钻和引导仅在可用地图显示", async ({ page }) => {
+  const out = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    const early = [g.traitPad, r.traitPoints];
+    r.wave = 4;
+    g.phase = "cleanup";
+    g.endWave(true);
+    const credit = document.querySelector(".trait-credit")?.textContent;
+    const point = g.save.resume()!;
+    g.startRun(point);
+    g.dispatchAct("waveReward","1");
+    const shop = g.save.resume()!;
+    g.startRun(shop);
+    g.dispatchAct("nextWave","");
+    g.flight.skip();
+    const head = g.run!.segs[0], pad = g.traitPad!;
+    g.minimapOpen = true;
+    g.renderHud();
+    const hud = document.querySelector(".trait-signal")?.textContent;
+    const map = document.querySelector<HTMLCanvasElement>("#minimap")!;
+    const data = map.getContext("2d")!.getImageData(Math.round(pad.x / 20)-5, Math.round(pad.y / 20)-5, 10, 10).data;
+    const violet = Array.from(data).some((n,i) => i%4 === 0 && n === 213 && data[i+1] === 153 && data[i+2] === 255);
+    g.cam.x=pad.x;
+    g.cam.y=pad.y+125;
+    g.renderWorld();
+    const marked = g.fieldMarkers.root.children.some(s => s.visible && s.label==="trait");
+    Object.assign(head,pad);
+    g.updatePickups(0);
+    const waiting = [g.state, g.run!.traitPoints];
+    g.enterPocket("trial","combat");
+    return {early,credit,banks:[point.run.traitPoints,shop.run.traitPoints], hud,violet,marked,waiting,hidden:g.traitPad===null};
+  });
+  expect(out).toMatchObject({early:[null,0], credit:expect.stringContaining("特性点 +1"), banks:[1,1],
+    hud:expect.stringContaining("特性点 ×1"),violet:true,marked:true,waiting:["play",1],hidden:true});
+});
+
+test("到站自主切换终极武器，每点三选一，保留和续玩都不会重抽或重扣", async ({ page, isMobile }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    if (r.segs.length < 3) g.addNormal();
     Object.assign(r.segs[1],{kind:"ultimate",weaponId:"stormgun"});
     Object.assign(r.segs[2],{kind:"ultimate",weaponId:"dragon"});
-    r.wave=4;
-    g.phase="cleanup";
-    g.endWave(true);
+    r.wave = 10;
+    r.traitPoints = 2;
+    r.traitSeed = 121;
+    g.startWave();
   });
-  const wave = page.locator(".wave-reward");
-  await expect(wave.locator('[data-key^="global:"]')).toHaveCount(2);
-  await expect(wave.locator('[data-key^="weapon:"]')).toHaveCount(0);
-  const press = async (n: number)=>{
+  const visit = () => page.evaluate(() => {
+    const g=window.__NS.game, head=g.run!.segs[0];
+    Object.assign(head,g.station);
+    g.updatePickups(0);
+    Object.assign(head,g.traitPad);
+    g.updatePickups(0);
+  });
+  await visit();
+  const cards = page.locator(".trait-panel .lv-card");
+  const press = async (n:number) => {
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 60);
-    if(isMobile) await page.locator(".lv-card").nth(n-1).tap();
+    if(isMobile) await cards.nth(n-1).tap();
     else await page.keyboard.press(String(n));
   };
-  await press(1);
-  const cards=page.locator(".trait-panel .lv-card");
-  await expect(page.locator(".trait-panel h2")).toContainText("风暴加特林");
   await expect(cards).toHaveCount(3);
-  const chosen=await cards.nth(1).getAttribute("data-key");
-  await press(2);
+  await expect(page.locator(".trait-panel h2")).toContainText("风暴加特林");
+  await page.locator('[data-act="switchTrait"][data-arg="dragon"]').click();
   await expect(page.locator(".trait-panel h2")).toContainText("龙息炮");
-  const offered=await cards.allInnerTexts();
-  const old=await page.evaluate(()=>{
-    const g=window.__NS.game, point=g.save.resume()!;
-    g.startRun(point);
-    return [point.stage,g.run!.segs[1].superTrait, g.run!.segs[1].weaponLv, g.run!.segs[2].weaponLv];
-  });
-  expect(old).toEqual(["trait",chosen,1,1]);
-  expect(await cards.allInnerTexts()).toEqual(offered);
-  await press(3);
-  await expect(page.locator(".shop-panel")).toBeVisible();
-  const after=await page.evaluate(()=>{
-    const g=window.__NS.game;
-    g.flight.skip();
-    const save=g.save.resume()!;
-    g.startRun(save);
-    const r=g.run!;
-    const traits=r.segs.filter(s=>s.superTrait).map(s=>s.superTrait);
-    r.wave=9;
-    g.phase="cleanup";g.state="play";
-    g.endWave(true);
-    g.dispatchAct("waveReward","1");
-    return [traits, g.flight.active, g.save.resume()?.stage];
-  });
-  expect(after).toEqual([[chosen,expect.stringMatching(/^dragon_/)],false,"shop"]);
+  const offered = await cards.allInnerTexts();
+  await page.locator('[data-act="leaveTrait"]').click();
+  await page.evaluate(() => window.__NS.game.updatePickups(0));
   await expect(cards).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__NS.game.run!.traitPoints)).toBe(2);
+  await visit();
+  await page.locator('[data-act="switchTrait"][data-arg="dragon"]').click();
+  expect(await cards.allInnerTexts()).toEqual(offered);
+  const selected=await cards.nth(1).getAttribute("data-key");
+  await press(2);
+  await expect(page.locator(".trait-panel h2")).toContainText("风暴加特林");
+  const next = await cards.allInnerTexts();
+  const old = await page.evaluate(() => {
+    const g=window.__NS.game, saved=g.save.resume()!;
+    g.startRun(saved);
+    g.startWave();
+    return [saved.stage, g.run!.segs[2].superTrait, g.run!.traitPoints, g.run!.segs[2].weaponLv];
+  });
+  expect(old).toEqual(["wave",selected,1,1]);
+  await visit();
+  expect(await cards.allInnerTexts()).toEqual(next);
+  const finalKey = await cards.first().getAttribute("data-key");
+  await press(1);
+  await expect(cards).toHaveCount(0);
+  const after = await page.evaluate(key => {
+    const g=window.__NS.game;
+    g.dispatchAct("pickTrait", key!);
+    return [g.state, g.run!.traitPoints, g.traitPad, g.save.resume()?.run.traits];
+  }, finalKey);
+  expect(after).toEqual(["play",0,null,{dragon:selected,stormgun:finalKey}]);
+});
+
+test("旧特性弹窗断点补发点数，波内新合体和消耗随波初断点一起回退", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.run!.wave = 4;
+    g.phase = "cleanup";
+    g.endWave(true);
+    const legacy = g.save.resume()!;
+    delete legacy.run.traitPoints;
+    delete legacy.run.traitSeed;
+    legacy.stage = "trait";
+    g.save.checkpoint(legacy);
+    g.startRun(g.save.resume());
+    const migrated = [g.run!.traitPoints, !!document.querySelector(".shop-panel"), !!document.querySelector(".trait-panel")];
+    g.dispatchAct("nextWave","");
+    g.flight.skip();
+    const r = g.run!;
+    const before = r.segs[1].weaponId;
+    Object.assign(r.segs[1],{kind:"ultimate",weaponId:"stormgun"});
+    Object.assign(r.segs[0],g.traitPad);
+    g.updatePickups(0);
+    const key = document.querySelector<HTMLElement>(".trait-panel .lv-card")!.dataset.key!;
+    g.dispatchAct("pickTrait",key);
+    const after = [r.traitPoints, r.segs[1].superTrait === key];
+    const saved = g.save.resume()!;
+    return { migrated, after, rolledBack:[saved.stage, saved.run.traitPoints, saved.run.segs[1].weaponId === before, !saved.run.traits] };
+  });
+  expect(result).toEqual({ migrated:[1,true,false], after:[0,true], rolledBack:["wave",1,true,true] });
 });
 
 test("全体增益实际强化终极火力、射程和射速，护甲减伤",async ({page})=>{
@@ -114,11 +194,11 @@ test("全体增益实际强化终极火力、射程和射速，护甲减伤",asy
   expect(out).toEqual({gain:[10,6,7],loss:7,lv:1});
 });
 
-test("首领清场卡令第三把武器达标，当场合体先选特性，手机抬手不会代选", async ({page, isMobile}) => {
+test("首领清场卡达标后合体，进补给站不强制选择，下一波到特性站才能升级", async ({page, isMobile}) => {
   await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
-    g.giveWeapon("shotgun", 10);
-    g.giveWeapon("tesla", 10);
+    g.grantTestGun("shotgun", 10);
+    g.grantTestGun("tesla", 10);
     r.segs[1].weaponLv = 10;
     r.wave = 4;
     g.phase = "cleanup";
@@ -135,22 +215,27 @@ test("首领清场卡令第三把武器达标，当场合体先选特性，手�
   expect(await page.evaluate(() => window.__NS.game.armoryUsed())).toBe(3);
   await page.locator(".assembly [data-fuse=stormgun]").click();
   await page.locator(".assembly.assembling button").click();
-  await expect(page.locator(".trait-panel h2")).toContainText("风暴加特林");
+  await expect(page.locator(".shop-panel")).toBeVisible();
+  await expect(page.locator(".trait-panel")).toHaveCount(0);
   expect(await page.evaluate(() => {
     const g = window.__NS.game;
-    return [g.armoryUsed(),g.run!.segs.length-1,g.save.resume()?.stage,g.flight.active];
-  })).toEqual([1,2,"trait",false]);
-  const choice = page.locator(".trait-panel .lv-card").first();
-  if (isMobile) await choice.tap();
-  else await choice.click();
+    return [g.armoryUsed(),g.run!.segs.length-1,g.save.resume()?.stage,g.run!.traitPoints];
+  })).toEqual([1,1,"shop",1]);
   await page.locator('[data-act="nextWave"]').click();
   await expect(page.locator(".map-flight")).toBeVisible();
   if (isMobile) await page.locator(".map-flight button").tap();
   else await page.locator(".map-flight button").click();
   await expect(page.locator(".map-flight")).toHaveCount(0);
+  await page.evaluate(() => {
+    const g=window.__NS.game;
+    Object.assign(g.run!.segs[0],g.traitPad);
+    g.updatePickups(0);
+  });
+  await expect(page.locator(".trait-panel h2")).toContainText("风暴加特林");
+  await expect(page.locator(".trait-panel .lv-card")).toHaveCount(3);
 });
 
-test("诅咒深渊击杀后发特性，回到原战斗或直接开战，增援结束不强制退出",async ({page})=>{
+test("诅咒深渊只给经验，不发特性点，不弹特性卡，回程逻辑保持原样",async ({page})=>{
   const out = await page.evaluate(()=>{
     const g = window.__NS.game;
     function trip(source: "combat"|"wave", win: boolean) {
@@ -176,13 +261,12 @@ test("诅咒深渊击杀后发特性，回到原战斗或直接开战，增援�
       g.dispatchAct("lvSkip","");
       const point = g.save.resume()!;
       const offered = document.querySelector<HTMLDivElement>(".trait-panel .lv-card")?.dataset.key;
-      if (point.stage === "trait") g.startRun(point);
-      if (offered) g.dispatchAct("pickTrait",offered);
-      return [point.stage, !!offered, g.phase, g.state, g.run!.wave, g.run!.wavesCleared, g.run!.segs[1].superTrait === offered, g.save.resume()?.stage];
+
+      return [point.stage, !!offered, g.phase, g.state, g.run!.wave, g.run!.wavesCleared, g.run!.traitPoints, g.run!.segs[1].superTrait];
     }
     return [trip("combat",true), trip("wave",true), trip("combat",false)];
   });
-  expect(out).toEqual([["wave",true,"fight","play",2,0,true,"wave"], ["trait",true,"fight","play",2,0,true,"wave"],["cleanup","cursed",true,false,false]]);
+  expect(out).toEqual([["wave",false,"fight","play",2,0,0,undefined], ["wave",false,"fight","play",2,0,0,undefined],["cleanup","cursed",true,false,false]]);
 });
 
 test("第四张升级卡可以键选，长按数字不会代选下一张", async ({page})=>{

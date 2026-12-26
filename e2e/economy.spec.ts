@@ -7,13 +7,14 @@ declare global {
   }
 }
 
-test("首两波仅在清场后结算一次，首波零拾取可购修复无人机，黑市限购一把且撤销能还原名额", async ({ page }) => {
+test("首两波仅在清场后结算一次，有空节可购修复无人机，黑市可买不同卡位且不能重复购买已售卡", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     g.app.ticker.stop();
     g.startRun();
+    g.addNormal();g.addNormal();
     g.startWave();
     const run = g.run!;
     const bug = g.spawnEnemy("goldbug")!;
@@ -60,7 +61,7 @@ test("首两波仅在清场后结算一次，首波零拾取可购修复无人�
     return { beforeClear, coins, cleared, bought, cap, rollback, paid, sold, undone, second: [run.gold, run.goldEarned, run.wavesCleared] };
   });
   expect(result).toEqual({
-    beforeClear: 2, coins: 4, cleared: [26, 24, 24], bought: [0, true], cap: [201, false, true], rollback: [26,-1],
-    paid: 1, sold: 10, undone: 1, second: [27, 50, 2],
+    beforeClear: 2, coins: 4, cleared: [26, 24, 24], bought: [0, true], cap: [176, true, true], rollback: [201,1],
+    paid: 1, sold: 185, undone: 176, second: [202, 50, 2],
   });
 });

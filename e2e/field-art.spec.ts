@@ -63,6 +63,7 @@ test("武器箱上方提示随拾取消失，减弱动态时静止，重要交�
     }
     g.dropCrate(at.x, at.y);
     const xp = r.xp;
+    g.addNormal();
     const guns = g.armoryUsed();
     const crate = marks().find((m) => m.name === "crate");
     const crateSprite = () => g.actorLayer.children.some((s) =>

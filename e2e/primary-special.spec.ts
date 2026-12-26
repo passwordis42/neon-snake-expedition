@@ -26,10 +26,10 @@ test("七款地面武器的两档专属在实际射击中生效，且不会覆�
     const target = (x: number, y = 0) => ({
       ...base, id: uid++, x: head.x + x, y: head.y + y, hp: 10000, maxHp: 10000, armT: 0, r: 10,
     });
-    const fire = (weaponId: NonNullable<typeof gun.weaponId>, special: number, variant?: 4) => {
+    const fire = (weaponId: NonNullable<typeof gun.weaponId>, special: number, variant?: 4, chillRate = 0) => {
       g.bullets = [];
       Object.assign(gun, { kind: "weapon", x: head.x, y: head.y, weaponId, weaponLv: 1, twin: false, cd: 10,
-        mods: { special, variant, rate: 0, damage: 0, range: 0 } });
+        mods: { special, variant, chillRate, rate: 0, damage: 0, range: 0 } });
       g.fireWeapon(gun, 1, syn, { angle: 0, manual: true });
       return g.bullets[0];
     };
@@ -86,9 +86,20 @@ test("七款地面武器的两档专属在实际射击中生效，且不会覆�
       g.updateBullets(0);
       icicle.x = second.x;
       g.updateBullets(0);
-      const frost = [inner, outer, bySecond].map(e => [ratio(damage(e) / icicle.dmg), e.slowT]);
-      return { burst, extra, spread, velocity, pierce: pellet.pierce, laser, missile, locks: new Set(locked).size,
-        shocked, flames, frost, frozen: ice.freezeT };
+      const frost = [inner, outer, bySecond].map(e => [ratio(damage(e) / icicle.dmg), e.chill ?? 0]);
+      // 同一枚冰锥先触发霜环再贯穿第二个敌人，伤害可以重合，寒霜只应积累一次。
+      const front = target(75), behind = target(125);
+      g.enemies = [front, behind];
+      const layers = [1,2].map(() => {
+        const b = fire("frost", rank, 4, 100);
+        b.x = front.x;
+        g.updateBullets(0);
+        b.x = behind.x;
+        g.updateBullets(0);
+        return [behind.chill, behind.freezeT];
+      });
+      return { layers, burst, extra, spread, velocity, pierce: pellet.pierce, laser, missile, locks: new Set(locked).size,
+        shocked, flames, frost, frozen: [ice.chill, ice.freezeT] };
     });
   });
   for (const [rank, got] of results.entries()) {
@@ -100,7 +111,8 @@ test("七款地面武器的两档专属在实际射击中生效，且不会覆�
     expect(got.missile).toEqual(got.laser);
     expect(got.shocked).toBe(4 + rank);
     expect(got.flames).toEqual([100, 100 + rank * 30]);
-    expect(got.frozen).toBe(1.1);
-    expect(got.frost).toEqual([rank ? [rank === 1 ? 30 : 50, 1.6] : [0, 0], rank === 2 ? [50, 1.6] : [0, 0], [0, 0]]);
+    expect(got.frozen).toEqual([1,0]);
+    expect(got.layers).toEqual([[2,0],[0,1.4]]);
+    expect(got.frost).toEqual([rank ? [rank === 1 ? 30 : 50, 1] : [0, 0], rank === 2 ? [50, 1] : [0, 0], [0, 0]]);
   }
 });

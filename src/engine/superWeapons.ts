@@ -165,6 +165,8 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
     case "thousand": {
       // 八方刃阵扩展的是护身阵，折返攻击始终发出六片飞刃。
       const n = 6;
+      const chillOnce = trait === "blade_frost" ? new Set<number>() : undefined;
+      const returnChill = chillOnce ? new Set<number>() : undefined;
       const tone = trait === "blade_frost" ? 0x70ebff : trait === "blade_arc" ? 0x85adff : 0xd483ff;
       if (trait === "blade_vortex") {
         g.fxs.emit("wbRotor", "under", x, y, { w0: 30, w1: 165, vr: g.settings.reduceMotion ? 0 : 4, life: 0.4, color: tone });
@@ -172,7 +174,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
       for (let i = 0; i < n; i++) {
         g.spawnBullet(x, y, aim + (i / n) * TAU, {
           ...shot, spd: 460, r: 16 * reach, life: Math.max(2.6, range / 200 + 1), pierce: 99, boomer: true, out: range, trav: 0, returnSegId: s.id,
-          freeze: trait === "blade_frost" ? 0.7 : 0, arc: trait === "blade_arc" ? 2 : 0,
+          freeze: trait === "blade_frost" ? 0.7 : 0, chillOnce, returnChill, arc: trait === "blade_arc" ? 2 : 0,
         });
       }
       return true;

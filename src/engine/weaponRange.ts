@@ -84,7 +84,7 @@ export class WeaponRange {
     select("Weapon").value = this.weapon;
     select("Weapon").onchange = () => this.equip(g, true);
     select("Trait").onchange = () => this.equip(g, false);
-    for (const id of ["Reach", "Area", "Special", "Tail", "Wave", "MeleeSpeed"]) select(id).onchange = () => this.equip(g, false);
+    for (const id of ["Reach", "Area", "Special", "Flight", "Chill", "Tail", "Wave", "MeleeSpeed", "MeleeReach", "MeleeArc"]) select(id).onchange = () => this.equip(g, false);
     select("Target").onchange = () => {
       const boss = select("Target").value.startsWith("boss");
       select("Count").disabled = boss;
@@ -200,7 +200,12 @@ export class WeaponRange {
     select("Tail").parentElement!.hidden = !preview && !copy;
     select("Tail").setAttribute("aria-label", preview ? "选择尾武" : "御刃天枢复制尾武");
     select("Area").parentElement!.hidden = preview;
-    if (preview || copy) this.tails.equip(g.run!, tail, preview ? select("Wave").value : "0", preview ? Number(select("MeleeSpeed").value) : 0);
+    const flying = isAirborne(this.weapon) && !WEAPONS[this.weapon].evo;
+    select("Flight").parentElement!.hidden = preview || !flying;
+    select("Chill").parentElement!.hidden = preview || this.weapon !== "frost";
+    if (preview) this.tails.equip(g.run!, tail, select("Wave").value, Number(select("MeleeSpeed").value),
+      Number(select("MeleeReach").value), Number(select("MeleeArc").value));
+    else if (copy) this.tails.equip(g.run!, tail, "0", 0);
     else g.run!.tail = this.defaultTail;
     if (preview) {
       for (const id of ["Reach", "Special"]) select(id).parentElement!.hidden = true;
@@ -217,13 +222,15 @@ export class WeaponRange {
     const traits = rangeChoices(this.weapon), chooser = select("Trait");
     if (changed) {
       chooser.replaceChildren(...traits.map(t => new Option(t.name,t.id)));
-      for (const id of ["Reach", "Area", "Special"]) select(id).value = "0";
+      for (const id of ["Reach", "Area", "Special", "Flight", "Chill"]) select(id).value = "0";
     }
     const ranged = hasRange(this.weapon);
     select("Reach").parentElement!.hidden = !ranged;
     select("Special").parentElement!.hidden = !!w.evo;
     const range = ranged ? Number(select("Reach").value) : 0;
     const area = Number(select("Area").value);
+    const flightSpeed = flying ? Number(select("Flight").value) : 0;
+    const chillRate = this.weapon === "frost" ? Number(select("Chill").value) : 0;
     const special = w.evo ? 0 : Number(select("Special").value);
     // 超级武器按全体强化模拟，不写入单件改装。
     g.run!.perks.allRange = w.evo ? range : 0;
@@ -235,8 +242,8 @@ export class WeaponRange {
       kind, weaponId: this.weapon, weaponLv: 1, hp: SEG[kind].hp, maxHp: SEG[kind].hp,
       radius: SEG[kind].radius, armor: SEG[kind].armor, twin: false,
       superTrait: w.evo && i ? choice.id : undefined,
-      mods: !w.evo && (i || range || area || special)
-        ? { damage:0, rate:0, range, area, special, variant:i ? Number(choice.id) : undefined } : undefined,
+      mods: !w.evo && (i || range || area || special || flightSpeed || chillRate)
+        ? { damage:0, rate:0, range, area, special, flightSpeed, chillRate, variant:i ? Number(choice.id) : undefined } : undefined,
     });
     el("Icon").innerHTML = weaponIcon(this.weapon,34);
     const radius = isAirborne(this.weapon) ? "追击半径 " + Math.round(patrolRadius(g, s))
@@ -378,7 +385,7 @@ export class WeaponRange {
       const rig = g.run!.tail!;
       el("Live").textContent = `${TAILS[rig.id].name} · ${this.paused ? "暂停" : this.tails.attacking ? "自动连击" : "自动摆尾"}`;
       el("Hint").textContent = rig.id === "aegis" ? "点「发射敌弹」测试反射" : rig.id === "hook" ? "刷普通移动敌人测试钩锁" :
-        this.tails.attacking ? `${g.isTouchUi()?"右杆回中":"按住右键"} · ${tailStats(rig,12).period.toFixed(2)} 秒/击` : "点按尾刃前方刷怪";
+        this.tails.attacking ? `自动挥击 · ${tailStats(rig,12).period.toFixed(2)} 秒/击` : "点按尾刃前方刷怪";
       return;
     }
     el("Live").textContent = boss ? `首领生命 ${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`

@@ -21,14 +21,15 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("主武器满位时可继续双挂同名武器，买新品提示去编组，卖出后能换装", async ({ page, isMobile }) => {
+test("主武器满位时可继续强化同款同品质武器，买新品提示去编组，卖出后能换装", async ({ page, isMobile }) => {
   const next = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
     for (const id of g.unlockedWeapons()) {
       if (g.armoryFull()) break;
-      if (!r.segs.some(s => s.weaponId === id)) g.giveWeapon(id, 1);
+      if (!r.segs.some(s => s.weaponId === id)) g.grantTestGun(id, 1);
     }
+    g.addNormal();
     const extra = g.unlockedWeapons().find(id => !r.segs.some(s => s.weaponId === id))!;
     window.__NS.skipToShop();
     r.shopOffers = [{kind:"weapon",id:"blaster"},{kind:"weapon",id:extra},{kind:"support",id:"medic"}];
@@ -38,11 +39,11 @@ test("主武器满位时可继续双挂同名武器，买新品提示去编组�
   const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
   const buy = `.shop-offer[data-arg="${next}"] .buy-btn`;
   await expect(page.locator(".shop-head .alert")).toBeVisible();
-  await expect(page.locator('.shop-offer[data-arg="blaster"] .buy-btn')).toContainText("双挂");
+  await expect(page.locator('.shop-offer[data-arg="blaster"] .buy-btn')).toContainText("强化");
   const gold = await page.evaluate(() => window.__NS.game.run!.gold);
   await press(buy);
   await expect(page.getByRole("dialog")).toContainText("主武器位已满");
-  await expect(page.getByRole("dialog")).toContainText("合体腾出位置");
+  await expect(page.getByRole("dialog")).toContainText("合体");
   await page.keyboard.press("KeyR");
   expect(await page.evaluate(() => window.__NS.game.run!.gold)).toBe(gold);
   await press('.station-alert [data-act="openBench"]');
@@ -108,60 +109,74 @@ test("初始补给三张，分页保留整手卡与金币，离线状态可在�
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("同型号可双挂或改装，撤销不洗牌，双发共用一节且不能重复双挂", async ({ page }) => {
-  await page.evaluate(() => {
-    const g = window.__NS.game;
-    g.run!.arsenal = ["blaster", "tesla", "shotgun"];
-    g.phase = "rest";
-    g.showShop();
-    g.run!.shopOffers=[{kind:"weapon",id:"blaster"},{kind:"support",id:"medic"},{kind:"mod",id:"speed"}];
+test("同型号两种品质同台，所见词条直接成交，续局、撤销、三合一和回场装配不串位",async({page})=>{
+  const layout=await page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!;
+    g.addNormal();
+    window.__NS.skipToShop();
+    r.shopOffers=[
+      {kind:"weapon",id:"blaster",grade:0,stat:"damage"},
+      {kind:"weapon",id:"blaster",grade:3,stat:"area"},
+      {kind:"weapon",id:"blaster",grade:0,stat:"rate"},
+    ];
     g.renderShop();
+    return r.gold;
   });
-  const buy = page.locator('.shop-offer[data-arg="blaster"] .buy-btn');
-  const open = async () => {
-    await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
-    await buy.click();
-    await expect(page.locator(".shop-mod")).toBeVisible();
-  };
-  const width = await buy.evaluate(el => el.closest("article")!.clientWidth);
-  await page.evaluate(() => {
-    const g = window.__NS.game;
-    g.run!.arsenal = ["blaster"];
-    g.run!.shopOffers=[{kind:"weapon",id:"blaster"}];
-    g.renderShop();
+  const cards=page.locator(".shop-offer");
+  await expect(cards.nth(0)).toContainText("普通");
+  await expect(cards.nth(0)).toContainText("伤害 +14%");
+  await expect(cards.nth(1)).toContainText("传奇");
+  await expect(cards.nth(1)).toContainText("弹径 +60%");
+  await cards.nth(1).locator(".inspect-btn").click();
+  await expect(page.locator("#inspectLayer")).toContainText("传奇");
+  await page.locator("[data-act=inspectClose]").click();
+  await cards.nth(1).locator(".buy-btn").click();
+  await expect(page.locator(".shop-mod")).toHaveCount(0);
+  const read=()=>page.evaluate(()=>window.__NS.game.run!.segs.filter(s=>s.weaponId).map(s=>[s.grade,s.copies,s.weaponLv,s.mods?.damage,s.mods?.rate,s.mods?.area]));
+  expect(await read()).toEqual([[0,1,1,undefined,undefined,undefined],[3,1,1,0,0,60]]);
+  await page.evaluate(()=>window.__NS.game.undoShop());
+  expect(await page.evaluate(()=>window.__NS.game.run!.gold)).toBe(layout);
+  await cards.nth(0).locator(".buy-btn").click();
+  await expect(cards.nth(0).locator(".buy-btn")).toBeDisabled();
+  await expect(cards.nth(2)).toContainText("合成升阶");
+  await cards.nth(1).locator(".buy-btn").click();
+  await cards.nth(2).locator(".buy-btn").click();
+  expect(await read()).toEqual([[1,1,3,14,10,0],[3,1,1,0,0,60]]);
+  const summary=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    const saved=g.save.resume()!.run;
+    const fx=(g.hullFx as unknown as {fits:Map<number,{age:number;action:string}>}).fits;
+    const fit=fx.get(g.run!.segs[1].id)!;
+    const age=fit.age;
+    g.startWave();
+    g.updatePlay(.035);
+    g.renderWorld();
+    return [fit.action,age,fit.age,saved.segs.map(s=>s.grade??-1),saved.shopOffers.map(c=>!!c.sold)];
   });
-  await expect(page.locator(".shop-offer")).toHaveCount(1);
-  expect(await buy.evaluate(el => el.closest("article")!.clientWidth)).toBe(width);
-  await open();
-  const cards = page.locator(".shop-mod .lv-card");
-  const draft = await cards.allInnerTexts();
-  await page.locator("[data-act=shopCancel]").click();
-  await open();
-  expect(await cards.allInnerTexts()).toEqual(draft);
-  await cards.first().click();
-  await expect(page.locator(".supply-card.taken")).toBeVisible();
-  expect(await page.evaluate(() => window.__NS.game.run!.segs.find(s => s.weaponId)!.weaponLv)).toBe(2);
-  await page.locator('[data-act="undoShop"]').click();
-  await open();
-  expect(await cards.allInnerTexts()).toEqual(draft);
-  await page.locator('[data-act="shopMod"][data-arg="twin"]').click();
-  const result = await page.evaluate(() => {
-    const g = window.__NS.game;
-    const r = g.run!;
-    const s = r.segs.find(s => s.weaponId)!;
-    const target = g.spawnEnemy("grunt")!;
-    Object.assign(target, { x: s.x + 60, y: s.y });
-    g.enemies = [target];
-    g.bullets = [];
-    g.fireWeapon(s, r.segs.indexOf(s), { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 });
-    const bullets = g.bullets.length;
-    const starts = new Set(g.bullets.map(b => b.y)).size;
-    const used = g.armoryUsed();
-    r.wave++;
-    g.renderShop();
-    return [used, s.weaponLv, bullets, starts, s.twin];
+  expect(summary.slice(0,2)).toEqual(["merge",0]);
+  expect(summary[2]).toBeGreaterThan(0);
+  expect(summary[3]).toEqual([-1,1,3]);
+  // 后两张同类卡按品质和词条区分，各自记录已购买状态。
+  expect(summary[4]).toEqual([true,true,true]);
+});
+
+test("一节开局先开箱只强化，吃够四个零件再开箱才装第二把",async({page})=>{
+  const data=await page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!;
+    g.lootRng=()=>0;
+    const grab=(kind:"gem"|"crate",v:number)=>g.collect({x:0,y:0,kind,v});
+    const snap=()=>[r.segs.length-1,g.armoryUsed(),r.segs[1].weaponLv,r.score];
+    const start=snap();
+    grab("gem",3);grab("crate",1);
+    const early=snap();
+    grab("gem",1);
+    const grown=snap();
+    grab("crate",1);
+    const equipped=snap();
+    const second=r.segs[2];
+    g.breakSeg(second);
+    g.renderWorld();
+    return {start,early,grown,equipped,offline:second.paralyzed,blocked:!g.canMountBody()};
   });
-  expect(result).toEqual([1, 1, 2, 2, true]);
-  await open();
-  await expect(page.locator('[data-act="shopMod"][data-arg="twin"]')).toHaveCount(0);
+  expect(data).toEqual({start:[1,1,1,0],early:[1,1,2,3],grown:[2,1,2,0],equipped:[2,2,2,0],offline:true,blocked:true});
 });

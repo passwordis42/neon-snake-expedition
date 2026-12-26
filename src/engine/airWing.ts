@@ -12,14 +12,14 @@ export const ESCORT_ROUND = "#4ffff0";
 export const ESCORT_OFFSET = 27;
 
 const FLIGHT = {
-  swift: { speed: 640, radius: 31, turn: 3 },
-  sawwing: { speed: 535, radius: 20, turn: -4.2 },
-  maul: { speed: 480, radius: 22, turn: 1.7 },
-  valkyrie: { speed: 720, radius: 45, turn: -2.6 },
-  kestrel: { speed: 535, radius: 85, turn: 1.85 },
-  harrier: { speed: 465, radius: 54, turn: -1.32 },
-  kite:    { speed: 495, radius: 113, turn: -1.62 },
-  carrier: { speed: 390, radius: 148, turn: 0.76 },
+  swift: { speed: 425, radius: 62, turn: 3 },
+  sawwing: { speed: 345, radius: 13, turn: -4.2 },
+  maul: { speed: 305, radius: 90, turn: 1.7 },
+  valkyrie: { speed: 495, radius: 74, turn: -2.6 },
+  kestrel: { speed: 360, radius: 85, turn: 1.85 },
+  harrier: { speed: 320, radius: 54, turn: -1.32 },
+  kite:    { speed: 340, radius: 113, turn: -1.62 },
+  carrier: { speed: 305, radius: 148, turn: 0.76 },
 };
 
 interface Flight {
@@ -30,6 +30,8 @@ interface Flight {
   vy: number;
   angle: number;
   target: Enemy | null;
+  // 接触后锁住本次冲撞方向，穿过目标再转身。破城锤机撞停后反推。
+  pass?: { aim:number; left:number };
 }
 
 // 飞行与瞄准由战斗时钟驱动。位置和目标引用都不能写进蛇节存档。
@@ -90,8 +92,8 @@ function tickUnit(g:Game,s:Seg,id:AircraftId,dt:number,slot:number,taken?:Set<En
   // 以母节为搜索中心，出击后留一段回差，避免蛇移动时在边缘频繁掉头。
   const scan = patrolRadius(g, s);
   const old = f.target;
-  if (!old || old.dead || !g.enemies.includes(old) || dist(old.x, old.y, s.x, s.y) > scan + 120) {
-    f.target = g.nearest(s.x, s.y, scan);
+  if (!old || old.dead || (old.armT || 0) > 0 || !g.enemies.includes(old) || dist(old.x, old.y, s.x, s.y) > scan + 120) {
+    f.target = g.nearest(s.x, s.y, scan, false, undefined, true);
     if (taken && f.target && taken.has(f.target)) {
       let best = scan;
       for (const e of g.enemies) {
@@ -104,22 +106,37 @@ function tickUnit(g:Game,s:Seg,id:AircraftId,dt:number,slot:number,taken?:Set<En
   }
   const target = f.target, profile = FLIGHT[id];
   let x = homeX, y = homeY;
+  const thrust = 1 + (s.mods?.flightSpeed || 0) / 100;
+  const speed = profile.speed * thrust;
+  const ram = isStriker(id) && id !== "sawwing";
   if (target) {
-    const radius = profile.radius + target.r * 0.55;
-    f.angle += profile.turn * dt * (s.id % 2 ? 1 : -1);
+    // 突击机在武器冷却时拉开距离，接近下一次攻击时瞄准目标中心。轮锯以翼缘贴敌盘旋。
+    const runIn = ram && (s.cd || 0) <= profile.radius / speed + .1;
+    const radius = runIn ? 0 : profile.radius + target.r * (id === "sawwing" ? .8 : .55);
+    f.angle += profile.turn * dt * (s.id % 2 ? 1 : -1) * Math.sqrt(thrust);
     x = target.x + Math.cos(f.angle) * radius;
     y = target.y + Math.sin(f.angle) * radius;
   }
-  // 限制转向加速度和巡航速度。返航更快，赶上正在加速的蛇身。
   const dx = x - f.x, dy = y - f.y;
-  const scale = Math.min(9, (target ? profile.speed : 880) / Math.max(1, Math.hypot(dx, dy)));
-  const blend = 1 - Math.exp(-14 * dt);
-  f.vx += (dx * scale - f.vx) * blend;
-  f.vy += (dy * scale - f.vy) * blend;
+  const pass = f.pass;
+  if (pass) {
+    const velocity = id === "maul" ? (pass.left > .15 ? speed : -speed * .7) : speed * 1.15;
+    f.vx = Math.cos(pass.aim) * velocity;
+    f.vy = Math.sin(pass.aim) * velocity;
+    pass.left -= dt;
+    if (pass.left <= 0) delete f.pass;
+  } else {
+    // 无目标时快速返航，赶上正在加速的蛇身。飞行速度不改弹速、射程或开火冷却。
+    const scale = Math.min(9 * thrust, (target ? speed : 880) / Math.max(1, Math.hypot(dx, dy)));
+    const blend = 1 - Math.exp(-14 * dt);
+    f.vx += (dx * scale - f.vx) * blend;
+    f.vy += (dy * scale - f.vy) * blend;
+  }
   const field = g.range?.flightBounds();
   f.x = clamp(f.x + f.vx * dt, field?.left ?? 18, field?.right ?? ARENA.width - 18);
   f.y = clamp(f.y + f.vy * dt, field?.top ?? 18, field?.bottom ?? ARENA.height - 18);
-  if (target) s.aim = Math.atan2(target.y - f.y, target.x - f.x);
+  if (pass) s.aim = pass.aim;
+  else if (target) s.aim = Math.atan2(target.y - f.y, target.x - f.x);
   else s.aim = Math.hypot(dx, dy) > 12 ? Math.atan2(dy, dx) : s.ang;
 }
 
@@ -146,6 +163,16 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
   const speed = Math.hypot(f.vx, f.vy);
   if (speed < 60) return;
   const a = air.aim, along = r * 0.94;
+  if (f.pass) {
+    const span = MOUNTS[f.id].size * .34;
+    const tone = feelOf(f.id).color;
+    for (const side of [-1,1]) {
+      const x = air.x - Math.sin(a)*side*span;
+      const y = air.y + Math.cos(a)*side*span;
+      g.fxs.draw("streak","under",x,y,a,Math.min(89, speed*.17),12,tone,.84,1);
+      g.fxs.draw("streak","over",x,y,a,Math.min(48,speed*.1),3,0xffffff,.91,1);
+    }
+  }
   for (const side of [-1, 1]) {
     g.fxs.draw("streak", "under", air.x - Math.cos(a)*along - Math.sin(a)*side*6,
       air.y - Math.sin(a)*along + Math.cos(a)*side*6, Math.atan2(f.vy, f.vx),
@@ -163,11 +190,12 @@ export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: nu
 
 function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, reach: number, syn: SynergyMods): boolean {
   const { x, y } = airPose(g, s);
-  const f = flights.get(s);
+  const prev = flights.get(s);
+  const f = prev?.id === id ? prev : undefined;
   // 保留四分之一弹程供移动目标和贯穿弹使用，避免刚离架就从远处结算。
   const engage = range * 0.75;
-  const t = f?.id === id ? f.target : g.nearest(x, y, engage, id === "kestrel");
-  if (!t || t.dead || !g.enemies.includes(t)) return false;
+  const t = f ? f.target : g.nearest(x, y, engage, id === "kestrel", undefined, true);
+  if (!t || t.dead || (t.armT || 0) > 0 || !g.enemies.includes(t) || f?.pass) return false;
   const distance = dist(x, y, t.x, t.y);
   if (distance > engage) return false;
   if (id === "kestrel" && wallBetween(g.terrain, x, y, t.x, t.y)) return false;
@@ -175,11 +203,10 @@ function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, r
   const twin = s.twin && !WEAPONS[id].evo;
   if (isStriker(id)) {
     const hit = fireStriker(g,s,id,x,y,t,dmg*(twin?2:1),reach);
-    if (hit && f && (id === "swift" || id === "valkyrie")) {
-      // 刀机穿过目标后在另一面重新拉开，保持实际位置连续。
-      f.vx = Math.cos(aim)*780;
-      f.vy = Math.sin(aim)*780;
-      f.angle = aim;
+    if (hit && f && id !== "sawwing") {
+      const speed = FLIGHT[id].speed * (1 + (s.mods?.flightSpeed || 0) / 100);
+      f.pass = { aim, left: id === "maul" ? .22 : (distance + 52) / (speed * 1.15) };
+      f.angle = id === "maul" ? aim + Math.PI : aim;
     }
     return hit;
   }
@@ -261,7 +288,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
         rot: TAU / 12, vr: g.settings.reduceMotion ? 0 : -1, w0: size * 0.7, w1: size*1.2, life: 0.42, color: 0x36acff,
       });
     }
-    g.hurtEnemy(t, dmg, { src: id, slow: power * 0.8, freeze: trait === "carrier_cage" ? 1.2 : 0, fromX: x, fromY: y, syn });
+    g.hurtEnemy(t, dmg, { src: id, slow: power * 0.8, freeze: trait === "carrier_cage" ? 1.2 : 0, chill: 2, fromX: x, fromY: y, syn });
     g.chain(t, trait === "carrier_chain" ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id, undefined, reach);
   }
 }

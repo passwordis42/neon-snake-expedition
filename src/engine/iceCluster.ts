@@ -12,11 +12,12 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
   const { x, y, aim, superTrait: trait } = s;
   const calm = g.settings.reduceMotion;
   const sides = trait === "zero_prism" ? 2 : 1;
+  const chillOnce = new Set<number>();
   const mark = trait === "zero_deep" ? dmg * 0.6 : undefined;
   for (let side = -sides; side <= sides; side++) {
     const a = aim + side * 0.24;
     const dx = Math.cos(a), dy = Math.sin(a);
-    g.beam(x, y, a, range, 20 * reach, dmg, 1.5, { src: "zero", iceBurst: mark });
+    g.beam(x, y, a, range, 20 * reach, dmg, 1.5, { src: "zero", iceBurst: mark, chillOnce });
     if (trait === "zero_prism") {
       // 五枚有切面的冰棱排成扇面，外侧两路保留蓝紫色的折射轨迹。
       const outer = Math.abs(side) === 2;
@@ -37,7 +38,7 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
   if (trait === "zero_cross") {
     const a = aim + Math.PI / 2;
     g.beam(target.x - Math.cos(a) * range / 2, target.y - Math.sin(a) * range / 2,
-      a, range, 16 * reach, dmg * 0.6, 1.5, { src: "zero" });
+      a, range, 16 * reach, dmg * 0.6, 1.5, { src: "zero", chillOnce });
     g.fxs.emit("star", "over", target.x, target.y, { w0: 146, w1: 70, h0: 218, h1: 102, rot: aim, life: 0.45, color: 0xe7ffff });
     for (let i = 0; i < 4; i++) {
       const axis = aim + i * Math.PI / 2, dx = Math.cos(axis), dy = Math.sin(axis);
@@ -51,7 +52,7 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
       const a = aim + TAU * i / 8;
       // 从目标外沿向外发射，避免八枚碎片同时命中爆心。
       g.spawnBullet(target.x + Math.cos(a) * (target.r + 8), target.y + Math.sin(a) * (target.r + 8), a, {
-        src: "zero", superTrait: trait, spd: 510, dmg: dmg * 0.3, r: 6 * reach, color: "#84eeff", alpha: 1, life: 0.46 * g.globalRange(), freeze: 0.6,
+        src: "zero", superTrait: trait, spd: 510, dmg: dmg * 0.3, r: 6 * reach, color: "#84eeff", alpha: 1, life: 0.46 * g.globalRange(), freeze: 0.6, chill: 1, chillOnce,
       });
     }
   } else if (trait === "zero_guard") {

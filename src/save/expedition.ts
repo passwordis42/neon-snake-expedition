@@ -1,3 +1,4 @@
+import { restoreTraitBank } from "../gameplay/traitStation";
 import { isSupplyCard } from "../gameplay/supply";
 import type { Run } from "../engine/Game";
 import { SEG, normalMaxHp } from "../config/segments";
@@ -62,8 +63,12 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
         && (s.kind !== "support" || (s.support && SUPPORT_IDS.includes(s.support)))
         && (s.kind !== "weapon" && s.kind !== "ultimate" || s.weaponId)
         && (!s.weaponId || Object.hasOwn(WEAPONS, s.weaponId))
+        && (s.grade === undefined || [0,1,2,3].includes(s.grade))
+        && (s.copies === undefined || [1,2].includes(s.copies))
         && (s.mods === undefined || ([s.mods.damage, s.mods.rate, s.mods.range].every(x => Number.isFinite(x) && x >= 0)
           && (s.mods.area === undefined || (Number.isFinite(s.mods.area) && s.mods.area >= 0))
+          && (s.mods.flightSpeed === undefined || (Number.isFinite(s.mods.flightSpeed) && s.mods.flightSpeed >= 0))
+          && (s.mods.chillRate === undefined || (Number.isFinite(s.mods.chillRate) && s.mods.chillRate >= 0))
           && (s.mods.special === undefined || [0, 1, 2].includes(s.mods.special))
           && (s.mods.variant === undefined || s.mods.variant === 3 || s.mods.variant === 4))))
       && (r.chipBag === undefined || (r.chipBag && typeof r.chipBag === "object" && !Array.isArray(r.chipBag)
@@ -113,6 +118,7 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
     }
     if (Object.keys(traits).length) r.traits = traits;
     else delete r.traits;
+    restoreTraitBank(r);
     r.pendingBranches = [];
     // 旧版分类货架及锁定位置不能当作新版抽卡。保留余额、限购与本波刷新记录。
     if (data.version < 4 || !Array.isArray(r.shopOffers)) {
@@ -123,7 +129,7 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       const seen = new Set<string>();
       r.shopOffers = r.shopOffers.filter(c => {
         if (!isSupplyCard(c) || c.kind==="weapon" && !unlocked.includes(c.id)) return false;
-        const key = c.kind + "/" + c.id;
+        const key = c.kind + "/" + c.id + (c.kind === "weapon" ? "/" + (c.grade ?? 0) + "/" + (c.stat ?? "damage") : "");
         if (seen.has(key)) return false;
         seen.add(key);
         return true;

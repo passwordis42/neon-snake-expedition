@@ -29,28 +29,7 @@ export class Input {
   touchAiming = false;
   // 点按可能在两帧之间完成。只保留到下一次战斗更新，不能跨暂停或盘踞蓄积。
   touchFireTap = false;
-  melee = false;
-  meleeTap = false;
-  private aimCenterT: number | null = null;
   private mouseButtons = 0;
-
-  /** 右杆停在原点才出刀。拖出内圈立即交还瞄准，松手不改变最后射向。 */
-  aimCenter(radius: number): void {
-    if (radius < .28) this.aimCenterT ??= 0;
-    if (radius >= .42) {
-      this.aimCenterT = null;
-      this.melee = !!(this.mouseButtons & 2);
-    }
-  }
-
-  tickMelee(dt: number): void {
-    if (this.aimCenterT === null || this.aimCenterT >= .25) return;
-    this.aimCenterT += dt;
-    if (this.aimCenterT + 1e-6 >= .25) {
-      this.aimCenterT = .25;
-      this.melee = this.meleeTap = true;
-    }
-  }
   resetSticks?: () => void;
   private keyDash = false;
   get dashing(): boolean { return this.keyDash || this.stickMode === "boost"; }
@@ -152,9 +131,7 @@ export class Input {
     const buttons = (mask:number) => {
       if ((mask & 1) && !(this.mouseButtons & 1)) this.coil("pointer");
       if (!(mask & 1) && this.coilBy === "pointer") this.coiling = false;
-      if ((mask & 2) && !(this.mouseButtons & 2)) this.meleeTap = true;
       this.mouseButtons = mask;
-      this.melee = !!(mask & 2) || this.aimCenterT === .25;
     };
     target.addEventListener("pointermove", (e) => {
       aim(e);
@@ -172,7 +149,6 @@ export class Input {
       if (e.pointerType !== "mouse" || e.pointerId !== mouseId) return;
       mouseId = null;
       buttons(0);
-      if (e.type !== "pointerup") this.meleeTap = false;
     };
     target.addEventListener("lostpointercapture", release);
     window.addEventListener("pointerup", release);
@@ -192,9 +168,7 @@ export class Input {
 
   clearAll(): void {
     this.keys.clear();
-    this.melee = this.meleeTap = false;
     this.mouseButtons = 0;
-    this.aimCenterT = null;
     this.dashing = false;
     this.coiling = false;
     this.coilPressed = false;

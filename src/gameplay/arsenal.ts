@@ -70,7 +70,7 @@ interface Armament {
   trial?: boolean;
 }
 
-/** 商店只出售已解锁的基础型号，已装备的可双挂或改装。上架、重绘、刷新和成交共用同一份校验。 */
+/** 商店只出售已解锁的基础型号，同型号按品质分别装配或升阶。上架、重绘、刷新和成交共用同一份校验。 */
 export function weaponPool(unlocked: readonly WeaponId[], segs: readonly Armament[]): WeaponId[] {
   return BASE_WEAPON_IDS.filter(id => unlocked.includes(id) && !segs.some(s => s.weaponId === id && s.trial));
 }

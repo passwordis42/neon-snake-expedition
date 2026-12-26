@@ -40,7 +40,7 @@ function tailTone(id: TailId): string {
 }
 
 /** 点选只预览招式，另点「研发」才扣除蛇魂。 */
-export function hangarTails(d: SaveData, touch: boolean, focus?: string): string {
+export function hangarTails(d: SaveData, focus?: string): string {
   const researched = researchedTails(d);
   const best = d.stats.bestWave;
   const selected = RESEARCH_ORDER.find(id => id === focus)
@@ -56,7 +56,7 @@ export function hangarTails(d: SaveData, touch: boolean, focus?: string): string
       ${tailIcon(id)}<span>${w.name}<small>${label}</small></span></button>`;
   }).join("");
   const w = TAILS[selected];
-  const control = touch ? "右杆回中按住 0.25 秒缓行连击，推出恢复瞄准" : "点按鼠标右键挥击一次，按住缓行连击";
+  const control = "尾武自动挥击，掠过敌群时用尾端横扫";
   const cost = RESEARCH_COST[selected], learned = researched.includes(selected);
   const gated = best < w.wave;
   const action = learned ? selected === "blade" ? "初始尾武 · 每局自带" : "已研发 · 下局可抽取"
@@ -71,7 +71,7 @@ export function hangarTails(d: SaveData, touch: boolean, focus?: string): string
         <div><h3>${w.name}</h3><small>伤害 ${w.damage}　间隔 ${w.period} 秒　长度 ${w.reach}</small></div>
       </div>
       <p><b>${w.skill}</b>${w.skillDesc}<small>${control}</small></p>
-      <p><b>甩尾技</b>${w.effect}<small>蛇身满 8 节后，学会甩尾剑气并走 S 形触发</small></p>
+      <p><b>甩尾技</b>${w.effect}<small>6 节可学自动剑气，8 节后走 S 形可追加</small></p>
       <button data-act="researchTail" data-arg="${selected}" class="${learned ? "known" : ""}"
         ${learned || gated || d.souls < cost ? "disabled" : ""}>${action}</button>
     </section>

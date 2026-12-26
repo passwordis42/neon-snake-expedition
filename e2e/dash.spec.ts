@@ -144,6 +144,7 @@ test("28 节长蛇蓄满第一格松开，整条蛇越过起点，冲到末尾�
     const g = window.__NS.game;
     const R = g.run!;
     // 模拟旧版长蛇存档，长度超出当前上限。
+    g.addNormal();
     while (R.segs.length < 29) R.segs.push({ ...R.segs[2], id: R.uid++ });
     R.segs[10].kind = "ultimate";
     const head = R.segs[0], tail = R.segs.at(-1)!;

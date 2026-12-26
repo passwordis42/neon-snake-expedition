@@ -51,11 +51,11 @@ function secondaryTargets(g: Game, from: { x: number; y: number }, excluded: num
   return targets;
 }
 
-export function refractLaser(g: Game, first: Enemy, rank: number, area: number, dmg: number, freeze: number): void {
+export function refractLaser(g: Game, first: Enemy, rank: number, area: number, dmg: number, freeze: number, chillOnce?: Set<number>): void {
   for (const e of secondaryTargets(g, first, first.parentId ?? first.id, 180 * area, rank)) {
     const angle = Math.atan2(e.y - first.y, e.x - first.x);
     g.fxs.beam(first.x, first.y, angle, dist(first.x, first.y, e.x, e.y), 5 * area, freeze ? 0x60efff : 0xff9bdb, 0.24);
-    g.hurtEnemy(e, dmg * 0.45, { src: "laser", ang: angle, freeze });
+    g.hurtEnemy(e, dmg * 0.45, { src: "laser", ang: angle, freeze, chillOnce });
   }
 }
 
@@ -90,6 +90,6 @@ export function frostRing(g: Game, b: Bullet, first: Enemy): void {
   g.fxs.ring(first.x, first.y, 0x88edff, 8, r, 0.32, 1, true);
   for (const e of g.enemies) {
     if (e.dead || e.id === excluded || dist(e.x, e.y, first.x, first.y) > r) continue;
-    g.hurtEnemy(e, dmg, { src: "frost", slow: 1.6, fromX: first.x, fromY: first.y });
+    g.hurtEnemy(e, dmg, { src: "frost", chill: b.chill, chillOnce: b.chillOnce, freeze: b.freeze, fromX: first.x, fromY: first.y });
   }
 }

@@ -39,6 +39,7 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
     Object.assign(g.save.data.stats, { bestWave: 4, kills: 1300 });
     g.save.data.achievements.flawless_wave.unlocked = true;
     r.shopOffers = [{kind:"weapon",id:"frost"}, {kind:"weapon",id:"laser"}];
+    g.addNormal();g.addNormal();
     g.giveWeapon("blade", 1);
     g.dispatchAct("buyW", "laser");
     const legacyBox = { x: 0, y: 0, kind: "crate" as const, weaponId: "frost", v: 1 };
@@ -126,4 +127,32 @@ test("旧存档曾合成的武器仍受图鉴规则约束，陨石伤害不能�
   });
   expect(report).not.toContain("龙息炮");
   expect(report).toContain("技能与机关");
+});
+
+test("仅三款主炮时，三至五卡货架不缺货、不重牌，满装始终可强化", async({page})=>{
+  const bad=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.startRun();
+    const r=g.run!;
+    g.save.data.stats.bestWave=0;
+    let seed=921;
+    g.shopRng=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2**32);
+    for (const n of [3,4,5]) {
+      r.supplySize=n;
+      for(let i=0;i<250;i++) {
+        g.ensureShopOffers(true);
+        const goods=r.shopOffers;
+        const seen=new Set<string>();
+        if(goods.length!==n || !goods.some(c=>c.kind==="weapon" && c.id==="blaster" && c.grade===0)) return goods;
+        for(const c of goods) {
+          if(c.kind!=="weapon" || !r.arsenal?.includes(c.id)) return goods;
+          const key=c.id+"/"+c.grade;
+          if(seen.has(key)) return goods;
+          seen.add(key);
+        }
+      }
+    }
+    return null;
+  });
+  expect(bad).toBeNull();
 });
