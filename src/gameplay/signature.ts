@@ -20,7 +20,7 @@ const ground: Partial<Record<WeaponId, Spec>> = {
 };
 export function signature(id:WeaponId, level:number): {name:string; desc:string} {
   const rank = level >= 2 ? 2 : 1;
-  if (id==="harrier") return { name:"扩编机群", desc:`机群增至 ${rank+1} 架，僚机平行轰炸，各造成 60% 伤害` };
+  if (id==="harrier") return { name:"扩编机群", desc:`机群增至 ${rank+1} 架，僚机独立追敌投弹，各造成 60% 伤害` };
   if (isAirborne(id)) return { name:"扩编机群", desc:`机群增至 ${rank+1} 架，僚机独立追敌，各造成 60% 伤害` };
   const s = ground[id];
   return s ? {name:s[0], desc:s[rank]} : {name:"",desc:""};

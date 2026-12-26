@@ -66,18 +66,20 @@ export function castDisc(g:Game, from:Point, s:Seg, a:number, out:number, radius
 export interface Beat {
   duration:number;
   power:number;
+  echoPower:number;
   length?:number;
   turn?:number;
   spread?:number;
 }
-export const COMBOS:Record<TailId,readonly Beat[]> = {
-  blade:[{duration:.19,power:1.15},{duration:.19,power:1.15},{duration:.32,power:2.4}],
-  saber:[{duration:.22,power:1.2},{duration:.39,power:2.7,length:48}],
-  axe:[{duration:.31,power:1.25,turn:-.34},{duration:.42,power:2.25,turn:.34}],
-  saw:[...Array.from({length:5},(_,i)=>({duration:.105,power:.85,turn:i%2?.12:-.12})),{duration:.27,power:2.3,spread:1.35}],
-  hammer:[{duration:.58,power:2.55},{duration:.38,power:.95}],
-  lance:[{duration:.20,power:.9,length:68},{duration:.20,power:1,length:90},{duration:.34,power:2.3,length:120}],
-  hook:[{duration:.36,power:.95,length:98},{duration:.36,power:2.5,spread:1.5}],
-  disc:[{duration:.27,power:1.05,turn:-.11,length:128},{duration:.35,power:1.25,turn:.11,length:128}],
-  aegis:[{duration:.30,power:1.1},{duration:.4,power:2.45}],
+// 主动只出手一次。保留旧连段的总威力，蛇头回响仍取旧终结击的一半。
+export const COMBOS:Record<TailId,readonly [Beat]> = {
+  blade:[{duration:.34,power:4.70,echoPower:1.20}],
+  saber:[{duration:.34,power:3.90,echoPower:1.35,length:48}],
+  axe:[{duration:.34,power:3.50,echoPower:1.125}],
+  saw:[{duration:.34,power:6.55,echoPower:1.15,spread:1.35}],
+  hammer:[{duration:.34,power:3.50,echoPower:.475}],
+  lance:[{duration:.34,power:4.20,echoPower:1.15,length:120}],
+  hook:[{duration:.34,power:3.45,echoPower:1.25,length:98,spread:1.5}],
+  disc:[{duration:.34,power:2.30,echoPower:.625,length:128}],
+  aegis:[{duration:.34,power:3.55,echoPower:1.225}],
 };

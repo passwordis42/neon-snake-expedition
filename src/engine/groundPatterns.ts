@@ -66,13 +66,3 @@ export function drawVial(g:Game,b:Shot,lob:Lob) {
   line(-10,10,12,0x0c1b27); line(-9,9,8,0x849cac); line(-6,6,9,0x6ca920);
   line(-6,6,5,0xccff68); line(-4,3,2,0xffffff);
 }
-
-/** 每次喷出的火流有确定的速度和长度，随离开喷口的距离向外扩张。 */
-export function drawJet(g:Game,b:Shot,a:number) {
-  const t=clamp(1-b.life/b.jet!.duration,0,1), heat=1-t;
-  const length=16+Math.min(46,t*b.jet!.range), size=b.r*2.5;
-  g.fxs.draw("streak","under",b.x,b.y,a,length*1.3,size*1.45,0xff4817,.43,.83);
-  g.fxs.draw("streak","over",b.x,b.y,a,length,size,0xff8519,.87,.88);
-  g.fxs.draw("streak","over",b.x,b.y,a,length*.8,size*.54,heat>.62?0xfff5da:0xffcd4e,.91,.9);
-  g.fxs.draw("glow","over",b.x,b.y,a,size,size,0xff671a,.48);
-}

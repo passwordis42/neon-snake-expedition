@@ -1,4 +1,4 @@
-import { BOMBER } from "../config/bomber";
+import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { superTraits } from "./superTraits";
 /** R10：每日种子、机关状态机、详情速查与高光反馈 */
 
@@ -11,6 +11,7 @@ import { branchesFor } from "../config/branches";
 import { CHIPS, CHIP_GROUPS, type ChipId } from "../config/chips";
 import { RARITY } from "../config/perks";
 import { chipEffect, type Grade } from "./chipKit";
+import { weaponIcon } from "../ui/icons";
 import { chipIcon } from "../ui/chipIcons";
 import { SCHOOL_NAME } from "../config/r4";
 import {
@@ -29,7 +30,7 @@ import {
   type GizmoKind,
 } from "../config/r10";
 import { SNAKES, type SnakeId } from "../config/snakes";
-import { EVOS, ingredients, WEAPONS, weaponDps, weaponSchool, type WeaponId } from "../config/weapons";
+import { EVOS, ingredients, WEAPONS, weaponDps, weaponDamage, weaponCooldown, weaponSchool, type WeaponId } from "../config/weapons";
 import { mulberry32 } from "./r8";
 
 export interface DailySave {
@@ -414,9 +415,12 @@ export function inspectWeaponCard(input: WeaponDetail) {
   ].filter(Boolean).join(" · ");
   return {
     name: w.name,
+    damage: +(weaponDamage(id,lv)*tuning.dmg).toFixed(1),
+    interval: weaponCooldown(id,lv)*tuning.cd,
+    rotation: +(1/tuning.cd).toFixed(2),
     dps: (weaponDps(id, lv) * tuning.dmg / tuning.cd).toFixed(1),
     range: hasRange(id) ? String(Math.round(w.range * tuning.rangeMul)) : "0",
-    area: areaSize(id, tuning.aoeMul),
+    area: areaSize(id, tuning.aoeMul * (id==="harrier" ? bombRadiusScale(mods?.variant) : 1)),
     school: SCHOOL_NAME[weaponSchool(id)],
     variant: variantName(id),
     active: active || "尚未强化",
@@ -429,35 +433,48 @@ export function inspectChipCard(id: ChipId): { name: string; group: string; desc
   return { name: c.name, group, desc: c.desc };
 }
 
-export function inspectWeaponHtml(input: WeaponDetail): string {
+export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; stats:string; note:string }): string {
   const card = inspectWeaponCard(input);
   const ev = EVOS.find((e) => e.to === input.id);
   const rank = input.mods?.special || 0;
   const spec = signature(input.id, rank || 1);
-  const details = ev
-    ? `<div>合体配方 · ${ingredients(ev).map((id) => WEAPONS[id].name).join(" + ")}</div>`
-    : input.mods?.variant
-      ? `<div>变种效果 · ${variantDesc(input.id, input.mods.variant)}</div>`
-      : `<div class="forge-variant">可抽变种 · ${card.variant}</div><div>史诗 · ${variantDesc(input.id)}</div><div>传奇 · ${variantDesc(input.id, 4)}</div>`;
+  const bomber=input.id==="harrier", def=WEAPONS[input.id];
+  const rate=bomber?card.interval.toFixed(2)+" 秒":card.interval?(1/card.interval).toFixed(2)+"/秒":"×"+card.rotation;
+  const metric=(name:string,value:string|number)=>`<span>${name}<strong>${value}</strong></span>`;
+  const line=(name:string,value:string)=>`<div class="inspect-line"><strong>${name}</strong>${value}</div>`;
+  const detail = ev ? line("合体配方", ingredients(ev).map(id=>WEAPONS[id].name).join(" + "))
+    : input.mods?.variant ? line("变种效果",variantDesc(input.id,input.mods.variant))
+    : `<div class="inspect-variants">${line("史诗",variantDesc(input.id))}${line("传奇",variantDesc(input.id,4))}</div>`;
   return `<div class="inspect-card" data-inspect="weapon">
-    <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查 · " + gradeLabel(input)}</div>
-    <b>${card.name}${ev ? "" : " · Lv" + (input.lv ?? 1)}</b>
-    <div>${WEAPONS[input.id].desc}</div>
-    <div>${input.id==="harrier" ? `每架 ${BOMBER.load+(input.mods?.bombLoad??0)} 枚 · 航程 ${Number(card.range)*2}` : `预估 DPS ${card.dps} · ${hasRange(input.id) ? "射程 " + card.range : input.id === "mine" ? "尾部布雷" : "原地释放"}`} · ${areaLabel(input.id)} ${card.area}</div>
-    <div>羁绊 ${card.school}</div>
-    ${ev ? "" : `<div>${rank ? "专属效果" : "可选专属 · " + spec.name} · ${spec.desc}</div>`}
-    <div>${card.active}</div>${details}
+    <div class="inspect-title">${weaponIcon(input.id,50)}
+      <div><div class="inspect-kicker">${supply?.label??(ev?"超级武器":gradeLabel(input))} · ${card.school}</div>
+      <b>${card.name}${ev || supply ? "" : " · Lv"+(input.lv??1)}</b></div>
+    </div>
+    ${def.desc}
+    <div class="inspect-metrics">
+      ${metric("伤害",card.damage)}${metric(bomber?"装填":card.interval?"射速":"转速",rate)}
+      ${bomber?metric("出击半径",card.range):hasRange(input.id)?metric("射程",card.range):metric("部署",input.id==="mine"?"尾部":"原地")}
+      ${metric(areaLabel(input.id),card.area)}
+      ${bomber?metric("每架载弹",BOMBER.load+(input.mods?.bombLoad??0)):metric("预估 DPS",card.dps)}
+      ${metric("等级","Lv."+(input.lv??1))}
+    </div>
+    ${supply?.stats??""}
+    ${supply?.note?`<div class="inspect-affix">${supply.note}</div>`:""}
+    ${ev?"":line(rank?"专属效果":spec.name,spec.desc)}
+    ${card.active==="尚未强化"?"":line("已生效",card.active)}
+    ${detail}
   </div>`;
 }
 
-export function inspectChipHtml(id: ChipId, grade: Grade = 0): string {
+export function inspectChipHtml(id: ChipId, grade: Grade = 0, extras = ""): string {
   const card = inspectChipCard(id);
   return `<div class="inspect-card" data-inspect="chip">
-    ${chipIcon(id, 48)}
-    <div class="inspect-kicker">芯片详情速查</div>
-    <b>${card.name}</b>
-    <div style="color:${RARITY[grade].color}">${RARITY[grade].name} · ${card.group}</div>
-    <div>${chipEffect(id, grade)}</div>
+    <div class="inspect-title">${chipIcon(id, 48)}
+      <div><b>${card.name}</b>
+        <div class="inspect-kicker" style="color:${RARITY[grade].color}">${RARITY[grade].name} · ${card.group}</div>
+      </div>
+    </div>
+    <div class="inspect-line">${chipEffect(id, grade)}</div>${extras}
   </div>`;
 }
 

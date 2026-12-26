@@ -17,9 +17,11 @@ export function drawEdge(g: Game, id: TailId, x: number, y: number, a: number, l
   // 刀枪随实际攻击长度伸展。重锤、盾、飞轮按命中半径缩放，余长由伸缩杆补齐。
   const { contact, halfSpan } = tailModel(id);
   const pole = id === "disc" || id === "hammer" || id === "aegis";
-  const height = 100 * radius / halfSpan;
+  // 缩小尾武本体，保持刃尖接触点，余长由纤细伸缩杆衔接。
+  const scale = mount ? 1 : .72;
+  const height = 100 * radius / halfSpan * scale;
   const slender = id === "saber" || id === "lance";
-  const width = pole ? height : Math.min(len * 100 / contact, height * (slender ? 2.55 : 1.55));
+  const width = pole ? height : Math.min(len * 100 / contact * scale, height * (slender ? 2.55 : 1.55));
   const center = len + width * (0.5 - contact / 100);
   const dx = Math.cos(a), dy = Math.sin(a);
   const u = x + dx * center, v = y + dy * center;
@@ -41,7 +43,7 @@ export function drawEdge(g: Game, id: TailId, x: number, y: number, a: number, l
   }
   const rot = id === "disc" ? a + t * (mount ? 6 : Math.PI * 2) : a;
   g.sprites.put("melee:" + mount, key, u, v, rot, width, 1, true, height);
-  g.fxs.draw("glow", "under", u, v, a, width * 1.65, radius * 4.2, color, .35 + .15 * pulse);
+  g.fxs.draw("glow", "under", u, v, a, width * 1.65, radius * 4.2 * scale, color, .35 + .15 * pulse);
 
   // 动效不改变实际刃尖和碰撞位置。非放大版飞机保留外轮廓。
   if (len < 40) return;

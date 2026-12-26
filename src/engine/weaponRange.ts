@@ -1,4 +1,4 @@
-import { BOMBER } from "../config/bomber";
+import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { sortieLabel } from "./bomber";
 import type { Game } from "./Game";
 import { SEG } from "../config/segments";
@@ -233,14 +233,14 @@ export class WeaponRange {
       el("Picks").innerHTML = TAIL_IDS.map((id, n) =>
         `<button data-index="${n}" aria-label="${TAILS[id].name}" aria-pressed="${tail === id}">${tailIcon(id)}<span>${["双月", "长刀", "战斧", "链锯", "重锤","星枪","磁钩","飞轮","棱盾"][n]}</span></button>`
       ).join("");
-      el("Desc").textContent = `${stats.skill} · ${stats.skillDesc}${stats.wave ? "。收招" + stats.effect : ""}`;
+      el("Desc").textContent = `${stats.skill} · ${stats.skillDesc}${stats.wave ? "。出招时" + stats.effect : ""}`;
       this.replay(g);
       return;
     }
     const w = WEAPONS[this.weapon], s = g.run!.segs[1];
     const traits = rangeChoices(this.weapon), chooser = select("Trait");
     if (changed) {
-      const reach = this.weapon === "harrier" ? "航程" : "射程";
+      const reach = this.weapon === "harrier" ? "出击半径" : "射程";
       select("Reach").setAttribute("aria-label",reach+"加成");
       for (const option of Array.from(select("Reach").options)) option.text = reach+"+"+option.value+"%";
       chooser.replaceChildren(...traits.map(t => new Option(t.name,t.id)));
@@ -272,7 +272,7 @@ export class WeaponRange {
     const radius = this.weapon === "harrier" ? "每架 "+(BOMBER.load+bombLoad)+" 枚"
       : isAirborne(this.weapon) ? "追击半径 " + Math.round(patrolRadius(g, s))
       : ranged ? "射程 " + Math.round(w.range * (1 + range / 100)) : this.weapon === "mine" ? "尾部布雷" : "原地释放";
-    el("Spec").textContent = `${radius} · ${areaLabel(this.weapon)} ${areaSize(this.weapon, 1 + area / 100)}`;
+    el("Spec").textContent = `${radius} · ${areaLabel(this.weapon)} ${areaSize(this.weapon, (1 + area / 100) * (this.weapon === "harrier" ? bombRadiusScale(s.mods?.variant) : 1))}`;
     el("Picks").innerHTML = traits.map((t,n) =>
       `<button data-index="${n}" aria-label="${t.name}" title="${t.name}" aria-pressed="${n === i}">${w.evo && n ? `<span class="rg-digit">${n}</span><span class="rg-name">${t.name}</span>` : ["原版","史诗","传奇"][n]}</button>`
     ).join("");
@@ -410,10 +410,10 @@ export class WeaponRange {
       const { active, left, ready } = tailSkillState(g);
       const button = el("TailCast") as HTMLButtonElement;
       button.disabled = !ready || this.paused;
-      button.textContent = this.paused ? "暂停" : active ? "连击中" : !ready && left > 0 ? "冷却 " + (Math.ceil(left*10)/10).toFixed(1) + "s" : "释放尾技";
+      button.textContent = this.paused ? "暂停" : active ? "出招中" : !ready && left > 0 ? "冷却 " + (Math.ceil(left*10)/10).toFixed(1) + "s" : "释放尾技";
       el("Live").textContent = `${TAILS[rig.id].name} · ${TAILS[rig.id].skill}`;
       el("Hint").textContent = rig.id === "aegis" ? "发射敌弹后点尾技反射" : rig.id === "hook" ? "刷普通移动敌人测试钩锁" :
-        g.isTouchUi() ? "点尾技发动连招" : "右键或 E 释放尾技";
+        g.isTouchUi() ? "点尾技出招一次" : "右键或 E 释放尾技";
       return;
     }
     el("Live").textContent = boss ? `首领生命 ${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`
@@ -433,7 +433,7 @@ export class WeaponRange {
       : ["storm_chain","storm_bounce","blade_arc","cluster_swarm","star_satellite","carrier_chain"].includes(s.superTrait ?? "") && enemies.length < 2 ? "多刷几个目标看连锁攻击"
       : this.weapon === "mine" ? "地雷在尾节附近触发"
       : s.superTrait === "carrier_guard" || s.superTrait === "zero_guard" ? "点「发射敌弹」测试拦截"
-      : this.weapon === "harrier" ? "航线横纵交替，返航后装填"
+      : this.weapon === "harrier" ? "靠近敌群后在目标上空投弹，返航后装填"
       : far ? "超出射程，试试近处放怪" : airborne ? "飞行武器自动追敌，失去目标后返航" : "点按战场指定刷怪位置";
   }
 

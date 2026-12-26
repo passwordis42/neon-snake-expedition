@@ -1,3 +1,4 @@
+import { COMBOS } from "../engine/tailSkills";
 import { META } from "../config/meta";
 import type { ChipId } from "../config/chips";
 import { openSockets, SOCKET_COUNT } from "../gameplay/chipKit";
@@ -56,7 +57,8 @@ export function hangarTails(d: SaveData, focus?: string): string {
       ${tailIcon(id)}<span>${w.name}<small>${label}</small></span></button>`;
   }).join("");
   const w = TAILS[selected];
-  const control = "接触可伤敌。点尾技或按右键 / E 释放连招";
+  const move = COMBOS[selected][0];
+  const control = `点尾技或按右键 / E 出招一次，造成接触伤害的 ${+(move.power*100).toFixed(1)}%`;
   const cost = RESEARCH_COST[selected], learned = researched.includes(selected);
   const gated = best < w.wave;
   const action = learned ? selected === "blade" ? "初始尾武 · 每局自带" : "已研发 · 下局可抽取"
@@ -71,7 +73,7 @@ export function hangarTails(d: SaveData, focus?: string): string {
         <div><h3>${w.name}</h3><small>伤害 ${w.damage}　间隔 ${w.period} 秒　长度 ${w.reach}</small></div>
       </div>
       <p><b>${w.skill} · ${w.cooldown} 秒</b>${w.skillDesc}<small>${control}</small></p>
-      <p><b>剑气</b>${w.effect}<small>6 节可改装剑气。8 节时蛇头追加 50% 收招伤害。装有剑气时，S 形蓄能可使下次收招、剑气和回响增伤 50%</small></p>
+      <p><b>剑气</b>${w.effect}<small>6 节可改装剑气。8 节时蛇头向前追加 ${+(move.echoPower*100).toFixed(1)}% 接触伤害。装有剑气时，S 形蓄能可使下次尾技、剑气和回响增伤 50%</small></p>
       <button data-act="researchTail" data-arg="${selected}" class="${learned ? "known" : ""}"
         ${learned || gated || d.souls < cost ? "disabled" : ""}>${action}</button>
     </section>

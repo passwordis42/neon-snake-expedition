@@ -56,7 +56,7 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
         ${([["Flight","飞速",GAIN.flightSpeed],["Chill","凝霜",GAIN.chillRate]] as const).map(([id,name,values]) =>
           `<label hidden><select id="range${id}" aria-label="${name}加成">${[0,...values].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
         ).join("")}
-        <label hidden><select id="rangeLoad" aria-label="载弹量加成">${[0,...GAIN.bombLoad,BOMBER.extra].map(n=>`<option value="${n}">载弹+${n}</option>`).join("")}</select></label>
+        <label hidden><select id="rangeLoad" aria-label="载弹量加成">${[0,BOMBER.extra].map(n=>`<option value="${n}">载弹 ${BOMBER.load+n} 枚</option>`).join("")}</select></label>
         <label hidden><select id="rangeTail" aria-label="选择尾武">${TAIL_IDS.map(id => `<option value="${id}">${TAILS[id].name}</option>`).join("")}</select></label>
         <label hidden><select id="rangeWave" aria-label="尾技收招剑气">
           <option value="0">无剑气</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>

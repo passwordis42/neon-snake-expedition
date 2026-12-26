@@ -1,6 +1,7 @@
 /** 状态贴图仅在创建特效图集时绘制。中心留出敌人原画，冰棱与火舌都沿外缘分布。 */
 export const FLAMES = ["flame0", "flame1", "flame2", "flame3", "flame4", "flame5", "flame6", "flame7"] as const;
-export const STATUS_TEX = ["iceShell", "iceCrack", ...FLAMES] as const;
+export const JET_FRAMES = ["jet0","jet1","jet2"] as const;
+export const STATUS_TEX = ["iceShell", "iceCrack", ...FLAMES, ...JET_FRAMES] as const;
 export type StatusTex = typeof STATUS_TEX[number];
 
 type Context = CanvasRenderingContext2D;
@@ -79,6 +80,34 @@ function flame(g: Context, phase: number): void {
   }
 }
 
+/** 连续火流的纵向涡卷切面，根部和焰尖均可与相邻切面柔和叠合。 */
+function jetCloud(g:Context, phase:number) {
+  const k=phase-1;
+  for(const [scale, hot] of [[1,"#ff2d05bd"],[.82,"#ff6307ea"],[.56,"#ffb619"],[.32,"#fff293"]] as const){
+    g.save();
+    g.scale(.68+.32*scale,scale);
+    const paint=g.createLinearGradient(-60,0,60,0);
+    paint.addColorStop(0,"#ff3d0000");
+    paint.addColorStop(.32,hot);
+    paint.addColorStop(.66,hot);
+    paint.addColorStop(1,"#ff470000");
+    g.fillStyle=paint;
+    g.beginPath();
+    g.moveTo(-60,0);
+    g.bezierCurveTo(-56,-27,-30,-20,-33,-46+k*9);
+    g.quadraticCurveTo(-22,-26,-12,-32);
+    g.bezierCurveTo(9,-57,20,-24+k*8,52,-36);
+    g.quadraticCurveTo(33,-13,11,-20+k*10);
+    g.quadraticCurveTo(33,-18,61,0);
+    g.bezierCurveTo(42,0,38,22,22,18);
+    g.quadraticCurveTo(19,33,45,30+k*5);
+    g.bezierCurveTo(11,57,4,29,-8,37+k*9);
+    g.bezierCurveTo(-26,51,-51,31,-60,0);
+    g.fill();
+    g.restore();
+  }
+}
+
 export function paintStatus(g: Context, name: StatusTex): void {
   if (name === "iceShell") ice(g);
   else if (name === "iceCrack") {
@@ -89,5 +118,6 @@ export function paintStatus(g: Context, name: StatusTex): void {
     g.strokeStyle = "#efffff";
     g.lineWidth = 2.6;
     g.stroke(cracks);
-  } else flame(g, FLAMES.indexOf(name) * Math.PI * 2 / FLAMES.length);
+  } else if(name==="jet0" || name==="jet1" || name==="jet2") jetCloud(g,JET_FRAMES.indexOf(name));
+  else flame(g, FLAMES.indexOf(name) * Math.PI * 2 / FLAMES.length);
 }

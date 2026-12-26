@@ -17,6 +17,8 @@ test.beforeEach(async ({page}) => {
     g.enemies=[];
     g.bullets=[];
     g.terrain.walls=[];
+    g.terrain.barrels=[];
+    g.hazards=[];
     g.lootRng=()=>.99;
     const h=g.run!.segs[0], tail=g.run!.segs.at(-1)!;
     Object.assign(tail,{x:h.x-240,y:h.y,ang:0});
@@ -58,7 +60,7 @@ test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘�
   });
 });
 
-test("主动连段可以命中侧面、勾回、穿刺、折返和反射敌弹",async({page})=>{
+test("单次尾技可以命中侧面、勾回、穿刺、折返和反射敌弹",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!,s=r.segs.at(-1)!;
     const spawn=(x:number,y=0)=>Object.assign(g.spawnEnemy("grunt")!,{
@@ -256,7 +258,7 @@ test("待机刀尖静止，主动出招后收刀归位，减弱动态时保持�
     for(const reduced of [false,true]) {
       g.settings.reduceMotion=reduced;
       if (!g.useTailSkill()) throw Error("unavailable");
-      step(.03);step(.09);step(3);
+      step(.055);step(.16);step(3);
     }
     g.sprites.put=put;
     return result;
@@ -285,7 +287,7 @@ test("长蛇的收招延迟回响只向前释放一次，S 形蓄能强化主动
     const cast=()=>{
       if(!g.useTailSkill()) throw Error("not ready");
       const start=front.hp;
-      for(let i=0;i<37;i++)step(0);
+      for(let i=0;i<18;i++)step(0);
       const early=start-front.hp;
       for(let i=0;i<15;i++)step(0);
       const late=start-front.hp;
@@ -311,4 +313,34 @@ test("长蛇的收招延迟回响只向前释放一次，S 形蓄能强化主动
   expect(data.charged[2]).toBe(data.charged[1]);
   expect(data.plasma[1]).toBeGreaterThan(data.uncharged[1]);
   expect(data.faster[1]).toBeCloseTo(data.plasma[1]);
+});
+
+test("一按只挥一次，六节强化飞轮、重锤和棱镜盾也只产生一次主动判定",async({page})=>{
+  const result=await page.evaluate(ids=>{
+    const g=window.__NS.game,r=g.run!,h=r.segs[0];
+    while(r.segs.length<7 && g.addNormal()) {}
+    const s=r.segs.at(-1)!;
+    Object.assign(s,{x:h.x-240,y:h.y,ang:0});
+    const enemy=Object.assign(g.spawnEnemy("grunt")!,{
+      x:s.x-40,y:s.y,r:8,hp:1e5,maxHp:1e5,armT:0,elite:false,
+    });
+    const hits:number[]=[];
+    g.hurtEnemy=(_,dmg)=>hits.push(dmg);
+    const cast=(id:TailId,wave:number)=>{
+      Object.assign(r.tail!,{id,wave});
+      enemy.x=s.x-40;
+      g.bullets=[];hits.length=0;
+      if(!g.useTailSkill())throw Error(id);
+      const step=(dt:number)=>{r.runT+=dt;g.updatePassives(dt)};
+      step(.12);
+      const early=hits.length+g.bullets.length;
+      step(.02);
+      const hit=hits.length+g.bullets.length;
+      step(.2);
+      const last=hits.length+g.bullets.length;
+      return {id,wave,early,hit,last};
+    };
+    return [...ids.map(id=>cast(id,0)),cast("hammer",1),cast("aegis",1),cast("disc",1)];
+  },TAIL_IDS);
+  for(const row of result) expect(row,row.id+" / "+row.wave).toMatchObject({early:0,hit:1,last:1});
 });

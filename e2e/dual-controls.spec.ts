@@ -204,7 +204,7 @@ test("移动时第二触点可放尾技，瞄准滑过尾技键不误触", async
   expect(await advance(page, 1)).toMatchObject({move:true, coiling:false});
   await expect(page.locator("#aimStick.live")).toHaveCount(0);
   await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]});
-  await expect(button).toHaveAccessibleName(/尾技.*连击中/);
+  await expect(button).toHaveAccessibleName(/尾技.*出招中/);
 });
 
 test("左杆轻点、停住和回中只控制移动，靠近外圈仍能巡航，推到边缘才加速", async ({ page, isMobile }) => {

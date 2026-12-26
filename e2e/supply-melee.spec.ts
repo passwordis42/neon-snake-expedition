@@ -110,10 +110,18 @@ test("只允许换装已抽到的尾武，攻速随换装保留，可撤销换�
   expect(await read()).toEqual([200,"blade",0,false,false]);
   await press('[data-act="modTail"]');
   expect(await read()).toEqual([186,"blade",1,true,false]);
-  await expect(page.locator(".tail-summary")).toContainText("3.53 次/秒");
+  const checkSpeed = async (speed:string) => {
+    const summary=page.locator(".tail-summary");
+    await expect(summary).not.toContainText("次/秒");
+    if (isMobile) await summary.tap();
+    else await summary.hover();
+    await expect(page.locator("#inspectLayer .inspect-card")).toContainText(speed);
+    if (isMobile) await press(".inspect-close");
+  };
+  await checkSpeed("3.53 次/秒");
   await press('[data-act="fitTail"]');
   expect(await read()).toEqual([168,"lance",1,true,true]);
-  await expect(page.locator(".tail-summary")).toContainText("2.61 次/秒");
+  await checkSpeed("2.61 次/秒");
   await expect(page.locator(".supply-card .buy-btn:disabled")).toHaveCount(2);
   await press('[data-act="undoShop"]');
   expect(await read()).toEqual([186,"blade",1,true,false]);
@@ -148,7 +156,7 @@ test("右键或 E 仅按下时出招，长按与冷却期输入不会连发，�
   await expect(button).toBeEnabled();
   await page.mouse.down({button:"right"});
   await expect(button).toBeDisabled();
-  await expect(button).toHaveAccessibleName(/折返飞轮.*连击中/);
+  await expect(button).toHaveAccessibleName(/折返飞轮.*出招中/);
   await page.keyboard.press("KeyE");
   await page.mouse.move(width*.65,height*.8);
   const active=await tick(21);
@@ -162,7 +170,7 @@ test("右键或 E 仅按下时出招，长按与冷却期输入不会连发，�
   await expect(button).toBeEnabled();
   await page.mouse.up({button:"right"});
   await page.keyboard.press("KeyE");
-  await expect(button).toHaveAccessibleName(/折返飞轮.*连击中/);
+  await expect(button).toHaveAccessibleName(/折返飞轮.*出招中/);
 });
 
 test("右杆瞄准不触发尾技，独立触屏按钮单次投轮", async ({page,isMobile,browserName}) => {

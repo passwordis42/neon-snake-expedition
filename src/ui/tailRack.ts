@@ -8,7 +8,7 @@ function speed(t:number) { return +(1/t).toFixed(2)+" 次/秒"; }
 
 export function tailSummary(t:TailRig, count:number) {
   const s=tailStats(t,count);
-  return `<div class="tail-summary">${tailIcon(t.id)}<b>${s.name}</b> · ${speed(s.period)}<span>${s.skill} · 冷却 ${+s.cooldown.toFixed(1)} 秒 · ${s.wave?(s.canReverse?"S 形蓄能":"收招剑气"):count<6?"6 节可学剑气":"可抽甩尾剑气"}</span></div>`;
+  return `<button class="tail-summary" data-inspect-offer="tail" data-act="inspectOffer" data-arg="tail" aria-label="当前尾武 ${s.name} 详情">${tailIcon(t.id)}<b>${s.name}</b></button>`;
 }
 
 export function tailOffer(card:Extract<SupplyCard,{kind:"tail"|"mod"}>, t:TailRig, count:number) {

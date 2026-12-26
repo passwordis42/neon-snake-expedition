@@ -169,6 +169,30 @@ test("旧射程词条只拆分一次，新存档独立保留射程、范围与�
   expect(result.global).toEqual([14, 10]);
 });
 
+test("旧鹞式多级弹舱折算为满载，读档保留其他强化并拒绝损坏的载弹量", async ({page}) => {
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game,key="neonSnakeExpedition_v1";
+    g.save.data.stats.bosses=2;
+    g.startRun();
+    g.startWave();
+    const old=JSON.parse(localStorage.getItem(key)!);
+    old.version=4;
+    const s=old.run.segs[1];
+    s.weaponId="harrier";
+    s.mods={damage:12,rate:10,range:14,area:32,variant:4,special:1};
+    return [0,1,2,8,9,-1,1.5].map(load=>{
+      s.mods.bombLoad=load;
+      localStorage.setItem(key,JSON.stringify(old));
+      const point=g.save.resume();
+      if (!point) return null;
+      g.save.checkpoint(point);
+      return g.save.resume()?.run.segs[1].mods;
+    });
+  });
+  const mods={damage:12,rate:10,range:14,area:32,variant:4,special:1};
+  expect(result).toEqual([...[0,1,1,1].map(bombLoad=>({...mods,bombLoad})),null,null,null]);
+});
+
 test("旧选区存档自动进入商店，旧裂隙回程不重复进入，未出发的裂隙读档不重抽", async ({page}) => {
   const result = await page.evaluate(() => {
     const g=window.__NS.game;

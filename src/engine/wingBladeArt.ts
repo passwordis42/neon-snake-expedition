@@ -1,5 +1,5 @@
 // 飞刃与舰载武器共用灰度机甲切面，放进战斗图集后按攻击类型着色。
-export const WING_BLADE_TEX = ["wbSaber", "wbRotor", "wbPod", "wbVolt", "wbLock"] as const;
+export const WING_BLADE_TEX = ["wbSaber", "wbRotor", "wbPod", "wbVolt", "wbLock", "wbSwiftEdge", "wbSawEdge", "wbMaulEdge", "wbRoyalEdge", "wbDeck", "wbCompass"] as const;
 export type WingBladeTex = typeof WING_BLADE_TEX[number];
 export function isWingBladeTex(tex: string): tex is WingBladeTex {
   return (WING_BLADE_TEX as readonly string[]).includes(tex);
@@ -20,6 +20,51 @@ export function paintWingBladeArt(g: CanvasRenderingContext2D, tex: WingBladeTex
     }
   };
   switch (tex) {
+    case "wbSwiftEdge":
+    case "wbMaulEdge":
+    case "wbRoyalEdge":
+      // 实体刃翼，始终画在机身上，不随加色刀光淡出。暗背、彩色血槽和白钢刃口分层。
+      for (let i=0; i<2; i++) {
+        if (tex==="wbSwiftEdge") {
+          plate("M-14 21 Q13 55 58 7 Q28 21 7 14 L1 12 L-6 21Z","#18848a","#040b1c",4);
+          plate("M-9 21 Q13 45 55 9 Q24 26 2 16Z","#21ffd7");
+          plate("M-12 22 Q16 58 58 7 Q17 43 -12 22Z","#ecffff");
+          plate("M4 18 Q21 25 42 15 Q22 28 4 22Z","#f9ffff");
+        } else if (tex==="wbMaulEdge") {
+          plate("M31 5 L44 4 Q54 18 53 44 L32 36 L30 30 L37 27 L37 13Z","#563896","#080921",4);
+          plate("M36 6 L44 6 L49 38 L36 35 L42 30 L41 12Z","#cc79ff");
+          plate("M43 5 Q54 18 53 44 L45 38 L46 26 L44 13Z","#fffaff");
+          plate("M40 10 L43 11 L44 31 L40 34Z","#feedff");
+        } else {
+          plate("M-12 20 L9 40 L56 39 L18 28 L5 19Z M3 15 L20 22 L58 13 L27 9 L17 8Z","#985014","#0c1022",4);
+          plate("M-7 21 L12 36 L52 38 L15 29Z M7 14 L21 20 L55 13 L23 11Z","#ffd249");
+          plate("M6 27 L21 36 L56 39 L23 30Z M16 15 L27 20 L58 13Z","#fffad2");
+          plate("M20 35 L56 39 L25 32Z M23 16 L30 19 L58 13Z","#ffffff");
+        }
+        g.scale(1,-1);
+      }
+      break;
+    case "wbSawEdge":
+      // 保留原机上橙色轴承，钢齿独立转动。
+      for (let i=0; i<10; i++) {
+        plate("M-18 -38 L-4 -46 L17 -57 L11 -42 L18 -39 L8 -34Z","#748ca0","#090d20",4);
+        plate("M-15 -39 L16 -56 L9 -46Z","#fff");
+        plate("M-11 -38 L10 -43 L16 -40 L3 -35Z","#ffc967");
+        g.rotate(Math.PI/5);
+      }
+      break;
+    case "wbDeck":
+      // 甲板锚座与外环朝向飞机，内侧箭头保留机型识别色。
+      for (let i=0;i<4;i++) {
+        plate("M-28 -43 L-15 -53 L15 -53 L28 -43 L22 -30 L-22 -30Z","#697c98","#0b1022",6);
+        plate("M-20 -45 L-12 -50 L12 -50 L20 -45Z","#e1faff");
+        g.rotate(Math.PI/2);
+      }
+      plate("M-31 -24 L19 -24 L36 0 L19 24 L-31 24Z","#070c20","#1f3248",4);
+      break;
+    case "wbCompass":
+      plate("M-22 -36 L55 0 L-22 36 L-7 0Z");
+      break;
     case "wbSaber":
       // 刃尖朝前，缺口与第二条刃线在运动中保留方向感。
       plate("M-44 -57 Q66 -28 39 20 L28 11 Q24 37 -41 55 Q-2 32 -5 22 L7 22 Q24 -3 -9 -29 L-20 -26Z",

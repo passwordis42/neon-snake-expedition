@@ -123,11 +123,17 @@ test("同型号两种品质同台，升级和加装独立选择，满装可合�
     return r.gold;
   });
   const cards=page.locator(".shop-offer");
-  await expect(cards.nth(0).locator(".upgrade-gun")).toContainText("伤害 +14%");
-  await expect(cards.nth(1).locator(".upgrade-gun")).toContainText("弹径 +60%");
+  await expect(cards.nth(0).locator(".upgrade-gun")).toContainText("火力强化");
+  await expect(cards.nth(1).locator(".upgrade-gun")).toContainText("攻击范围");
+  await expect(cards.nth(0)).not.toContainText("伤害 +14%");
+  await expect(cards.nth(1)).not.toContainText("弹径 +60%");
+  await cards.nth(0).locator(".inspect-btn").click();
+  await expect(page.locator("#inspectLayer")).toContainText("伤害 +14%");
+  await page.locator("[data-act=inspectClose]").click();
   await expect(cards.nth(1).locator(".buy-btn")).toContainText("额外加装");
   await cards.nth(1).locator(".inspect-btn").click();
   await expect(page.locator("#inspectLayer")).toContainText("传奇");
+  await expect(page.locator("#inspectLayer")).toContainText("弹径 +60%");
   await page.locator("[data-act=inspectClose]").click();
   const read=()=>page.evaluate(()=>window.__NS.game.run!.segs.filter(s=>s.weaponId).map(s=>[s.grade,s.copies,s.weaponLv,s.mods?.damage??0,s.mods?.area??0]));
   await cards.nth(1).locator(".upgrade-gun").click();
@@ -146,7 +152,7 @@ test("同型号两种品质同台，升级和加装独立选择，满装可合�
   await page.evaluate(()=>window.__NS.game.undoShop());
   await cards.nth(1).locator(".buy-btn").click();
   expect(await read()).toEqual([[0,1,1,0,0],[0,1,1,0,0],[3,1,1,0,0]]);
-  await expect(gun).toContainText("合成升阶");
+  await expect(gun).toContainText("合成优秀");
   await gun.locator(".buy-btn").click();
   expect(await read()).toEqual([[1,1,1,0,0],[3,1,1,0,0]]);
   const summary=await page.evaluate(()=>{

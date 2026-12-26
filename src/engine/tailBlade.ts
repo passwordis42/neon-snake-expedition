@@ -6,7 +6,7 @@ import { dist, segDist } from "../gameplay/math";
 import { tailPower } from "../gameplay/support";
 import { TAILS, newSwing, newTail, swingTurn, tailStats, type Swing, type TailId } from "../gameplay/tail";
 import { striking } from "./coilControl";
-import { drawTailMotion, drawTailWave, drawEcho, type Strike } from "./tailMotion";
+import { drawAftercut, type Aftercut, drawTailMotion, drawTailWave, drawEcho, type Strike } from "./tailMotion";
 import { COMBOS, SWEEP, castDisc, inSweep, reel, reflect } from "./tailSkills";
 import { echoStrike } from "./airWing";
 
@@ -22,6 +22,7 @@ interface Runtime {
   last:Seg; prevX:number; prevY:number; swing:Swing; waves:Wave[]; hit:number; hammerReady:number; scene:unknown;
   kind:TailId; attackAt:number; charged:boolean; strike?:Strike; echo?:Strike; guardAt:number;
   contacts:WeakMap<Enemy,Contact>;
+  aftercut?:Aftercut;
 }
 const runtime = new WeakMap<Run,Runtime>();
 export function resetTail(r: Run): void { runtime.delete(r); }
@@ -79,7 +80,7 @@ function runtimeFor(g:Game,s:Seg,tip:Point,id:TailId) {
       kind:id,attackAt:0,charged:false,guardAt:0,contacts:new WeakMap()};
     runtime.set(r,rt);
   } else if(rt.last!==s || dist(rt.prevX,rt.prevY,tip.x,tip.y)>190) {
-    // 换尾、生长、瞬移不产生穿越地图的碰撞线，连段与冷却继续跟随新尾座。
+    // 换尾、生长、瞬移不产生穿越地图的碰撞线，主动攻击与冷却继续跟随新尾座。
     rt.last=s;
     rt.prevX=tip.x;rt.prevY=tip.y;
     rt.swing={...newSwing(s.ang,t),ready:rt.swing.ready};
@@ -158,56 +159,47 @@ function contact(g:Game,rt:Runtime,s:Seg,tip:Point,stats:Stats,radius:number,dmg
   }
 }
 
-function wave(g:Game,rt:Runtime,s:Seg,tip:Point,stats:Stats,radius:number,dmg:number) {
-  const rig=g.run!.tail!, t=g.run!.runT;
-  const hammer=rig.id==="hammer", disc=rig.id==="disc";
-  const power=dmg*(1+(stats.wave-1)*.5);
-  if(hammer || rig.id==="aegis") {
-    const size=(110+stats.reach*.4)*stats.area;
-    if (!hammer) {
-      reflect(g,tip,size,3,power*1.5,"tail_blade");
-      rt.guardAt=t+.55;
-    }
-    g.fxs.ring(tip.x,tip.y,stats.color,15,size,.34);
-    g.fxs.ring(tip.x,tip.y,0xffffff,35,size*.85,.22);
-    for(const e of g.enemies) if(!e.dead && (e.armT??0)<=0 && dist(e.x,e.y,tip.x,tip.y)<size+e.r) {
-      g.hurtEnemy(e,power*(hammer?1.65:1.2),{src:"tail_blade",fromX:tip.x,fromY:tip.y});
-      g.knockEnemy(e,Math.atan2(e.y-tip.y,e.x-tip.x),450);
-    }
-  } else {
-    // 从尾尖朝身后半场送出剑气，优先照顾追尾的敌人。
-    let angle=s.ang+Math.PI, best=stats.distance;
-    for(const e of g.enemies) {
-      const d=dist(tip.x,tip.y,e.x,e.y);
-      if(e.dead||(e.armT??0)>0||d>=best||(e.x-tip.x)*Math.cos(s.ang)+(e.y-tip.y)*Math.sin(s.ang)>0) continue;
-      best=d; angle=Math.atan2(e.y-tip.y,e.x-tip.x);
-    }
-    if (disc) castDisc(g,tip,s,angle,stats.distance,radius+8,power*1.15,"tail_blade");
-    else if (rig.id==="lance") {
-      const length=stats.distance*1.2;
-      const x=tip.x+Math.cos(angle)*length, y=tip.y+Math.sin(angle)*length;
-      g.fxs.beam(tip.x,tip.y,angle,length,11,stats.color,.24);
-      g.fxs.ring(x,y,stats.color,8,32,.18);
-      for (const e of g.enemies) if (!e.dead && (e.armT??0)<=0 && segDist(e.x,e.y,tip.x,tip.y,x,y)<e.r+radius+10)
-        g.hurtEnemy(e,power*2.4,{src:"tail_blade",fromX:tip.x,fromY:tip.y});
-    } else for(const da of rig.id==="axe"?[-.21,.21]:[0]) rt.waves.push({
-      ...tip,a:angle+da,left:stats.distance,radius:radius+16,kind:rig.id,color:stats.color,hits:new Map(),
-      dmg:power*(rig.id==="saw"?1.4:rig.id==="axe"?1.05:2.2),
-    });
+function wave(g:Game,rt:Runtime,s:Seg,tip:Point,stats:Stats,radius:number,power:number) {
+  const rig=g.run!.tail!;
+  // 从尾尖朝身后半场送出剑气，优先照顾追尾的敌人。
+  let angle=s.ang+Math.PI, best=stats.distance;
+  for(const e of g.enemies) {
+    const d=dist(tip.x,tip.y,e.x,e.y);
+    if(e.dead||(e.armT??0)>0||d>=best||(e.x-tip.x)*Math.cos(s.ang)+(e.y-tip.y)*Math.sin(s.ang)>0) continue;
+    best=d; angle=Math.atan2(e.y-tip.y,e.x-tip.x);
   }
-  echoStrike(g);
+  if (rig.id==="lance") {
+    const length=stats.distance*1.2;
+    const x=tip.x+Math.cos(angle)*length, y=tip.y+Math.sin(angle)*length;
+    g.fxs.beam(tip.x,tip.y,angle,length,11,stats.color,.24);
+    g.fxs.ring(x,y,stats.color,8,32,.18);
+    for (const e of g.enemies) if (!e.dead && (e.armT??0)<=0 && segDist(e.x,e.y,tip.x,tip.y,x,y)<e.r+radius+10)
+      g.hurtEnemy(e,power*2.4,{src:"tail_blade",fromX:tip.x,fromY:tip.y});
+  } else for(const da of rig.id==="axe"?[-.21,.21]:[0]) rt.waves.push({
+    ...tip,a:angle+da,left:stats.distance,radius:radius+16,kind:rig.id,color:stats.color,hits:new Map(),
+    dmg:power*(rig.id==="saw"?1.4:rig.id==="axe"?1.05:2.2),
+  });
 }
 
 /** 每拍只判定一次，技能与触碰各用独立节拍。蛇头回响只复制收招的直接伤害，不再引出剑气。 */
 function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number,base:number,echo:boolean) {
   const id=rt.kind, a=st.a, multiplier=st.last && st.charged?1.5:1;
-  const damage=base*COMBOS[id][st.index].power*multiplier*(echo?.5:1);
+  const move=COMBOS[id][0];
+  const damage=base*(echo?move.echoPower:move.power)*multiplier;
   const tip={x:s.x+Math.cos(a)*st.length,y:s.y+Math.sin(a)*st.length};
   const color=st.last && st.charged?0xffee71:stats.color;
+  if(!echo) rt.aftercut={x:s.x,y:s.y,a,half:st.half||.42,radius:st.length+radius*.65,
+    at:st.start+.38*st.period,color};
   const hammer=id==="hammer", shield=id==="aegis", ring=hammer || shield;
-  const size=(hammer ? st.last ? 114 : 82 : st.last ? 108 : 66)*stats.area;
+  // 飞轮与锤盾把已购买的剑气并入原击，既不额外投轮，也不重复砸地或反射。
+  const power=stats.wave && !echo ? base*multiplier*(1+(stats.wave-1)*.5) : 0;
+  const inner=(hammer?114:108)*stats.area;
+  const size=ring && power ? (110+stats.reach*.4)*stats.area : inner;
   let hit=false, pulled=0;
-  if(id==="disc") castDisc(g,s,s,a,st.length,radius,damage,"tail_blade");
+  if(id==="disc") {
+    const out=power ? Math.max(st.length,stats.reach+stats.distance) : st.length;
+    castDisc(g,s,s,a,out,radius+(power?8:0),damage+power*1.15,"tail_blade");
+  }
   else {
     if (id==="lance") g.fxs.beam(s.x,s.y,a,st.length,st.last?10:5,color,.16);
     if (ring) {
@@ -220,11 +212,14 @@ function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number
     }
     for (const e of g.enemies) {
       if(e.dead || (e.armT??0)>0) continue;
-      if (ring ? dist(tip.x,tip.y,e.x,e.y)>size+e.r : !inSweep(s,a,st.half,st.length,radius,e)) continue;
+      const d=ring ? dist(tip.x,tip.y,e.x,e.y) : 0;
+      if (ring ? d>size+e.r : !inSweep(s,a,st.half,st.length,radius,e)) continue;
       const bonus=id==="saber" || id==="axe"?contactPower(id,1,dist(s.x,s.y,e.x,e.y),stats.reach,e):1;
-      g.hurtEnemy(e,damage*bonus,{src:"tail_blade",fromX:s.x,fromY:s.y});
-      if(id==="hook" && !st.last && pulled<2 && reel(g,s,e,128)) pulled++;
-      if(shield && st.last) g.knockEnemy(e,Math.atan2(e.y-s.y,e.x-s.x),390);
+      const dealt=ring ? (d<=inner+e.r ? damage : 0) + power*(hammer?1.65:1.2) : damage*bonus;
+      g.hurtEnemy(e,dealt,{src:"tail_blade",fromX:s.x,fromY:s.y});
+      if(id==="hook" && !echo && pulled<2 && reel(g,s,e,128)) pulled++;
+      if(ring && power) g.knockEnemy(e,Math.atan2(e.y-tip.y,e.x-tip.x),450);
+      else if(shield) g.knockEnemy(e,Math.atan2(e.y-s.y,e.x-s.x),390);
       if(!hit && chipPower(g.run!,"arc_core")) g.chain(e,0,damage*.44,"tail_blade");
       if(!g.settings.reduceMotion) {
         g.fxs.emit("slash","over",e.x,e.y,{rot:a+st.side*1.18,w0:15,w1:st.last?84:52,h0:12,h1:32,color,life:.17});
@@ -240,7 +235,10 @@ function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number
       g.addShake(hammer?4:2);
     }
     g.audio.shoot(hammer?"maul":id==="lance"?"sniper":"swift");
-    if(stats.wave) wave(g,rt,s,bladeTip(g.run!.segs,stats.reach),stats,radius,base*multiplier);
+    if(power) {
+      if(!ring && id!=="disc") wave(g,rt,s,bladeTip(g.run!.segs,stats.reach),stats,radius,power);
+      echoStrike(g);
+    }
     if(stats.echo) {
       rt.echo=beat(g.run!.segs[0],id,stats,st.index,st.start+.18,st.charged,true);
       g.fxs.emit("star","over",s.x,s.y,{rot:a,w0:42,w1:8,h0:30,h1:8,color,life:.19});
@@ -250,8 +248,8 @@ function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number
 
 function sequence(g:Game,rt:Runtime,s:Seg,stats:Stats,radius:number,dmg:number,echo=false) {
   const t=g.run!.runT, key=echo?"echo":"strike";
-  // 连段按战斗时间推进，低帧时也不会漏掉短促的锯齿打击。
-  while(rt[key]) {
+  // 低帧时先补判本次命中，再让武器收回。
+  if(rt[key]) {
     const st:Strike=rt[key]!;
     if(t<st.start) return;
     st.x=s.x;st.y=s.y;
@@ -261,7 +259,7 @@ function sequence(g:Game,rt:Runtime,s:Seg,stats:Stats,radius:number,dmg:number,e
       resolveBeat(g,rt,s,st,stats,radius,dmg,echo);
     }
     if(t<st.start+st.period) return;
-    rt[key]=st.last?undefined:beat(s,rt.kind,stats,st.index+1,st.start+st.period,st.charged);
+    rt[key]=undefined;
   }
 }
 
@@ -280,13 +278,14 @@ export function tickTail(g:Game,dt=1/60):void {
   const boost=g.dashHeld||striking(g);
   const ram=boost?(hasChip(r.chips,"ram_breaker")?2.25:1.5):1;
   const scale=ram*tailPower(r.segs)*protocolDmgMul(g.dmgMul(),g.protocolMods());
-  // 接触按实际间隔分摊芯片秒伤。主动连招使用原始间隔，避免升级攻速后每拍反而变弱。
+  // 接触按实际间隔分摊芯片秒伤。主动攻击使用原始间隔，避免升级攻速后单次伤害反而变弱。
   const chipDps=plasma?CHIP_RULES.tailBladeDps:0;
   const dmg=(stats.damage+chipDps*stats.period)*scale;
   const skillDmg=(stats.damage+chipDps*TAILS[rig.id].period)*scale;
   const free=freeToSwing(g);
   if(!free) {
     rt.strike=rt.echo=undefined;
+    rt.aftercut=undefined;
     rt.swing=newSwing(s.ang,t);
   }
   if(!stats.wave || !stats.canReverse) rt.charged=false;
@@ -306,6 +305,7 @@ export function drawTail(g:Game, hue:number):void {
   const color=rt && r.runT-rt.hit<.13 ? 0xffffff : hasChip(r.chips,"tail_blade")?0xf475ff:rig.id==="blade"?hue:stats.color;
   const a=s.ang+Math.PI;
   const strike=rt?.kind===rig.id && s===rt.last && rt.scene===g.terrain ? rt.strike : undefined;
+  if(rt?.aftercut && rt.kind===rig.id && s===rt.last && rt.scene===g.terrain) drawAftercut(g,rt.aftercut);
   drawTailMotion(g,s,rig.id,color,stats,strike);
   if(!rt || rt.scene!==g.terrain) return;
   if(rt.echo && r.runT>=rt.echo.start) drawEcho(g,rig.id,stats,rt.echo);

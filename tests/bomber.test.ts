@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type SynergyMods } from "../src/config/weapons";
+import { WEAPONS, type SynergyMods } from "../src/config/weapons";
 import { airPose, fireWing, recallWing, tickWing, wingmates } from "../src/engine/airWing";
 import { away, sortieLabel } from "../src/engine/bomber";
-import type { Game, Seg } from "../src/engine/Game";
+import type { Enemy, Game, Seg } from "../src/engine/Game";
 import { cardMod, rollGun } from "../src/gameplay/armament";
 import { applyUpgrade, makeCard, statsFor, type WeaponMods } from "../src/gameplay/weaponMods";
 
@@ -10,8 +10,12 @@ function sortie(extra:Partial<WeaponMods>={}) {
   const s={id:1,x:970,y:1000,ang:0,cd:0,weaponId:"harrier",weaponLv:1,hp:60,maxHp:60,
     mods:{damage:0,range:0,rate:0,...extra}} as Seg;
   const head={x:1000,y:1000};
-  const g={run:{segs:[head,s]},phase:"fight",zones:[],enemies:[],
-    nearest:()=>{throw new Error("轰炸机不应索敌");}} as unknown as Game;
+  const g={run:{segs:[head,s]},phase:"fight",zones:[],enemies:[]} as unknown as Game;
+  const spawn=(x:number,y=1000)=>{
+    const enemy={id:g.enemies.length+1,type:"grunt",x,y,r:12,armT:0,hp:500,maxHp:500,dead:false,ang:0,spd:0} as Enemy;
+    g.enemies.push(enemy);
+    return enemy;
+  };
   const launch=(range=420,area=1)=>fireWing(g,s,"harrier",range,34,area,{} as SynergyMods);
   function finish(fps=60) {
     let frames=0;
@@ -20,83 +24,173 @@ function sortie(extra:Partial<WeaponMods>={}) {
     expect(wingmates(s)).toHaveLength(0);
     return frames/fps;
   }
-  return {g,s,head,launch,finish};
+  return {g,s,head,spawn,launch,finish};
 }
 
-describe("鹞式轰炸机的航线与弹舱",()=>{
-  it.each([5,30,60,120])("按距离平铺，%i FPS 下空场也从挂架起飞，返航追上移动挂架",fps=>{
-    const {g,s,head,launch,finish}=sortie();
-    expect(launch()).toBe(true);
-    expect(airPose(g,s)).toMatchObject({x:s.x,y:s.y});
-    expect(sortieLabel(s)).toBe("横向入航");
+describe("鹞式轰炸机的自动追击与弹舱",()=>{
+  it("空场、死敌、未入场和射程外目标都不起飞，扩大射程后可追击",()=>{
+    const {g,s,spawn,launch,finish}=sortie({special:1});
+    expect(WEAPONS.harrier).toMatchObject({range:420,dmg:34,cd:1.4});
     expect(launch()).toBe(false);
+    spawn(1160).dead=true;
+    spawn(1190).armT=1;
+    spawn(1510);
+    expect(launch()).toBe(false);
+    expect(away(s)).toBe(false);
+    expect(wingmates(s)).toHaveLength(0);
     expect(g.zones).toHaveLength(0);
-    tickWing(g,s,.5);
-    const pos=airPose(g,s);
-    expect(pos.x).toBeLessThan(s.x);
-    tickWing(g,s,0);
-    expect(airPose(g,s)).toEqual(pos);
-    head.x+=230; head.y+=155;
-    s.x+=230; s.y+=155;
-    finish(fps);
-    expect(airPose(g,s)).toMatchObject({x:s.x,y:s.y});
-    const axis=[-360,-240,-120,0,120,240,360];
-    expect(g.zones.map(z=>[z.x,z.y,z.r,z.blast])).toEqual(axis.map(d=>[1000+d,1000,72,34]));
-    g.zones=[];
-    launch();
-    expect(sortieLabel(s)).toBe("纵向入航");
-    finish(fps);
-    expect(g.zones.map(z=>[z.x,z.y])).toEqual(axis.map(d=>[head.x,head.y+d]));
+    expect(launch(600)).toBe(true);
+    finish();
+    expect(g.zones).toHaveLength(2);
+    expect(g.zones.every(z=>Math.abs(z.x-1510)<10)).toBe(true);
   });
 
-  it("扩编、装弹、轰炸范围、散布副弹与飞速分别生效",()=>{
-    const mods={special:2,variant:4 as const,bombLoad:4};
+  it.each([5,30,60,120])("%i FPS 下优先追击密集敌群，投一枚后返回移动挂架",fps=>{
+    const {g,s,head,spawn,launch,finish}=sortie();
+    spawn(1060);
+    for(const x of [1240,1250,1260]) spawn(x,1090);
+    expect(launch()).toBe(true);
+    expect(airPose(g,s)).toMatchObject({x:s.x,y:s.y});
+    expect(sortieLabel(s)).toBe("追击");
+    expect(launch()).toBe(false);
+    tickWing(g,s,.1);
+    expect(g.zones).toHaveLength(0);
+    const pos=airPose(g,s);
+    expect(pos.x).toBeGreaterThan(s.x);
+    expect(pos.y).toBeGreaterThan(s.y);
+    tickWing(g,s,0);
+    expect(airPose(g,s)).toEqual(pos);
+    for(let n=0;n<fps*3 && g.zones.length===0;n++) tickWing(g,s,1/fps);
+    expect(g.zones).toHaveLength(1);
+    const [z]=g.zones;
+    expect(z).toMatchObject({kind:"harrier",r:72,blast:34});
+    expect(Math.hypot(z.x-1250,z.y-1090)).toBeLessThan(24);
+    expect(sortieLabel(s)).toBe("返航");
+    head.x+=120; head.y-=155;
+    s.x+=120; s.y-=155;
+    finish(fps);
+    expect(airPose(g,s)).toMatchObject({x:s.x,y:s.y});
+    expect(g.zones).toHaveLength(1);
+  });
+
+  it("满载分两次投放，追踪移动敌人并预判落点",()=>{
+    const {g,s,spawn,launch,finish}=sortie({bombLoad:1});
+    const target=spawn(1230);
+    target.ang=Math.PI/2;
+    target.spd=80;
+    expect(launch()).toBe(true);
+    const ahead:number[]=[];
+    for(let frame=0;frame<240 && g.zones.length<2;frame++) {
+      target.y+=target.spd/60;
+      tickWing(g,s,1/60);
+      if(g.zones.length>ahead.length) {
+        ahead.push(g.zones[ahead.length].y-target.y);
+        if(ahead.length===1) expect(sortieLabel(s)).toBe("投弹 1/2");
+      }
+    }
+    finish();
+    expect(g.zones).toHaveLength(2);
+    expect(g.zones[1].y).toBeGreaterThan(g.zones[0].y);
+    expect(ahead[1]).toBeGreaterThan(0);
+    expect(ahead[1]).toBeLessThanOrEqual(80*g.zones[1].t+1);
+  });
+
+  it("目标消失时不向空地投弹，返航或切图均回收僚机",()=>{
+    const {g,s,spawn,launch,finish}=sortie({special:2,bombLoad:1});
+    const target=spawn(1250);
+    expect(launch()).toBe(true);
+    tickWing(g,s,.2);
+    target.dead=true;
+    finish();
+    expect(g.zones).toHaveLength(0);
+    spawn(1240);
+    expect(launch()).toBe(true);
+    tickWing(g,s,.1);
+    const mates=wingmates(s);
+    expect(mates).toHaveLength(2);
+    recallWing(s);
+    expect(away(s)).toBe(false);
+    expect(mates.every(m=>!away(m))).toBe(true);
+    expect(wingmates(s)).toHaveLength(0);
+    expect(g.zones).toHaveLength(0);
+  });
+
+  it("原目标移除后改追附近敌人，追不上高速目标也会回收",()=>{
+    const {g,s,spawn,launch,finish}=sortie();
+    spawn(1180);
+    expect(launch()).toBe(true);
+    tickWing(g,s,.22);
+    g.enemies=[];
+    spawn(1100,1150);
+    finish();
+    expect(g.zones).toHaveLength(1);
+    expect(g.zones[0]).toMatchObject({x:1100,y:1150});
+    g.enemies=[];
+    g.zones=[];
+    const escape=spawn(1200);
+    expect(launch()).toBe(true);
+    for(let frame=0;frame<360 && away(s);frame++) {
+      escape.x+=12;
+      tickWing(g,s,1/60);
+    }
+    expect(away(s)).toBe(false);
+    expect(g.zones).toHaveLength(0);
+  });
+
+  it("双联挂架将威力合并到每次投放，旧版扩容也不会突破两枚",()=>{
+    const {g,s,spawn,launch,finish}=sortie({bombLoad:8,variant:4});
+    s.twin=true;
+    spawn(1200);
+    expect(launch()).toBe(true);
+    finish();
+    expect(g.zones).toHaveLength(2);
+    expect(g.zones.every(z=>z.blast===68 && z.r===108)).toBe(true);
+  });
+
+  it("扩编后各机独立出击，满载每机最多两枚，增压航弹仅扩大爆炸范围",()=>{
+    const mods={special:2,variant:4 as const,bombLoad:1};
     const base=sortie(mods), fast=sortie({...mods,flightSpeed:50});
-    for(const {g,s,launch} of [base,fast]) {
-      launch(550,1.5);
+    for(const {g,s,spawn,launch} of [base,fast]) {
+      spawn(1230);spawn(970,1260);spawn(710);
+      expect(launch(550,1.5)).toBe(true);
       expect(wingmates(s)).toHaveLength(2);
       expect(g.zones).toHaveLength(0);
     }
     expect(fast.finish()).toBeLessThan(base.finish());
-    const marks=(g:Game)=>g.zones.map(z=>[z.x,z.y,z.blast]).sort();
-    expect(marks(base.g)).toEqual(marks(fast.g));
-    const zones=base.g.zones;
-    expect(zones).toHaveLength(11*3*3);
-    const main=zones.filter(z=>z.r===108);
-    expect(main).toHaveLength(33);
-    expect(new Set(main.map(z=>z.y)).size).toBe(3);
-    expect(main.filter(z=>z.blast===34).map(z=>z.x)).toEqual(Array.from({length:11},(_,i)=>500+i*100));
-    expect(main.filter(z=>z.blast===34*.6)).toHaveLength(22);
-    expect(zones.filter(z=>z.blast===34*.7)).toHaveLength(22);
+    for(const {g} of [base,fast]) {
+      expect(g.zones).toHaveLength(6);
+      expect(g.zones.every(z=>z.r===162)).toBe(true);
+      expect(g.zones.filter(z=>z.blast===34)).toHaveLength(2);
+      expect(g.zones.filter(z=>z.blast===34*.6)).toHaveLength(4);
+      expect(new Set(g.zones.map(z=>z.x)).size).toBeGreaterThan(1);
+    }
   });
 
-  it("狭窄战场不堆弹，切图收机清空航线",()=>{
-    const {g,s,launch,finish}=sortie({special:2,bombLoad:8});
-    Object.assign(g,{range:{flightBounds:()=>({left:980,right:1400,top:990,bottom:1300})}});
-    launch();finish();
-    expect(new Set(g.zones.map(z=>z.x)).size).toBe(15);
-    expect(new Set(g.zones.map(z=>z.y)).size).toBe(3);
-    expect(g.zones.every(z=>z.x>980&&z.x<1400&&z.y>=990&&z.y<=1300)).toBe(true);
-    launch();tickWing(g,s,.1);
-    recallWing(s);
-    expect(away(s)).toBe(false);
-    expect(wingmates(s)).toHaveLength(0);
-    launch();
-    expect(sortieLabel(s)).toBe("横向入航");
+  it("原版、史诗和传奇的基础半径为 72、90、108，均不额外投弹",()=>{
+    for(const variant of [undefined,3,4] as const) {
+      const {g,spawn,launch,finish}=sortie({variant});
+      spawn(1240);
+      expect(launch()).toBe(true);
+      finish();
+      expect(g.zones).toHaveLength(1);
+      expect(g.zones[0]).toMatchObject({blast:34,r:variant===4?108:variant===3?90:72});
+    }
   });
 
-  it("扩容弹舱只在鹞式出现，升级和补给卡均受总量上限约束",()=>{
-    const {s}=sortie({bombLoad:7});
+  it("扩容弹舱只在鹞式出现，各品质只能增加一枚，升级和补给都不能重复扩容",()=>{
     expect(statsFor("harrier")).toContain("bombLoad");
     expect(statsFor("kestrel")).not.toContain("bombLoad");
-    const card=makeCard(s,"bombLoad",3);
-    expect(card.desc).toContain("+1 枚");
-    expect(applyUpgrade(s,card)).toBe(true);
-    expect(s.mods?.bombLoad).toBe(8);
-    expect(applyUpgrade(s,makeCard(s,"bombLoad",3))).toBe(false);
-    const rolls=[0,.99];
-    const rolled=rollGun("harrier",[s],0,0,()=>rolls.shift()!);
-    expect(rolled.stat).not.toBe("bombLoad");
-    expect(cardMod({...rolled,stat:"bombLoad"},s).stat).toBe("damage");
+    for(const tier of [0,1,2,3] as const) {
+      const {s}=sortie();
+      const card=makeCard(s,"bombLoad",tier);
+      expect(card.desc).toContain("+1 枚");
+      expect(applyUpgrade(s,card)).toBe(true);
+      expect(s.mods?.bombLoad).toBe(1);
+      expect(applyUpgrade(s,makeCard(s,"bombLoad",tier))).toBe(false);
+      const rolls=[0,.99];
+      const rolled=rollGun("harrier",[s],0,0,()=>rolls.shift()!);
+      expect(rolled.stat).not.toBe("bombLoad");
+      expect(cardMod({...rolled,stat:"bombLoad"},s).stat).toBe("damage");
+    }
   });
 });

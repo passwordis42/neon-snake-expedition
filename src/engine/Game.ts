@@ -14,7 +14,7 @@ import { splitCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY } from "../gam
 import { amplifierPower, magnetReach, shieldRate, supportDescription, supportLevel, SUPPORT_IDS, unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT, type SupportId } from "../gameplay/support";
 import { drawSupport, supportArt } from "./supportView";
 import { paintFormation, segmentName, unitIcon } from "../ui/workbench";
-import { stationAlert, stationHtml, type StationView } from "../ui/station";
+import { stationAlert, stationHtml, offerDetails, type StationView } from "../ui/station";
 import { Application, Container, RendererType, Sprite, Texture } from "pixi.js";
 import { LayeredSpriteRegistry } from "../assets/LayeredSpriteRegistry";
 import { clearanceHud, recallStraggler } from "./clearance";
@@ -22,7 +22,8 @@ import { addChill, blizzard, chillSpeed, tickChill, type ChillState } from "../g
 import { PulseBurst, frostRing, refractLaser, reignite, splitWarhead } from "./primarySpecial";
 import { POCKET_GOAL, RIFT, pocketDeadline, riftAction, riftHold, tickPocketClock, tickPocketReturn, type PocketRun, type RiftPortal } from "../gameplay/pocketFlow";
 import { Assembly } from "./assembly";
-import { sniperTarget, lobVials, drawVial, tickVial, drawJet, type Lob } from "./groundPatterns";
+import { drawJet, drawJets, fireLane, type Jet } from "./flameJet";
+import { sniperTarget, lobVials, drawVial, tickVial, type Lob } from "./groundPatterns";
 import { bladeIntercept, calibrateRound, clearPulse, hookEnemy, mineFragments } from "./groundSpecials";
 import { MapFlight } from "./flight";
 import { clearReward, coinDropChance, cratePace, creditCoin, saleRefund, startingGold } from "../gameplay/economy";
@@ -48,7 +49,7 @@ import { GRADES, gradeLabel, sameGun, copyCount, canCombine, rollGun, grantMod, 
 import { HullFx } from "./hullFx";
 import { cappedUpgrade, cardOdds, weaponTuning, variantName, variantDesc, type WeaponMods } from "../gameplay/weaponMods";
 import { PERKS, RARITY } from "../config/perks";
-import { isAirborne } from "../config/weapons";
+import { isAirborne, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, flightShadow, recallWing, tickWing } from "./airWing";
 import { tailIcon } from "../ui/tailIcon";
@@ -212,7 +213,6 @@ import {
   dailyRng,
   gizmoHudLabel,
   heatVentHurtsPlayer,
-  inspectChipHtml,
   inspectWeaponHtml,
   placeChapterGizmos,
   shouldSpeedLines,
@@ -380,7 +380,8 @@ import { Quality, QUALITY_NAME, type QualitySetting } from "./quality";
 import { perkIcon } from "../ui/perkIcons";
 import { segIcon, snakeIcon, svgIcon, weaponIcon } from "../ui/icons";
 import { chipIcon } from "../ui/chipIcons";
-import { pauseKit } from "../ui/chipPack";
+import { pauseKit, chipPackDetails } from "../ui/chipPack";
+import { bindInspection, positionHint } from "../ui/inspection";
 import { drawHead, drawHull } from "../assets/procedural";
 import { paintWeaponArt } from "../ui/weaponArt";
 import { assetUrl } from "../assets/assetUrl";
@@ -558,7 +559,7 @@ interface HitOpts {
 
 interface Bullet {
   lob?: Lob;
-  jet?: { duration:number; range:number; radius:number };
+  jet?: Jet;
   returnChill?: Set<number>;
   chillOnce?: Set<number>;
   chill?: number;
@@ -888,8 +889,8 @@ export class Game {
   gizmos: Gizmo[] = [];
   runRng: () => number = Math.random;
   inspectHtml = "";
-  inspectHold = false;
-  inspectHideTimer = 0;
+  inspectPinned = false;
+  private inspectOrigin?: HTMLElement;
   speedLineT = 0;
   comboPrev = 0;
   lastDaily = false;
@@ -1304,7 +1305,7 @@ export class Game {
   }
 
   bindUi(): void {
-    this.bindInspect();
+    bindInspection(this);
     bindHudTap($("pauseBtn"), () => this.togglePause());
     $("soundBtn").onclick = () => {
       this.save.data.sound = !this.save.data.sound;
@@ -1321,14 +1322,16 @@ export class Game {
     bindDualStick(this);
     window.addEventListener("keydown", (e) => {
       if (this.assembly.active || (e.repeat && (/^Digit/.test(e.code) || e.code === "KeyR"))) return;
+      if (this.inspectHtml && e.code==="Escape") {
+        e.preventDefault();
+        this.hideInspect(true);
+        return;
+      }
+      if (this.inspectPinned) return;
       const ctx = this.hotkeyContext();
       if (ctx === "shop") {
         if (document.querySelector(".station-alert[open]")) return;
         if ((e.code === "Enter" || e.code === "Space") && e.target instanceof HTMLButtonElement) return;
-        if (this.inspectHtml) {
-          if (e.code === "Escape") this.hideInspect(true);
-          return;
-        }
         if (this.shopView !== "home") {
           if (e.code === "Escape") this.onAct("closeBench", "");
           return;
@@ -2055,15 +2058,15 @@ export class Game {
         return true;
       }
       case "flamer": {
-        const jet = { duration: range / 320, range, radius: 8 * br.aoeMul };
+        const jet = fireLane(this.run!.segs[index] ?? s,s,aim,range,8*br.aoeMul);
         const bend = .065 * Math.sin(this.run!.runT * 10 + s.id);
-        const spray = (off:number, amount:number) => this.spawnBullet(s.x,s.y,aim+bend+off,{
+        const spray = (lane:number, off:number, amount:number) => this.spawnBullet(s.x,s.y,aim+bend+off,{
           spd:320, dmg:dmg*amount, r:jet.radius, color:def.color, alpha:.8, life:jet.duration,
-          flame:true, jet, ...shot, pierce:8+br.pierce
+          flame:true, jet:{...jet,lane}, ...shot, pierce:8+br.pierce
         });
         for (const side of [-1,1]) {
-          spray(side*.085,1);
-          for (let k=1;k<=power;k++) spray(side*(.085+.155*k),.5);
+          spray(side,side*.085,1);
+          for (let k=1;k<=power;k++) spray(side*(k+1),side*(.085+.155*k),.5);
         }
         return true;
       }
@@ -2074,10 +2077,18 @@ export class Game {
       case "mine": {
         const tail = this.run!.segs[this.run!.segs.length - 1];
         const r = 28 * br.aoeMul;
+        // 所有布雷器共享场上限额，替换时只回收最早的己方地雷，不触发爆炸。
+        let excess = (power?3:1) - MINE_FIELD.capacity;
+        for (const z of this.zones) if (z.kind.startsWith("mine:")) excess++;
+        for (let i=0;excess>0 && i<this.zones.length;) {
+          if (!this.zones[i].kind.startsWith("mine:")) { i++; continue; }
+          this.zones.splice(i,1);
+          excess--;
+        }
         for (const side of power ? [-1, 0, 1] : [0]) {
           const x = tail.x - Math.sin(tail.ang) * side * 1.8 * r;
           const y = tail.y + Math.cos(tail.ang) * side * 1.8 * r;
-          this.zones.push({ x, y, r, t: 18, dps: 0, color: def.color, special: shot.special, kind: "mine:" + (side ? dmg * power * 0.5 : dmg) });
+          this.zones.push({ x, y, r, t: MINE_FIELD.lifetime, dps: 0, color: def.color, special: shot.special, kind: "mine:" + (side ? dmg * power * 0.5 : dmg) });
         }
         return true;
       }
@@ -4995,7 +5006,7 @@ export class Game {
     const w = this.run.wave;
     const boss = isBossWave(w);
     const touch = this.isTouchUi();
-    const controls = touch ? `左杆推到外圈加速。当前${this.touchAutoAttack() ? "自动攻击" : "手动瞄准，按住射击，松手停火"}，点右上角切换。点尾技连击，点大招释放。` : "WASD 移动，鼠标瞄准，空格加速，右键或 E 释放尾技。蓄满按 Q 释放大招。";
+    const controls = touch ? `左杆推到外圈加速。当前${this.touchAutoAttack() ? "自动攻击" : "手动瞄准，按住射击，松手停火"}，点右上角切换。点尾技出招，点大招释放。` : "WASD 移动，鼠标瞄准，空格加速，右键或 E 释放尾技。蓄满按 Q 释放大招。";
     const coilHelp = touch ? "按住右侧盘踞键，拖动选方向，蓄满松手冲刺。拖回中心松手取消。" : "轻点盘踞收身，长按至箭头出现再松开冲刺。";
     $("overlay").classList.remove("hidden", "play");
     $("overlay").innerHTML = `<div class="panel wave-intro">
@@ -5381,6 +5392,7 @@ export class Game {
   }
 
   showMenu(): void {
+    if (this.inspectHtml) this.hideInspect();
     this.stopRadio(true);
     this.touchTutorial.close();
     this.cutin = null;
@@ -5447,7 +5459,7 @@ export class Game {
       </div>
       <div class="menu-foot">
         <div class="sub menu-help desk-help"><kbd>WASD</kbd> 移动　鼠标瞄准　<kbd>Shift</kbd> 加速　<kbd>F</kbd> 盘踞冲刺　<kbd>右键/E</kbd> 尾技　<kbd>Q</kbd> 大招</div>
-        <div class="sub menu-help touch-help">左杆推到外圈加速。自动攻击可切换，右半屏滑动瞄准。<br>按住盘踞，拖动选方向，蓄满松手冲刺。点尾技连击，点按大招释放。</div>
+        <div class="sub menu-help touch-help">左杆推到外圈加速。自动攻击可切换，右半屏滑动瞄准。<br>按住盘踞，拖动选方向，蓄满松手冲刺。点尾技出招，点按大招释放。</div>
         ${this.gloryBarHtml()}
         <div class="stats"><span>远征 <b>${st.runs}</b></span><span>通关 <b>${st.wins}</b></span><span>最远 <b>${st.bestWave}</b></span><span>首领 <b>${st.bosses}</b></span><span>击杀 <b>${st.kills}</b></span></div>
       </div>
@@ -5457,6 +5469,7 @@ export class Game {
   }
 
   showMeta(tab: LabTab = "tree", tailId?: string): void {
+    if (this.inspectHtml) this.hideInspect();
     const prev = document.querySelector<HTMLElement>(".lab-panel");
     const scroll = prev?.dataset.tab === tab ? prev.scrollTop : 0;
     if (prev?.dataset.tab !== tab) this.chipTarget = null;
@@ -6057,6 +6070,7 @@ export class Game {
     else if (act === "protocol") this.pickProtocol(arg);
     else if (act === "daily") this.showDailyModal();
     else if (act === "dailyStart") this.startDailyRun();
+    else if (act === "inspectOffer") this.showInspect("offer", arg);
     else if (act === "inspectW") this.showInspect("weapon", arg);
     else if (act === "inspectC") this.showInspect("chip", arg);
     else if (act === "inspectSeg") this.showInspect("seg", arg);
@@ -6502,7 +6516,8 @@ export class Game {
     drawWingBlade(this);
     drawStormDragon(this);
     drawFoeTells(this);
-    for (const b of this.bullets) if (!b.enemy) this.drawBullet(b);
+    drawJets(this);
+    for (const b of this.bullets) if (!b.enemy && !b.jet) this.drawBullet(b);
     for (const l of this.healLinks) this.fx.moveTo(l.x1, l.y1).lineTo(l.x2, l.y2).stroke({ width: 2, color: 0x7dff9a, alpha: 0.7 });
     if (this.overexpose > 0) this.fxTop.rect(0, 0, this.viewW, this.viewH).fill({ color: 0xffffff, alpha: 0.28 * (this.overexpose / 0.05) });
     if (this.p2Banner > 0) {
@@ -6571,7 +6586,7 @@ export class Game {
 
   drawBullet(b: Bullet): void {
     if(b.lob) return drawVial(this,b,b.lob);
-    if(b.jet) return drawJet(this,b,Math.atan2(b.vy,b.vx));
+    if(b.jet) return drawJet(this,b);
     if (b.superTrait) {
       if ((b.src === "cluster" || b.src === "zero") && drawClusterShot(this, b)) return;
       if ((b.src === "carrier" || b.src === "thousand") && drawWingBladeShot(this, b)) return;
@@ -6711,9 +6726,9 @@ export class Game {
           if (s.flash && s.kind !== "head") this.fx.circle(s.x, s.y, radius).stroke({width:3, color:0xff6257, alpha:0.95});
         }
         if (s.kind === "head") {
-          this.fxs.draw("glow", "under", s.x, s.y, 0, 170, 170, hue, 0.42);
+          this.fxs.draw("glow", "under", s.x, s.y, 0, 140, 140, hue, 0.38);
           const body = this.skinOf(`heads/${this.run.char}`, plate);
-          put("head", body.key, s.x, s.y, s.ang, 69 * body.grow, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : this.footing.hidden ? 0.62 : 1, true);
+          put("head", body.key, s.x, s.y, s.ang, 58 * body.grow, s.invuln > 0 && Math.floor(this.time * 12) % 2 ? 0.45 : this.footing.hidden ? 0.62 : 1, true);
           if (this.dashVis > 0.04) {
             this.fx.circle(s.x, s.y, 30 + this.dashVis * 6).stroke({ width: 2.4, color: 0x7dffe8, alpha: 0.28 + this.dashVis * 0.45 });
           }
@@ -6770,7 +6785,7 @@ export class Game {
       const tailKey = ({ neon: "segments/tail_neon", ember: "segments/tail_lava", volt: "segments/tail_thunder", frost: "segments/tail_frost", midas: "segments/tail_gold" } as Record<string, string>)[this.run.char] || "segments/tail_thruster";
       const flame = this.settings.reduceMotion ? 1 : 1 + this.dashVis * (JUICE.dashTailStretch - 1) + 0.06 * Math.sin(this.time * 8);
       if (this.registry.hasFile(tailKey) || this.registry.hasFile("segments/tail_thruster")) {
-        put("tailfx", this.registry.hasFile(tailKey) ? tailKey : "segments/tail_thruster", tail.x - Math.cos(tail.ang) * 18, tail.y - Math.sin(tail.ang) * 18, tail.ang, 30 * flame, 0.92, true);
+        put("tailfx", this.registry.hasFile(tailKey) ? tailKey : "segments/tail_thruster", tail.x - Math.cos(tail.ang) * 18, tail.y - Math.sin(tail.ang) * 18, tail.ang, 24 * flame, 0.92, true);
       }
       drawSystems(this);
       for (const s of this.run.segs) {
@@ -6990,7 +7005,7 @@ export class Game {
     btn.title = on ? "点击切换手动瞄准" : "点击开启自动攻击";
   }
 
-  /** 只响应当前按下的一次指令，冷却或弹窗期间的输入不会带进下一次连段。 */
+  /** 只响应当前按下的一次指令，冷却或弹窗期间的输入不会带进下一次出招。 */
   useTailSkill(): boolean {
     if (!this.acceptsCombatInput() || this.state !== "play" || this.touchTutorial.active || this.inspectHtml ||
         this.flight.active || this.bossCutin || this.input.coiling || !castTail(this)) return false;
@@ -7004,7 +7019,7 @@ export class Game {
     const skill = TAILS[rig.id].skill;
     const { ready, left, cooldown, active, charged } = tailSkillState(this);
     const remaining = Math.max(.1, Math.ceil(left * 10) / 10).toFixed(1);
-    const status = active ? "连击中" : !ready && left > 0 ? remaining + " 秒" : !ready ? "待机" : charged ? "强化就绪" : "就绪";
+    const status = active ? "出招中" : !ready && left > 0 ? remaining + " 秒" : !ready ? "待机" : charged ? "强化就绪" : "就绪";
     const label = "尾技 · " + skill + " · " + status;
     if (btn.title === label) return;
     btn.disabled = !ready;
@@ -7017,7 +7032,7 @@ export class Game {
     btn.classList.toggle("charged", charged);
     btn.classList.toggle("casting", active);
     btn.style.setProperty("--fill", barPct(100 * (1 - left / cooldown)) + "%");
-    btn.querySelector("b")!.textContent = active ? "连击" : !ready && left > 0 ? remaining + "s" : ready && charged ? "强击" : "尾技";
+    btn.querySelector("b")!.textContent = active ? "出招" : !ready && left > 0 ? remaining + "s" : ready && charged ? "强击" : "尾技";
   }
 
   private syncUltButton(): void {
@@ -8731,76 +8746,45 @@ export class Game {
     el.classList.toggle("on", this.speedLineT > 0);
   }
 
-  showInspect(kind: "weapon" | "chip" | "seg", arg: string, fromHover = false): void {
-    if (fromHover && this.inspectHold) return;
-    const [weaponId,slot]=arg.split("~");
-    if (kind === "weapon" && !this.unlockedWeapons().includes(weaponId as WeaponId)) return;
-    window.clearTimeout(this.inspectHideTimer);
-    if (!fromHover) this.inspectHold = false;
-    const close = `<button type="button" class="alt inspect-close" data-act="inspectClose">关闭</button>`;
-    const wrap = (html: string) => `<div class="inspect-layer">${html.replace(/<\/div>\s*$/, `${close}</div>`)}</div>`;
-    if (kind === "chip") this.inspectHtml = wrap(inspectChipHtml(arg as ChipId, this.run?.chipBag?.[arg as ChipId]));
+  showInspect(kind: "weapon" | "chip" | "seg" | "offer", arg: string, fromHover = false, anchor?: HTMLElement): void {
+    if (fromHover && this.inspectPinned) return;
+    let html="";
+    if (kind === "chip") html=chipPackDetails(this,arg as ChipId,fromHover);
+    else if (kind === "offer") html=offerDetails(this,arg);
     else if (kind === "weapon") {
-      const offers = this.phase==="rest" && this.shopView==="home" ? this.run?.shopOffers : undefined;
-      const card = slot === undefined ? offers?.find(c=>c.kind==="weapon" && c.id===weaponId) : offers?.[Number(slot)];
-      const grade = card?.kind==="weapon" && card.id===weaponId ? card.grade : undefined;
-      this.inspectHtml = wrap(inspectWeaponHtml({ id: weaponId as WeaponId, lv:1, grade }));
-    }
-    else {
-      const s = this.run?.segs[Number(arg)];
+      const [raw,slot]=arg.split("~");
+      const id=raw as WeaponId, unlocked=this.unlockedWeapons();
+      if (!unlocked.includes(id) && !EVOS.some(ev=>ev.to===id && ingredients(ev).every(w=>unlocked.includes(w)))) return;
+      const offers = this.phase==="rest" && this.shopView==="home" && document.querySelector(".station-home") ? this.run?.shopOffers : undefined;
+      const card = slot === undefined ? offers?.find(c=>c.kind==="weapon" && c.id===id) : offers?.[Number(slot)];
+      const stock = card?.kind==="weapon" && card.id===id ? card : undefined;
+      html=stock ? offerDetails(this,String(offers!.indexOf(stock))) : inspectWeaponHtml({id, lv:1});
+    } else {
+      const s=this.run?.segs[Number(arg)];
       if (!s?.weaponId) return;
-      this.inspectHtml = wrap(inspectWeaponHtml({ id: s.weaponId, lv: s.weaponLv, grade:s.grade, copies:copyCount(this.run!.segs,s.weaponId,s.grade)===2 ? 2 : 1, perks: this.run?.perks, superTrait: s.superTrait, mods: s.mods, branch3: s.branch3, branch5: s.branch5 }));
+      html=inspectWeaponHtml({ id:s.weaponId,lv:s.weaponLv,grade:s.grade,copies:copyCount(this.run!.segs,s.weaponId,s.grade)===2?2:1,
+        perks:this.run?.perks,superTrait:s.superTrait,mods:s.mods,branch3:s.branch3,branch5:s.branch5 });
     }
-    this.paintInspect();
+    if (!html) return;
+    const layer=$("inspectLayer");
+    this.inspectPinned=!fromHover;
+    if (this.inspectPinned) this.inspectOrigin=document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    const close=fromHover?"":'<button type="button" class="alt inspect-close" data-act="inspectClose">关闭</button>';
+    this.inspectHtml=`<div class="inspect-layer" role="${fromHover?"tooltip":"dialog"}" ${fromHover?"":'aria-modal="true" aria-label="物品详情"'}>${html}${close}</div>`;
+    layer.className=fromHover?"inspect-hover":"inspect-pinned";
+    layer.innerHTML=this.inspectHtml;
+    if (fromHover && anchor) positionHint(layer,anchor);
+    else if (!fromHover) layer.querySelector<HTMLButtonElement>(".inspect-close")?.focus({preventScroll:true});
   }
 
-  hideInspect(hold = false): void {
-    this.inspectHtml = "";
-    if (hold) this.inspectHold = true;
-    this.paintInspect();
-  }
-
-  scheduleInspectHide(): void {
-    window.clearTimeout(this.inspectHideTimer);
-    this.inspectHideTimer = window.setTimeout(() => {
-      const layer = document.getElementById("inspectLayer");
-      if (layer?.matches(":hover")) return;
-      this.inspectHold = false;
-      this.hideInspect(false);
-    }, 120);
-  }
-
-  paintInspect(): void {
-    let layer = document.getElementById("inspectLayer");
-    if (!layer) {
-      layer = document.createElement("div");
-      layer.id = "inspectLayer";
-      $("app").appendChild(layer);
-    }
-    layer.innerHTML = this.inspectHtml;
-    layer.classList.toggle("hidden", !this.inspectHtml);
-    if (this.inspectHtml && !layer.dataset.bound) {
-      layer.dataset.bound = "1";
-      layer.addEventListener("mouseleave", () => this.scheduleInspectHide());
-    }
-  }
-
-  /** 悬停详情统一挂在文档上，页面和 HUD 重画后不用再逐个绑定 */
-  bindInspect(): void {
-    const HOT = "[data-inspect-w],[data-inspect-c],[data-inspect-seg]";
-    const hit = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>(HOT) : null);
-    document.addEventListener("mouseover", (e) => {
-      const el = hit(e.target);
-      if (!el || el === hit(e.relatedTarget) || this.isTouchUi()) return;
-      const { inspectW, inspectC, inspectSeg } = el.dataset;
-      if (inspectW !== undefined) this.showInspect("weapon", inspectW, true);
-      else if (inspectC !== undefined) this.showInspect("chip", inspectC, true);
-      else this.showInspect("seg", inspectSeg || "", true);
-    });
-    document.addEventListener("mouseout", (e) => {
-      const el = hit(e.target);
-      if (el && el !== hit(e.relatedTarget) && !this.isTouchUi()) this.scheduleInspectHide();
-    });
+  hideInspect(restore = false): void {
+    const layer=$("inspectLayer");
+    this.inspectHtml="";
+    layer.className="hidden";
+    layer.replaceChildren();
+    if (restore && this.inspectPinned && this.inspectOrigin?.isConnected) this.inspectOrigin.focus({preventScroll:true});
+    this.inspectOrigin=undefined;
+    this.inspectPinned=false;
   }
 
   bountyHudHtml(): string {
@@ -9442,7 +9426,7 @@ export class Game {
   }
 
   showRepairRule(): void {
-    this.showBanner("尾刃接触伤敌，点尾技释放连招。各节停伤 4 秒开始回盾。吃苹果修复离线装备，也可到补给站一键修复。");
+    this.showBanner("尾刃接触伤敌，点尾技出招一次。各节停伤 4 秒开始回盾。吃苹果修复离线装备，也可到补给站一键修复。");
   }
 
   exposeDebug(): void {
