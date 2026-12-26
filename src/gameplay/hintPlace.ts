@@ -25,14 +25,25 @@ export interface HintSpot {
   box: ScreenBox;
 }
 
-export type HintKind = "guide" | "toast";
+export type HintKind = "guide" | "toast" | "dispatch";
 
 /** 提示与控件的间距、两条提示之间的间距、与蛇的间距。位置随 HUD 每 80 毫秒重算一次，蛇的间距要盖过这段时间的位移 */
 export const HINT_GAP = { chrome: 12, hint: 8, snake: 24 } as const;
 const SIDE_W = 250;
 
 /** 按优先级排好的槽位。竖屏上下两处；横屏太矮，改用左右两侧。 */
-export function hintSlots(kind: HintKind, viewW: number, viewH: number, buttonsLeft: number): HintSlot[] {
+export function hintSlots(
+  kind: HintKind, viewW: number, viewH: number, buttonsLeft: number,
+  safe: ScreenBox = { left:0, top:0, right:viewW, bottom:viewH },
+): HintSlot[] {
+  if (kind === "dispatch") {
+    // 播报从上方贴边向下排。竖屏让出右侧小地图与操作列，横屏让出中间视野。
+    const width = safe.right - safe.left;
+    const wide = Math.floor(width * (viewH >= viewW ? .72 : .30)) - HINT_GAP.chrome;
+    const left: HintSlot = { id:"left", from:"top", x:safe.left + HINT_GAP.chrome, align:"left", maxW:Math.min(340, wide) };
+    const right: HintSlot = { ...left, id:"right", x:safe.right - HINT_GAP.chrome, align:"right" };
+    return viewH >= viewW ? [left, { ...left, id:"top", maxW:Math.floor(width * .35) }, right] : [left, right];
+  }
   const mid = { x: viewW / 2, align: "center", maxW: viewW / 2 } as const;
   const bottom: HintSlot = { id: "bottom", from: "bottom", ...mid };
   if (viewH >= viewW) {

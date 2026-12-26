@@ -129,7 +129,7 @@ export function castTail(g:Game):boolean {
   rt.strike=beat(s,rig.id,stats,0,r.runT,status.charged);
   rt.swing=newSwing(s.ang,r.runT);
   rt.charged=false;
-  g.audio.shoot(rig.id==="hammer"?"maul":rig.id==="saw"?"sawwing":"swift");
+  g.audio.shoot(rig.id==="hammer"?"maul":rig.id==="saw"?"sawwing":"swift", true);
   return true;
 }
 
@@ -234,7 +234,7 @@ function resolveBeat(g:Game,rt:Runtime,s:Seg,st:Strike,stats:Stats,radius:number
       g.triggerHitstop(hammer?.048:.027);
       g.addShake(hammer?4:2);
     }
-    g.audio.shoot(hammer?"maul":id==="lance"?"sniper":"swift");
+    g.audio.shoot(hammer?"maul":id==="lance"?"sniper":"swift", true);
     if(power) {
       if(!ring && id!=="disc") wave(g,rt,s,bladeTip(g.run!.segs,stats.reach),stats,radius,power);
       echoStrike(g);

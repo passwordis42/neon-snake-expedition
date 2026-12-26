@@ -20,9 +20,9 @@ export function battleTrack(wave: number, route: RouteId | null, pocket?: Pocket
   return maps[chapterOf(wave)];
 }
 
-type Sample = "hardware" | "interface" | Stinger;
+type Sample = "hardware" | "interface" | "combat" | Stinger;
 function audioUrl(key: Sample | BgmTrack): string {
-  const path = key === "hardware" ? "hardware.mp3?v=96" : key === "interface" ? "interface.mp3" : "ost/" + key + ".mp3";
+  const path = key === "hardware" ? "hardware.mp3?v=96" : key === "interface" || key === "combat" ? key + ".mp3" : "ost/" + key + ".mp3";
   return new URL("audio/" + path, document.baseURI).href;
 }
 
