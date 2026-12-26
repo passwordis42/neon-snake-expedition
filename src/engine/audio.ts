@@ -1,4 +1,3 @@
-import { BattleRadio } from "./battleRadio";
 import { DEFAULT_SETTINGS, type GameSettings } from "../config/r5";
 import type { WeaponId } from "../config/weapons";
 import type { ImpactStyle } from "../config/juice";
@@ -78,27 +77,16 @@ export class AudioBus {
   private master: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private sfxVoices = 0;
-  readonly radio = new BattleRadio();
   private mix = { ...DEFAULT_SETTINGS };
   private score?: GainNode;
-  private weapons?: GainNode;
-  private alerts?: GainNode;
-  private talking = false;
+  private effectsBus?: GainNode;
 
   setMix(s: GameSettings): void {
     this.mix = { ...s };
-    this.radio.configure(s, this.enabled);
-    this.balance();
-  }
-
-  // Keep short danger cues legible under speech. Music and continuous fire make room first.
-  private balance(): void {
-    if (!this.ctx || !this.score || !this.weapons || !this.alerts) return;
+    if (!this.ctx || !this.score || !this.effectsBus) return;
     const t = this.ctx.currentTime;
-    const smooth = this.talking ? .018 : .14;
-    this.score.gain.setTargetAtTime(this.mix.musicVolume * (this.talking ? .35 : 1), t, smooth);
-    this.weapons.gain.setTargetAtTime(this.mix.effectsVolume * (this.talking ? .60 : 1), t, smooth);
-    this.alerts.gain.setTargetAtTime(this.mix.effectsVolume * (this.talking ? .86 : 1), t, smooth);
+    this.score.gain.setTargetAtTime(s.musicVolume, t, .14);
+    this.effectsBus.gain.setTargetAtTime(s.effectsVolume, t, .14);
   }
 
   private unlockBound = false;
@@ -106,7 +94,6 @@ export class AudioBus {
   setEnabled(v: boolean): void {
     if (v === this.enabled) return;
     this.enabled = v;
-    this.radio.configure(this.mix, v);
     if (!v) {
       this.stopBgm(BGM_FADE);
       this.silenceMaster();
@@ -177,7 +164,6 @@ export class AudioBus {
   }
 
   suspend(): void {
-    this.radio.stop();
     this.music?.suspend();
     const ctx = this.ctx;
     if (!ctx || ctx.state !== "running") return;
@@ -213,16 +199,12 @@ export class AudioBus {
     this.compressor.connect(ctx.destination);
     this.recordings = new Recordings(ctx);
     this.score = ctx.createGain();
-    this.weapons = ctx.createGain();
-    this.alerts = ctx.createGain();
+    this.effectsBus = ctx.createGain();
     this.score.gain.value = this.mix.musicVolume;
-    this.weapons.gain.value = this.alerts.gain.value = this.mix.effectsVolume;
-    for (const bus of [this.score, this.weapons, this.alerts]) bus.connect(this.master);
+    this.effectsBus.gain.value = this.mix.effectsVolume;
+    this.score.connect(this.master);
+    this.effectsBus.connect(this.master);
     this.music = new Music(ctx, this.score, this.recordings);
-    this.radio.connect(ctx, this.master, active => {
-      this.talking = active;
-      this.balance();
-    });
     this.loadEffects();
   }
 
@@ -275,7 +257,7 @@ export class AudioBus {
     src.buffer = buffer;
     src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
     amp.gain.value = volume;
-    src.connect(amp).connect((important ? this.alerts : this.weapons) ?? this.master);
+    src.connect(amp).connect(this.effectsBus ?? this.master);
     this.sfxVoices++;
     src.onended = () => {
       this.sfxVoices--;

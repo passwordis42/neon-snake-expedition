@@ -193,7 +193,7 @@ export function offerDetails(g:Game,arg:string) {
   return info(offer.name,offer.art,offer.type,c.kind==="tail"?melee(tailStats({...t,id:c.id},n))+"<br>"+offer.desc:offer.desc,offer.note);
 }
 
-export function stationHtml(g: Game, view: StationView): string {
+export function stationHtml(g: Game, view: StationView, transmission = ""): string {
   const r = g.run!;
   const home = view === "home";
   const destination = r.pendingRift ? POCKETS[r.pendingRift].name : r.route ? ROUTES[r.route].name : CHAPTERS[chapterOf(r.wave)].name;
@@ -214,7 +214,7 @@ export function stationHtml(g: Game, view: StationView): string {
         <span class="${g.canMountBody() ? "" : "alert"}" title="主武器与辅助装备共用蛇节。拾取零件长出普通节后才能装配。">蛇节占用 ${g.armoryUsed() + r.segs.filter(s => s.kind === "support").length}/${r.segs.length-1}</span>
       </div>
     </div>
-    <div class="shop-body">${body}</div>
+    <div class="shop-body">${transmission}${body}</div>
     <div class="shop-footer">
       ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.showGold?"整排刷新":reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span></button>` : ""}
       ${sale}

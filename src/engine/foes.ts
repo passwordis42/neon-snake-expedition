@@ -210,6 +210,7 @@ function sniper(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
     }
     m.t -= dt;
     if (m.t > FOE.sniper.freeze) m.a = aim;
+    if (m.t > 0 && m.t <= FOE.sniper.freeze && m.t + dt > FOE.sniper.freeze) g.report("snipers");
     e.ang = m.a;
     if (m.t <= 0) {
       m.phase = "chase";
@@ -341,7 +342,10 @@ function jammer(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: numbe
   e.x += (ux * dir - uy * s) * sp * dt;
   e.y += (uy * dir + ux * s) * sp * dt;
   for (const seg of g.run!.segs) {
-    if (!seg.cover && !seg.paralyzed && !isAirborne(seg.weaponId) && dist(seg.x, seg.y, e.x, e.y) < FOE.jammer.r) seg.slowFireT = 0.12;
+    if (!seg.cover && !seg.paralyzed && !isAirborne(seg.weaponId) && dist(seg.x, seg.y, e.x, e.y) < FOE.jammer.r) {
+      if (!seg.slowFireT) g.report("jamnet");
+      seg.slowFireT = 0.12;
+    }
   }
 }
 
@@ -479,6 +483,7 @@ export function bossExtra(g: Game, e: Enemy): boolean {
   const h = g.run!.segs[0];
   const aim = Math.atan2(h.y - e.y, h.x - e.x);
   const hard = e.p2 ? 1 : 0;
+  g.report((["boss0_quake", "boss1_bomb", "boss2_blink", "boss3_mine", "boss4_gaze"] as const)[e.kind]);
   if (e.kind === 0) {
     strike(g, e.x, e.y, 150, 0.9, e.dmg, 0xff3d8a, "震地冲击");
     // 单列震波依次落下，保留两侧走位空间。

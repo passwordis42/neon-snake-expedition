@@ -53,6 +53,7 @@ export interface SaveData {
   bestRank: RankGrade | "";
   ramEver: boolean;
   guideDone: boolean;
+  dispatchRead?: string[];
   daily: DailySave;
   selectedProtocol: ProtocolId;
   migratedFrom?: "v2";
@@ -233,6 +234,9 @@ export function parseV3(raw: unknown): SaveData {
     bestRank: s.bestRank === "S" || s.bestRank === "A" || s.bestRank === "B" ? s.bestRank : "",
     ramEver: s.ramEver === true || parseAchievements(s.achievements).ram_master?.unlocked === true,
     guideDone: s.guideDone === true,
+    dispatchRead: Array.isArray(s.dispatchRead)
+      ? [...new Set(s.dispatchRead.filter(id => typeof id === "string" && id.length <= 48))].slice(0, 64)
+      : undefined,
     daily: parseDailySave(s.daily),
     selectedProtocol: parseProtocolId(s.selectedProtocol),
     migratedFrom: s.migratedFrom === "v2" ? "v2" : undefined,
