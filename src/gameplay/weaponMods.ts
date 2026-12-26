@@ -27,6 +27,7 @@ export interface DraftSeg {
   id: number;
   weaponId: WeaponId | null;
   weaponLv: number;
+  grade?: Tier;
   trial?: boolean;
   mods?: WeaponMods;
 }
@@ -75,7 +76,10 @@ export function variantDesc(id: WeaponId, variant: Variant = 3) {
   return variants[id]?.[variant === 4 ? 2 : 1] ?? "";
 }
 
-export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods">): string {
+/** 品质属于炮台，卡牌的稀有度不能代替炮台品质解锁第三阶。 */
+export function specialCap(grade?:Tier) { return grade === 3 ? 3 : 2; }
+
+export function modSummary({ weaponId, mods, grade }: Pick<DraftSeg, "weaponId" | "mods" | "grade">): string {
   if (!mods || !weaponId) return "";
   return [
     mods.damage && `伤害 +${mods.damage}%`,
@@ -85,7 +89,7 @@ export function modSummary({ weaponId, mods }: Pick<DraftSeg, "weaponId" | "mods
     mods.bombLoad && weaponId==="harrier" && `每架载弹 +${mods.bombLoad} 枚`,
     mods.flightSpeed && isAirborne(weaponId) && `飞行速度 +${mods.flightSpeed}%`,
     mods.chillRate && weaponId==="frost" && `寒霜积累 +${mods.chillRate}%`,
-    mods.special && `${signature(weaponId, mods.special).name} ${mods.special}/2`,
+    mods.special && `${signature(weaponId, mods.special).name} ${mods.special}/${specialCap(grade)}`,
     mods.variant && (mods.variant === 4 ? "传奇" : "史诗") + "·" + variantName(weaponId),
   ].filter(Boolean).join(" · ");
 }
@@ -114,7 +118,7 @@ export function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard
   if (bonus.chillRate) bonus.chillRate = Math.min(100 - (s.mods?.chillRate || 0), bonus.chillRate);
   const rank = (s.mods?.special || 0) + 1;
   const spec = stat === "special" ? signature(weaponId, rank) : undefined;
-  const name = stat === "variant" ? variantName(weaponId) : stat === "special" ? `${spec!.name} ${rank}/2` : ({
+  const name = stat === "variant" ? variantName(weaponId) : stat === "special" ? `${spec!.name} ${rank}/${specialCap(s.grade)}` : ({
     bombLoad: "扩容弹舱", flightSpeed: "矢量推进", chillRate: "极速凝霜",
     damage: "火力强化", rate: weaponId==="harrier"?"快速装填":"攻击加速", range: weaponId==="harrier"?"扩大出击半径":"射程延伸", area: weaponId==="harrier"?"高爆航弹":"攻击范围", focus: "火力增幅",
   })[stat];
@@ -163,7 +167,7 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
   const take = <T>(a: T[]) => a.splice(Math.floor(rng() * a.length), 1)[0];
   const options = guns.map(s => ({
     s, stats: statsFor(s.weaponId!).filter(stat=>!cappedUpgrade(stat,s.mods)),
-    variantTaken: false, specialTaken: (s.mods?.special || 0) >= 2,
+    variantTaken: false, specialTaken: (s.mods?.special || 0) >= specialCap(s.grade),
   }));
   // 已凑齐配方时，首张武器卡优先追上未达标的材料。余下选项照常轮换，Lv10 后仍可抽到。
   const focus = new Set<WeaponId>();
@@ -178,14 +182,16 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
   let round: typeof options = [];
   while (guns.length && cards.length < Math.min(n, guns.length * 4)) {
     if (!round.length) round = options.slice();
-    const prefer = !cards.length && focus.size > 0 && focus.size < guns.length && rng() < DRAFT.fusionFocus;
-    const pool = prefer ? round.filter(o => focus.has(o.s.weaponId!)) : round;
+    // 清场时优先给出一张可升级的传奇专属。经验升级和开箱沿用原来的随机池。
+    const legends = waveReward && !cards.length ? round.filter(o=>o.s.grade===3 && !o.specialTaken) : [];
+    const prefer = !legends.length && !cards.length && focus.size > 0 && focus.size < guns.length && rng() < DRAFT.fusionFocus;
+    const pool = legends.length ? legends : prefer ? round.filter(o => focus.has(o.s.weaponId!)) : round;
     const slot = pool[Math.floor(rng() * pool.length)];
     round.splice(round.indexOf(slot), 1);
     const { s, stats } = slot;
     const tier = tierOf(rng(), odds);
     const mayMutate = tier >= 2 && !slot.variantTaken && !!variants[s.weaponId!] && (s.mods?.variant || 0) < tier + 1;
-    const stat = mayMutate && rng() < DRAFT.variantChance ? "variant"
+    const stat = legends.length ? "special" : mayMutate && rng() < DRAFT.variantChance ? "variant"
       : !slot.specialTaken && rng() < 0.4 ? "special" : stats.length ? take(stats) : "focus";
     if (stat === "variant") slot.variantTaken = true;
     if (stat === "special") slot.specialTaken = true;
@@ -197,7 +203,7 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, rng = Math.
 export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: LevelDraftCard): boolean {
   if (WEAPONS[card.weaponId].evo || String(s.id) !== card.id || s.weaponId !== card.weaponId || s.weaponLv !== card.lv || s.trial) return false;
   if (card.stat === "variant" && card.tier < 2) return false;
-  if (card.stat === "special" && (s.mods?.special || 0) >= 2) return false;
+  if (card.stat === "special" && (s.mods?.special || 0) >= specialCap(s.grade)) return false;
   if (card.stat === "range" && !hasRange(card.weaponId)) return false;
   if (card.stat === "flightSpeed" && !isAirborne(card.weaponId)) return false;
   if (cappedUpgrade(card.stat,s.mods)) return false;

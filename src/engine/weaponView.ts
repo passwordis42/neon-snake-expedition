@@ -91,21 +91,23 @@ function flightDetails(g:Game,id:AircraftId,x:number,y:number,a:number,size:numb
   if (id==="valkyrie" || id==="swift" || id==="kite") lamp(-10,0,id==="kite"?0xe178ff:0x55ffed,25);
 }
 
-export function drawMount(g: Game, s: Seg, id: WeaponId): void {
+export function drawMount(g: Game, s: Seg, id: WeaponId, host: Seg = s): void {
   const reduced = g.settings.reduceMotion;
   const time = reduced ? 0 : g.run!.runT;
   const p = mountPose(id, s, time, reduced);
+  // 出击中的僚机保留起飞时的弹药，但装甲与所属挂架同步换装。
+  const skin=g.registry.turret(id,reduced ? host.grade : g.hullFx.displayGrade(host));
   if (s.twin) {
     const dx = Math.cos(p.rotation), dy = Math.sin(p.rotation);
     for (const side of [-10, 10]) {
       const x = p.x - dy * side, y = p.y + dx * side;
-      g.sprites.put(`t${s.id}:${side}`, `turrets/${id}`, x, y, p.rotation, p.size * 0.7, s.paralyzed ? 0.38 : 1, true);
+      g.sprites.put(`t${s.id}:${side}`, skin.key, x, y, p.rotation, p.size * skin.size * 0.7, s.paralyzed ? 0.38 : 1, true);
       if (!s.paralyzed && isAirborne(id)) flightDetails(g,id,x,y,p.rotation,p.size*.7,time);
       else if (!s.paralyzed) g.fxs.draw("glow", "over", x + dx * 8, y + dy * 8, 0, 11, 11, WEAPON_FEEL[id].color, 0.72);
     }
     return;
   }
-  g.sprites.put("t" + s.id, `turrets/${id}`, p.x, p.y, p.rotation, p.size, s.paralyzed ? 0.38 : 1, true);
+  g.sprites.put("t" + s.id, skin.key, p.x, p.y, p.rotation, p.size * skin.size, s.paralyzed ? 0.38 : 1, true);
   if (s.paralyzed) return;
 
   // 冷光只照亮金属结构上的工作部位，保留蛇节外缘和伤害预警的颜色。

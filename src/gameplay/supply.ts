@@ -1,5 +1,4 @@
-import type { GunCard } from "./armament";
-import { statsFor } from "./weaponMods";
+import { gunStats, type GunCard } from "./armament";
 import { BASE_WEAPON_IDS } from "../config/weapons";
 import { weaponPool } from "./arsenal";
 import { SUPPORT_IDS, unitOffer, type SupportId } from "./support";
@@ -24,7 +23,7 @@ export function isSupplyCard(value: unknown): value is SupplyCard {
   switch (c.kind) {
     case "weapon": return BASE_WEAPON_IDS.includes(c.id)
       && (c.grade===undefined || [0,1,2,3].includes(c.grade))
-      && (c.stat===undefined || statsFor(c.id).includes(c.stat));
+      && (c.stat===undefined || gunStats(c.id,c.grade??0).includes(c.stat));
     case "support": return SUPPORT_IDS.includes(c.id);
     case "tail": return TAIL_IDS.includes(c.id);
     case "mod": return typeof c.id === "string" && Object.hasOwn(TAIL_MODS,c.id);

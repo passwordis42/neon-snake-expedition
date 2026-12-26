@@ -21,7 +21,8 @@ export class TailPreview {
     this.original = { segs: r.segs, tail: r.tail };
     const tail = r.segs.at(-1)!;
     const body = Array.from({ length: COUNT }, (_, i): Seg => ({
-      ...tail, id: -100 - i, kind: "normal", weaponId: null, superTrait: undefined, mods: undefined,
+      ...tail, id: -100 - i, kind: "normal", weaponId: null, grade: undefined, copies: undefined,
+      superTrait: undefined, mods: undefined,
     }));
     r.segs = [{ ...r.segs[0] }, ...body];
   }

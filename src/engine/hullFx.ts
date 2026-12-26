@@ -3,7 +3,7 @@ import { RARITY } from "../config/perks";
 import type { Game, Seg } from "./Game";
 
 type Action = "upgrade" | "merge" | "grow";
-type Fit = { id:number; weapon:Seg["weaponId"]; lv:number; grade:number; age:number; action:Action };
+type Fit = { from?:Seg["grade"]; id:number; weapon:Seg["weaponId"]; lv:number; grade:number; age:number; action:Action };
 type Break = { x:number; y:number; age:number; angle:number; detached:boolean };
 
 const metal=[0x445774,0x8c9cb1,0xff8440,0x536984];
@@ -26,9 +26,20 @@ export class HullFx {
     }
   }
 
-  assemble(s:Seg,action:Action) {
-    if (this.fits.get(s.id)?.action==="merge") action="merge";
-    this.fits.set(s.id,{id:s.id,weapon:s.weaponId,lv:s.weaponLv,grade:s.grade??0,age:0,action});
+  assemble(s:Seg,action:Action,from?:Seg["grade"]) {
+    const previous=this.fits.get(s.id);
+    if (previous?.action==="merge" && previous.weapon===s.weaponId && action==="upgrade") {
+      action="merge";
+      from=previous.from;
+    }
+    this.fits.set(s.id,{id:s.id,weapon:s.weaponId,lv:s.weaponLv,grade:s.grade??0,age:0,action,from});
+  }
+
+  /** 装甲锁扣合上的一刻换成升阶后的机体。换装动作不影响结算中的实际品质。 */
+  displayGrade(s:Seg) {
+    const fit=this.fits.get(s.id);
+    return fit?.action==="merge" && fit.weapon===s.weaponId && fit.grade===s.grade && fit.age<.36
+      ? fit.from??s.grade : s.grade;
   }
 
   break(g:Game,s:Seg) {
@@ -87,11 +98,12 @@ export class HullFx {
       const travel=Math.max(0,1-k/.55)**2, fade=Math.min(1,k*10,(1-k)*4);
       // 三片武器虚影向轴座归位，随后两侧锁扣压合，焊点迸火。没有全屏蒙层。
       if(merge && s.weaponId && !calm && k<.55) {
+        const source=g.registry.turret(s.weaponId,fit.from);
         for(let i=0;i<3;i++) {
           const a=s.ang+2.094*i-travel*.84, r=13+travel*55;
           const x=s.x+Math.cos(a)*r,y=s.y+Math.sin(a)*r;
           const alpha=Math.min(fade,travel*10);
-          g.sprites.put("forge"+s.id+"-"+i,"turrets/"+s.weaponId,x,y,s.aim+travel*(i-1),27,alpha*.9,true);
+          g.sprites.put("forge"+s.id+"-"+i,source.key,x,y,s.aim+travel*(i-1),27*source.size,alpha*.9,true);
           g.fxs.draw("streak","over",x,y,a,23,5,tone,alpha,.15);
         }
       }

@@ -75,12 +75,12 @@ test("初始补给三张，分页保留整手卡与金币，离线状态可在�
     return g.run!.shopOffers;
   });
   await expect(page.locator(".supply-card")).toHaveCount(3);
-  await expect(page.locator(".shop-body > *")).toHaveCount(2);
+  await expect(page.locator(".shop-body > :not(.dispatch)")).toHaveCount(2);
   await expect(page.locator(".station-links .bench-open")).toBeInViewport();
   await expect(page.locator(".station-links [data-act=openService]")).toContainText("1 节离线");
   await expect(page.locator(".lock-btn")).toHaveCount(0);
   await page.locator("[data-act=openBench]").click();
-  await expect(page.locator(".shop-body > *")).toHaveCount(1);
+  await expect(page.locator(".shop-body > :not(.dispatch)")).toHaveCount(1);
   await expect(page.locator(".station-slot.para")).toContainText("离线");
   await expect(page.locator(".station-slot.para .slot-durability")).toHaveAccessibleName(/耐久 0.+护盾 0/);
   await page.keyboard.press("Escape");
@@ -88,7 +88,7 @@ test("初始补给三张，分页保留整手卡与金币，离线状态可在�
   await expect(page.locator(".shop-body")).toContainText("超级武器");
   await page.locator("[data-act=closeBench]").click();
   await page.locator("[data-act=openService]").click();
-  await expect(page.locator(".shop-body > *")).toHaveCount(2);
+  await expect(page.locator(".shop-body > :not(.dispatch)")).toHaveCount(2);
   await page.locator("[data-act=repair]").click();
   await expect(page.locator(".shop-body")).toContainText("状态良好");
   await page.locator("[data-act=undoShop]").click();

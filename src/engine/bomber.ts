@@ -1,3 +1,4 @@
+import { escortPower } from "../gameplay/signature";
 import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { WEAPONS } from "../config/weapons";
 import { clamp } from "../gameplay/math";
@@ -67,7 +68,7 @@ export function launchBombers(g:Game, base:Seg, mates:readonly Seg[], range:numb
     flights.set(unit,{
       x:base.x,y:base.y,angle:Math.atan2(target.y-base.y,target.x-base.x),
       target,lastX:target.x,lastY:target.y,vx:0,vy:0,range,speed,load,radius,
-      damage:damage*(i?BOMBER.escortPower:base.twin?2:1),
+      damage:damage*(i?escortPower(base.mods?.special):base.twin?2:1),
       elapsed:0,delay:0,dropped:0,returning:false,
     });
   }

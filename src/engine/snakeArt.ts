@@ -21,7 +21,8 @@ export function snakeArt(g: Game, segs: readonly (Pick<Seg, "kind"> & Partial<Se
       ? g.registry.image("heads/" + char) || drawHead(char)
       : g.registry.image("hulls/" + kind) || drawHull(kind);
     const size = { head: 1.35, normal: 0.82, heavy: 0.94, weapon: 0.92, ultimate: 1.05 }[kind];
-    const turret = s.weaponId ? g.registry.image("turrets/" + s.weaponId) || drawTurret(s.weaponId) : null;
+    const skin = s.weaponId ? g.registry.turret(s.weaponId,s.grade) : null;
+    const turret = s.weaponId && skin ? g.registry.image(skin.key) || drawTurret(s.weaponId) : null;
     const mount = s.weaponId ? MOUNTS[s.weaponId] : null;
     const unit = s.support && supportArt(s.support);
     return (ctx: CanvasRenderingContext2D, p: Pose, pitch: number) => {
@@ -32,7 +33,7 @@ export function snakeArt(g: Game, segs: readonly (Pick<Seg, "kind"> & Partial<Se
       if (s.paralyzed) ctx.globalAlpha *= 0.48;
       ctx.drawImage(plate, -size/2, -size/2, size, size);
       if (turret && mount) {
-        const w = mount.size / 45 * (s.twin ? 0.7 : 1);
+        const w = mount.size * (skin?.size ?? 1) / 45 * (s.twin ? 0.7 : 1);
         for (const side of s.twin ? [-10, 10] : [0]) {
           ctx.drawImage(turret, mount.forward / 45 - w / 2, side / 45 - w / 2, w, w);
         }

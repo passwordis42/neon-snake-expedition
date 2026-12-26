@@ -1,4 +1,6 @@
 import { Texture } from "pixi.js";
+import { GRADE_PADDING, plateWeapon } from "./weaponGrade";
+import type { Tier } from "../gameplay/weaponMods";
 import { SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { BASE_WEAPON_IDS, EVOS, isAirborne, type WeaponId } from "../config/weapons";
 import { drawBoss, drawCutin, drawDeployedMine, drawHead, drawHull, drawOverlay, drawTurret } from "./procedural";
@@ -208,6 +210,28 @@ export class LayeredSpriteRegistry {
 
   image(key: string): CanvasImageSource | null {
     return this.images.get(key) || null;
+  }
+
+  /** 按型号与品质复用，编组、转场和实战使用同一张合成贴图。 */
+  private readonly plated = new Map<string,{key:string;size:number}>();
+  turret(id:WeaponId, grade:Tier=0) {
+    const key="turrets/"+id;
+    const layered=grade && BASE_WEAPON_IDS.includes(id);
+    const name=layered ? key+"@"+grade : key;
+    const cached=this.plated.get(name);
+    if(cached) return cached;
+    const base=this.images.get(key);
+    if(!base) return {key,size:1};
+    if(layered && grade) {
+      const art=plateWeapon(id,grade,base);
+      const texture=Texture.from(art);
+      texture.source.autoGenerateMipmaps=true;
+      this.textures.set(name,texture);
+      this.images.set(name,art);
+    }
+    const view={key:name,size:layered ? GRADE_PADDING : 1};
+    this.plated.set(name,view);
+    return view;
   }
 
   fileKeys(): string[] {

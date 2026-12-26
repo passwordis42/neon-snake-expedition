@@ -77,7 +77,7 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
           && (s.mods.bombLoad === undefined || (Number.isInteger(s.mods.bombLoad) && s.mods.bombLoad>=0 && s.mods.bombLoad<=BOMBER.extra))
           && (s.mods.flightSpeed === undefined || (Number.isFinite(s.mods.flightSpeed) && s.mods.flightSpeed >= 0))
           && (s.mods.chillRate === undefined || (Number.isFinite(s.mods.chillRate) && s.mods.chillRate >= 0))
-          && (s.mods.special === undefined || [0, 1, 2].includes(s.mods.special))
+          && (s.mods.special === undefined || [0, 1, 2].includes(s.mods.special) || (s.mods.special===3 && s.grade===3 && s.kind==="weapon" && s.weaponId && !WEAPONS[s.weaponId].evo))
           && (s.mods.variant === undefined || s.mods.variant === 3 || s.mods.variant === 4))))
       && (r.chipBag === undefined || (r.chipBag && typeof r.chipBag === "object" && !Array.isArray(r.chipBag)
         && Object.entries(r.chipBag).every(([id, tier]) => Object.hasOwn(CHIPS,id) && Number.isInteger(tier) && tier >= 0 && tier <= 3)))

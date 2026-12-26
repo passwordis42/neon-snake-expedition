@@ -4,7 +4,7 @@ import { superTraits } from "./superTraits";
 
 import { ARENA } from "../config/movement";
 import { GRADES, gradeLabel, type Grade as GunGrade } from "./armament";
-import { modSummary, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
+import { modSummary, specialCap, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
 import { areaLabel, areaSize, hasRange } from "./weaponArea";
 import { signature } from "./signature";
 import { branchesFor } from "../config/branches";
@@ -409,7 +409,7 @@ export function inspectWeaponCard(input: WeaponDetail) {
   tuning.aoeMul *= 1 + (input.perks?.allArea || 0) / 100;
   const trait = superTraits(id).find(t => t.id === input.superTrait);
   const active = [
-    w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 第二章起到紫钻特性站花 1 点选特性") : modSummary({ weaponId: id, mods }),
+    w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 第二章起到紫钻特性站花 1 点选特性") : modSummary({ weaponId: id, mods, grade:input.grade }),
     input.branch3 ? branchesFor(id, 3).find(b => b.id === input.branch3)?.name : "",
     input.branch5 ? branchesFor(id, 5).find(b => b.id === input.branch5)?.name : "",
   ].filter(Boolean).join(" · ");
@@ -433,18 +433,20 @@ export function inspectChipCard(id: ChipId): { name: string; group: string; desc
   return { name: c.name, group, desc: c.desc };
 }
 
-export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; stats:string; note:string }): string {
+export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; stats:string; note:string; previewsSpecial?:boolean }): string {
   const card = inspectWeaponCard(input);
   const ev = EVOS.find((e) => e.to === input.id);
   const rank = input.mods?.special || 0;
-  const spec = signature(input.id, rank || 1);
+  const cap=specialCap(input.grade);
+  const spec=signature(input.id,rank || 1);
+  const special=rank ? spec.name+" "+rank+"/"+cap : spec.name+" · 未学习";
   const bomber=input.id==="harrier", def=WEAPONS[input.id];
   const rate=bomber?card.interval.toFixed(2)+" 秒":card.interval?(1/card.interval).toFixed(2)+"/秒":"×"+card.rotation;
   const metric=(name:string,value:string|number)=>`<span>${name}<strong>${value}</strong></span>`;
   const line=(name:string,value:string)=>`<div class="inspect-line"><strong>${name}</strong>${value}</div>`;
   const detail = ev ? line("合体配方", ingredients(ev).map(id=>WEAPONS[id].name).join(" + "))
-    : input.mods?.variant ? line("变种效果",variantDesc(input.id,input.mods.variant))
-    : `<div class="inspect-variants">${line("史诗",variantDesc(input.id))}${line("传奇",variantDesc(input.id,4))}</div>`;
+    : input.mods?.variant ? line((input.mods.variant===4?"传奇":"史诗")+"变种 · "+card.variant,variantDesc(input.id,input.mods.variant))
+    : `<div class="inspect-variants">${line("可选史诗变种",variantDesc(input.id))}${line("可选传奇变种",variantDesc(input.id,4))}</div>`;
   return `<div class="inspect-card" data-inspect="weapon">
     <div class="inspect-title">${weaponIcon(input.id,50)}
       <div><div class="inspect-kicker">${supply?.label??(ev?"超级武器":gradeLabel(input))} · ${card.school}</div>
@@ -460,7 +462,8 @@ export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; 
     </div>
     ${supply?.stats??""}
     ${supply?.note?`<div class="inspect-affix">${supply.note}</div>`:""}
-    ${ev?"":line(rank?"专属效果":spec.name,spec.desc)}
+    ${ev || supply?.previewsSpecial ? "":line(supply ? "可学特性 · "+spec.name : special,rank ? spec.desc : "一阶 · "+spec.desc)}
+    ${!ev && !supply && rank===2 ? line("传奇专属",input.grade===3 ? "下一阶 · "+signature(input.id,3).desc : "武器达到传奇品质后可升至 3 阶") : ""}
     ${card.active==="尚未强化"?"":line("已生效",card.active)}
     ${detail}
   </div>`;

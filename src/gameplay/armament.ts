@@ -3,7 +3,7 @@ import { RARITY } from "../config/perks";
 import { normalMaxHp, SEG, weaponMaxHp } from "../config/segments";
 import { type WeaponId, WEAPONS } from "../config/weapons";
 import type { Seg } from "../engine/Game";
-import { cappedUpgrade, applyUpgrade, cardOdds, makeCard, statsFor, tierOf, type Tier, type Upgrade, type WeaponMods } from "./weaponMods";
+import { cappedUpgrade, applyUpgrade, cardOdds, makeCard, specialCap, statsFor, tierOf, type Tier, type Upgrade, type WeaponMods } from "./weaponMods";
 
 /** 品质改变底板。武器等级、卡牌词条和全体强化在底板上分别生效。 */
 export const GRADES = [
@@ -20,20 +20,36 @@ export function sameGun(segs:readonly Seg[], card:GunCard) {
   return segs.find(s => !s.trial && s.weaponId === card.id && (s.grade ?? 0) === (card.grade ?? 0));
 }
 
-export function rollGun(id:WeaponId, segs:readonly Seg[], luck:number, runLuck:number, rng:()=>number, other?:GunCard): GunCard {
+export function rollGun(id:WeaponId, segs:readonly Seg[], luck:number, runLuck:number, rng:()=>number, other?:GunCard, fixedGrade?:Tier): GunCard {
   const odds=cardOdds(luck,false,runLuck);
   // 同型第二张排除第一张品质，剩余品质仍按原相对权重抽取。
   if (other?.grade !== undefined) odds[other.grade]=0;
-  const grade=tierOf(rng()*odds.reduce((a,b)=>a+b,0)/100,odds);
-  const gun=sameGun(segs,{kind:"weapon",id,grade});
-  const options=statsFor(id).filter(x=>x!==other?.stat && !cappedUpgrade(x,gun?.mods));
+  const grade=fixedGrade ?? tierOf(rng()*odds.reduce((a,b)=>a+b,0)/100,odds);
+  const gun=sameGun(segs,{kind:"weapon",id,grade}) ?? segs.find(s=>!s.trial && s.weaponId===id);
+  const options=gunStats(id,grade).filter(x=>x!==other?.stat && !blocked(x,grade,gun));
   return {kind:"weapon",id,grade,stat:options[Math.floor(rng()*options.length)]};
+}
+
+/** 货架和武器箱允许专属与变种。变种由卡牌稀有度决定，专属上限取实际装配的那一把。 */
+export function gunStats(id:WeaponId, grade:Tier):Upgrade[] {
+  const stats=statsFor(id);
+  if (!WEAPONS[id].evo) {
+    stats.splice(1,0,"special");
+    if (grade>=2) stats.splice(2,0,"variant");
+  }
+  return stats;
+}
+
+function blocked(stat:Upgrade | undefined, grade:Tier, gun?:Seg) {
+  if (stat==="special") return (gun?.mods?.special??0)>=specialCap(gun?.grade);
+  if (stat==="variant") return grade<2 || (gun?.mods?.variant??0)>=grade+1;
+  return cappedUpgrade(stat,gun?.mods);
 }
 
 export function cardMod(card: GunCard, gun?: Seg) {
   // 同批商品中另一把先晋阶合并，可能使这张卡的目标达到强化上限。预览和购买同步换为火力。
-  const capped = cappedUpgrade(card.stat,gun?.mods);
-  return makeCard(gun ?? {id:0,weaponId:card.id,weaponLv:1},capped ? "damage" : card.stat ?? "damage",card.grade ?? 0);
+  const capped = blocked(card.stat,card.grade??0,gun);
+  return makeCard(gun ?? {id:0,weaponId:card.id,weaponLv:1,grade:card.grade},capped ? "damage" : card.stat ?? "damage",card.grade ?? 0);
 }
 
 export function grantMod(gun: Seg, card: GunCard, fresh: boolean) {
