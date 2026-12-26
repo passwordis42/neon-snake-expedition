@@ -2,7 +2,7 @@ import type { WeaponId } from "../config/weapons";
 import type { ImpactStyle } from "../config/juice";
 import { AUDIO_MIX } from "../config/r6";
 import { R13_AUDIO } from "../config/r13";
-import { Music, Recordings, type BgmTrack } from "./music";
+import { Music, Recordings, type BgmTrack, type Stinger } from "./music";
 
 export type { BgmTrack };
 
@@ -129,6 +129,7 @@ export class AudioBus {
     const ctx = this.ac();
     if (!ctx) return;
     if (!this.effects || !this.uiEffects) this.loadEffects();
+    if (this.bgmOn && this.bgm) this.music?.resume(this.bgm, BGM_FADE);
     if (ctx.state === "suspended") {
       void ctx.resume().catch(() => undefined);
     }
@@ -148,6 +149,7 @@ export class AudioBus {
   }
 
   suspend(): void {
+    this.music?.suspend();
     const ctx = this.ctx;
     if (!ctx || ctx.state !== "running") return;
     void ctx.suspend().catch(() => undefined);
@@ -348,9 +350,13 @@ export class AudioBus {
     this.bgm = track;
     if (!this.enabled || !this.bgmOn) return;
     if (!this.ac() || !this.music) return;
-    this.intensity = track === "combat" ? 0.4 : track === "boss" ? 1 : 0.7;
+    this.intensity = track.startsWith("B") ? 1 : track.startsWith("S") ? 0.3 : 0.5;
     this.music.intensity = this.intensity;
     this.music.play(track, BGM_FADE);
+  }
+
+  stinger(key: Stinger): void {
+    if (this.enabled && this.bgmOn && this.ac()) this.music?.stinger(key);
   }
 
   stopBgm(fade: number = BGM_FADE): void {

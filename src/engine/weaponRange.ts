@@ -153,7 +153,7 @@ export class WeaponRange {
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => this.fit(g)).observe(el("Field"));
     this.layout = [{ kind: "dummy", count: 1, distance: 0 }];
     this.equip(g, true);
-    g.audio.playBgm("combat");
+    g.audio.playBgm("S03");
     if (document.hidden) this.pause(true);
   }
 
