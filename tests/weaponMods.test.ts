@@ -4,7 +4,7 @@ import { weaponMaxHp } from "../src/config/segments";
 import { mulberry32 } from "../src/gameplay/r8";
 import { inspectWeaponCard } from "../src/gameplay/r10";
 import {
-  applyUpgrade, cardOdds, modSummary, rollLevelDraft, variantDesc, variantName, weaponTuning, type DraftSeg,
+  applyUpgrade, cardOdds, makeCard, modSummary, scaleBonuses, rollLevelDraft, variantDesc, variantName, weaponTuning, type DraftSeg,
 } from "../src/gameplay/weaponMods";
 
 const gun = (weaponId: WeaponId = "blaster", weaponLv = 1): DraftSeg & {hp: number; maxHp: number} => ({
@@ -54,6 +54,21 @@ describe("武器改装", () => {
         old[stat] = s.mods![stat]!;
       }
     }
+  });
+
+  it("四档单件攻速增幅与卡面一致，轰炸机只缩短装填，飞速与伤害不变", () => {
+    for (const tier of [0,1,2,3] as const) {
+      const rate = [5,8,12,18][tier];
+      for (const id of BASE_WEAPON_IDS) {
+        const s=gun(id);
+        const card=makeCard(s,"rate",tier);
+        expect(card.desc).toBe((id==="harrier" ? "装填速度" : "攻速")+" +"+rate+"%");
+        expect(applyUpgrade(s,card)).toBe(true);
+        expect(s.mods).toMatchObject({rate, damage:0, flightSpeed:0});
+        expect(weaponTuning(s).cd).toBeCloseTo(1/(1+rate/100),8);
+      }
+    }
+    expect(scaleBonuses({ damage:5, rate:5, range:0 },.5)).toMatchObject({damage:2,rate:2.5});
   });
 
   it("20 种基础武器有专属变种，史诗可进阶传奇，取得后不再重复", () => {
@@ -130,7 +145,7 @@ describe("武器改装", () => {
   it("九种合体在常规九次强化后仍有火力收益，终极武器不再单独升级", () => {
     for (const ev of EVOS) {
       // 材料按五张普通火力和四张普通攻速计算。
-      const ordinary = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, FUSION_LEVEL) * 1.7 * 1.4, 0);
+      const ordinary = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, FUSION_LEVEL) * 1.7 * 1.2, 0);
       expect(weaponDps(ev.to, 1)).toBeGreaterThan(ordinary);
       const s = gun(ev.to);
       expect(rollLevelDraft({ n: 3, segs: [s] })).toEqual([]);

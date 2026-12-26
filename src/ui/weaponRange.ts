@@ -4,7 +4,7 @@ import { BASE_WEAPON_IDS, EVOS, WEAPONS, type WeaponId } from "../config/weapons
 import { superTraits } from "../gameplay/superTraits";
 import { GAIN, variantDesc, variantName } from "../gameplay/weaponMods";
 import { svgIcon } from "./icons";
-import { TAIL_IDS, TAILS } from "../gameplay/tail";
+import { TAIL_IDS, TAIL_RATE, TAILS } from "../gameplay/tail";
 
 export function rangeChoices(id: WeaponId) {
   const base = { id: "", name: "原版", desc: WEAPONS[id].desc };
@@ -69,7 +69,7 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
           <option value="0">无剑气</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
         </select></label>
         <label hidden><select id="rangeMeleeSpeed" aria-label="近战攻速">
-          ${[0,1,2,3,4].map(n => `<option value="${n}">攻速+${n*20}%</option>`).join("")}
+          ${[0,1,2,3,4].map(n => `<option value="${n}">攻速+${n*TAIL_RATE.contact}%</option>`).join("")}
         </select></label>
       </div>
       <div class="rg-tuning rg-tail-mods">

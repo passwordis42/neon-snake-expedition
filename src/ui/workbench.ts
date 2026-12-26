@@ -7,7 +7,7 @@ import type { ChipId } from "../config/chips";
 import { detonateBonus, superconductMul } from "../gameplay/chips";
 import { r34Icon } from "./r34";
 import type { Game, Seg } from "../engine/Game";
-import { supportDescription, amplifierPower, relayRate, SUPPORT } from "../gameplay/support";
+import { supportDescription, amplifierPower, relayBonus, relayRate, SUPPORT } from "../gameplay/support";
 import { unitIcon } from "./supportArt";
 export { unitIcon };
 
@@ -26,7 +26,7 @@ function synergy(segs: Seg[], i: number, chips: readonly ChipId[]) {
   if (!s.weaponId || s.paralyzed) return "";
   const mods = computeSynergy(i,s.weaponId,segs[i-1]?.weaponId ?? null,segs[i+1]?.weaponId ?? null);
   return [
-    relayRate(segs,i) > 1 && `攻速 +${Math.round(relayRate(segs,i)*100)-100}%`,
+    relayRate(segs,i) > 1 && `攻速 +${Math.round((relayRate(segs,i)-1)*1000)/10}%`,
     amplifierPower(segs,i) > 1 && `伤害 +${Math.round(amplifierPower(segs,i)*100)-100}%`,
     mods.superconduct && `超导 +${Math.round((superconductMul(chips)-1)*100)}%`,
     mods.detonate && `爆燃 +${detonateBonus(chips)}`,
@@ -103,7 +103,7 @@ export function paintFormation(g: Game) {
 export function workshopHtml(segs: Seg[], selected: number, chips: readonly ChipId[]) {
   const relay = segs.find(s => s.support === "relay");
   const linked = segs.flatMap((s,i) => relayRate(segs,i) > 1 ? [`第 ${i} 节 ${segmentName(s)}`] : []);
-  const linkText = relay ? `<div class="relay-links">${unitIcon("relay",16)} ${relay.paralyzed ? "火控加速器离线，请在维修页修复" : linked.length ? linked.join("、") + ` · 攻速 +${30+5*((relay.supportLevel ?? 1)-1)}%` : "将火控加速器放在两把武器中间"}</div>` : "";
+  const linkText = relay ? `<div class="relay-links">${unitIcon("relay",16)} ${relay.paralyzed ? "火控加速器离线，请在维修页修复" : linked.length ? linked.join("、") + ` · 攻速 +${relayBonus(relay)}%` : "将火控加速器放在两把武器中间"}</div>` : "";
   const slot = segs[selected];
   const lastWeapon = slot?.weaponId && !slot.trial && segs.filter(s => s.weaponId).length === 1;
   const hint = slot ? `已选第 ${selected} 节 · ${segmentName(slot)} · 再点一节交换` : "点击蛇身移动武器，再点另一节交换位置";

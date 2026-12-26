@@ -29,9 +29,9 @@ export const ENDLESS_SHOP = {
   overclock: {
     id: "overclock_mod",
     name: "超频模组",
-    desc: "全伤 +4%，全武器射速 +3%，可无限叠购",
+    desc: "全伤 +4%，全武器射速 +1.5%，可无限叠购",
     dmg: 0.04,
-    rate: 0.03,
+    rate: 0.015,
     basePrice: 48,
     priceStep: 15,
   },

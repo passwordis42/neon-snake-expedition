@@ -1,9 +1,10 @@
 import type { SegKind } from "../config/segments";
 import type { WeaponId } from "../config/weapons";
 
+const RELAY_BASE = 15;
 export const SUPPORT = {
   medic: { name: "修复无人机", color: "#66ffb4", price: 26, wave: 1, info: "环绕蛇头飞行，受伤时每 2 秒修复 3 点生命。" },
-  relay: { name: "火控加速器", color: "#ffcb55", price: 34, wave: 2, info: "紧邻的前、后各一把武器攻速 +30%，对超级武器也生效。" },
+  relay: { name: "火控加速器", color: "#ffcb55", price: 34, wave: 2, info: `紧邻的前、后各一把武器攻速 +${RELAY_BASE}%，对超级武器也生效。` },
   field: { name: "迟滞力场", color: "#83dfff", price: 38, wave: 3, info: "以本节为中心，半径 180 内的非首领敌人移速降低 35%。" },
   amplifier: { name: "弹头增幅器", color: "#ff786d", price: 34, wave: 4, info: "相邻主武器伤害 +18%。" },
   aegis: { name: "护盾电容", color: "#5bafff", price: 42, wave: 5, info: "全身护盾回充速度 +30%。" },
@@ -21,11 +22,13 @@ const rank = (s: Mounted) => Math.max(0, Math.min(4, (s.supportLevel ?? 1) - 1))
 const active = (segs: readonly Slot[], id: SupportId) => segs.find(s => s.support === id && !s.paralyzed);
 export function fieldRadius(unit: Mounted) { return FIELD_RADIUS + rank(unit) * 15; }
 
+export function relayBonus(unit: Mounted) { return RELAY_BASE + 2.5 * rank(unit); }
+
 export function supportDescription(id: SupportId, level = 1) {
   const k = rank({supportLevel: level});
   switch (id) {
     case "medic": return `环绕蛇头，每 2 秒修复 ${3+k} 点生命。`;
-    case "relay": return `前后紧邻的武器攻速 +${30+5*k}%，包含超级武器。`;
+    case "relay": return `前后紧邻的武器攻速 +${relayBonus({supportLevel:level})}%，包含超级武器。`;
     case "field": return `半径 ${180+15*k} 内的非首领敌人减速 ${35+4*k}%。`;
     case "amplifier": return `前后紧邻的武器伤害 +${18+4*k}%，包含超级武器。`;
     case "aegis": return `全身护盾回充速度 +${30+10*k}%，受击延迟不变。`;
@@ -42,7 +45,7 @@ function adjacent(segs: readonly Slot[], i: number, id: SupportId) {
 }
 export function relayRate(segs: readonly Slot[], i: number): number {
   const s = adjacent(segs, i, "relay");
-  return s ? (130 + rank(s)*5)/100 : 1;
+  return s ? 1 + relayBonus(s)/100 : 1;
 }
 export function amplifierPower(segs: readonly Slot[], i: number) {
   const s = adjacent(segs, i, "amplifier");

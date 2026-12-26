@@ -99,7 +99,7 @@ export const GAIN = {
   flightSpeed: [15, 24, 36, 50],
   chillRate: [35, 50, 75, 100],
   damage: [14, 22, 34, 50],
-  rate: [10, 16, 24, 36],
+  rate: [5, 8, 12, 18],
   range: [8, 14, 22, 32],
   area: [15, 25, 40, 60],
 };
@@ -160,11 +160,14 @@ export function cappedUpgrade(stat: Upgrade|undefined, mods?: WeaponMods) {
 }
 
 /** 旧档没有逐级记录，超出十级的数值词条按有效升级次数等比折算。 */
-export function scaleBonuses(mods: WeaponMods, fraction: number): WeaponMods {
+export function scaleBonuses(mods: WeaponMods, fraction: number, legacy = false): WeaponMods {
   const out = { ...mods };
   for (const key of ["damage", "rate", "range", "area", "flightSpeed", "bombLoad", "chillRate"] as const) {
     const value = mods[key];
-    if (value !== undefined) out[key] = Math.floor(value * fraction);
+    if (value === undefined) continue;
+    // 新版攻速词条可含半个百分点。旧档先按原规则折算，再迁移攻速。
+    const precision = key === "rate" && !legacy ? 2 : 1;
+    out[key] = Math.floor(value * fraction * precision) / precision;
   }
   return out;
 }
@@ -172,7 +175,7 @@ export function scaleBonuses(mods: WeaponMods, fraction: number): WeaponMods {
 export function normalizeGunLevel(s: Pick<DraftSeg, "weaponId" | "weaponLv" | "mods">) {
   if (!s.weaponId || WEAPONS[s.weaponId].evo) return;
   if (s.weaponLv > MAX_WEAPON_LEVEL && s.mods) {
-    s.mods = scaleBonuses(s.mods, (MAX_WEAPON_LEVEL - 1) / (s.weaponLv - 1));
+    s.mods = scaleBonuses(s.mods, (MAX_WEAPON_LEVEL - 1) / (s.weaponLv - 1), true);
   }
   s.weaponLv = weaponLevel(s.weaponLv);
 }

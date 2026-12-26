@@ -118,10 +118,10 @@ test("只允许换装已抽到的尾武，攻速随换装保留，可撤销换�
     await expect(page.locator("#inspectLayer .inspect-card")).toContainText(speed);
     if (isMobile) await press(".inspect-close");
   };
-  await checkSpeed("3.53 次/秒");
+  await checkSpeed("3.24 次/秒");
   await press('[data-act="fitTail"]');
   expect(await read()).toEqual([168,"lance",1,true,true]);
-  await checkSpeed("2.61 次/秒");
+  await checkSpeed("2.39 次/秒");
   await expect(page.locator(".supply-card .buy-btn:disabled")).toHaveCount(2);
   await press('[data-act="undoShop"]');
   expect(await read()).toEqual([186,"blade",1,true,false]);

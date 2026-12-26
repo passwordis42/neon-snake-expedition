@@ -4,10 +4,10 @@ import { THREAT } from "../config/threat";
 
 type CratePace = { first: number; gap: readonly [number, number]; elite: number };
 const normalCrates: CratePace = { first: 6, gap: THREAT.crateGap, elite: ELITE.crateChance };
-const transitionCrates: CratePace = { first: 8, gap: [26, 36], elite: 0.21 };
-const midCrates: CratePace = { first: 10, gap: [32, 44], elite: 0.17 };
+const transitionCrates: CratePace = { first: 8, gap: [26, 36], elite: 0.105 };
+const midCrates: CratePace = { first: 10, gap: [32, 44], elite: 0.085 };
 
-/** 波次从 0 计。只调主线中段的定时箱和精英掉箱，异界及事件固定奖励沿用原规则。 */
+/** 波次从 0 计。主线中段投放更稀疏，异界精英使用常规概率，固定奖励独立结算。 */
 export function cratePace(wave: number, pocket = false): CratePace {
   if (pocket || wave < WAVES_PER_CH || wave >= 3 * WAVES_PER_CH) return normalCrates;
   return wave === WAVES_PER_CH || wave === 3 * WAVES_PER_CH - 1 ? transitionCrates : midCrates;

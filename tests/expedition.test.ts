@@ -7,13 +7,13 @@ import { newTail } from "../src/gameplay/tail";
 import { readCheckpoint, RESUME_KEY, writeCheckpoint } from "../src/save/expedition";
 import { defaultSave } from "../src/save/migrate";
 
-function checkpoint(parts:Partial<Seg>[], version=4, nanoArmor=0) {
+function checkpoint(parts:Partial<Seg>[], version=5, nanoArmor=0, perks:Record<string,number>={allRate:12}) {
   const save=defaultSave();
   save.stats.runs=1;
   const cell={hp:80,maxHp:95,radius:18,cd:0,shield:6,shieldMax:12,weaponLv:1};
   const run={
     char:"neon",protocol:"standard",wave:2,uid:50,gold:35,kills:8,wavesCleared:1,heat:0,runT:24,energy:50,
-    level:10,xp:1,nanoArmor,chips:[],pacts:[],pendingBranches:[],bountyDone:[],perks:{allRate:12},
+    level:10,xp:1,nanoArmor,overclockMods:3,chips:[],pacts:[],pendingBranches:[],bountyDone:[],perks,
     dmgByWeapon:{},chipPulse:{},tail:newTail([],{power:3}),reward:{seed:321,luck:1,boss:false,hyper:false},
     segs:[{...cell,id:1,kind:"head",coreCapacity:60,weaponId:null},
       ...parts.map((s,i)=>({...cell,id:i+2,kind:"weapon",weaponId:"blaster",...s}))],
@@ -34,12 +34,14 @@ describe("旧版远征的主武器等级迁移",()=>{
       {weaponLv:0,weaponId:"shotgun"},
     ],version);
     const point=read()!;
-    expect(point).toMatchObject({stage:"waveReward",run:{reward:{seed:321},perks:{allRate:12}}});
+    expect(point).toMatchObject({stage:"waveReward",run:{reward:{seed:321},perks:{allRate:6}}});
     const [,high,other,low]=point.run.segs;
-    expect(high).toMatchObject({weaponLv:10,grade:3,mods:{damage:90,rate:45,special:3,variant:4}});
+    expect(high).toMatchObject({weaponLv:10,grade:3,mods:{damage:90,rate:22.5,special:3,variant:4}});
     expect(other).toMatchObject({weaponLv:10,grade:2,copies:2,mods:{damage:45,special:2}});
     expect(low.weaponLv).toBe(1);
     expect(writeCheckpoint(storage,point)).toBe(true);
+    expect(JSON.parse(storage.getItem(RESUME_KEY)!).version).toBe(5);
+    expect(read()!.run.perks).toEqual({allRate:6});
     expect(read()!.run.segs).toEqual(point.run.segs);
   });
 
@@ -84,5 +86,47 @@ describe("旧版远征的主武器等级迁移",()=>{
 
   it("损坏的等级字段仍会在折算前被拒绝",()=>{
     expect(checkpoint([{weaponLv:NaN}]).read()).toBeNull();
+  });
+});
+
+describe("远征断点的攻速调整",()=>{
+  it("旧档所有已装武器及全体强化只折半百分点，层数与其他词条不变",()=>{
+    const {read,storage}=checkpoint([
+      {weaponLv:3,mods:{damage:14,rate:15,range:8,area:25}},
+      {weaponId:"harrier",weaponLv:6,mods:{damage:22,rate:36,range:0,bombLoad:1,flightSpeed:15}},
+      {weaponId:null,kind:"support",support:"relay",supportLevel:4},
+    ],4,0,{allRate:11,rapid:2,ammo:1,allDamage:10});
+    const point=read()!;
+    expect(point.run.perks).toEqual({allRate:5.5,rapid:2,ammo:1,allDamage:10});
+    expect(point.run.overclockMods).toBe(3);
+    expect(point.run.segs[1].mods).toEqual({damage:14,rate:7.5,range:8,area:25});
+    expect(point.run.segs[2].mods).toEqual({damage:22,rate:18,range:0,bombLoad:1,flightSpeed:15});
+    expect(point.run.segs[3].supportLevel).toBe(4);
+    expect(read()).toEqual(point);
+    expect(writeCheckpoint(storage,point)).toBe(true);
+    expect(read()!.run.perks).toEqual(point.run.perks);
+    expect(read()!.run.segs).toEqual(point.run.segs);
+  });
+
+  it("新档原样保留小数，旧档无攻速时不额外添加词条",()=>{
+    const mods={damage:22,rate:7.5,range:0};
+    const {read,storage}=checkpoint([{mods}],5,0,{allRate:3.5});
+    expect(writeCheckpoint(storage,read()!)).toBe(true);
+    const point=read()!;
+    expect(point.run.perks.allRate).toBe(3.5);
+    expect(point.run.segs[1].mods).toEqual(mods);
+    const legacy=checkpoint([{}],3,0,{}).read()!;
+    expect(legacy.run.perks).toEqual({});
+    expect(legacy.run.segs[1].mods).toBeUndefined();
+  });
+
+  it("旧档和新档拒绝损坏的速率和未知版本",()=>{
+    for (const version of [4,5]) {
+      for (const rate of [-1,NaN]) {
+        expect(checkpoint([{}],version,0,{allRate:rate}).read()).toBeNull();
+        expect(checkpoint([{mods:{damage:0,range:0,rate}}],version).read()).toBeNull();
+      }
+    }
+    for (const version of [0,4.5,6]) expect(checkpoint([{}],version).read()).toBeNull();
   });
 });

@@ -32,6 +32,9 @@ export interface BranchDef {
   mods: BranchMods;
 }
 
+// 旧版冷却 ×0.8 相当于每秒多攻击 25%。折半的是额外攻击次数。
+const rapid = { desc: "攻速 +12.5%", cdMul: 1 / 1.125 };
+
 export const BRANCHES: BranchDef[] = [
   { id: "blaster_pierce", weaponId: "blaster", slot: 3, name: "穿甲脉冲", school: "贯穿", desc: "弹体穿透 +2", mods: { pierce: 2 } },
   { id: "blaster_split", weaponId: "blaster", slot: 3, name: "裂变弹头", school: "分裂", desc: "命中后分裂 2 发小弹", mods: { split: 2 } },
@@ -40,7 +43,7 @@ export const BRANCHES: BranchDef[] = [
 
   { id: "shotgun_pierce", weaponId: "shotgun", slot: 3, name: "独头穿甲", school: "贯穿", desc: "弹体穿透 +2", mods: { pierce: 2 } },
   { id: "shotgun_split", weaponId: "shotgun", slot: 3, name: "破片霰幕", school: "分裂", desc: "命中后分裂 2 发小弹", mods: { split: 2 } },
-  { id: "shotgun_rapid", weaponId: "shotgun", slot: 5, name: "连发泵动", school: "射速", desc: "冷却 -20%", mods: { cdMul: 0.8 } },
+  { id: "shotgun_rapid", weaponId: "shotgun", slot: 5, name: "连发泵动", school: "射速", desc: rapid.desc, mods: { cdMul: rapid.cdMul } },
   { id: "shotgun_power", weaponId: "shotgun", slot: 5, name: "重装独头", school: "火力", desc: "单发伤害 +35%", mods: { dmgMul: 1.35 } },
 
   { id: "laser_pierce", weaponId: "laser", slot: 3, name: "贯穿棱镜", school: "贯穿", desc: "弹体穿透 +2", mods: { pierce: 2 } },
@@ -50,7 +53,7 @@ export const BRANCHES: BranchDef[] = [
 
   { id: "missile_aoe", weaponId: "missile", slot: 3, name: "广域战斗部", school: "范围", desc: "爆炸范围 +35%", mods: { aoeMul: 1.35 } },
   { id: "missile_burn", weaponId: "missile", slot: 3, name: "燃烧战斗部", school: "灼烧", desc: "命中附加灼烧", mods: { burn: 2.4 } },
-  { id: "missile_rapid", weaponId: "missile", slot: 5, name: "速装填", school: "射速", desc: "冷却 -20%", mods: { cdMul: 0.8 } },
+  { id: "missile_rapid", weaponId: "missile", slot: 5, name: "速装填", school: "射速", desc: rapid.desc, mods: { cdMul: rapid.cdMul } },
   { id: "missile_power", weaponId: "missile", slot: 5, name: "高爆战斗部", school: "火力", desc: "单发伤害 +35%", mods: { dmgMul: 1.35 } },
 
   { id: "tesla_pierce", weaponId: "tesla", slot: 3, name: "高压贯穿", school: "贯穿", desc: "弹体穿透 +2，连锁 +1", mods: { pierce: 2, chain: 1 } },
@@ -60,7 +63,7 @@ export const BRANCHES: BranchDef[] = [
 
   { id: "flamer_aoe", weaponId: "flamer", slot: 3, name: "广角喷嘴", school: "范围", desc: "喷射范围 +35%", mods: { aoeMul: 1.35, rangeMul: 1.2 } },
   { id: "flamer_slow", weaponId: "flamer", slot: 3, name: "黏着燃油", school: "减速", desc: "命中附加减速", mods: { slow: 1.4 } },
-  { id: "flamer_rapid", weaponId: "flamer", slot: 5, name: "高压泵", school: "射速", desc: "冷却 -20%", mods: { cdMul: 0.8 } },
+  { id: "flamer_rapid", weaponId: "flamer", slot: 5, name: "高压泵", school: "射速", desc: rapid.desc, mods: { cdMul: rapid.cdMul } },
   { id: "flamer_power", weaponId: "flamer", slot: 5, name: "富氧燃烧", school: "火力", desc: "单发伤害 +35%", mods: { dmgMul: 1.35, burn: 1.6 } },
 
   { id: "frost_pierce", weaponId: "frost", slot: 3, name: "冰锥贯穿", school: "贯穿", desc: "弹体穿透 +2", mods: { pierce: 2 } },
@@ -70,12 +73,12 @@ export const BRANCHES: BranchDef[] = [
 
   { id: "blade_aoe", weaponId: "blade", slot: 3, name: "扩刃回旋", school: "范围", desc: "回旋半径 +35%", mods: { aoeMul: 1.35, rangeMul: 1.35 } },
   { id: "blade_split", weaponId: "blade", slot: 3, name: "双刃裂解", school: "分裂", desc: "额外 +1 刃", mods: { blades: 1 } },
-  { id: "blade_rapid", weaponId: "blade", slot: 5, name: "高速回旋", school: "射速", desc: "切割频率提升，等效冷却 -20%", mods: { cdMul: 0.8, dmgMul: 1.12 } },
+  { id: "blade_rapid", weaponId: "blade", slot: 5, name: "高速回旋", school: "射速", desc: `切割频率提升，${rapid.desc}`, mods: { cdMul: rapid.cdMul, dmgMul: 1.12 } },
   { id: "blade_power", weaponId: "blade", slot: 5, name: "重刃切割", school: "火力", desc: "单发伤害 +35%", mods: { dmgMul: 1.35 } },
 
   { id: "mine_aoe", weaponId: "mine", slot: 3, name: "广域感应", school: "范围", desc: "爆炸范围 +35%", mods: { aoeMul: 1.35 } },
   { id: "mine_slow", weaponId: "mine", slot: 3, name: "迟滞雷场", school: "减速", desc: "爆炸附加减速", mods: { slow: 1.8 } },
-  { id: "mine_rapid", weaponId: "mine", slot: 5, name: "速布雷", school: "射速", desc: "冷却 -20%", mods: { cdMul: 0.8 } },
+  { id: "mine_rapid", weaponId: "mine", slot: 5, name: "速布雷", school: "射速", desc: rapid.desc, mods: { cdMul: rapid.cdMul } },
   { id: "mine_power", weaponId: "mine", slot: 5, name: "高爆雷芯", school: "火力", desc: "单发伤害 +35%", mods: { dmgMul: 1.35 } },
 
   { id: "sniper_pierce", weaponId: "sniper", slot: 3, name: "穿甲弹芯", school: "贯穿", desc: "弹体穿透 +2", mods: { pierce: 2 } },
@@ -90,7 +93,7 @@ export const BRANCHES: BranchDef[] = [
 
   { id: "poison_aoe", weaponId: "poison", slot: 3, name: "扩散毒雾", school: "范围", desc: "毒区范围 +35%", mods: { aoeMul: 1.35 } },
   { id: "poison_slow", weaponId: "poison", slot: 3, name: "麻痹毒素", school: "减速", desc: "毒区附加减速", mods: { slow: 1.6 } },
-  { id: "poison_rapid", weaponId: "poison", slot: 5, name: "速投", school: "射速", desc: "冷却 -20%", mods: { cdMul: 0.8 } },
+  { id: "poison_rapid", weaponId: "poison", slot: 5, name: "速投", school: "射速", desc: rapid.desc, mods: { cdMul: rapid.cdMul } },
   { id: "poison_power", weaponId: "poison", slot: 5, name: "浓缩剧毒", school: "火力", desc: "单发伤害 +35%", mods: { dmgMul: 1.35 } },
 
   { id: "plasma_aoe", weaponId: "plasma", slot: 3, name: "膨胀等离子", school: "范围", desc: "球体范围 +35%", mods: { aoeMul: 1.35 } },
@@ -100,7 +103,7 @@ export const BRANCHES: BranchDef[] = [
 
   { id: "shockwave_aoe", weaponId: "shockwave", slot: 3, name: "广域震荡", school: "范围", desc: "震荡范围 +35%", mods: { aoeMul: 1.35, rangeMul: 1.35 } },
   { id: "shockwave_slow", weaponId: "shockwave", slot: 3, name: "迟滞震荡", school: "减速", desc: "命中附加减速", mods: { slow: 1.5, knock: 18 } },
-  { id: "shockwave_rapid", weaponId: "shockwave", slot: 5, name: "连震", school: "射速", desc: "冷却 -20%", mods: { cdMul: 0.8 } },
+  { id: "shockwave_rapid", weaponId: "shockwave", slot: 5, name: "连震", school: "射速", desc: rapid.desc, mods: { cdMul: rapid.cdMul } },
   { id: "shockwave_power", weaponId: "shockwave", slot: 5, name: "重锤震荡", school: "火力", desc: "单发伤害 +35%", mods: { dmgMul: 1.35 } },
 ];
 

@@ -72,6 +72,6 @@ describe("核心和分段护盾", () => {
     const relay = { kind: "support" as const, support: "relay" as const, weaponId: null, hp: 0, maxHp: 45, paralyzed: true };
     expect(relayRate([gun, relay], 0)).toBe(1);
     applyAppleHeal([{ kind: "head", hp: 90, maxHp: 90, paralyzed: false }, gun, relay], 35);
-    expect(relayRate([gun, relay], 0)).toBe(1.3);
+    expect(relayRate([gun, relay], 0)).toBe(1.15);
   });
 });

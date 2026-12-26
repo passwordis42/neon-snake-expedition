@@ -141,8 +141,8 @@ test("续玩保留改装和已购卡位，旧版未解锁的锁定商品与试�
   await expect(page.locator(".supply-card")).toHaveCount(3);
   expect(await page.evaluate(()=>{
     const r=window.__NS.game.run!;
-    return [r.shopOffers.every(c=>c.kind!=="weapon"||["blaster","shotgun","tesla"].includes(c.id)),r.segs.flatMap(s=>s.weaponId||[]),r.gold];
-  })).toEqual([true,["blaster"],269]);
+    return [r.shopOffers.every(c=>c.kind!=="weapon"||["blaster","shotgun","tesla"].includes(c.id)),r.segs.flatMap(s=>s.weaponId||[]),r.gold,r.segs.find(s=>s.weaponId==="blaster")?.mods?.rate];
+  })).toEqual([true,["blaster"],269,8]);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
 });
 
@@ -189,7 +189,7 @@ test("旧鹞式多级弹舱折算为满载，读档保留其他强化并拒绝�
       return g.save.resume()?.run.segs[1].mods;
     });
   });
-  const mods={damage:12,rate:10,range:14,area:32,variant:4,special:1};
+  const mods={damage:12,rate:5,range:14,area:32,variant:4,special:1};
   expect(result).toEqual([...[0,1,1,1].map(bombLoad=>({...mods,bombLoad})),null,null,null]);
 });
 

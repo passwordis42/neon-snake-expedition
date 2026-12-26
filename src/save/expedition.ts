@@ -19,6 +19,7 @@ import { normalizeBody } from "../gameplay/bodyCapacity";
 import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
+const CHECKPOINT_VERSION = 5;
 export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "补给站", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
 export interface Checkpoint {
@@ -33,7 +34,7 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
   const { run } = point;
   if (run.daily || run.segs[0]?.hp <= 0) return true;
   try {
-    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: 4, run: { ...run, shopUndo: null, triads: [] } }));
+    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: CHECKPOINT_VERSION, run: { ...run, shopUndo: null, triads: [] } }));
     return true;
   } catch { return false; }
 }
@@ -41,7 +42,8 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
 export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | null {
   try {
     const data = JSON.parse(storage.getItem(RESUME_KEY) || "null");
-    if (![1, 2, 3, 4].includes(data?.version) || !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
+    if (!Number.isInteger(data?.version) || data.version < 1 || data.version > CHECKPOINT_VERSION ||
+        !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
     const { run: r, routes, discoveries } = data as Checkpoint;
     // 进行中的远征使用出发时的武器清单，旧档第一次恢复时建立快照。
     const permanent = arsenalFor(save);
@@ -88,7 +90,9 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       && (r.bagUnlocked === undefined || typeof r.bagUnlocked === "boolean")
       && Array.isArray(r.chips) && r.chips.every(id => Object.hasOwn(CHIPS,id)) && r.pacts.every(id => PACT_IDS.includes(id))
       && [r.pendingBranches,r.bountyDone].every(Array.isArray)
-      && r.perks && r.dmgByWeapon && r.chipPulse;
+      && r.perks && typeof r.perks === "object" && !Array.isArray(r.perks)
+      && (r.perks.allRate === undefined || (Number.isFinite(r.perks.allRate) && r.perks.allRate >= 0))
+      && r.dmgByWeapon && r.chipPulse;
     if (!valid) return null;
     // 旧版 range 同时影响距离与范围。只在读旧档时拆分，不让新射程卡重复增加范围。
     if (data.version < 3) {
@@ -130,6 +134,11 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       }
       normalizeGunLevel(s);
     }
+    // 先按旧规则收回超十级的词条，再将累计的攻速百分点折半。按层数保存的加成随当前配置结算。
+    if (data.version < 5) {
+      if (r.perks.allRate !== undefined) r.perks.allRate /= 2;
+      for (const s of r.segs) if (s.mods) s.mods.rate /= 2;
+    }
     // 同款再合成仍从本局特性表恢复。旧存档没有这个表时，只保留该型号池内的特性。
     const traits: NonNullable<Run["traits"]> = {};
     for (const [key, value] of Object.entries(r.traits ?? {})) {
@@ -163,6 +172,7 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       }).slice(0, 5);
     }
     data.discoveries = discoveries?.filter(id => unlocked.includes(id));
+    data.version = CHECKPOINT_VERSION;
     return data;
   } catch { return null; }
 }

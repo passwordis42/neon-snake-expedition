@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ENEMY } from "../src/config/enemies";
 import { EVENT_RULES } from "../src/config/r4";
 import { BOUNTY } from "../src/config/r11";
-import { DRAFT } from "../src/config/threat";
+import { DRAFT, THREAT } from "../src/config/threat";
 import { SNAKES } from "../src/config/snakes";
 import { simulateCampaign } from "../src/gameplay/balance";
 import { clearReward, coinDropChance, cratePace, creditCoin, saleRefund, startingGold } from "../src/gameplay/economy";
@@ -10,10 +10,11 @@ import { shopWeaponPrice } from "../src/gameplay/r15";
 import { SUPPORT } from "../src/gameplay/support";
 
 describe("关卡经济", () => {
-  it("仅第二、三章降低定时箱与精英掉箱，第 6、15 波平滑过渡，异界和无尽沿用原值", () => {
-    const normal = { first: 6, gap: [20, 28], elite: .25 };
-    const transition = { first: 8, gap: [26, 36], elite: .21 };
-    const middle = { first: 10, gap: [32, 44], elite: .17 };
+  it("定时投放与精英掉箱机会减半，保留主线中段节奏，异界和无尽精英使用常规概率", () => {
+    expect(THREAT.timedCrateChance).toBe(.5);
+    const normal = { first: 6, gap: [20, 28], elite: .125 };
+    const transition = { first: 8, gap: [26, 36], elite: .105 };
+    const middle = { first: 10, gap: [32, 44], elite: .085 };
     for (let w = 1; w <= 40; w++) {
       expect(cratePace(w - 1)).toEqual(w < 6 || w > 15 ? normal : w === 6 || w === 15 ? transition : middle);
       expect(cratePace(w - 1, true)).toEqual(normal);

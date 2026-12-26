@@ -12,9 +12,11 @@ export const RARITY = [
   { name: "传奇", color: "#ffd24a" },
 ];
 
+export const LEGACY_RATE = { rapid: 5, ammo: 15 } as const;
+
 export const PERKS: Record<string, PerkDef> = {
   power: { r: 0, name: "火力强化", desc: "全部伤害 +12%" },
-  rapid: { r: 0, name: "速射", desc: "射速 +10%" },
+  rapid: { r: 0, name: "速射", desc: `射速 +${LEGACY_RATE.rapid}%` },
   eagle: { r: 0, name: "鹰眼", desc: "射程 +15%" },
   tough: { r: 0, name: "厚皮", desc: "蛇头最大生命 +20，并回复 20" },
   regen: { r: 0, name: "再生", desc: "蛇头每秒回复 0.5" },
@@ -40,7 +42,7 @@ export const PERKS: Record<string, PerkDef> = {
   ultpower: { r: 2, name: "超载核心", desc: "大招伤害 +50%，吃苹果额外 +1% 能量", max: 2 },
   phoenix: { r: 3, name: "凤凰之羽", desc: "死亡时满血复活", max: 1 },
   overlord: { r: 3, name: "霸主", desc: "全部伤害 +40%", max: 1 },
-  ammo: { r: 3, name: "无尽弹匣", desc: "射速 +30%", max: 1 },
+  ammo: { r: 3, name: "无尽弹匣", desc: `射速 +${LEGACY_RATE.ammo}%`, max: 1 },
   nine: { r: 3, name: "九命", desc: "蛇头最大生命 +60 并回满", max: 1 },
   midas: { r: 3, name: "点金手", desc: "拾取金币 +100%", max: 1 },
   thunder: { r: 3, name: "雷神之怒", desc: "每 2 秒对附近敌人降下落雷", max: 1 },

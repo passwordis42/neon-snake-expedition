@@ -48,7 +48,7 @@ import { META, META_GROUPS, supplySlots } from "../config/meta";
 import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supplyTarget, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
 import { cardOdds, weaponTuning, variantName, variantDesc, type WeaponMods } from "../gameplay/weaponMods";
-import { PERKS, RARITY } from "../config/perks";
+import { LEGACY_RATE, PERKS, RARITY } from "../config/perks";
 import { isAirborne, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, flightShadow, recallWing, tickWing } from "./airWing";
@@ -112,7 +112,7 @@ import { drawCoil } from "./coilView";
 import { DashWake } from "./dashView";
 import { bossExtra, drawFoeTells, separateFoes, updateFoe, updateStrikes, type FoeMind, type Spiral, type Strike } from "./foes";
 import { createDirector, deployment, pickSquad, squadSpots, type DirectorState } from "../gameplay/director";
-import { BOSS_EXTRA, FOE, DRAFT, PACTS, THREAT, threatDmg, threatHp, weaponSlots, xpToLevel, type PactId } from "../config/threat";
+import { BOSS_EXTRA, FOE, DRAFT, HOTBARREL_RATE, PACTS, THREAT, threatDmg, threatHp, weaponSlots, xpToLevel, type PactId } from "../config/threat";
 import type { CombatToastKind, FirstToastKind } from "../config/r14";
 import { Tactics, type FoeNav } from "./tactics";
 import { TerrainMap } from "./terrainMap";
@@ -951,6 +951,7 @@ export class Game {
   pocket: PocketRun | null = null;
   spawnRng: () => number = Math.random;
   lootRng: () => number = Math.random;
+  timedCrateRng: () => number = Math.random;
   shopRng: () => number = Math.random;
   contactClock = new Map<string, number>();
   bladeClock = new Map<string, number>();
@@ -1851,7 +1852,7 @@ export class Game {
       let rate = 1 + R.overclockMods * ENDLESS_SHOP.overclock.rate;
       rate = protocolRateMul(rate, this.protocolMods(), snakeAdd, chipAdd) * lastStandRateOf(R.segs[0]);
       rate *= 1 + (R.perks.allRate || 0) / 100;
-      if (this.hasPact("hotbarrel")) rate *= 1.45;
+      if (this.hasPact("hotbarrel")) rate *= 1 + HOTBARREL_RATE / 100;
       if ((s.slowFireT || 0) > 0) rate *= FOE.jammer.rate;
       s.cd = SUBGUN.cooldown / Math.max(0.2, rate) + delay;
       this.audio.shoot("sub");
@@ -1900,7 +1901,7 @@ export class Game {
       const bond = schoolBond(countSchool(R.segs.map((x) => x.weaponId), weaponSchool(s.weaponId!)));
       const br = weaponTuning(s);
       br.cd /= GRADES[s.grade ?? 0].rate;
-      let rate = 1 + 0.1 * (R.perks.rapid || 0) + 0.3 * (R.perks.ammo || 0);
+      let rate = 1 + (LEGACY_RATE.rapid * (R.perks.rapid || 0) + LEGACY_RATE.ammo * (R.perks.ammo || 0)) / 100;
       rate /= bond.cdMul;
       rate *= 1 + R.overclockMods * ENDLESS_SHOP.overclock.rate;
       if (this.surgeT > 0) rate *= EVENT_RULES.surgeFire;
@@ -1908,7 +1909,7 @@ export class Game {
       const chipAdd = appleSurgeRateOf(R.chips, R.appleSurgeT) - 1;
       rate = protocolRateMul(rate, this.protocolMods(), snakeAdd, chipAdd) * lastStandRateOf(R.segs[0]);
       rate *= 1 + (R.perks.allRate || 0) / 100;
-      if (this.hasPact("hotbarrel")) rate *= 1.45;
+      if (this.hasPact("hotbarrel")) rate *= 1 + HOTBARREL_RATE / 100;
       if (!isAirborne(s.weaponId) && (s.slowFireT || 0) > 0) rate *= FOE.jammer.rate;
       rate *= relayRate(R.segs, i);
       if (s.weaponId === "blade" || s.weaponId === "thousand") {
@@ -4287,9 +4288,13 @@ export class Game {
     }
     this.crateT -= dt;
     if (this.crateT <= 0) {
-      this.crateT = rnd(...cratePace(w).gap);
-      const at = this.openSpot(200);
-      this.dropCrate(at.x, at.y);
+      // 首次投放也参与抽取，没出箱仍开启下一轮计时，短波与长波的期望数量一起减半。
+      const [min, max] = cratePace(w).gap;
+      this.crateT = min + this.timedCrateRng() * (max - min);
+      if (this.timedCrateRng() < THREAT.timedCrateChance) {
+        const at = this.openSpot(200);
+        this.dropCrate(at.x, at.y);
+      }
     }
     this.updateR4Events(dt);
     if (this.blood > 0) this.blood -= dt;
@@ -4662,10 +4667,12 @@ export class Game {
       const streams = dailyStreams(daily.date);
       this.spawnRng = streams.spawn;
       this.lootRng = streams.loot;
+      this.timedCrateRng = streams.timedCrate;
       this.shopRng = streams.shop;
     } else {
       this.spawnRng = Math.random;
       this.lootRng = Math.random;
+      this.timedCrateRng = mulberry32(Date.now());
       this.shopRng = Math.random;
     }
     this.lastDaily = !!daily;

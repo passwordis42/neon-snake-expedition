@@ -82,6 +82,7 @@ export const BOSS_PLAN = {
 export const DAILY_STREAM = {
   spawn: 0x51a11,
   loot: 0x1007,
+  timedCrate: 0xc4a7e,
   shop: 0x5e0b,
 } as const;
 
