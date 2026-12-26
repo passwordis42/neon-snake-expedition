@@ -21,13 +21,13 @@ describe("R13 性能基准与音频淡入淡出", () => {
     const bus = new AudioBus();
     expect(bus.mixInfo().fade).toBe(0.22);
     bus.setEnabled(false);
-    bus.playBgm("combat");
-    bus.playBgm("boss");
+    bus.playBgm("M01");
+    bus.playBgm("B01-1");
     bus.setEnabled(true);
     bus.setBgmOn(false);
     bus.setBgmOn(true);
-    bus.playBgm("shop");
-    bus.playBgm("settle");
+    bus.playBgm("S02");
+    bus.playBgm("T00");
     bus.stopBgm();
   });
 
