@@ -1,3 +1,4 @@
+import { drawOrbitBlade } from "./orbitBlade";
 import { SNAKES, type SnakeId } from "../config/snakes";
 import { drawAircraft } from "./aircraft";
 import { isAirborne, WEAPONS, type WeaponId } from "../config/weapons";
@@ -302,6 +303,7 @@ export function drawOverlay(kind: "damage" | "paralyzed"): HTMLCanvasElement {
 }
 
 export function drawTurret(id: WeaponId): HTMLCanvasElement {
+  if (id === "blade") return drawOrbitBlade();
   const def = WEAPONS[id];
   const [c, ctx] = canvas(96, 96);
   ctx.translate(48, 48);
@@ -395,17 +397,6 @@ function drawTurretBody(ctx: CanvasRenderingContext2D, id: WeaponId, color: stri
     case "frost":
       plate(ctx, -8, -10, 16, 20, shade(color, 0.45), 4);
       poly(ctx, [8, -8, 40, -4, 46, 0, 40, 4, 8, 8], metal(ctx, 10, -8, 44, 8, "#2a6080", "#9ee8ff", "#ffffff"), "#070b16", 2.2);
-      break;
-    case "blade":
-      ctx.beginPath();
-      ctx.arc(4, 0, 14, 0, Math.PI * 2);
-      ctx.fillStyle = shade(color, 0.4);
-      ctx.fill();
-      strokeCel(ctx, "#070b16", 2.4);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        poly(ctx, [4 + Math.cos(a) * 8, Math.sin(a) * 8, 4 + Math.cos(a) * 20, Math.sin(a) * 20, 4 + Math.cos(a + 0.3) * 12, Math.sin(a + 0.3) * 12], shade(color, 0.75), "#070b16", 1.6);
-      }
       break;
     case "mine":
       ctx.beginPath();

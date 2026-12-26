@@ -7,7 +7,7 @@ export const ARENA = {
 } as const;
 
 export const MOVE = {
-  baseSpeed: 240,
+  baseSpeed: 216,
   dashSpeed: 450,
   dashCost: 32,
   dashRegen: 18,
@@ -18,7 +18,7 @@ export const MOVE = {
   sharpTurnMul: 1.25,
   sharpTurnAngle: Math.PI / 2,
   mouseDeadzone: 28,
-  minTurnRadius: 38,
+  minTurnRadius: 35,
   cameraLerp: 8.5,
 } as const;
 

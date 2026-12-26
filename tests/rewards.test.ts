@@ -1,12 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { EVOS, type WeaponId } from "../src/config/weapons";
 import { mulberry32 } from "../src/gameplay/r8";
-import { applyReward, drawTraits, rollRewards } from "../src/gameplay/rewards";
+import { applyReward, drawTraits, rollRewards, type BonusCard } from "../src/gameplay/rewards";
 import { superTraits } from "../src/gameplay/superTraits";
 import { cardOdds } from "../src/gameplay/weaponMods";
 import { inspectWeaponCard } from "../src/gameplay/r10";
 
 const gun = (weaponId: WeaponId, id = 1) => ({ weaponId, id, weaponLv: 1, hp: 40, maxHp: 40 });
+// 固定品质，扫过首抽区间寻找指定卡，数值测试不依赖候选池中每张卡的具体位置。
+function bonus(r: { segs: ReturnType<typeof gun>[]; perks: Record<string, number> },
+  stat: BonusCard["stat"], roll:number, clear=false, wave=0) {
+  for (let i=0; i<100; i++) {
+    const rolls = [(i+0.5)/100, roll];
+    const [card] = rollRewards(r.segs,r.perks,0,3,clear,()=>rolls.shift() ?? 0,wave);
+    if (card.k !== "wup" && card.stat===stat) return card;
+  }
+  throw new Error("奖励池中未找到 " + stat);
+}
+
 describe("自动分配升级与清场奖励", () => {
   it("同池不放回，经验、清场和四选一均可出现整手同类，任一卡位无保底", () => {
     const guns = [gun("blaster"),gun("stormgun",2)];
@@ -21,10 +32,51 @@ describe("自动分配升级与清场奖励", () => {
           if (cards.every(c=>c.k===cards[0].k)) pure.add(cards[0].k);
           cards.forEach((c,j)=>positions[j].add(c.k));
         }
+        // 全体卡仅四种，四张全中是极小概率事件，另扫固定分位验证确实可能出现。
+        for (let i=0; i<100; i++) {
+          const cards = rollRewards(guns,{},0,n,wave,()=>(i+0.5)/100);
+          if (cards.every(c=>c.k===cards[0].k)) pure.add(cards[0].k);
+        }
         expect([...pure].sort()).toEqual(["global","utility","wup"]);
         expect(positions.every(s=>s.size===3)).toBe(true);
       }
     }
+  });
+
+  it("普通品质首抽的单件总权重随枪数按平方根增长，射程和范围降至常规词条的六成", () => {
+    for (const count of [1,4,9]) {
+      const guns=Array.from({length:count},(_,i)=>gun("blaster",i+1));
+      const n=2000;
+      let weapon=0, utility=0, size=0;
+      for (let i=0; i<n; i++) {
+        const rolls=[(i+0.5)/n,0];
+        const [card]=rollRewards(guns,{},0,3,false,()=>rolls.shift() ?? 0);
+        if (card.k==="wup") weapon++;
+        if (card.k==="utility") utility++;
+        if (["range","area","allRange","allArea"].includes(card.stat)) size++;
+      }
+      const units=1.75*Math.sqrt(count);
+      // 单件有伤害、攻速、专属和两个尺寸词条，全体无专属，另有 13 张功能卡。
+      const total=4.2*units+3.2+13;
+      expect(weapon/n).toBeCloseTo(4.2*units/total,2);
+      expect(utility/n).toBeCloseTo(13/total,2);
+      expect(size/n).toBeCloseTo(1.2*(units+1)/total,2);
+    }
+  });
+
+  it("新增机动、修复、护盾和战后卡均能从经验及清场抽到，临近上限只记实际增量", () => {
+    const head={...gun("carrier"), hp:12, hpLag:18, shield:6, shieldMax:35};
+    const r={segs:[head], perks:{hull:32,reservoir:27,safety:25,agile:4} as Record<string,number>,gold:0,goldEarned:0};
+    for (const [stat,amount] of [["cruise",3],["hull",4],["reservoir",3],["nanoflow",35],
+      ["repairYield",35],["recharge",26],["salvage",5],["safety",5]] as const) {
+      const card=bonus(r,stat,.995);
+      expect(card).toMatchObject({k:"utility",amount,tier:3});
+      expect(bonus(r,stat,.995,true)).toEqual(card);
+      const before=r.perks[stat] ?? 0;
+      expect(applyReward(r,card)).toBe(true);
+      expect(r.perks[stat]).toBe(before+amount);
+    }
+    expect(head).toMatchObject({hp:16,maxHp:44,hpLag:22,shield:9,shieldMax:38});
   });
 
   it("材料、传奇都无优先位，试装、终极与满级武器不进池，变种要求品质达标",()=>{
@@ -43,10 +95,12 @@ describe("自动分配升级与清场奖励", () => {
   });
 
   it("只有终极或满级武器时仍给足有效卡，满级属性退出池子", () => {
+    const capped = {luck:5, magnet:4, armor:5, scholar:5, agile:2, cruise:9, hull:36, reservoir:30,
+      nanoflow:80, repairYield:60, recharge:60, salvage:8, safety:30};
     const picks = [0,0,0,0,0,0,.99,0];
-    const cards = rollRewards([gun("carrier")], {luck:5, magnet:4, armor:5, scholar:5}, 5, 4, false, () => picks.shift()!);
+    const cards = rollRewards([gun("carrier")], capped, 5, 4, false, () => picks.shift()!);
     expect(cards.map(c => c.stat)).toEqual(["allDamage","allRate","allRange","gold"]);
-    const sparse=rollRewards([{...gun("mine"),weaponLv:10}],{luck:5,magnet:4,armor:5,scholar:5},0,4,false,()=>0);
+    const sparse=rollRewards([{...gun("mine"),weaponLv:10}],capped,0,4,false,()=>0);
     expect(sparse.map(c=>c.stat)).toEqual(["allDamage","allRate","allArea","gold"]);
     const r = { segs: [gun("carrier")], gold: 0, goldEarned: 0, perks: {} };
     const before = inspectWeaponCard({id:"carrier"});
@@ -61,9 +115,8 @@ describe("自动分配升级与清场奖励", () => {
   it("同步齐射四档按实际百分点叠加，半个百分点在卡面和射速计算中均保留",()=>{
     const r={segs:[gun("stormgun")],gold:0,goldEarned:0,perks:{} as Record<string,number>};
     const base=inspectWeaponCard({id:"stormgun"}).interval;
-    for (const [roll,amount] of [[0,2],[.6,3.5],[.9,5.5],[.99,8]] as const) {
-      const draws=[.13,roll];
-      const card=rollRewards(r.segs,r.perks,0,3,false,()=>draws.shift()??0)[0];
+    for (const [roll,amount] of [[0,2],[.8,3.5],[.975,5.5],[.995,8]] as const) {
+      const card=bonus(r,"allRate",roll);
       expect(card).toMatchObject({stat:"allRate",amount,desc:`全体攻速 +${amount}%`});
       const prev=r.perks.allRate??0;
       expect(applyReward(r,card)).toBe(true);
@@ -74,16 +127,18 @@ describe("自动分配升级与清场奖励", () => {
 
   it("幸运、护甲和金币按实际品质生效，局内外幸运分开封顶", () => {
     const r = { segs:[gun("stormgun")], perks:{} as Record<string, number>, gold:0, goldEarned:0 };
-    for (const [pick,stat] of [[.5,"luck"],[.7,"armor"],[.6,"gold"]] as const) {
-      const rolls = [pick,0.99];
-      const c = rollRewards(r.segs,r.perks,0,3,true,()=>rolls.shift() ?? 0)[0];
-      expect(c.stat).toBe(stat);
+    for (const stat of ["luck","armor","gold"] as const) {
+      const c=bonus(r,stat,0.995,true);
+      expect(c.tier).toBe(3);
       expect(applyReward(r,c)).toBe(true);
     }
     expect(r.perks).toEqual({luck:4,armor:4});
     expect(r.gold).toBe(26);
-    expect(cardOdds(5,true,6)).toEqual([0,40,46,14]);
-    expect(cardOdds(0,false,r.perks.luck)).toEqual([47,29,19,5]);
+    expect(cardOdds(5,true,6)).toEqual([51,34,12,3]);
+    expect(cardOdds(0,false,r.perks.luck)).toEqual([66,28,4.6,1.4]);
+    expect(bonus(r,"luck",0.995,true,15)).toMatchObject({
+      amount:1, desc:"幸运 +1 · 本章史诗及以上 +2 个百分点",
+    });
   });
 
   it("九款终极各有五种独立特性，固定种子抽出三张互异专属卡", () => {

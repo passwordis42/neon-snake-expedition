@@ -101,7 +101,7 @@ export interface SnakeWaveSim {
 export function simulateSnakeWave(id: SnakeId, waveIndex: number): SnakeWaveSim {
   const base = simulateWave(waveIndex);
   const dps = snakeWaveDps(id, waveIndex);
-  const hpMul = SNAKES[id].hp / 180;
+  const hpMul = SNAKES[id].hp / SNAKES.neon.hp;
   const ttk = base.totalHp / Math.max(1, dps) / Math.max(0.82, hpMul * 0.92 + 0.08);
   const reward = clearReward(waveIndex, base.boss, false);
   const gold = reward + (base.gold - reward) * (id === "midas" ? 1.3 : 1) + (waveIndex === 0 ? startingGold(0, SNAKES[id].startGold) : 0);

@@ -130,7 +130,7 @@ export function smoothDesiredHeading(prev: number | null, next: number, damp: nu
 }
 
 export function turnFeelPreservesCombat(): boolean {
-  return MOVE.baseSpeed === 240 && MOVE.dashSpeed === 450 && GRAZE.edgeDist === 28;
+  return MOVE.baseSpeed === 216 && MOVE.dashSpeed === 450 && GRAZE.edgeDist === 28;
 }
 
 export function weatherKindOf(chapter: number): WeatherKind {

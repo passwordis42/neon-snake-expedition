@@ -28,7 +28,7 @@ test("从第一波连过四章和无尽首领，每波只给一次三选一，�
       r.wave = w;
       r.endless = w >= 20;
       // 固定种子，未满级时抽出三张武器卡，满级后抽出三张全体卡。
-      r.openingDraft = 795;
+      r.openingDraft = w < 9 ? 795 : 1914;
       g.pendingHyper = w === 24;
       g.endWave(boss);
       const cards = Array.from(document.querySelectorAll<HTMLElement>(".wave-reward .lv-card"));
@@ -65,7 +65,7 @@ test("首章没有特性站，先攒点后合体，紫钻和引导仅在可用�
     const g = window.__NS.game, r = g.run!;
     const early = [g.traitPad, r.traitPoints];
     // 即使有可升级的武器，首领清场也能给三张补给。
-    r.openingDraft = 6241;
+    r.openingDraft = 41;
     r.wave = 4;
     g.phase = "cleanup";
     g.endWave(true);

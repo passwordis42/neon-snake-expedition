@@ -1,21 +1,31 @@
+import { luckStep } from "./rewardOdds";
+import { cruiseBonus, CRUISE_CAP } from "./survival";
 import type { WeaponId } from "../config/weapons";
 import { applyUpgrade, canLevelGun, cappedUpgrade, cardOdds, makeCard, specialCap, statsFor, tierOf, variantName, type Upgrade, type DraftSeg, type LevelDraftCard, type Tier } from "./weaponMods";
 import { superTraits, type SuperTrait } from "./superTraits";
 import { hasRange } from "./weaponArea";
 
 const globalBuffs = ["allDamage", "allRate", "allRange", "allArea"] as const;
-const utilities = ["luck", "gold", "armor", "magnet", "scholar"] as const;
+const utilities = ["luck", "gold", "armor", "magnet", "scholar", "cruise", "hull", "reservoir", "nanoflow", "repairYield", "recharge", "salvage", "safety"] as const;
 type Boost = typeof globalBuffs[number] | typeof utilities[number];
 const effects: Record<Boost, { name: string; icon: string; values: number[]; cap?: number; text: (v: number) => string }> = {
   allDamage: { name: "火力联动", icon: "thunder", values: [6,10,15,22], text: n => `全体伤害 +${n}%` },
   allRate: { name: "同步齐射", icon: "rapid", values: [2,3.5,5.5,8], text: n => `全体攻速 +${n}%` },
   allRange: { name: "远距瞄准", icon: "eagle", values: [4,6,10,14], text: n => `全体射程 +${n}%` },
   allArea: { name: "广域覆盖", icon: "blast", values: [6,10,15,22], text: n => `全体攻击范围 +${n}%` },
-  luck: { name: "幸运校准", icon: "midas", values: [1,2,3,4], cap: 5, text: n => `史诗及以上概率 +${2*n} 个百分点` },
+  luck: { name: "幸运校准", icon: "midas", values: [1,2,3,4], cap: 5, text: n => `幸运 +${n}` },
   gold: { name: "战地赏金", icon: "greedy", values: [8,12,18,26], text: n => `立即获得 ${n} 金币` },
   armor: { name: "复合装甲", icon: "armor", values: [1,2,3,4], cap: 5, text: n => `蛇头与全身护甲 +${n}` },
   magnet: { name: "磁力回收", icon: "magnet", values: [1,2,3,4], cap: 4, text: n => `拾取半径 +${36*n} 像素` },
-  scholar: { name: "经验分析", icon: "scholar", values: [1,2,3,4], cap: 5, text: n => `经验块收益 +${15*n}%` },
+  scholar: { name: "经验分析", icon: "scholar", values: [1,2,3,4], cap: 5, text: n => `零件经验 +${15*n}%` },
+  cruise: { name:"巡航调校", icon:"agile", values:[1,2,3,5], cap:CRUISE_CAP, text:n=>`巡航移速 +${n}%` },
+  hull: { name:"核心加固", icon:"tough", values:[4,6,9,13], cap:36, text:n=>`蛇头生命与上限 +${n}` },
+  reservoir: { name:"护盾扩容", icon:"reservoir", values:[3,5,8,12], cap:30, text:n=>`蛇头护盾与上限 +${n}` },
+  nanoflow: { name:"纳米再生", icon:"regen", values:[10,16,24,35], cap:80, text:n=>`战斗中蛇头每秒回复 ${n/100} 生命` },
+  repairYield: { name:"精密修复", icon:"repairYield", values:[10,15,25,35], cap:60, text:n=>`苹果、修复无人机与纳米芯片回复量 +${n}%` },
+  recharge: { name:"快速回充", icon:"recharge", values:[8,12,18,26], cap:60, text:n=>`全身分段护盾回充速度 +${n}%` },
+  salvage: { name:"残骸取能", icon:"salvage", values:[1,2,3,5], cap:8, text:n=>`每击毁 8 敌，蛇头回复 ${n} 护盾` },
+  safety: { name:"战后抢救", icon:"safety", values:[8,12,18,25], cap:30, text:n=>`主线清场后生命保底 ${n}%` },
 };
 
 export type BonusCard = {
@@ -27,10 +37,13 @@ type Perks = Record<string, number>;
 type Choice = { k:"wup"; gun:DraftSeg; stat:Upgrade } | { k:BonusCard["k"]; stat:Boost };
 
 // 每件武器的每个有效词条与全体、补给词条一起抽。同一轮无放回，不按类别或位置分配名额。
-export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: number, n: number, waveReward: boolean, rng: () => number): RewardCard[] {
+export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: number, n: number, waveReward: boolean, rng: () => number, wave=0): RewardCard[] {
   const pool: Choice[] = [];
+  const current=(stat:Boost)=>stat==="cruise"?cruiseBonus(perks):(perks[stat]||0);
+  let guns=0;
   for (const gun of segs) {
     if (!gun.weaponId || !canLevelGun(gun)) continue;
+    guns++;
     const stats = statsFor(gun.weaponId).filter(stat => !cappedUpgrade(stat,gun.mods));
     if ((gun.mods?.special ?? 0) < specialCap(gun.grade)) stats.push("special");
     if (variantName(gun.weaponId) && (gun.mods?.variant ?? 0) < 4) stats.push("variant");
@@ -40,17 +53,24 @@ export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: numbe
     if (stat !== "allRange" || segs.some(s => s.weaponId && hasRange(s.weaponId))) pool.push({ k:"global", stat });
   }
   for (const stat of utilities) {
-    if ((perks[stat] || 0) < (effects[stat].cap ?? Infinity)) pool.push({ k:"utility", stat });
+    if (current(stat) < (effects[stat].cap ?? Infinity)) pool.push({ k:"utility", stat });
   }
   const cards: RewardCard[] = [];
-  const odds = cardOdds(luck, waveReward, perks.luck || 0);
+  const odds = cardOdds(luck, waveReward, perks.luck || 0,wave);
+  // 仍然混抽，枪数增加时单件总权重按平方根增长。距离与面积分开生效，降低二者刷屏的概率。
+  const perGun=1.75/Math.sqrt(Math.max(1,guns));
+  function weight(c:Choice) {
+    const size=["range","area","allRange","allArea"].includes(c.stat);
+    return (c.k==="wup" ? perGun : 1)*(size ? .6 : 1);
+  }
   while (cards.length < (n > 3 ? 4 : 3)) {
     const pick = rng();
     const tier = tierOf(rng(), odds);
     const eligible = pool.filter(c => c.k !== "wup" || c.stat !== "variant" ||
       (tier >= 2 && (c.gun.mods?.variant ?? 0) < tier + 1));
     // 全体伤害、攻速、范围与金币始终可抽，至少四个有效选项。
-    const choice = eligible[Math.floor(pick * eligible.length)];
+    let at=pick*eligible.reduce((n,c)=>n+weight(c),0);
+    const choice=eligible.find(c=>(at-=weight(c))<0) ?? eligible.at(-1)!;
     pool.splice(pool.indexOf(choice), 1);
     if (choice.k === "wup") {
       cards.push(makeCard(choice.gun, choice.stat, tier));
@@ -58,13 +78,15 @@ export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: numbe
     }
     const { k, stat } = choice;
     const rule = effects[stat];
-    const amount = Math.min(rule.values[tier], (rule.cap ?? Infinity) - (perks[stat] || 0));
-    cards.push({ k, stat, key: k + ":" + stat, tier, name: rule.name, amount, icon: rule.icon, desc: rule.text(amount) });
+    const amount = Math.min(rule.values[tier], (rule.cap ?? Infinity) - current(stat));
+    const desc=stat==="luck"?`幸运 +${amount} · 本章史诗及以上 +${luckStep(wave)*amount} 个百分点`
+      :stat==="safety"?`主线清场生命保底 ${current(stat)}% → ${current(stat)+amount}%`:rule.text(amount);
+    cards.push({ k, stat, key: k + ":" + stat, tier, name: rule.name, amount, icon: rule.icon, desc });
   }
   return cards;
 }
 
-export function applyReward(r: { segs: (DraftSeg & { hp: number; maxHp: number })[]; perks: Perks; gold: number; goldEarned: number }, card: RewardCard) {
+export function applyReward(r: { segs: (DraftSeg & { hp: number; maxHp: number; shield?:number; shieldMax?:number; hpLag?:number })[]; perks: Perks; gold: number; goldEarned: number }, card: RewardCard) {
   if (card.k === "wup") {
     const gun = r.segs.find(s => String(s.id) === card.id);
     return !!gun && applyUpgrade(gun, card);
@@ -73,6 +95,15 @@ export function applyReward(r: { segs: (DraftSeg & { hp: number; maxHp: number }
     r.gold += card.amount;
     r.goldEarned += card.amount;
   } else {
+    const head=r.segs[0];
+    if(card.stat==="hull"){
+      head.maxHp+=card.amount;
+      head.hp+=card.amount;
+      if(head.hpLag!==undefined)head.hpLag+=card.amount;
+    } else if(card.stat==="reservoir"){
+      head.shieldMax=(head.shieldMax||0)+card.amount;
+      head.shield=(head.shield||0)+card.amount;
+    }
     r.perks[card.stat] = (r.perks[card.stat] || 0) + card.amount;
   }
   return true;

@@ -8,7 +8,7 @@ import { readCheckpoint, ENDLESS_KEY, RESUME_KEY, writeCheckpoint } from "../src
 import { SAVE_KEY_V3, defaultSave } from "../src/save/migrate";
 import { SaveManager } from "../src/save/SaveManager";
 
-function checkpoint(parts:Partial<Seg>[], version=5, nanoArmor=0, perks:Record<string,number>={allRate:12}) {
+function checkpoint(parts:Partial<Seg>[], version=6, nanoArmor=0, perks:Record<string,number>={allRate:12}) {
   const save=defaultSave();
   save.stats.runs=1;
   const cell={hp:80,maxHp:95,radius:18,cd:0,shield:6,shieldMax:12,weaponLv:1};
@@ -41,7 +41,7 @@ describe("旧版远征的主武器等级迁移",()=>{
     expect(other).toMatchObject({weaponLv:10,grade:2,copies:2,mods:{damage:45,special:2}});
     expect(low.weaponLv).toBe(1);
     expect(writeCheckpoint(storage,point)).toBe(true);
-    expect(JSON.parse(storage.getItem(RESUME_KEY)!).version).toBe(5);
+    expect(JSON.parse(storage.getItem(RESUME_KEY)!).version).toBe(6);
     expect(read()!.run.perks).toEqual({allRate:6});
     expect(read()!.run.segs).toEqual(point.run.segs);
   });
@@ -122,13 +122,13 @@ describe("远征断点的攻速调整",()=>{
   });
 
   it("旧档和新档拒绝损坏的速率和未知版本",()=>{
-    for (const version of [4,5]) {
+    for (const version of [4,5,6]) {
       for (const rate of [-1,NaN]) {
         expect(checkpoint([{}],version,0,{allRate:rate}).read()).toBeNull();
         expect(checkpoint([{mods:{damage:0,range:0,rate}}],version).read()).toBeNull();
       }
     }
-    for (const version of [0,4.5,6]) expect(checkpoint([{}],version).read()).toBeNull();
+    for (const version of [0,4.5,7]) expect(checkpoint([{}],version).read()).toBeNull();
   });
 });
 
@@ -164,4 +164,15 @@ describe("旧无尽断点迁移", () => {
     expect(mgr.resume(true)).toBeNull();
     expect(mgr.resume(false)).toBeNull();
   });
+});
+
+it("旧版续玩保留本局每节 5 点生命，六版新局按总长度计算一次舍入",()=>{
+  for (const version of [5,6]) {
+    const {read,storage}=checkpoint([{}, {}, {}],version);
+    const point=read()!;
+    const expected=version===5?15:8;
+    expect(point.run.segs[0]).toMatchObject({maxHp:95+expected,bodyHp:expected});
+    expect(writeCheckpoint(storage,point)).toBe(true);
+    expect(read()!.run.segs[0]).toEqual(point.run.segs[0]);
+  }
 });

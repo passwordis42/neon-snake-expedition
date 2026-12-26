@@ -35,7 +35,7 @@ describe("R6 勋章、手感、混音与压测", () => {
   it("五蛇被动与无尽商店防穿模数值落地", () => {
     expect(SNAKES.neon.passive).toContain("2.5");
     expect(SNAKES.ember.passive).toContain("+12%");
-    expect(SNAKES.frost.hp).toBe(150);
+    expect(SNAKES.frost.hp).toBe(75);
     expect(SNAKES.frost.passive).toContain("+25%");
     expect(SNAKES.frost.ultDesc).toContain("40%");
     expect(ENDLESS_SHOP.nano.maxCount).toBe(10);

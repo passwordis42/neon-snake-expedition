@@ -245,6 +245,7 @@ html.touch-ui #coilBtn[data-mode=drained] {--rim:#99837a; color:#ffbe8d; --face:
 .segchip.head { --tone: var(--acid); }
 .segchip.heavy { --tone: var(--green); }
 .segchip.weapon { --tone: var(--cyan); }
+.segchip .chip-ico [data-weapon-icon="blade"] { width: 24px; height: 24px; margin: -3px 0; }
 .segchip.ultimate { --tone: var(--violet); }
 .segchip.normal-count { flex: 0 0 auto; width: auto; padding: 5px 10px; flex-direction: row; gap: 6px; color: var(--text-2); white-space: nowrap; }
 .segchip .lv { font-size: 11px; line-height: 1; color: var(--text-2); }

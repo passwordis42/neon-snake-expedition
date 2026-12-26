@@ -14,8 +14,8 @@ it("三节合一仅释放名额，预览不改变身体、血量或装备", () =
   const segs = body(...parts());
   const initial = structuredClone(segs);
   const plan = fusionPreview(segs, ev, 3, 6)!;
-  expect(plan.before).toMatchObject({ length:3, hp:105, used:3, install:0 });
-  expect(plan.after).toMatchObject({ length:1, hp:95, used:1, vacant:0, install:0 });
+  expect(plan.before).toMatchObject({ length:3, hp:98, used:3, install:0 });
+  expect(plan.after).toMatchObject({ length:1, hp:93, used:1, vacant:0, install:0 });
   expect(segs).toEqual(initial);
   expect(fusionPreview(body(...parts(), gun(ev.to)), ev, 5, 6)).toBeUndefined();
 });

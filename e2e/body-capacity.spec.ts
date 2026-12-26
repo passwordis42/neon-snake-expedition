@@ -44,8 +44,8 @@ test("蛇身从一节长到六节，重组、脱落、成长和续玩按比例�
       newRun: [g.bodySlots(), g.run!.segs.length - 1, g.run!.segs[0].maxHp, g.armorySlots()] };
   });
   expect(result).toEqual({
-    start: [1,95,95], cap:6, small:[1,95,95], grown:[2,100,100], over: false, broken: [5,115,57.5], restored:[6,120,60],
-    fused: [4,110,55], saved: [4,110,55], newRun: [7,1,95,3],
+    start: [1,48,48], cap:6, small:[1,48,48], grown:[2,50,50], over: false, broken: [5,58,29], restored:[6,60,30],
+    fused: [4,55,27.5], saved: [4,55,27.5], newRun: [7,1,48,3],
   });
 });
 
@@ -64,7 +64,7 @@ test("三节实合一节，只占一个主位。凑齐同款材料后，禁止�
     return { fused, before, after: r.segs.map(s => s.id), guns: r.segs.map(s => s.weaponId),
       ready: r.triads.find(p => p.ev.to === "stormgun")?.ready, canMount: g.canMountBody() };
   });
-  expect(result.fused).toEqual([1, 1, 95, "stormgun"]);
+  expect(result.fused).toEqual([1, 1, 48, "stormgun"]);
   expect(result.after).toEqual(result.before);
   expect(result.guns).toEqual([null, "stormgun", "blaster", "shotgun", "tesla"]);
   expect(result.ready).toBe(false);

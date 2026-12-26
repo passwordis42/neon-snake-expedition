@@ -23,6 +23,41 @@ test("尾武测试手动释放，九件武器独立计伤，退出还原原装�
   await expect(page.locator("#rangeTail")).toBeInViewport();
   await expect(page.locator("#rangeWave")).toBeInViewport();
   await expect(page.locator("#rangePicks button")).toHaveCount(9);
+  // 同一张战场贴图缩小并旋转成卡片后，九件尾武都应完整落在可见区内。
+  const icons = await page.locator("#rangePicks svg[data-tail-icon] image").evaluateAll(async nodes => {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 300;
+    const c = cv.getContext("2d", { willReadFrequently:true })!;
+    const results = [];
+    for (const node of nodes) {
+      const sprite = node as SVGImageElement;
+      const image = new Image();
+      image.src = sprite.href.baseVal;
+      await image.decode();
+      c.resetTransform();
+      c.clearRect(0,0,300,300);
+      c.translate(50,50);
+      c.scale(2,2);
+      const m = sprite.transform.baseVal.consolidate()?.matrix;
+      if (m) c.transform(m.a,m.b,m.c,m.d,m.e,m.f);
+      c.drawImage(image,0,0,100,100);
+      const data = c.getImageData(0,0,300,300).data;
+      let area=0, clipped=0;
+      for (let i=0; i<300*300; i++) {
+        if (data[i*4+3]<128) continue;
+        area++;
+        const x=i%300,y=Math.floor(i/300);
+        if (x<50 || x>=250 || y<50 || y>=250) clipped++;
+      }
+      results.push({id:sprite.ownerSVGElement?.dataset.tailIcon,area,clipped});
+    }
+    return results;
+  });
+  expect(icons).toHaveLength(9);
+  for (const icon of icons) {
+    expect(icon.area,icon.id).toBeGreaterThan(0);
+    expect(icon.clipped,icon.id).toBe(0);
+  }
   const cast = page.locator("#rangeTailCast");
   await expect(cast).toBeInViewport();
   if (isMobile) await cast.tap();

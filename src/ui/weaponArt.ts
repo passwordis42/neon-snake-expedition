@@ -1,3 +1,4 @@
+import { ORBIT_BLADE_ART } from "../assets/orbitBlade";
 import { AIRCRAFT_ART } from "../assets/aircraft";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 
@@ -74,13 +75,7 @@ const art: Record<WeaponId, Layer[]> = {
     ["#3285e0", "M24 17L30 21V27L24 31L18 27V21Z"],
     ["#acfcff", "M24 17V31L18 27V21Z"],
   ],
-  blade: [
-    ["#c69aff", radial(8, [[-6,-13],[1,-22],[9,-20],[5,-15],[8,-10],[0,0]])],
-    ["#7a45d8", radial(8, [[1,-22],[-1,-15],[2,-8],[7,-10],[5,-15],[9,-20]])],
-    [light, disc(24, 24, 11)],
-    [ink, disc(24, 24, 7)],
-    ["#d599ff", disc(24, 24, 3)],
-  ],
+  blade: ORBIT_BLADE_ART,
   mine: [
     ["#ff4164", "M22 1H26V12H22ZM4 7L8 4L15 14L12 16ZM33 14L40 4L44 7L36 16Z"],
     ["#f36180", "M3 32L11 21H37L45 32V39L38 43H10L3 39Z"],

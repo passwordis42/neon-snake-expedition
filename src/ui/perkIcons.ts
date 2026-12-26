@@ -2,6 +2,11 @@ const SVG = (inner: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">${inner}</svg>`;
 
 const ICONS: Record<string, string> = {
+  reservoir: SVG(`<path d="M12 2l9 4v6l-3 6-6 4-6-4-3-6V6zM7 9h10M7 13h10M10 17h4"/>`),
+  recharge: SVG(`<path d="M12 2l9 4v6l-3 6-6 4-6-4-3-6V6zM13 6l-5 6h7l-5 6"/>`),
+  repairYield: SVG(`<path d="M4 8l4-5h8l4 5v8l-4 5H8l-4-5zM12 7v10M7 12h10"/>`),
+  salvage: SVG(`<path d="M4 4l5 5m11-5-5 5M4 20l5-5m11 5-5-5M12 7l5 5-5 5-5-5z"/>`),
+  safety: SVG(`<path d="M2 12h6l3-6 3 12 3-6h5M5 5l-2 2v2M19 19l2-2v-2"/>`),
   power: SVG(`<polygon points="12 3 20 8 20 16 12 21 4 16 4 8"/>`),
   chill: SVG(`<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4M20 13l-4 1 1 4M17 6l-1 4 4 1M7 18l1-4-4-1"/>`),
   rapid: SVG(`<path d="M4 8h10l3 4-3 4H4z"/><path d="M18 8v8"/>`),

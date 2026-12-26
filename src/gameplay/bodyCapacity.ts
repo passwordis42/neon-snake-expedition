@@ -3,8 +3,8 @@ import { WEAPONS, type WeaponId } from "../config/weapons";
 import type { Seg } from "../engine/Game";
 
 /** 仅更新长度贡献的部分。芯片、强化与角色原有耐久保持独立，按血量比例缩放以免装卸刷血。 */
-export function syncBodyHp(head: Pick<Seg, "hp" | "maxHp" | "hpLag" | "bodyHp">, length: number) {
-  const next = BODY.hpPerSegment * length;
+export function syncBodyHp(head: Pick<Seg, "hp" | "maxHp" | "hpLag" | "bodyHp" | "legacyGrowth">, length: number) {
+  const next = Math.round((head.legacyGrowth ? 5 : BODY.hpPerSegment) * length);
   if (head.bodyHp === next) return;
   const delta = next - (head.bodyHp ?? 0);
   const max = Math.max(1, head.maxHp + delta);
