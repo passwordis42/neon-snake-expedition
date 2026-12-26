@@ -81,7 +81,17 @@ export type ShakeLevel = "standard" | "gentle" | "off";
 
 export type TurnFeelSetting = "standard" | "agile";
 
+export type RadioLanguage = "zh" | "en" | "ja";
+export type RadioDensity = "alerts" | "standard" | "live";
+
 export interface GameSettings {
+  musicVolume: number;
+  effectsVolume: number;
+  voiceVolume: number;
+  radioOn: boolean;
+  radioCaptions: boolean;
+  radioLanguage: RadioLanguage;
+  radioDensity: RadioDensity;
   quality: QualitySetting;
   volume: number;
   bgm: boolean;
@@ -97,6 +107,13 @@ export const DEFAULT_SETTINGS: GameSettings = {
   quality: "auto",
   volume: 0.85,
   bgm: true,
+  musicVolume: .30,
+  effectsVolume: .85,
+  voiceVolume: .90,
+  radioOn: true,
+  radioCaptions: true,
+  radioLanguage: "zh",
+  radioDensity: "standard",
   shake: "standard",
   hitstop: true,
   dmgNumbers: true,
