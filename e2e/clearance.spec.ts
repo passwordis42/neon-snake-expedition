@@ -172,8 +172,8 @@ test("最后一秒开箱触发合体会暂停拾取倒计时，完毕后继续�
   const result=await page.evaluate(()=>{
     const g=window.__NS.game, r=g.run!, h=r.segs[0];
     r.segs.find(s=>s.weaponId)!.weaponLv=9;
-    g.giveWeapon("shotgun",10);
-    g.giveWeapon("tesla",10);
+    g.grantTestGun("shotgun",10);
+    g.grantTestGun("tesla",10);
     g.lootRng=()=>0;
     g.pickups=[];
     g.updateWave(g.waveDur);

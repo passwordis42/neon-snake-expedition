@@ -46,7 +46,7 @@ export const CHIP_GROUPS: { id: ChipGroup; name: string }[] = [
 
 export const CHIPS: Record<ChipId, ChipDef> = {
   blast_core: { id: "blast_core", name: "爆破扩容芯片", desc: "扩大爆炸半径和伤害，也能强化热能殉爆", group: "build", color: "#ff884d" },
-  cryo_core: { id: "cryo_core", name: "深冷凝晶芯片", desc: "冰霜弹附带冻结，延长武器冻结时间，攻击被冻结的敌人时增伤", group: "build", color: "#73edff" },
+  cryo_core: { id: "cryo_core", name: "深冷凝晶芯片", desc: "延长满层寒霜的武器冻结时间，攻击被冻结的敌人时增伤", group: "build", color: "#73edff" },
   heat_core: { id: "heat_core", name: "热能殉爆芯片", desc: "火焰武器附加灼烧，燃烧中的敌人被击毁时爆炸，可受爆破扩容加成", group: "build", color: "#ff5647" },
   arc_core: { id: "arc_core", name: "电弧接力芯片", desc: "尾刃命中释放电弧，武器连锁闪电额外跳跃并提高跳跃伤害", group: "build", color: "#bb92ff" },
   kinetic_core: { id: "kinetic_core", name: "动能校准芯片", desc: "脉冲、霰弹、狙击与动能合体炮的直接命中获得额外暴击率", group: "build", color: "#ffe475" },

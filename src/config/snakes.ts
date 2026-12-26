@@ -74,9 +74,9 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startWeapons: ["frost", "blade"],
     startNormals: 1,
     startGold: 0,
-    passive: "冲刺撞击冻结普通敌人 1.5 秒，冻结目标受伤 +25%",
+    passive: "冲撞普通敌人叠 2 层寒霜，满 4 层冻 1.5 秒，冻结目标受伤 +25%",
     ultName: "绝对冰封",
-    ultDesc: "全屏清弹并冻结 5 秒，首领标记 2.5 秒，易伤 40%",
+    ultDesc: "全屏清弹，0.6 秒叠满寒霜后冻结 5 秒。首领标记 2.5 秒，易伤 40%",
     color: "#b8f4ff",
   },
   midas: {

@@ -3,18 +3,10 @@ import { dist, segDist } from "../gameplay/math";
 import { newTail, tailStats } from "../gameplay/tail";
 import { feelOf } from "../config/juice";
 import { castDisc, reel, reflect } from "./tailSkills";
-import { drawEdge } from "./tailArt";
 import type { Game, Seg, Enemy } from "./Game";
 
 export function isStriker(id: AircraftId): id is StrikerId {
   return id==="swift" || id==="sawwing" || id==="maul" || id==="valkyrie";
-}
-
-export function heldBlade(g:Game,s:Seg,id:StrikerId) {
-  const kind=id==="valkyrie" ? g.run!.tail?.id ?? "blade" : id==="swift" ? "saber" : id==="maul" ? "hammer" : "saw";
-  const a=s.aim+(g.settings.reduceMotion ? 0 : Math.min(1,s.recoil*11)*1.8)-.65;
-  const size=id==="valkyrie"?56:33;
-  drawEdge(g,kind,s.x+Math.cos(s.aim)*11,s.y+Math.sin(s.aim)*11,a,size,kind==="hammer"?13:kind==="saber"?7:9,feelOf(id).color,s.id);
 }
 
 function arc(g:Game,x:number,y:number,a:number,width:number,color:number) {
@@ -32,19 +24,22 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
   const saw=id==="sawwing" || (superWing && rig.id==="saw");
   // 追击距离由 patrolRadius 决定，扩大刀宽或锤击不能让飞机提前在远处命中。
   const engage=superWing?94:hammer?65:saw?42:72;
-  if(d>engage+t.r) return false;
+  // 先由翼缘或撞甲实际贴敌，再按招式范围结算。扩大范围不会让机体隔空命中。
+  const contact = superWing ? 31 : id==="maul" ? 25 : 21;
+  if (d > contact + t.r) return false;
   const radius=engage*area;
   const color=superWing?w.color:feelOf(id).color;
   const variant=(s.mods?.variant??2)-2;
   const width=(superWing?26+w.radius*.5:15)*area;
   const cx=t.x, cy=t.y;
+  const chillOnce=trait==="val_freeze"?new Set<number>():undefined;
   const line=(ang:number, length:number, scale:number, originX=x,originY=y) => {
     const dx=Math.cos(ang)*length,dy=Math.sin(ang)*length;
     arc(g,originX+dx/2,originY+dy/2,ang,length,color);
     for(const e of g.enemies) {
       if (e.dead || segDist(e.x,e.y,originX,originY,originX+dx,originY+dy)>width+e.r) continue;
       const freeze=trait==="val_freeze" && !e.boss ? 1:0;
-      g.hurtEnemy(e,dmg*scale*(trait==="val_freeze" && e.boss?1.4:1),{src:id,freeze,fromX:x,fromY:y});
+      g.hurtEnemy(e,dmg*scale*(trait==="val_freeze" && e.boss?1.4:1),{src:id,freeze,chill:2,chillOnce,fromX:x,fromY:y});
     }
   };
   const pulse=(size:number,scale:number,c:number,px=cx,py=cy) => {
@@ -53,6 +48,13 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
       g.hurtEnemy(e,dmg*scale,{src:id,slow:saw?variant*.6:0,fromX:x,fromY:y});
   };
   const len=d+35;
+  // 两侧前刃分别划出短刃痕，中心保留机身。黄白火星沿撞击切线飞散。
+  for (const side of [-1,1]) {
+    const across = side * (superWing ? 23 : 15);
+    const px = x - Math.sin(a)*across, py = y + Math.cos(a)*across;
+    g.fxs.emit("streak","over",px,py,{rot:a,ax:0,w0:12,w1:len,h0:saw?6:10,h1:1,life:.16,color});
+    if (!g.settings.reduceMotion) g.fxs.sparks(px,py,color,3,100);
+  }
   if (superWing) {
     // 尾武决定追斩形态。独立的尾座强化仅影响实际尾武，不写入终极武器词条。
     line(a,len,1);

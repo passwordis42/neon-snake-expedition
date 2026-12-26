@@ -5,9 +5,9 @@ import { canFitEquipment, normalizeBody, syncBodyHp } from "../src/gameplay/body
 import type { Seg } from "../src/engine/Game";
 
 describe("蛇节与蛇头生命", () => {
-  it("容量从 4 递增至 20，不计头且尾刃不占位", () => {
+  it("容量从 6 递增至 20，不计头且尾刃不占位", () => {
     const slots = META.find(x => x.id === "slots")!;
-    expect([0, 1, 2, slots.max, 100].map(bodyCapacity)).toEqual([4, 5, 6, 20, 20]);
+    expect([0, 1, 2, slots.max, 100].map(bodyCapacity)).toEqual([6, 7, 8, 20, 20]);
     const body = [{ kind: "head" }, { kind: "weapon" }, { kind: "support" }, { kind: "ultimate" }] as const;
     expect(canFitEquipment([...body, { kind: "heavy" }], 4)).toBe(true);
     expect(canFitEquipment([...body, { kind: "support" }], 4)).toBe(false);

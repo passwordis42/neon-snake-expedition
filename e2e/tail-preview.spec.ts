@@ -53,12 +53,16 @@ test("尾武测试自动摆尾，九件武器独立计伤，退出还原原装�
     expect(v.total, v.id).toBeGreaterThan(0);
     expect(v.strikes, v.id).toBeGreaterThan(0);
   }
+  await page.selectOption("#rangeMeleeReach","3");
+  await page.selectOption("#rangeMeleeArc","2");
+  expect(await page.evaluate(()=>window.__NS.game.run!.tail)).toMatchObject({reach:3,arc:2});
   await page.click("#rangeTailMode");
+  await expect(page.locator("#rangeMeleeReach")).toBeHidden();
   expect(await page.evaluate(() => window.__NS.game.run!.segs.map(s => [s.id,s.kind,s.weaponId,s.mods]))).toEqual(before);
   await page.selectOption("#rangeWeapon", "valkyrie");
   await expect(page.locator("#rangeTail")).toBeInViewport();
   await page.selectOption("#rangeTail", "saw");
-  expect(await page.evaluate(() => window.__NS.game.run!.tail?.id)).toBe("saw");
+  expect(await page.evaluate(() => window.__NS.game.run!.tail)).toMatchObject({id:"saw",reach:0,arc:0});
   await page.selectOption("#rangeWeapon", "stormgun");
   await expect(page.locator("#rangeTail")).toBeHidden();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(saved);

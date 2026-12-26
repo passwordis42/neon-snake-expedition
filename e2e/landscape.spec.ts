@@ -152,8 +152,8 @@ test("竖屏大招特写与合体正常播放",async({page})=>{
     g.cutin!.t=0;
     g.frame();
     g.run!.segs.find(s=>s.weaponId)!.weaponLv=10;
-    g.giveWeapon("tesla",10);
-    g.giveWeapon("shotgun",10);
+    g.grantTestGun("tesla",10);
+    g.grantTestGun("shotgun",10);
     g.assembly.play(g,"stormgun");
   });
   await expect(page.locator(".assembly.assembling")).toBeVisible();

@@ -24,9 +24,9 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
   ],
   zero: [
     { id: "zero_prism", name: "五棱冰镜", desc: "在最外侧再折射出 2 道冰束，每轮共 5 道。" },
-    { id: "zero_deep", name: "冰封殉爆", desc: "被冰束冻结的非首领死亡时，引发半径 112 的冰爆，造成 60% 伤害并冻结 0.75 秒。" },
-    { id: "zero_shards", name: "冰晶碎裂", desc: "在目标周围向外发射 8 枚冰锥，造成 30% 伤害并冻结 0.6 秒。" },
-    { id: "zero_cross", name: "十字冰架", desc: "在目标处横向贯穿一道冰束，造成 60% 伤害并冻结 1.5 秒。" },
+    { id: "zero_deep", name: "冰封殉爆", desc: "被冰束冻结的非首领死亡时，引发半径 112 的冰爆，造成 60% 伤害，叠 1 层寒霜，满层冻 0.75 秒。" },
+    { id: "zero_shards", name: "冰晶碎裂", desc: "在目标周围向外发射 8 枚冰锥，造成 30% 伤害，叠 1 层寒霜，满层冻 0.6 秒。" },
+    { id: "zero_cross", name: "十字冰架", desc: "在目标处横向贯穿一道冰束，造成 60% 伤害，每轮叠 2 层寒霜，满层冻 1.5 秒。" },
     { id: "zero_guard", name: "凝霜屏障", desc: "每轮发射都清除炮台周围 150 像素内的敌弹。" },
   ],
   cluster: [
@@ -39,7 +39,7 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
   thousand: [
     { id: "blade_extra", name: "八方刃阵", desc: "环绕护身的巨刃从 6 把增至 8 把，旋转半径从 132 扩至 168。" },
     { id: "blade_return", name: "回旋重斩", desc: "飞刃折返后，回程命中额外造成 60% 伤害。" },
-    { id: "blade_frost", name: "寒铁刃", desc: "飞刃命中冻结敌人 0.7 秒，去程与回程均生效。" },
+    { id: "blade_frost", name: "寒铁刃", desc: "飞刃叠 1 层寒霜，满层冻 0.7 秒，去程与回程均生效。" },
     { id: "blade_arc", name: "电弧飞刃", desc: "每枚飞刃首次命中时电击附近 2 个目标，各造成 45% 伤害。" },
     { id: "blade_vortex", name: "驻留刃涡", desc: "每枚飞刃在折返点留下 1 秒刃涡，持续造成 80% 范围伤害。" },
   ],
@@ -62,13 +62,13 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
     { id: "val_nova", name: "坠星重击", desc: "落点 108 范围内追加 55% 震荡伤害。" },
     { id: "val_leech", name: "回流装甲", desc: "每次出击命中时恢复蛇头 3% 护盾。" },
     { id: "val_arc", name: "电光连斩", desc: "斩击传向附近最多 3 个其他目标，各造成 50% 伤害。" },
-    { id: "val_freeze", name: "寒月封锋", desc: "冻结沿途普通敌人 1 秒，对首领追加 40% 伤害。" },
+    { id: "val_freeze", name: "寒月封锋", desc: "沿途普通敌人叠 2 层寒霜，满层冻 1 秒，对首领追加 40% 伤害。" },
   ],
   carrier: [
     { id: "carrier_escort", name: "护航机组", desc: "两翼各增设 1 门贯穿炮，副炮各造成 65% 伤害。" },
     { id: "carrier_chain", name: "广域电网", desc: "电网的连锁目标从 4 个增至 8 个。" },
     { id: "carrier_carpet", name: "地毯空袭", desc: "主炸弹两侧追加 2 枚小炸弹，各造成主爆 45% 的伤害。" },
-    { id: "carrier_cage", name: "电磁禁锢", desc: "电网首次接触主目标时，将其冻结 1.2 秒。" },
+    { id: "carrier_cage", name: "电磁禁锢", desc: "电网为主目标叠 2 层寒霜，满层冻 1.2 秒。" },
     { id: "carrier_guard", name: "近防系统", desc: "每 0.5 秒独立拦截蛇头 240 内最近的 3 枚敌弹。无目标或盘踞时照常运行。" },
   ],
 };

@@ -24,6 +24,9 @@ test("冰束引信有时限、冰爆不传染，蜂群分头追踪并保留缺�
     g.fxs.draw = (tex, ...rest) => { drawn.add(tex); draw(tex, ...rest); };
     Object.assign(s, { kind: "ultimate", weaponId: "zero", superTrait: "zero_deep" });
     const mark = foe(100, 180, 0), hit = foe(101, 180, 100), safe = foe(102, 180, 185);
+    // 三束冰光重叠时也只算一轮。已有两层时放出一轮，冰爆为邻敌补最后一层。
+    Object.assign(mark,{chill:2});
+    Object.assign(hit,{chill:3});
     g.enemies = [mark, hit, safe];
     g.fireWeapon(s, 1, syn);
     g.renderWorld();
@@ -32,6 +35,7 @@ test("冰束引信有时限、冰爆不传染，蜂群分头追踪并保留缺�
     const ice = { actual: hit.maxHp - hit.hp, expected, frozen: hit.freezeT, tagged: !!hit.iceBurst };
     g.killEnemy(hit);
     const expiring = foe(103, 180, 0);
+    Object.assign(expiring,{chill:2});
     g.enemies = [expiring];
     g.fireWeapon(s, 1, syn);
     expiring.freezeT = 4;

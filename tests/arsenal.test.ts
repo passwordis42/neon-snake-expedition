@@ -124,7 +124,7 @@ describe("混合补给卡",()=>{
     for (const c of [null,{}, {kind:"tail",id:"unknown"}, {kind:"mod",id:"constructor"}, {kind:"weapon",id:"carrier"}]) expect(isSupplyCard(c)).toBe(false);
   });
 
-  it("小卡池尽量换新，无新卡时不可付费空刷，主武器限购后仍可抽近战和辅助",()=>{
+  it("小卡池尽量换新，购买后仍可抽到同型号与其他门类",()=>{
     const r=makeRun(),d=defaultSave();
     r.tail=newTail();
     d.stats.bestWave=1;
@@ -136,7 +136,7 @@ describe("混合补给卡",()=>{
     expect(next.some(c=>!first.map(key).includes(key(c)))).toBe(true);
     r.purchaseWave=r.wave;
     const after=supplyPool(r,d);
-    expect(after.map(key).sort()).toEqual(["mod/power","mod/speed","support/medic"]);
+    expect(after.map(key)).toEqual(pool.map(key));
     expect(hasNewSupply(after,after)).toBe(false);
   });
 });

@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
 test("连续开箱只拿本局解锁型号，拿齐后直接强化，经验块仍触发选卡", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!, h = r.segs[0];
+    g.addNormal();g.addNormal();
     Object.assign(g.save.data.stats, { bestWave: 18, kills: 5000, bosses: 4 });
     const gold = r.gold;
     for (let i = 0; i < 3; i++) g.dropCrate(h.x, h.y);
@@ -46,8 +47,8 @@ test("武器箱强化满足合体条件时立即给出拼装选项", async ({ pa
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!, gun = r.segs.find(s => s.weaponId)!;
     gun.weaponLv = 9;
-    g.giveWeapon("shotgun", 10);
-    g.giveWeapon("tesla", 10);
+    g.grantTestGun("shotgun", 10);
+    g.grantTestGun("tesla", 10);
     g.collect({ kind: "crate", v: 1, x: 0, y: 0 });
     return [gun.weaponLv, g.assembly.active, !!document.querySelector('[data-fuse="stormgun"]')];
   });
@@ -96,4 +97,15 @@ test("中期延后定时补给并降低精英掉箱，黄金甲虫和异界宝�
   expect(result.timer[2]).toBeLessThan(44);
   expect(result.kills).toEqual([1, 2, 3]);
   expect(result.treasure).toEqual([1, 2]);
+});
+
+test("长出空节后可开出同型号的传奇武器，保留原炮并分别结算品质", async ({page}) => {
+  const got=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.addNormal();
+    g.lootRng=()=>.999;
+    g.collect({kind:"crate",v:1,x:0,y:0});
+    return g.run!.segs.slice(1).map(s=>[s.weaponId,s.grade??0,s.weaponLv,s.mods?.area??0]);
+  });
+  expect(got).toEqual([["blaster",0,1,0],["blaster",3,1,60]]);
 });

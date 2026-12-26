@@ -1,4 +1,5 @@
 import { computeSynergy, slotBand, WEAPONS } from "../config/weapons";
+import { gradeLabel } from "../gameplay/armament";
 import { modSummary } from "../gameplay/weaponMods";
 import { snakeArt } from "../engine/snakeArt";
 import { PRESETS, PRESET_IDS } from "../config/r4";
@@ -34,7 +35,7 @@ function synergy(segs: Seg[], i: number, chips: readonly ChipId[]) {
 }
 
 function slotHtml(segs: Seg[], s: Seg, i: number, selected: number) {
-  const text = s.support ? `辅助 Lv.${s.supportLevel ?? 1}` : s.trial ? "试装" : s.weaponId ? (s.twin ? "双挂 · " : "") + "Lv." + s.weaponLv : "";
+  const text = s.support ? `辅助 Lv.${s.supportLevel ?? 1}` : s.trial ? "试装" : s.weaponId ? (s.kind==="weapon" ? gradeLabel(s)+" · " : "") + (s.twin ? "双挂 · " : "") + "Lv." + s.weaponLv : "";
   const color = s.support ? SUPPORT[s.support].color : s.weaponId ? WEAPONS[s.weaponId].color : "#b4b9d0";
   const name = segmentName(s);
   const part = i ? `第 ${i} 节` : "固定";
@@ -106,7 +107,7 @@ export function workshopHtml(segs: Seg[], selected: number, chips: readonly Chip
   const slot = segs[selected];
   const lastWeapon = slot?.weaponId && !slot.trial && segs.filter(s => s.weaponId).length === 1;
   const hint = slot ? `已选第 ${selected} 节 · ${segmentName(slot)} · 再点一节交换` : "点击蛇身移动武器，再点另一节交换位置";
-  const info = slot ? [health(slot), slot.support ? supportDescription(slot.support, slot.supportLevel) : modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
+  const info = slot ? [slot.weaponId && !WEAPONS[slot.weaponId].evo ? gradeLabel(slot) : "", health(slot), slot.support ? supportDescription(slot.support, slot.supportLevel) : modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
   return `<section class="station-formation">
       <div class="bench-hint" role="status">${hint}<small>${slot ? "点原位取消" : "尾刃固定 · 可拖动换位"}</small></div>
       <div class="station-grid" id="shopSegs">

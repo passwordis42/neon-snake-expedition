@@ -27,9 +27,9 @@ export class TailPreview {
     r.segs = [{ ...r.segs[0] }, ...body];
   }
 
-  equip(r: Run, id: TailId, mode: string, speed: number): void {
+  equip(r: Run, id: TailId, mode: string, speed: number, reach=0, arc=0): void {
     this.attacking = mode === "active";
-    r.tail = newTail(TAIL_IDS, { id, wave:this.attacking ? 0 : Number(mode), speed });
+    r.tail = newTail(TAIL_IDS, { id, wave:this.attacking ? 0 : Number(mode), speed, reach, arc });
   }
 
   /** 每节保持同样的关节距离。向后传递一个完整波长，让尾节在两侧真实反向。 */
@@ -46,7 +46,7 @@ export class TailPreview {
 
   update(g: Game, anchor: Point, dt: number): void {
     this.pose(g.run!, anchor);
-    tickTail(g, dt, this.attacking);
+    tickTail(g, dt, this.attacking || !!g.run!.tail?.wave);
   }
 
   target(anchor: Point, distance: number, wave: number): Point {

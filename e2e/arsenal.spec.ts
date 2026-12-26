@@ -39,6 +39,7 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
     Object.assign(g.save.data.stats, { bestWave: 4, kills: 1300 });
     g.save.data.achievements.flawless_wave.unlocked = true;
     r.shopOffers = [{kind:"weapon",id:"frost"}, {kind:"weapon",id:"laser"}];
+    g.addNormal();g.addNormal();
     g.giveWeapon("blade", 1);
     g.dispatchAct("buyW", "laser");
     const legacyBox = { x: 0, y: 0, kind: "crate" as const, weaponId: "frost", v: 1 };

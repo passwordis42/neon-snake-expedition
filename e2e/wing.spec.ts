@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
 test("三个飞行挂架免伤、投影升空，专属变种和母舰各自生效", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
-    for (const id of ["kestrel", "harrier", "kite"] as const) g.giveWeapon(id, 10);
+    for (const id of ["kestrel", "harrier", "kite"] as const) g.grantTestGun(id, 10);
     const slots = g.armoryUsed();
     const wing = r.segs.slice(1);
     const syn = { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 };
@@ -73,7 +73,7 @@ test("三个飞行挂架免伤、投影升空，专属变种和母舰各自生�
 test("全武器离线后独立尾刃持续近战，按敌人限速，芯片可放电并减速", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
-    g.giveWeapon("blaster", 1);
+    g.grantTestGun("blaster", 1);
     const s = r.segs[1];
     Object.assign(s, { x: r.segs[0].x - 90, y: r.segs[0].y, ang: 0 });
     g.breakSeg(s);
@@ -101,7 +101,7 @@ test("全武器离线后独立尾刃持续近战，按敌人限速，芯片可�
 test("我方地雷使用机械贴图，敌人触发后移除实体", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
-    g.giveWeapon("mine", 1);
+    g.grantTestGun("mine", 1);
     const s = r.segs[1];
     g.fireWeapon(s, 1, { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 });
     const mine = g.zones[0];
@@ -126,8 +126,8 @@ test("我方地雷使用机械贴图，敌人触发后移除实体", async ({ pa
 test("升空蛇节不挡子弹，也不受干扰与水蛭吸附，地面挂架照常受击", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
-    g.giveWeapon("kestrel", 1);
-    g.giveWeapon("blaster", 1);
+    g.grantTestGun("kestrel", 1);
+    g.grantTestGun("blaster", 1);
     r.wave = 8;
     const [head, air, ground] = r.segs;
     Object.assign(air, { x: head.x + 150, y: head.y, cover: false, invuln: 0 });
@@ -153,7 +153,7 @@ test("隼翼双挂离架追击，手动朝反方向瞄准也从双机开火，�
   const result = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
     g.settings.reduceMotion = true;
-    g.giveWeapon("kestrel", 1);
+    g.grantTestGun("kestrel", 1);
     const s = r.segs[1];
     s.twin = true;
     const target = g.spawnEnemy("grunt")!;
@@ -191,4 +191,47 @@ test("隼翼双挂离架追击，手动朝反方向瞄准也从双机开火，�
     return {early, hull, launched:jets.every(j=>dist(j,target)<125), counts, aimed, hit:target.hp<target.maxHp, returned, reset};
   });
   expect(result).toEqual({ early:false, hull:0, launched:true, counts:[2,2], aimed:true, hit:true, returned:true, reset:true });
+});
+
+test("飞行速度强化缩短翼刃接敌时间，接触前无伤害，命中后穿过目标", async ({page}) => {
+  const trials = await page.evaluate(() => {
+    const g=window.__NS.game;
+    g.settings.reduceMotion=true;
+    g.grantTestGun("swift",1);
+    const s=g.run!.segs[1];
+    const target=g.spawnEnemy("grunt")!;
+    const syn={dmgMul:1,cdMul:1,rangeMul:1,armor:0,superconduct:false,detonate:false,overload:0};
+    const put=g.sprites.put.bind(g.sprites);
+    let fighterX=0;
+    g.sprites.put=(...args)=>{
+      if(args[0]==="t"+s.id) fighterX=args[2];
+      put(...args);
+    };
+    const results=[0,50].map(flightSpeed=>{
+      g.resetTrail();
+      Object.assign(s,{cd:0,mods:{damage:0,rate:0,range:0,flightSpeed}});
+      Object.assign(target,{x:s.x+246,y:s.y-34,r:14,hp:1e5,maxHp:1e5,armT:0});
+      let frames=0;
+      while(frames<120 && target.hp===target.maxHp) {
+        g.tickWeaponTraits(1/60);
+        g.fireWeapon(s,1,syn);
+        frames++;
+      }
+      g.renderWorld();
+      const contact=fighterX-target.x;
+      for(let i=0;i<10;i++) g.tickWeaponTraits(1/60);
+      g.renderWorld();
+      return {frames,contact,passed:fighterX>target.x,damage:target.maxHp-target.hp,shots:g.bullets.length};
+    });
+    g.sprites.put=put;
+    return results;
+  });
+  expect(trials[0].frames).toBeGreaterThan(27);
+  expect(trials[1].frames).toBeLessThan(trials[0].frames);
+  for (const t of trials) {
+    expect(Math.abs(t.contact)).toBeLessThan(40);
+    expect(t.passed).toBe(true);
+    expect(t.damage).toBeGreaterThan(0);
+    expect(t.shots).toBe(0);
+  }
 });

@@ -59,6 +59,7 @@ test("清场后保留随机战区和已购物品，战斗中刷新回到本波�
   const offers = await page.evaluate(()=>{
     const g=window.__NS.game;
     g.run!.gold=100;
+    g.addNormal();
     window.__NS.skipToShop();
     g.run!.shopOffers=[{kind:"support",id:"medic"}];
     g.renderShop();
@@ -102,13 +103,14 @@ test("本局记录损坏时仍可带永久进度开始远征", async ({page})=>{
   expect(await page.evaluate(()=>window.__NS.game.unlockedWeapons())).toContain("frost");
 });
 
-test("续玩保留改装和本波限购，旧版未解锁的锁定商品与试装不会复活", async ({page}) => {
+test("续玩保留改装和已购卡位，旧版未解锁的锁定商品与试装不会复活", async ({page}) => {
   await page.evaluate(() => {
     const g=window.__NS.game;
     g.startRun();
     g.startWave();
     const r=g.run!;
     r.wave=1;
+    g.addNormal();
     r.gold=300;
     r.segs.find(s=>s.weaponId)!.mods={damage:14, rate:16, range:8, variant:3};
     window.__NS.skipToShop();
@@ -118,11 +120,11 @@ test("续玩保留改装和本波限购，旧版未解锁的锁定商品与试�
   });
   await ready(page);
   await page.locator(".start-btn").click();
-  await expect(page.locator(".supply-info")).toContainText("本波主武器已购");
+  await expect(page.locator('.shop-offer[data-arg="shotgun"] button.buy-btn')).toBeDisabled();
   expect(await page.evaluate(()=>{
     const g=window.__NS.game;
     const r=g.run!;
-    g.dispatchAct("buyW","tesla");
+    g.dispatchAct("buyW","shotgun");
     const key="neonSnakeExpedition_v1";
     const p=JSON.parse(localStorage.getItem(key)!);
     p.version=1;

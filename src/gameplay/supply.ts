@@ -1,4 +1,6 @@
-import { BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
+import type { GunCard } from "./armament";
+import { statsFor } from "./weaponMods";
+import { BASE_WEAPON_IDS } from "../config/weapons";
 import { weaponPool } from "./arsenal";
 import { SUPPORT_IDS, unitOffer, type SupportId } from "./support";
 import { TAIL_IDS, TAIL_MODS, type TailMod, type TailId } from "./tail";
@@ -6,7 +8,7 @@ import type { Run } from "../engine/Game";
 import type { SaveData } from "../save/migrate";
 
 export type SupplyCard = (
-  | { kind:"weapon"; id:WeaponId }
+  | GunCard
   | { kind:"support"; id:SupportId }
   | { kind:"tail"; id:TailId }
   | { kind:"mod"; id:TailMod }
@@ -20,7 +22,9 @@ export function isSupplyCard(value: unknown): value is SupplyCard {
   const c=value as SupplyCard;
   if (c.sold !== undefined && typeof c.sold !== "boolean") return false;
   switch (c.kind) {
-    case "weapon": return BASE_WEAPON_IDS.includes(c.id);
+    case "weapon": return BASE_WEAPON_IDS.includes(c.id)
+      && (c.grade===undefined || [0,1,2,3].includes(c.grade))
+      && (c.stat===undefined || statsFor(c.id).includes(c.stat));
     case "support": return SUPPORT_IDS.includes(c.id);
     case "tail": return TAIL_IDS.includes(c.id);
     case "mod": return typeof c.id === "string" && Object.hasOwn(TAIL_MODS,c.id);
@@ -34,9 +38,7 @@ export const tailPrice = (id:TailId) => id === "blade" ? 8 : 18;
 
 export function supplyPool(r:Stock, d:Progress): SupplyCard[] {
   const choices:SupplyCard[]=[];
-  if (r.purchaseWave !== r.wave) {
-    for (const id of weaponPool(r.arsenal || [], r.segs)) choices.push({kind:"weapon",id});
-  }
+  for (const id of weaponPool(r.arsenal || [], r.segs)) choices.push({kind:"weapon",id});
   for (const id of SUPPORT_IDS) {
     const offer=unitOffer(r.segs,id,d.stats.bestWave,d.supportLevels);
     if (offer && !offer.full) choices.push({kind:"support",id});
@@ -61,7 +63,7 @@ export function onSale(r:Run, d:Progress, kind:OfferKind, id:string):SupplyCard 
 
 export function hasNewSupply(pool:SupplyCard[], previous:SupplyCard[]) {
   const seen=new Set(previous.filter(c=>!c.sold).map(key));
-  return pool.some(c=>!seen.has(key(c)));
+  return pool.some(c=>!seen.has(key(c)) || (c.kind==="weapon" && previous.some(p=>p.kind==="weapon" && p.grade!==undefined)));
 }
 
 /** 新一手优先抽不同的牌。池子太小时才复用上手，单手无重复。

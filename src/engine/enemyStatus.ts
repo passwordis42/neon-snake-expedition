@@ -1,4 +1,5 @@
 import type { Enemy, Game } from "./Game";
+import { CHILL } from "../gameplay/chill";
 import { FLAMES } from "./statusArt";
 
 /** 接触火焰只产生短暂余焰。武器灼烧由已有的 poisonT 计时，毒环用独立的 infection。 */
@@ -31,13 +32,26 @@ export function shatterIce(g: Game, e: Enemy): void {
 export function drawEnemyStatus(g: Game, e: Enemy, width: number): void {
   const fire = Math.max(e.poisonT, e.fireTouchT ?? 0);
   const frozen = e.freezeT > 0;
-  if ((!frozen && fire <= 0) || e.dead || e.part || e.mind?.phase === "fade" || !inView(g, e)) return;
+  if ((!frozen && !e.chill && fire <= 0) || e.dead || e.part || e.mind?.phase === "fade" || !inView(g, e)) return;
   const { x, y, boss } = e;
   const fx = g.fxs;
   const reduced = g.settings.reduceMotion;
   const detail = g.quality.profile.softGlow && !reduced;
   const t = (reduced ? 0 : g.run!.runT) + (e.id % 17) * 0.127;
   const size = Math.max(width, 30);
+  if (!frozen && e.chill) {
+    // 四瓣冰晶逐渐点亮。浅色外沿对应寒霜层数，完整冰壳只在真的冻结后出现。
+    const fraction = e.chill / CHILL.max;
+    const step = Math.max(8, Math.min(14, size * 0.23));
+    const top = y - size * .53;
+    if (detail) fx.draw("glow", "under", x, y, 0, size * 1.8, size * 1.8, 0x30bfff, fraction * .48);
+    for (let i = 0; i < CHILL.max; i++) {
+      const u = i - 1.5, cx = x + step * u, cy = top + u*u * 1.35;
+      const charge = Math.min(1, Math.max(0, e.chill - i));
+      fx.draw("crystal", "status", cx, cy, u*.18, step*1.2, step*1.4, 0x32688a, .6);
+      if (charge) fx.draw("crystal", "status", cx, cy, u*.18, step*1.32, step*1.62, 0xc4fcff, .45 + charge*.55);
+    }
+  }
   if (frozen) {
     if (detail) fx.draw("glow", "under", x, y, 0, size * 2.3, size * 2.3, 0x15bdff, 0.72);
     if (boss) {

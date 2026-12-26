@@ -2,6 +2,7 @@ import { superTraits } from "./superTraits";
 /** R10：每日种子、机关状态机、详情速查与高光反馈 */
 
 import { ARENA } from "../config/movement";
+import { GRADES, gradeLabel, type Grade as GunGrade } from "./armament";
 import { modSummary, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
 import { areaLabel, areaSize, hasRange } from "./weaponArea";
 import { signature } from "./signature";
@@ -384,7 +385,7 @@ export function critFloatScale(): number {
   return CRIT_FLOAT.scale;
 }
 
-interface WeaponDetail {
+interface WeaponDetail extends GunGrade {
   perks?: Record<string, number>;
   superTrait?: string;
   id: WeaponId;
@@ -398,13 +399,15 @@ export function inspectWeaponCard(input: WeaponDetail) {
   const {id, lv = 1, mods} = input;
   const w = WEAPONS[id];
   const tuning = weaponTuning(input);
+  tuning.dmg *= GRADES[input.grade ?? 0].damage;
+  tuning.cd /= GRADES[input.grade ?? 0].rate;
   tuning.dmg *= 1 + (input.perks?.allDamage || 0) / 100;
   tuning.cd /= 1 + (input.perks?.allRate || 0) / 100;
   tuning.rangeMul *= 1 + (input.perks?.allRange || 0) / 100;
   tuning.aoeMul *= 1 + (input.perks?.allArea || 0) / 100;
   const trait = superTraits(id).find(t => t.id === input.superTrait);
   const active = [
-    w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 击败首领可选一次特性") : modSummary({ weaponId: id, mods }),
+    w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 第二章起到紫钻特性站花 1 点选特性") : modSummary({ weaponId: id, mods }),
     input.branch3 ? branchesFor(id, 3).find(b => b.id === input.branch3)?.name : "",
     input.branch5 ? branchesFor(id, 5).find(b => b.id === input.branch5)?.name : "",
   ].filter(Boolean).join(" · ");
@@ -436,7 +439,7 @@ export function inspectWeaponHtml(input: WeaponDetail): string {
       ? `<div>变种效果 · ${variantDesc(input.id, input.mods.variant)}</div>`
       : `<div class="forge-variant">可抽变种 · ${card.variant}</div><div>史诗 · ${variantDesc(input.id)}</div><div>传奇 · ${variantDesc(input.id, 4)}</div>`;
   return `<div class="inspect-card" data-inspect="weapon">
-    <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查"}</div>
+    <div class="inspect-kicker">${ev ? "超级武器" : "武器详情速查 · " + gradeLabel(input)}</div>
     <b>${card.name}${ev ? "" : " · Lv" + (input.lv ?? 1)}</b>
     <div>${WEAPONS[input.id].desc}</div>
     <div>预估 DPS ${card.dps} · ${hasRange(input.id) ? "射程 " + card.range : input.id === "mine" ? "尾部布雷" : "原地释放"} · ${areaLabel(input.id)} ${card.area}</div>

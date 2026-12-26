@@ -34,7 +34,7 @@ test("机库可预览九把尾武，波次与蛇魂双重限制。过关不会�
   await expect(page.locator(".tail-model")).toHaveCount(9);
   await expect(page.locator(".tail-model.known")).toHaveCount(1);
   await expect(page.locator(".tail-lab-intro")).toContainText("下一局");
-  await expect(page.locator(".tail-design")).toContainText(isMobile ? "右杆回中" : "鼠标右键");
+  await expect(page.locator(".tail-design")).toContainText("自动挥击");
   for (const [id, weapon] of Object.entries(TAILS)) {
     const tile = page.locator(`.tail-model[data-arg="${id}"]`);
     await tile.click();

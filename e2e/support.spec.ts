@@ -8,9 +8,10 @@ declare global {
   }
 }
 
+type MusicDeck = { key?: string; audio: HTMLAudioElement; gain: GainNode };
 type Playback = {
   effects?: AudioBuffer;
-  music?: { current?: { source: AudioBufferSourceNode } };
+  music?: { current?: MusicDeck; decks: MusicDeck[] };
   sfxVoices: number;
   ctx?: AudioContext;
 };
@@ -41,6 +42,7 @@ test("首波回站后可安装修复无人机、撤销和重新装配，下一�
   const gold = await page.evaluate(() => {
     const g = window.__NS.game;
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
     g.enemies = [];
     g.updateWave(g.waveDur);
@@ -85,6 +87,7 @@ test("把火控加速器放在两把超级武器中间，换位和撤销同步�
     g.save.data.stats.bestWave = 3;
     g.save.data.meta.slots = 1;
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
     const r = g.run!;
     r.gold = 150;
@@ -122,32 +125,42 @@ test("把火控加速器放在两把超级武器中间，换位和撤销同步�
   expect(await page.evaluate(() => window.__NS.game.run!.gold)).toBe(116);
 });
 
-test("机库、战斗和首领配乐解码并切换，关闭音乐保留开火和冲刺音效", async ({ page, isMobile }) => {
+test("机库、战斗和首领配乐流式播放并切换，关闭音乐保留开火和冲刺音效", async ({ page, isMobile }) => {
   if (isMobile) await page.touchscreen.tap(2,2);
   else await page.mouse.click(2,2);
-  const playing = (seconds: number) => page.waitForFunction(target => {
+  const playing = (track: string) => page.waitForFunction(target => {
     const a = window.__NS.game.audio as unknown as Playback;
-    const source = a.music?.current?.source;
+    const deck = a.music?.current;
+    if (!deck || deck.key !== target) return false;
+    const el = deck.audio;
     return a.ctx?.state === "running" && (a.effects?.duration ?? 0) > 19.56 &&
-      source?.loop && Math.abs((source.buffer?.duration ?? 0) - target) < 0.1;
-  }, seconds, { timeout: 12000 });
-  await playing(24);
+      el.currentSrc && new URL(el.currentSrc).pathname.endsWith(`/audio/ost/${target}.mp3`) &&
+      el.loop && !el.paused && !el.error && !el.muted && deck.gain.gain.value > 0 &&
+      el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && el.currentTime > 0.08;
+  }, track, { timeout: 12000 });
+  await playing("T00");
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
   });
-  await playing(40);
+  await playing("M01");
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.run!.wave = 4;
     g.syncBgm();
   });
-  await playing(32);
+  await playing("B01-1");
+  await page.evaluate(() => window.__NS.game.audio.setBgmOn(false));
+  // 淡出结束后，两个交叉播放的媒体元素都应暂停。
+  await page.waitForFunction(() => {
+    const { music } = window.__NS.game.audio as unknown as Playback;
+    return !music?.current && music?.decks.length && music.decks.every(d => d.audio.paused);
+  });
   const result = await page.evaluate(() => {
     const audio = window.__NS.game.audio;
     const a = audio as unknown as Playback;
-    audio.setBgmOn(false);
     const was = a.sfxVoices;
     audio.shoot("blaster");
     audio.dash();
@@ -155,7 +168,7 @@ test("机库、战斗和首领配乐解码并切换，关闭音乐保留开火�
   });
   expect(result).toEqual([false,2]);
   await page.evaluate(() => window.__NS.game.audio.setBgmOn(true));
-  await playing(32);
+  await playing("B01-1");
 });
 
 test("三种辅助装备能同时上场，迟滞力场随所在蛇节移动，离开后速度恢复", async ({page}) => {
@@ -163,6 +176,7 @@ test("三种辅助装备能同时上场，迟滞力场随所在蛇节移动，�
     const g = window.__NS.game;
     g.save.data.stats.bestWave = 3;
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
     g.run!.wave = 3;
     g.run!.gold = 100;
@@ -209,6 +223,7 @@ test("满血无人机持续环绕，辅助节离线后停飞并停止修复", as
     const g = window.__NS.game;
     g.save.data.stats.bestWave=1;
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     const r=g.run!, h=r.segs[0];
     r.gold=100;
     r.wave=1;
@@ -257,6 +272,7 @@ test("经验块合并播音，箱子、选卡和返回各有独立样本，静�
     const a = audio as unknown as Playback & {uiEffects?:AudioBuffer};
     audio.setBgmOn(false);
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
     const offsets: number[] = [];
     const start = AudioBufferSourceNode.prototype.start;
@@ -296,6 +312,7 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
     g.save.data.supportLevels = {medic:2};
     g.save.data.meta.supply = 2;
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.startWave();
     g.run!.wave = 1;
     g.run!.gold = 300;
@@ -371,6 +388,7 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
     g.updateSupport(2);
     const healed = h.hp - hp;
     g.startRun();
+    while (g.run!.segs.length<5 && g.addNormal()) {}
     g.run!.gold = 100;
     g.run!.wave = 1;
     window.__NS.skipToShop();

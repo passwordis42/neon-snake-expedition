@@ -123,7 +123,7 @@ test("六类芯片直接改变实战命中、殉爆、冻结、跳跃和刀刃�
     r.chips = ["blast_core","cryo_core","heat_core","edge_core","arc_core","kinetic_core"];
     g.explode(x,y,65,100,"mine");
     const blast = noChip-a.hp;
-    g.hurtEnemy(a,10,{src:"frost"});
+    for(let i=0;i<4;i++) g.hurtEnemy(a,10,{src:"frost"});
     const before = a.hp;
     g.hurtEnemy(a,100,{src:"blade"});
     const edgeFrozen = before-a.hp;

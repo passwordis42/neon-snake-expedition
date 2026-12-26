@@ -13,6 +13,8 @@ import { missingHp } from "../gameplay/heal";
 import { repairCostOf } from "../gameplay/r4";
 import { isEndlessWave } from "../gameplay/r5";
 import { previewShopPurchase, shopPreviewHtml } from "../gameplay/r7";
+import { GRADES, cardMod, sameGun } from "../gameplay/armament";
+import { RARITY } from "../config/perks";
 import { shopRerollButtonParts, shopRerollQuote, shopWeaponPrice } from "../gameplay/r15";
 import { chipPack } from "./chipPack";
 import { svgIcon } from "./icons";
@@ -48,29 +50,36 @@ function stockHtml(g: Game): string {
   const r = g.run!, t=r.tail!;
   const limit=g.dailyMods().shopBuyLimit;
   const limited=limit>0 && r.shopBuys>=limit;
-  const heavy=r.segs.length-1>=g.bodySlots() && !r.segs.some(s=>s.kind==="normal");
+  const heavy=!r.segs.some(s=>s.kind==="normal") && r.segs.some(s=>s.kind==="heavy");
   const guns=r.segs.flatMap(s=>s.weaponId?[WEAPONS[s.weaponId].dmg]:[]);
   const average=guns.length ? guns.reduce((a,b)=>a+b,0)/guns.length : 14;
   const available=supplyPool(r,g.save.data);
   const cards=r.shopOffers.map((card,i)=>{
     const {kind,id}=card;
-    const blocked=kind==="weapon" && r.purchaseWave===r.wave;
-    const disabled=card.sold?"已购入":limited?"已达限购":blocked?"主武器已购":
+    const disabled=card.sold?"已购入":limited?"已达限购":
       !available.some(item=>item.kind===kind&&item.id===id)?"暂不可用":"";
+    const arg=kind==="weapon" && r.shopOffers.filter(c=>c.kind===kind && c.id===id).length>1 ? id+"~"+i : id;
     let info: {type:string;name:string;tone:string;art:string;desc:string;note:string;price:number;action:string;act:string};
     let inspect="", stats="", full=false;
     if(card.kind==="weapon"){
       const w=WEAPONS[card.id];
-      const owned=r.segs.find(s=>s.weaponId===id&&!s.trial);
+      const owned=sameGun(r.segs,card);
+      const tier=card.grade??0, grade=GRADES[tier], hue=RARITY[tier];
+      const affix=cardMod(card,owned);
       full=!owned && (g.armoryFull()||!g.canMountBody());
-      const dmg=Math.max(8,Math.round(100*w.dmg/Math.max(average,w.dmg)));
-      const rate=Math.max(8,Math.min(100,Math.round(63/Math.max(.12,w.cd||.9))));
+      const dmg=Math.max(8,Math.round(100*w.dmg*grade.damage/Math.max(average,w.dmg*2.02)));
+      const rate=Math.max(8,Math.min(100,Math.round(48*grade.rate/Math.max(.12,w.cd||.9))));
       stats=`<div class="stat-bars"><span>伤害</span><i style="width:${dmg}%"></i><span>射速</span><i class="rate" style="width:${rate}%"></i></div>`;
-      inspect=`<button class="inspect-btn" data-act="inspectW" data-arg="${id}" data-inspect-w="${id}" aria-label="${w.name}详情">i</button>`;
-      const preview=owned?`已装备 Lv.${owned.weaponLv} · 不占新位`:full?`<span class="slot-full">${g.armoryFull()?"主武器位已满":"蛇节已装满"}</span>`:heavy?"将替换重甲":shopPreviewHtml(previewShopPurchase(r.segs,card.id));
-      info={type:"主武器",name:w.name,tone:w.color,price:shopWeaponPrice(r.wave,r.heat,r.shopDiscount),
+      inspect=`<button class="inspect-btn" data-act="inspectW" data-arg="${arg}" data-inspect-w="${arg}" aria-label="${w.name}详情">i</button>`;
+      const merge=owned && owned.copies===2 && tier<3;
+      const base=`基础伤害 ${+(w.dmg*grade.damage).toFixed(1)} · ${w.cd?(grade.rate/w.cd).toFixed(2)+" 次/秒":"转速 ×"+grade.rate}`;
+      const synergy=owned || full ? "" : shopPreviewHtml(previewShopPurchase(r.segs,card.id,tier));
+      const preview=owned? `Lv.${owned.weaponLv} → ${owned.weaponLv+1}${tier===3?"":merge?" · 合成"+RARITY[tier+1].name:" · 收集 2/3"}`
+        :full?`<span class="slot-full">${g.armoryFull()?"主武器位已满":"需空蛇节"}</span>`:heavy?"将替换重甲":synergy || (r.segs.some(s=>s.weaponId===id)?"不同品质 · 独立装配":"新武器 · 占 1 节");
+      info={type:hue.name+" · "+(owned?"强化":"装备"),name:w.name,tone:hue.color,price:shopWeaponPrice(r.wave,r.heat,r.shopDiscount),
         art:`<canvas class="shop-ico" data-weapon="${id}" width="96" height="96"></canvas>`,
-        desc:w.desc,note:triadHint(r.triads,card.id)+preview,act:"buyW",action:owned?owned.twin?"强化":"双挂 / 强化":"购买"};
+        desc:`<b class="shop-affix">${affix.desc}</b><small class="gun-base">${base}</small>`,
+        note:triadHint(r.triads,card.id)+preview,act:"buyW",action:merge?"合成升阶":owned?"强化":"装备"};
     } else if(card.kind==="support"){
       const mod=SUPPORT[card.id];
       const offer=unitOffer(r.segs,id,g.save.data.stats.bestWave,g.save.data.supportLevels);
@@ -88,12 +97,12 @@ function stockHtml(g: Game): string {
       <div class="shop-art">${info.art}</div>
       <div class="offer-info"><div class="nm">${info.name}</div><div class="ds">${info.desc}</div></div>
       ${stats}<div class="offer-notes">${card.sold?"本次补给已成交":info.note}</div>
-      <button class="buy-btn${full||r.gold<info.price?" unavailable":""}" data-act="${info.act}" data-arg="${id}" ${disabled?"disabled":""}>
+      <button class="buy-btn${full||r.gold<info.price?" unavailable":""}" data-act="${info.act}" data-arg="${arg}" ${disabled?"disabled":""}>
         ${disabled||`${info.action}<span>${svgIcon("gold",15)} ${info.price}</span>`}</button>
     </article>`;
   }).join("");
   return `<section class="station-stock" aria-label="随机补给">
-    <div class="supply-info"><b>随机补给 ${r.shopOffers.length}/${r.supplySize}</b><small>${r.purchaseWave===r.wave?"本波主武器已购":"主武器每波限购 1 件"}</small>${tailSummary(t,r.segs.length-1)}</div>
+    <div class="supply-info"><b>随机补给 ${r.shopOffers.length}/${r.supplySize}</b><small>蛇身 ${r.segs.length-1}/${g.bodySlots()} · 同款同品质三合一</small>${tailSummary(t,r.segs.length-1)}</div>
     <div class="supply-grid" style="--slots:${r.supplySize}">${cards||'<p>本波没有可抽取的商品</p>'}</div>
     ${g.arsenalNotice()}
   </section>`;
@@ -146,7 +155,7 @@ export function stationHtml(g: Game, view: StationView): string {
       <div class="shop-head">
         <span>${svgIcon("gold",16)} 金币 ${r.gold}</span>
         <span class="${g.armoryFull() ? "alert" : ""}">主武器位 ${g.armoryUsed()}/${g.armorySlots()}</span>
-        <span class="${g.canMountBody() ? "" : "alert"}" title="主武器与辅助装备共用蛇节。普通节可直接改装，缺节时自动补节。">蛇节占用 ${g.armoryUsed() + r.segs.filter(s => s.kind === "support").length}/${g.bodySlots()}</span>
+        <span class="${g.canMountBody() ? "" : "alert"}" title="主武器与辅助装备共用蛇节。拾取零件长出普通节后才能装配。">蛇节占用 ${g.armoryUsed() + r.segs.filter(s => s.kind === "support").length}/${r.segs.length-1}</span>
       </div>
     </div>
     <div class="shop-body">${body}</div>

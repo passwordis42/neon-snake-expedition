@@ -1,6 +1,6 @@
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, type WeaponId } from "../config/weapons";
 import { superTraits } from "../gameplay/superTraits";
-import { variantDesc, variantName } from "../gameplay/weaponMods";
+import { GAIN, variantDesc, variantName } from "../gameplay/weaponMods";
 import { svgIcon } from "./icons";
 import { TAIL_IDS, TAILS } from "../gameplay/tail";
 
@@ -51,13 +51,21 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
           `<label><select id="range${id}" aria-label="${name}加成">${[0, 25, 50, 100].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
         ).join("")}
         <label><select id="rangeSpecial" aria-label="专属改装"><option value="0">无专属</option><option value="1">专属 I</option><option value="2">专属 II</option></select></label>
+        ${([["Flight","飞速",GAIN.flightSpeed],["Chill","凝霜",GAIN.chillRate]] as const).map(([id,name,values]) =>
+          `<label hidden><select id="range${id}" aria-label="${name}加成">${[0,...values].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
+        ).join("")}
         <label hidden><select id="rangeTail" aria-label="选择尾武">${TAIL_IDS.map(id => `<option value="${id}">${TAILS[id].name}</option>`).join("")}</select></label>
         <label hidden><select id="rangeWave" aria-label="近战攻击方式">
-          <option value="0">接触</option><option value="active">主动连击</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
+          <option value="0">接触</option><option value="active">自动连击</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
         </select></label>
         <label hidden><select id="rangeMeleeSpeed" aria-label="近战攻速">
           ${[0,1,2,3,4].map(n => `<option value="${n}">攻速+${n*20}%</option>`).join("")}
         </select></label>
+      </div>
+      <div class="rg-tuning rg-tail-mods">
+        ${[["MeleeReach","延长轴"], ["MeleeArc","横扫扩幅"]].map(([id, name]) =>
+          `<label><select id="range${id}" aria-label="${name}等级">${[0,1,2,3].map(n => `<option value="${n}">${name} +${n*15}%</option>`).join("")}</select></label>`
+        ).join("")}
       </div>
       <p id="rangeDesc"></p>
     </section>

@@ -13,33 +13,54 @@ export function drawAircraft(c: CanvasRenderingContext2D, id: AircraftId): void 
     c.scale(1, side);
     switch (id) {
       case "swift":
-        poly(c, [-34,2, -20,34, 18,20, 44,5, -12,14], paint);
-        poly(c, [-5,17, 44,5, 10,19, -19,29], ice, ink, 1.5);
+        // 双翼本身就是两把弯刀。朝前的白刃从翼根连续延伸到翼尖。
+        poly(c, [-32,4,-17,30,-6,35,22,14,16,4],shell);
+        poly(c, [-29,5,-18,24,-12,16,4,12,13,5],paint,ink,2);
+        poly(c, [18,4,35,18,38,27,30,36,13,44,-11,45,7,35,11,28,0,20,-18,18,-5,7],paint);
+        poly(c, [18,4,35,18,38,27,30,36,13,44,-11,45,17,38,28,29,25,19],ice,ink,1.6);
+        poly(c, [9,11,22,21,23,28,12,34,16,26,9,21,-7,17],ink,ink,1);
+        core(c,9,15,7,tint);
         break;
       case "sawwing":
-        plate(c,-24,6,46,15,shell,4);
+        poly(c,[-29,3,-20,21,1,34,23,23,13,4],shell);
+        plate(c,-23,4,42,13,paint,4);
         c.save();
-        c.translate(5,24);
-        for(let i=0;i<10;i++) {
-          c.rotate(Math.PI/5);
-          poly(c, [-6,-13,5,-20,6,-9], paint, ink, 1.5);
+        c.translate(6,25);
+        c.beginPath();
+        for (let i=0;i<12;i++) {
+          c.rotate(Math.PI/6);
+          c.lineTo(-3,-16); c.lineTo(5,-20.5); c.lineTo(3,-15);
         }
-        core(c,0,0,13,tint);
-        core(c,0,0,6,ink);
+        c.closePath(); c.fillStyle=ice; c.fill(); c.strokeStyle=ink; c.lineWidth=2; c.stroke();
+        for (const [r,color] of [[14,tint],[10,ink],[6,"#e96920"]] as const) {
+          c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fillStyle=color; c.fill();
+        }
+        core(c,0,0,7,tint);
         c.restore();
         break;
       case "maul":
-        poly(c, [-35,5, -22,31, 7,18, 23,6], shell);
-        plate(c, 7,6,27,35,shell,4);
-        plate(c, 14,10,17,26,paint,3);
-        glowBar(c,29,13,5,20,ice);
+        // 破城机两块肩甲前端为楔形撞刃，后侧的并列液压缸接入机身。
+        poly(c,[-34,7,-19,34,6,26,24,8],shell);
+        for (const y of [14,24]) {
+          plate(c,-25,y,41,8,paint,3,ink,2);
+          glowBar(c,-15,y+2,20,3,ice);
+        }
+        poly(c,[2,5,27,5,37,11,37,28,30,38,12,44,-6,37,5,29,-2,18],shell);
+        poly(c,[9,7,25,7,32,13,32,29,19,39,7,36,14,25],paint,ink,2);
+        poly(c,[25,7,39,12,39,29,29,39,11,44,25,32,29,23],ice,ink,1.7);
+        for(const y of [13,19,25]) glowBar(c,16,y,9,2,tint);
         break;
       case "valkyrie":
-        poly(c, [-32,0, -22,38, 41,42, 15,26, 6,15, 36,18, 22,5], shell);
-        poly(c, [-22,5, -17,33, 41,42, 14,29], paint, ink, 2);
-        poly(c, [-20,4, 3,27, 45,8, 10,12], paint, ink, 2);
-        poly(c, [0,20, 39,10, 4,24], ice, tint, 1);
-        core(c,-12,19,6,"#3bffe1");
+        // 两排鳞刃错开咬合，金色刃口与青色动力核跨尾武使用同一组识别色。
+        poly(c,[-32,2,-31,31,-18,43,8,39,24,19,33,4],shell);
+        for(let i=0;i<3;i++) {
+          c.save();
+          c.translate(-2+i*10,34-i*11);
+          poly(c,[-24,-6,-11,-9,24,8,0,11,-19,6],paint,ink,2.5);
+          poly(c,[-11,-9,24,8,9,7,-8,-3,-18,-4],ice,ink,1.4);
+          glowBar(c,-11,1,10,2,"#36ffe0");
+          c.restore();
+        }
         break;
       case "kestrel":
         poly(c, [21, 6, -20, 42, -31, 39, -18, 12, -36, 18, -29, 2], paint);
@@ -72,8 +93,13 @@ export function drawAircraft(c: CanvasRenderingContext2D, id: AircraftId): void 
     rivet(c, -23, 8, 2);
     c.restore();
   }
-  const nose = id === "harrier" ? 31 : 42;
+  const melee = WEAPONS[id].melee;
+  const nose = melee ? 28 : id === "harrier" ? 31 : 42;
   poly(c, [-30, 0, -18, -11, 14, -9, nose, 0, 14, 9, -18, 11], shell);
   poly(c, [-23, 0, -8, -7, 11, -5, nose - 3, 0, 11, 5, -8, 7], paint, ink, 2);
+  if (melee) {
+    poly(c,[-14,0,-5,-7,8,-6,21,0,8,6,-5,7],ink,ink,1);
+    poly(c,[-8,0,0,-4,13,0,0,4],id==="valkyrie" ? "#36ffe0" : tint,ink,1);
+  }
   core(c, 1, 0, id === "kite" || id === "carrier" ? 12 : 7, id === "carrier" ? "#38fff6" : tint);
 }

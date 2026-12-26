@@ -1,3 +1,4 @@
+import { gradeLabel, rollGun, sameGun } from "../gameplay/armament";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 import { STARTERS, weaponPool } from "../gameplay/arsenal";
 import { applyReward } from "../gameplay/rewards";
@@ -7,7 +8,7 @@ import type { Game, Run } from "./Game";
 /** 自动拾取不能像商店主动购买那样拆掉重甲。 */
 export function hasFreeMount(g: Game): boolean {
   const r = g.run;
-  return !!r && g.canMountBody() && (r.segs.length - 1 < g.bodySlots() || r.segs.some(s => s.kind === "normal"));
+  return !!r && g.canMountBody() && r.segs.some(s => s.kind === "normal");
 }
 
 type CrateReward = { k: "new"; id: WeaponId } | LevelDraftCard | { k: "global"; damage: number };
@@ -25,20 +26,42 @@ export function rollWeaponCrate(r: Pick<Run, "arsenal" | "perks"> & { segs: Draf
   return card ?? { k: "global", damage: 6 };
 }
 
+function equipCrateGun(g: Game, card: ReturnType<typeof rollGun>) {
+  if (!g.acquireCard(card)) return;
+  g.syncBody();
+  g.showBanner("武器箱 · "+gradeLabel(sameGun(g.run!.segs,card)!)+" "+WEAPONS[card.id].name);
+}
+
 export function collectWeaponCrate(g: Game): void {
   const r = g.run;
   if (!r || g.range) return;
-  const reward = rollWeaponCrate(r, !g.armoryFull() && hasFreeMount(g), g.save.meta("luck"), g.lootRng);
+  const free = !g.armoryFull() && hasFreeMount(g);
+  const luck = g.save.meta("luck");
   r.shopUndo = null;
   g.audio.weaponCrate();
+  // 空节以补全配方为主，也有机会拿到同型异品质。满装时绝不拆装备或增生一节。
+  if (free && g.lootRng() >= .8) {
+    const pool = weaponPool(r.arsenal ?? STARTERS, r.segs).filter(id => r.segs.some(s => s.weaponId === id));
+    if (pool.length) {
+      const id = pool[Math.floor(g.lootRng()*pool.length)];
+      const card = rollGun(id,r.segs,luck,r.perks.luck??0,g.lootRng);
+      if (!sameGun(r.segs,card)) {
+        equipCrateGun(g,card);
+        return;
+      }
+    }
+  }
+  const reward = rollWeaponCrate(r,free,luck,g.lootRng);
   if (reward.k === "new") {
-    if (g.giveWeapon(reward.id, 1)) g.syncBody();
+    equipCrateGun(g,rollGun(reward.id,r.segs,luck,r.perks.luck??0,g.lootRng));
   } else if (reward.k === "global") {
     r.perks.allDamage = (r.perks.allDamage || 0) + reward.damage;
     g.showBanner(`武器箱 · 全体伤害 +${reward.damage}%`);
-  } else if (applyReward(r, reward)) {
+  } else if (reward.k === "wup" && applyReward(r, reward)) {
+    const weapon=r.segs.find(s=>String(s.id)===reward.id)!;
     const bonus = reward.stat === "variant" || reward.stat === "special" ? reward.name : reward.desc;
     g.showBanner(`${WEAPONS[reward.weaponId].name} Lv.${reward.lv + 1} · ${bonus}`);
+    g.addWeaponCopy(weapon);
     const ready = g.checkEvolve();
     if (ready.length) g.assembly.offer(g, ready);
   }

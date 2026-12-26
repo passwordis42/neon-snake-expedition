@@ -12,11 +12,12 @@ test.beforeEach(async ({page})=>{
     const g=window.__NS.game;
     g.app.ticker.stop();
     Object.assign(g.save.data.stats,{bestWave:20,runs:1,wins:1});
-    g.save.data.meta.slots=8;
+    g.save.data.meta.slots=6;
     g.save.data.tailResearch=["saber","hammer"];
     g.save.persist();
     g.startRun();
     g.startWave();
+    for(let i=g.run!.segs.length;i<13;i++) g.addNormal();
     g.lootRng=()=>.99;
     g.terrain.walls=[];
     g.enemies=[];
@@ -64,7 +65,7 @@ test("真身转向触发甩尾，尾武不可损坏，御刃天枢同步追斩",
     const g=window.__NS.game,r=g.run!,s=r.segs.at(-1)!;
     const h=r.segs[0];
     const core=r.segs[1];
-    Object.assign(core,{x:h.x,y:h.y,weaponId:"valkyrie",kind:"ultimate",weaponLv:1});
+    Object.assign(core,{x:h.x,y:h.y,weaponId:"valkyrie",kind:"ultimate",weaponLv:1,cd:0});
     const testTarget=g.spawnEnemy("grunt")!;
     const other=g.spawnEnemy("grunt")!;
     Object.assign(s,{x:h.x-320,y:h.y,ang:0,hp:0,paralyzed:true});
@@ -86,7 +87,8 @@ test("真身转向触发甩尾，尾武不可损坏，御刃天枢同步追斩",
   });
   expect(result.n).toBe(12);
   expect(result.before).toEqual([10000,10000]);
-  for(const hp of result.after)expect(hp).toBeLessThan(10000);
+  expect(result.after[0], "长刀剑气").toBeLessThan(10000);
+  expect(result.after[1], "御刃天枢追斩").toBeLessThan(10000);
 });
 
 test("飞行专属增加真实机体与各自火力，不占额外装甲节",async({page})=>{

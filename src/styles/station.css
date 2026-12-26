@@ -195,3 +195,6 @@
   .supply-card.card {padding:5px; gap:2px 5px}
   .supply-card .nm {font-size:16px}
 }
+
+.shop-offer .supply-type,.shop-offer .shop-affix {color:var(--tone)}
+.shop-offer .gun-base {display:block;font-size:11px;color:#bfcee5;font-variant-numeric:tabular-nums}

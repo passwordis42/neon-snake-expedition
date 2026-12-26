@@ -8,7 +8,7 @@ type Source = "tail_blade" | "valkyrie";
 
 /** 每侧的弧度。直刺、抛轮和砸地另有独立判定。 */
 export const SWEEP: Record<TailId, number> = {
-  blade: 1.16, saber: .91, axe: 1.38, saw: .52, hammer: 0, lance: 0, hook: .64, disc: 0, aegis: 1.38,
+  blade: 1.4, saber: 1.22, axe: 1.52, saw: .66, hammer: 0, lance: 0, hook: .64, disc: 0, aegis: 1.38,
 };
 
 /** 被扫过的扇区与目标圆形相交，角度超出扇区时仍测试两侧边界。 */

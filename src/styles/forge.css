@@ -52,8 +52,6 @@
   .forge-card .ds, .forge-name { font-size: 12px; }
 }
 
-.shop-mod .lv-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; margin: 0; min-height: 38px; padding: 6px 10px; letter-spacing: 0; }
-.shop-mod h2 { font-size: clamp(24px,6vw,46px); letter-spacing: 2px; }
 .forge-card .lv-ico-frame { width: 96px; height: 96px; }
 .forge-card .lv-ico-frame svg { width: 68%; height: 68%; }
 .trait-panel h2, .wave-reward h2 { font-size: clamp(28px,5.2vw,54px); letter-spacing: 2px; }
@@ -79,4 +77,17 @@
 @media (orientation: landscape) and (max-height: 345px) {
   .forge-card .lv-ico-frame { width: 38px !important; height: 38px !important; }
   .trait-panel .ds { font-size: 12px; }
+}
+
+/* 特性站的紫色和场上的晶体对应。切换武器不消耗点数。 */
+.trait-credit, .trait-controls b { color: #e4b9ff; font-weight: 700; }
+.trait-credit { font-size: clamp(12px, 2vw, 16px); }
+.trait-panel .trait-controls button { padding: 7px 12px; min-height: 36px; font-size: 14px; letter-spacing: 0; }
+.trait-panel .trait-controls button[aria-pressed=true] { color: #181021; background: #d9aaff; }
+.hud-tl .trait-signal { grid-column: 1 / -1; width: max-content; max-width: 100%; color: #f5ebff; background: #1d102ae8; border-left: 2px solid #d998ff; padding: 2px 7px; font-size: 13px; font-weight: 700; line-height: 1.3; }
+.trait-signal span { color: #e4b9ff; }
+@media (max-width: 720px), (max-height: 480px) {
+  .hud-tl .trait-signal { padding: 2px 3px; font-size: 11px; }
+  .trait-panel .trait-controls { gap: 4px; font-size: 12px; }
+  .trait-panel .trait-controls button { font-size: 12px; padding: 4px 7px; }
 }

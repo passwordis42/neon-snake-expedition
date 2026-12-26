@@ -28,6 +28,19 @@ describe("后期近战", () => {
       expect(max.recovery).toBe(base.recovery);
     }
   });
+  it("延长轴与横扫扩幅独立，六节自动出招，八节追加反向甩尾",()=>{
+    const old = newTail([], {reach:1,wave:2});
+    expect(old.arc).toBe(0);
+    const narrow = tailStats(old,6);
+    const broad = tailStats(newTail([],{...old,arc:99}),6);
+    expect(narrow.reach).toBeGreaterThan(tailStats(newTail(),6).reach);
+    expect(broad.reach).toBe(narrow.reach);
+    expect(broad.radius).toBeCloseTo(narrow.radius*1.45);
+    expect(broad.arcBonus).toBeCloseTo(24*Math.PI/180);
+    expect(narrow).toMatchObject({waveEvery:5,wave:2,canReverse:false});
+    expect(tailStats(old,5).wave).toBe(0);
+    expect(tailStats(old,8).canReverse).toBe(true);
+  });
   it("蛇越长越容易触发，单向持续旋转、短蛇和迟到的反向不发剑气", () => {
     const rig={...newTail(TAIL_IDS),wave:2};
     const short=tailStats(rig,4), long=tailStats(rig,16);

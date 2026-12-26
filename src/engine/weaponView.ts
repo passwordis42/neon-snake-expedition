@@ -1,6 +1,4 @@
 import { WEAPON_FEEL } from "../config/juice";
-import { isAirborne } from "../config/weapons";
-import { isStriker, heldBlade } from "./striker";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 import { recoilOffset } from "../gameplay/r6";
 import type { Game, Seg } from "./Game";
@@ -29,10 +27,10 @@ export const MOUNTS: Record<WeaponId, Mount> = {
   boomerang:   { size: 36, forward: 2, muzzle: 15 },
   poison:      { size: 37, forward: 3, muzzle: 21 },
   plasma:      { size: 35, forward: 1, muzzle: 15 },
-  swift:       { size: 48, forward: 0, muzzle: 18 },
-  sawwing:     { size: 49, forward: 0, muzzle: 15 },
-  maul:        { size: 57, forward: 0, muzzle: 18 },
-  valkyrie:    { size: 69, forward: 0, muzzle: 24 },
+  swift:       { size: 55, forward: 0, muzzle: 18 },
+  sawwing:     { size: 55, forward: 0, muzzle: 15 },
+  maul:        { size: 61, forward: 0, muzzle: 18 },
+  valkyrie:    { size: 73, forward: 0, muzzle: 24 },
   kestrel:     { size: 52, forward: 0, muzzle: 22 },
   harrier:     { size: 53, forward: 0, muzzle: 18 },
   kite:        { size: 50, forward: 0, muzzle: 17 },
@@ -60,7 +58,6 @@ export function drawMount(g: Game, s: Seg, id: WeaponId): void {
   const reduced = g.settings.reduceMotion;
   const time = reduced ? 0 : g.run!.runT;
   const p = mountPose(id, s, time, reduced);
-  if (isAirborne(id) && isStriker(id) && !s.paralyzed) heldBlade(g,s,id);
   if (s.twin) {
     const dx = Math.cos(p.rotation), dy = Math.sin(p.rotation);
     for (const side of [-10, 10]) {
@@ -83,6 +80,14 @@ export function drawMount(g: Game, s: Seg, id: WeaponId): void {
   if (WEAPONS[id].evo) g.fxs.draw("glow", "under", s.x, s.y, 0, 85, 85, tone, 0.45);
   switch (id) {
     case "swift": case "sawwing": case "maul": case "valkyrie":
+      for (const side of [-1,1]) {
+        light(-p.size*.39,side*p.size*.08,15+pulse*7,0x49fff1);
+        if(id==="sawwing") {
+          const u=p.size/96;
+          g.fxs.draw("wbRotor","over",p.x+u*(dx*6-dy*side*25),p.y+u*(dy*6+dx*side*25),time*side*10,36*u,36*u,tone,.86);
+        } else light(p.size*.29,side*p.size*.24,9+pulse*4);
+      }
+      break;
     case "carrier": case "kestrel": case "harrier": case "kite":
       for (const side of [-1, 1]) light(-p.size * 0.4, side * p.size * 0.08, 15 + pulse * 7, 0x49fff1);
       break;

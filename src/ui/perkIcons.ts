@@ -3,6 +3,7 @@ const SVG = (inner: string) =>
 
 const ICONS: Record<string, string> = {
   power: SVG(`<polygon points="12 3 20 8 20 16 12 21 4 16 4 8"/>`),
+  chill: SVG(`<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4M20 13l-4 1 1 4M17 6l-1 4 4 1M7 18l1-4-4-1"/>`),
   rapid: SVG(`<path d="M4 8h10l3 4-3 4H4z"/><path d="M18 8v8"/>`),
   eagle: SVG(`<circle cx="12" cy="12" r="7"/><path d="M12 5v4M12 15v4M5 12h4M15 12h4"/>`),
   tough: SVG(`<polygon points="12 2 20 5 20 13 12 22 4 13 4 5"/>`),
