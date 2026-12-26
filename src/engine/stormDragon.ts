@@ -1,3 +1,4 @@
+import { gunCredit } from "../gameplay/damageLedger";
 import type { Game, Seg, Enemy } from "./Game";
 import type { StormDragonTex } from "./stormDragonArt";
 
@@ -14,6 +15,7 @@ export function coolBarrels(s: Seg, dt: number): void {
 
 export function fireStorm(g: Game, s: Seg, range: number, dmg: number) {
   const { x, y, aim, superTrait: trait } = s;
+  const credit = gunCredit(s);
   const triple = trait === "storm_triple";
   const heat = triple ? s.barrelHeat ?? 0 : 0;
   const spread = Math.max(0, (heat - 0.25) / 0.75) * SIDE_SPREAD;
@@ -22,7 +24,7 @@ export function fireStorm(g: Game, s: Seg, range: number, dmg: number) {
     const dx = -Math.sin(aim) * side * 7, dy = Math.cos(aim) * side * 7;
     const a = aim + side * spread;
     g.spawnBullet(x + dx, y + dy, a, {
-      src: "stormgun", superTrait: trait, dmg, spd: 800, r: 6 * g.globalArea(), alpha: 1, life: range / 800,
+      src: "stormgun", credit, superTrait: trait, dmg, spd: 800, r: 6 * g.globalArea(), alpha: 1, life: range / 800,
       color: heat >= 0.75 ? "#ff8743" : heat >= 0.5 ? "#ffe05d" : "#c8fbff",
       pierce: 1, arc: trait === "storm_chain" ? 4 : 2, bounce: trait === "storm_bounce" ? 1 : 0,
       split: trait === "storm_split" ? 2 : 0,

@@ -12,7 +12,52 @@ test.beforeEach(async({page})=>{
   await page.evaluate(()=>window.__NS.game.app.ticker.stop());
 });
 
-test("分支跳转、购买、满级保护和重载均保留，窄屏不会横向溢出",async({page})=>{
+test("全部显示五组，点分类只显示该组，滚动、跨组定位与返回不会串组",async({page,isMobile})=>{
+  if (isMobile) await page.setViewportSize({width:320,height:568});
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.meta.armory=3;
+    g.showMeta();
+  });
+  const tabs=page.locator(".talent-nav button");
+  const active=page.locator('.talent-nav [aria-current="true"]');
+  const panel=page.locator(".lab-panel");
+  const groups=page.locator(".talent-group");
+  const cards=page.locator(".evo-node");
+  await expect(tabs).toHaveText(["全部","装甲","火力","机动","补给","成长"]);
+  await expect(active).toHaveText("全部");
+  await expect(groups).toHaveCount(5);
+  await expect(cards).toHaveCount(30);
+  await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(cards.last()).toBeInViewport();
+  await expect(active).toHaveText("全部");
+  for (const [id,name] of [["armor","装甲生存"],["motion","机动操控"],["tactics","战地补给"],["growth","资源成长"],["fire","火力武装"]]) {
+    await page.locator('[data-branch="'+id+'"]').click();
+    await expect(active).toHaveAttribute("data-branch",id);
+    await expect(groups).toHaveCount(1);
+    await expect(groups.locator("h3")).toContainText(name);
+    await expect(cards).toHaveCount(6);
+    expect(await panel.evaluate(el=>[el.scrollTop,el.clientWidth>=el.scrollWidth])).toEqual([0,true]);
+    await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await expect(cards.last()).toBeInViewport();
+    await expect(active).toHaveAttribute("data-branch",id);
+  }
+  await page.locator('[data-act="locateCapacity"]').click();
+  await expect(active).toHaveText("装甲");
+  await expect(page.locator('[data-meta="slots"]')).toBeFocused();
+  await expect(page.locator('[data-meta="slots"]')).toBeInViewport();
+  await expect(cards).toHaveCount(6);
+  await tabs.first().click();
+  await expect(groups).toHaveCount(5);
+  await expect(cards).toHaveCount(30);
+  await page.locator('[data-branch="growth"]').click();
+  await page.locator('[data-act=labTab][data-arg=tails]').click();
+  await page.locator('[data-act=labTab][data-arg=tree]').click();
+  await expect(active).toHaveText("全部");
+  await expect(groups).toHaveCount(5);
+});
+
+test("筛选后购买保持分组和滚动位置，满级与重载均保留，窄屏不会横向溢出",async({page})=>{
   await page.evaluate(()=>{
     const g=window.__NS.game;
     g.save.data.souls=260;
@@ -30,11 +75,17 @@ test("分支跳转、购买、满级保护和重载均保留，窄屏不会横�
     await tab.click();
     await expect(tab).toHaveAttribute("aria-current","true");
     const card=page.locator('[data-meta="'+id+'"]');
-    await card.locator('[data-act="buyMeta"]').click();
+    const buy=card.locator('[data-act="buyMeta"]');
+    await buy.scrollIntoViewIfNeeded();
+    const before=await page.locator(".lab-panel").evaluate(el=>el.scrollTop);
+    await buy.click();
     await expect(tab).toHaveAttribute("aria-current","true");
+    await expect(page.locator(".talent-group")).toHaveCount(1);
+    expect(await page.locator(".lab-panel").evaluate(el=>el.scrollTop)).toBe(before);
     if(id==="xp") await expect(card).toContainText("已满级");
   }
   await expect(page.locator('[data-meta="xp"] button')).toBeDisabled();
+  await page.locator('[data-branch="all"]').click();
   await expect(page.locator('[data-meta="cache"] button')).toBeDisabled();
   await page.reload();
   await page.waitForFunction(()=>window.__NS?.game.engineReady);

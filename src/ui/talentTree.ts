@@ -18,10 +18,12 @@ const symbols: Record<string,string> = {
 };
 
 export function treeNav() {
-  return `<nav class="talent-nav" aria-label="天赋分支">${META_GROUPS.map(({id})=>{
-    const [name,color]=branches[id];
-    return `<button type="button" data-branch="${id}" aria-controls="talents-${id}" style="--branch:${color}">${name}</button>`;
-  }).join("")}</nav>`;
+  const option=(id:MetaGroup | "all", name:string, color:string)=>
+    `<button type="button" data-branch="${id}" aria-controls="talents" style="--branch:${color}">${name}</button>`;
+  return `<nav class="talent-nav" aria-label="天赋分类">
+    ${option("all","全部","var(--acid)")}
+    ${META_GROUPS.map(({id})=>option(id,...branches[id])).join("")}
+  </nav>`;
 }
 
 function talentCard(d: SaveData, m: MetaDef) {
@@ -55,26 +57,24 @@ export function treeMarkup(d: SaveData) {
       <h3>${name}<span>${invested} / ${limit}</span></h3>
       <div class="talent-grid">${nodes.map(m=>talentCard(d,m)).join("")}</div></section>`;
   }).join("");
-  return `<div class="evo-tree">${groups}</div>`;
+  return `<div class="evo-tree" id="talents">${groups}</div>`;
 }
 
-// 同一页保留全部天赋，支持键盘浏览和从主武器位跳到蛇身扩容。
-export function wireTree(panel: HTMLElement) {
+// 分类仅由按钮切换。复用当前页的分组节点，让隐藏的卡片离开键盘焦点和滚动区域。
+export function wireTree(panel: HTMLElement, previous = "all") {
   const header=panel.querySelector<HTMLElement>(".evo-sticky")!;
   const tabs=Array.from(panel.querySelectorAll<HTMLButtonElement>(".talent-nav button"));
-  const groups=Array.from(panel.querySelectorAll<HTMLElement>(".talent-group"));
-  const sync=()=>{
-    const top=header.getBoundingClientRect().bottom;
+  const tree=panel.querySelector<HTMLElement>(".evo-tree")!;
+  const groups=Array.from(tree.querySelectorAll<HTMLElement>(".talent-group"));
+  const select=(branch:string)=>{
+    panel.dataset.talentBranch=branch;
+    tabs.forEach(tab=>tab.setAttribute("aria-current",String(tab.dataset.branch===branch)));
+    tree.replaceChildren(...groups.filter(group=>branch==="all" || group.id==="talents-"+branch));
     panel.style.scrollPaddingTop=header.offsetHeight+"px";
-    let active=0;
-    groups.forEach((section,i)=>{ if (section.getBoundingClientRect().top<=top+14) active=i; });
-    if (panel.scrollTop+panel.clientHeight>=panel.scrollHeight-2) active=groups.length-1;
-    tabs.forEach((tab,i)=>tab.setAttribute("aria-current",String(i===active)));
   };
-  tabs.forEach((tab,i)=>tab.onclick=()=>{
-    panel.scrollTop+=groups[i].getBoundingClientRect().top-header.getBoundingClientRect().bottom-6;
-    sync();
+  tabs.forEach(tab=>tab.onclick=()=>{
+    select(tab.dataset.branch!);
+    panel.scrollTop=0;
   });
-  panel.onscroll=sync;
-  sync();
+  select(previous);
 }

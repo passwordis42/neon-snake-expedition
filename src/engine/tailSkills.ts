@@ -39,7 +39,7 @@ export function reel(g:Game, p:Point, e:Enemy, amount:number) {
 }
 
 /** 移除敌弹，再以我方子弹重发。不能保留敌弹的分裂、爆炸或追踪参数。 */
-export function reflect(g:Game, p:Point, radius:number, count:number, damage:number, src:Source) {
+export function reflect(g:Game, p:Point, radius:number, count:number, damage:number, src:Source, credit?:string) {
   let n=0;
   for(let i=g.bullets.length-1; i>=0 && n<count; i--) {
     const b=g.bullets[i];
@@ -47,7 +47,7 @@ export function reflect(g:Game, p:Point, radius:number, count:number, damage:num
     g.bullets.splice(i,1);
     const target=g.nearest(b.x,b.y,480,true);
     const a=target ? Math.atan2(target.y-b.y,target.x-b.x) : Math.atan2(-b.vy,-b.vx);
-    g.spawnBullet(b.x,b.y,a,{src,spd:660,dmg:damage,r:7,life:.8,alpha:1,color:"#82f6ac"});
+    g.spawnBullet(b.x,b.y,a,{src,credit,spd:660,dmg:damage,r:7,life:.8,alpha:1,color:"#82f6ac"});
     g.fxs.ring(b.x,b.y,0x82f6ac,10,35,.22);
     g.fxs.emit("crystal","over",b.x,b.y,{rot:a,w0:33,w1:10,color:0xdfffee,life:.19});
     n++;
@@ -56,8 +56,8 @@ export function reflect(g:Game, p:Point, radius:number, count:number, damage:num
 }
 
 /** 复用回旋镖的分段命中表，回程追踪发射的蛇节。 */
-export function castDisc(g:Game, from:Point, s:Seg, a:number, out:number, radius:number, dmg:number, src:Source) {
-  g.spawnBullet(from.x,from.y,a,{src,spd:580,dmg,r:radius,color:"#ffbe4e",alpha:1,life:out/580+1.65,
+export function castDisc(g:Game, from:Point, s:Seg, a:number, out:number, radius:number, dmg:number, src:Source, credit?:string) {
+  g.spawnBullet(from.x,from.y,a,{src,credit,spd:580,dmg,r:radius,color:"#ffbe4e",alpha:1,life:out/580+1.65,
     pierce:99,boomer:true,out,trav:0,returnSegId:s.id});
   g.fxs.ring(from.x,from.y,0xffbe4e,6,radius*1.4,.17);
 }

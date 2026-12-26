@@ -1,3 +1,4 @@
+import { readLedger } from "../gameplay/damageLedger";
 import { restoreBounty } from "./rewards";
 import { restoreTraitBank } from "../gameplay/traitStation";
 import { isSupplyCard } from "../gameplay/supply";
@@ -190,6 +191,7 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
     if (!Number.isSafeInteger(r.runId) || !r.runId || r.runId < 1) r.runId = Math.max(1,save.stats.runs);
     restoreBounty(save, r);
     data.version = CHECKPOINT_VERSION;
+    r.damageLedger=readLedger(r);
     return data;
   } catch { return null; }
 }

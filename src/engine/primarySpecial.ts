@@ -1,3 +1,4 @@
+import { gunCredit } from "../gameplay/damageLedger";
 import type { Enemy, Game, Seg } from "./Game";
 import { dist } from "../gameplay/math";
 
@@ -15,7 +16,7 @@ export class PulseBurst {
     for (let i = 1; i <= rank; i++) {
       this.pending.push({
         mount, dx: barrel.x - mount.x, dy: barrel.y - mount.y, aim, wait: i * 0.08,
-        shot: { ...shot, dmg: shot.dmg * 0.5, color: "#bcfff4", alpha: 1 },
+        shot: { ...shot, credit: shot.credit ?? gunCredit(mount), dmg: shot.dmg * 0.5, color: "#bcfff4", alpha: 1 },
       });
     }
   }
@@ -52,11 +53,11 @@ function secondaryTargets(g: Game, from: { x: number; y: number }, excluded: num
   return targets;
 }
 
-export function refractLaser(g: Game, first: Enemy, rank: number, area: number, dmg: number, freeze: number, chillOnce?: Set<number>): void {
+export function refractLaser(g: Game, first: Enemy, rank: number, area: number, dmg: number, freeze: number, chillOnce?: Set<number>, credit?: string): void {
   for (const e of secondaryTargets(g, first, first.parentId ?? first.id, 180 * area, rank)) {
     const angle = Math.atan2(e.y - first.y, e.x - first.x);
     g.fxs.beam(first.x, first.y, angle, dist(first.x, first.y, e.x, e.y), 5 * area, freeze ? 0x60efff : 0xff9bdb, 0.24);
-    g.hurtEnemy(e, dmg * 0.45, { src: "laser", ang: angle, freeze, chillOnce });
+    g.hurtEnemy(e, dmg * 0.45, { src: "laser", credit, ang: angle, freeze, chillOnce });
   }
 }
 
@@ -66,7 +67,7 @@ export function splitWarhead(g: Game, b: Bullet, hitId: number): void {
   for (const e of targets) {
     const angle = Math.atan2(e.y - b.y, e.x - b.x);
     g.spawnBullet(b.x, b.y, angle, {
-      src: "missile", spd: 405, dmg: b.dmg * 0.45, r: 4, color: "#ffd37b", alpha: 1,
+      src: "missile", credit: b.credit, spd: 405, dmg: b.dmg * 0.45, r: 4, color: "#ffd37b", alpha: 1,
       life: radius / 405 + 0.5, homing: true, guidedId: e.id,
     });
     const child = g.bullets[g.bullets.length - 1];
@@ -91,6 +92,6 @@ export function frostRing(g: Game, b: Bullet, first: Enemy): void {
   g.fxs.ring(first.x, first.y, 0x88edff, 8, r, 0.32, 1, true);
   for (const e of g.enemies) {
     if (e.dead || e.id === excluded || dist(e.x, e.y, first.x, first.y) > r) continue;
-    g.hurtEnemy(e, dmg, { src: "frost", chill: b.chill, chillOnce: b.chillOnce, freeze: b.freeze, fromX: first.x, fromY: first.y });
+    g.hurtEnemy(e, dmg, { src: "frost", credit: b.credit, chill: b.chill, chillOnce: b.chillOnce, freeze: b.freeze, fromX: first.x, fromY: first.y });
   }
 }

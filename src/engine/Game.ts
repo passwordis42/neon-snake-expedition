@@ -5,6 +5,8 @@ import { OpeningRoute, openingGems } from "./openingRoute";
 import { crateReport, noteCrate, upgradeEffect, type CrateLog, type CrateSource } from "../gameplay/runFeedback";
 import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
 import { closeGameDialog } from "../ui/gameDialog";
+import { gunCredit } from "../gameplay/damageLedger";
+import { pauseDamage } from "../ui/pauseDamage";
 import { recordDamage, damageSummary } from "../gameplay/damageReport";
 import { awardTraitPoint, eligibleGuns, placeTraitStation, traitChoices, TRAIT_RADIUS } from "../gameplay/traitStation";
 import { drawTraitPad, markTraitPad, traitSignal } from "./traitPad";
@@ -404,6 +406,7 @@ import { assetUrl } from "../assets/assetUrl";
 type GameState = "menu" | "play" | "pause" | "ui" | "cutin" | "dying";
 
 export interface Seg {
+  mountVersion?: number;
   support?: SupportId;
   supportLevel?: number;
   /** 在有顶盖的山洞里，敌方弹体打不到 */
@@ -460,7 +463,7 @@ export interface Seg {
 export interface Enemy extends ChillState {
   twinBoss?: boolean;
   rangeDummy?: boolean;
-  iceBurst?: { damage: number; left: number };
+  iceBurst?: { credit?: string; damage: number; left: number };
   brandT?: number;
   starMarkT?: number;
   plagueSlowT?: number;
@@ -488,9 +491,10 @@ export interface Enemy extends ChillState {
   poisonT: number;
   poisonDps: number;
   burnSrc?: string;
+  burnCredit?: string;
   /** 仅用于显示火焰接触，不延长伤害。 */
   fireTouchT?: number;
-  infection?: { src: "shockwave" | "plague"; t: number; dps: number };
+  infection?: { credit?: string; src: "shockwave" | "plague"; t: number; dps: number };
   flash: number;
   dead: boolean;
   phase?: number;
@@ -557,6 +561,7 @@ export interface Enemy extends ChillState {
 }
 
 interface HitOpts {
+  credit?: string;
   core?: Enemy;
   chill?: number;
   chillOnce?: Set<number>;
@@ -580,6 +585,7 @@ interface HitOpts {
 }
 
 interface Bullet {
+  credit?: string;
   lob?: Lob;
   jet?: Jet;
   returnChill?: Set<number>;
@@ -657,6 +663,7 @@ interface Hazard {
 }
 
 interface Zone {
+  credit?: string;
   side?: "player" | "enemy" | "terrain";
   landingDelay?:number;
   special?: number;
@@ -708,6 +715,7 @@ export interface Run {
   chips: ChipId[];
   chipPulse: Partial<Record<ChipId, number>>;
   dmgByWeapon: Record<string, number>;
+  damageLedger?: Record<string, number>;
   freezeCoverage?: number;
   combo: number;
   maxCombo: number;
@@ -2036,7 +2044,7 @@ export class Game {
         const key = `${s.id}:${e.id}:${i % copies}`;
         if (!contactDue(this.bladeClock.get(key) || -Infinity, this.time, 0.12 / speed)) continue;
         this.bladeClock.set(key, this.time);
-        this.hurtEnemy(e, dmg * 0.55, { src: s.weaponId || "blade", critRate: br.critRate, critDmg: br.critDmg, fromX: s.x, fromY: s.y });
+        this.hurtEnemy(e, dmg * 0.55, { src: s.weaponId || "blade", credit: gunCredit(s), critRate: br.critRate, critDmg: br.critDmg, fromX: s.x, fromY: s.y });
       }
     }
   }
@@ -2089,8 +2097,9 @@ export class Game {
     const power = (s.mods?.variant ?? 2) - 2; // 0 无变种，1 史诗，2 传奇
     const linked = this.run!.triads.some((p) => p.active && p.ev.a === id);
     const extra = (this.run!.perks.multi || 0) + br.extraShots;
-    const hitOpt = { syn, slowed: syn.superconduct, src: id, critRate: br.critRate, critDmg: br.critDmg, slow: br.slow || undefined };
-    const shot = { linked, special: s.mods?.special, split: br.split, burn: br.burn, src: id, critRate: br.critRate, critDmg: br.critDmg };
+    const credit = gunCredit(s);
+    const hitOpt = { credit, syn, slowed: syn.superconduct, src: id, critRate: br.critRate, critDmg: br.critDmg, slow: br.slow || undefined };
+    const shot = { credit, linked, special: s.mods?.special, split: br.split, burn: br.burn, src: id, critRate: br.critRate, critDmg: br.critDmg };
     const special = s.mods?.special ?? 0;
     switch (id) {
       case "blaster": {
@@ -2117,7 +2126,7 @@ export class Game {
         const chillOnce = linked ? new Set<number>() : undefined;
         const icy = { ...hitOpt, chillOnce };
         this.beam(s.x, s.y, aim, range, (linked ? 14 : 10) * br.aoeMul, dmg, linked ? 0.6 : 0, icy,
-          special ? first => refractLaser(this, first, special, br.aoeMul, dmg, linked ? 0.6 : 0, chillOnce) : undefined);
+          special ? first => refractLaser(this, first, special, br.aoeMul, dmg, linked ? 0.6 : 0, chillOnce, credit) : undefined);
         for (let k = 1; k <= power; k++) for (const side of [-1, 1]) {
           this.beam(s.x, s.y, aim + side * k * 0.21, range, 6 * br.aoeMul, dmg * 0.5, linked ? 0.6 : 0, icy);
         }
@@ -2137,7 +2146,7 @@ export class Game {
         if (!t) return false;
         this.fxs.bolt(s.x + Math.cos(aim) * 20, s.y + Math.sin(aim) * 20, t.x, t.y, feelOf(id).color, 3.4);
         this.hurtEnemy(t, dmg, { ...hitOpt, ang: aim });
-        this.chain(t, 3 + br.chain + special, dmg * 0.7, id, undefined, br.aoeMul * (1 + 0.2 * special));
+        this.chain(t, 3 + br.chain + special, dmg * 0.7, id, undefined, br.aoeMul * (1 + 0.2 * special), credit);
         if (power && !t.dead) {
           this.fxs.bolt(t.x, t.y, s.x, s.y, 0xffffff, 2.6);
           this.hurtEnemy(t, dmg * 0.6 * power, { ...hitOpt, ang: aim });
@@ -2175,13 +2184,13 @@ export class Game {
         for (const side of power ? [-1, 0, 1] : [0]) {
           const x = tail.x - Math.sin(tail.ang) * side * 1.8 * r;
           const y = tail.y + Math.cos(tail.ang) * side * 1.8 * r;
-          this.zones.push({ x, y, r, t: MINE_FIELD.lifetime, dps: 0, color: def.color, special: shot.special, kind: "mine:" + (side ? dmg * power * 0.5 : dmg) });
+          this.zones.push({ credit, x, y, r, t: MINE_FIELD.lifetime, dps: 0, color: def.color, special: shot.special, kind: "mine:" + (side ? dmg * power * 0.5 : dmg) });
         }
         return true;
       }
       case "sniper": {
         this.spawnBullet(s.x, s.y, aim, { spd: 980, dmg, r: 5 * br.aoeMul, color: def.color, alpha: 0.95, life: range / 980, ...shot, pierce: 3 + br.pierce, split: br.split + power * 2 });
-        if (linked) this.spawnBullet(s.x, s.y, aim, { src: id, linked, spd: 350, dmg: dmg * 0.55, r: 13 * br.aoeMul, color: "#df79ff", alpha: 0.92, life: range / 350, orb: true, pierce: 99 });
+        if (linked) this.spawnBullet(s.x, s.y, aim, { credit, src: id, linked, spd: 350, dmg: dmg * 0.55, r: 13 * br.aoeMul, color: "#df79ff", alpha: 0.92, life: range / 350, orb: true, pierce: 99 });
         return true;
       }
       case "boomerang": {
@@ -2266,7 +2275,7 @@ export class Game {
     else this.fxs.sparks(x, y, feel.color, 14, r * 5);
   }
 
-  chain(src: Enemy, n: number, dmg: number, weapon = "tesla", trait?: string, area = this.globalArea()): void {
+  chain(src: Enemy, n: number, dmg: number, weapon = "tesla", trait?: string, area = this.globalArea(), credit?: string): void {
     const arc = chipPower(this.run, "arc_core");
     n += arc;
     dmg *= 1 + arc * BUILD.jumpDamage / 100;
@@ -2290,16 +2299,17 @@ export class Game {
         const tint = trait === "storm_burst" ? 0xffaa42 : trait === "storm_split" ? 0xe989ff : trait === "storm_bounce" ? 0x48ffb2 : 0x83edff;
         this.fxs.bolt(cur.x, cur.y, best.x, best.y, tint, 1.65, 0.13);
       } else this.fxs.bolt(cur.x, cur.y, best.x, best.y, feelOf(weapon).color, 2.6);
-      this.hurtEnemy(best, dmg, { src: weapon, fromX: cur.x, fromY: cur.y });
+      this.hurtEnemy(best, dmg, { src: weapon, credit, fromX: cur.x, fromY: cur.y });
       cur = best;
     }
   }
 
-  ignite(e: Enemy, duration: number, dps: number, src?: string): void {
+  ignite(e: Enemy, duration: number, dps: number, src?: string, credit?: string): void {
     if (e.dead) return;
     if (e.poisonT <= 0 || dps >= e.poisonDps) {
       e.poisonDps = dps;
       e.burnSrc = src;
+      e.burnCredit = credit;
     }
     e.poisonT = Math.max(e.poisonT, duration);
   }
@@ -2307,30 +2317,30 @@ export class Game {
   /** 在弹体命中敌人、首领部件或墙时复用同一套爆炸效果。 */
   detonateShot(b: Bullet, hitId?: number): void {
     const zones = this.zones;
-    this.explode(b.x, b.y, b.aoe!, b.dmg, b.src);
+    this.explode(b.x, b.y, b.aoe!, b.dmg, b.src, b.credit);
     if (this.zones !== zones) return; // 首领死亡已经换场
     if (b.src === "missile" && b.special && hitId !== undefined) splitWarhead(this, b, hitId);
     if (b.burn) {
       const radius = b.aoe! * (1 + chipPower(this.run, "blast_core") * BUILD.blastRadius / 100);
       for (const e of this.enemies) {
         if (e.dead || !touchesEnemy(e, b.x, b.y, radius)) continue;
-        this.ignite(e, b.burn, b.dmg * 0.25, b.src);
+        this.ignite(e, b.burn, b.dmg * 0.25, b.src, b.credit);
         if (b.superTrait === "dragon_burn") {
           if ((e.brandT ?? 0) <= 2.85) this.fxs.emit("drakeBrand","body",e.x,e.y,{w0:16,w1:40,life:0.28,color:0xff9a42});
           e.brandT = b.burn;
         }
       }
     }
-    if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / 110, b.superTrait, hitId);
+    if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / 110, b.superTrait, hitId, b.credit);
     if (b.flame && b.superTrait) dragonImpact(this, b);
-    if (b.flame) this.zones.push({ superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon", side: "player" });
+    if (b.flame) this.zones.push({ credit:b.credit, superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon", side: "player" });
   }
 
   spawnBullet(
     x: number,
     y: number,
     a: number,
-    o: { lob?: Lob; jet?: Bullet["jet"]; returnChill?: Set<number>; chillOnce?: Set<number>; chill?: number; special?: number; specialRange?: number; superTrait?: string; linked?: boolean; arc?: number; bounce?: number; freeze?: number; spd: number; dmg: number; r: number; color: string; alpha: number; life: number; pierce?: number; homing?: boolean; guidedId?: number; aoe?: number; flame?: boolean; orb?: boolean; boomer?: boolean; out?: number; trav?: number; returnSegId?: number; slow?: number; enemy?: boolean; split?: number; burn?: number; src?: string; critRate?: number; critDmg?: number },
+    o: { credit?: string; lob?: Lob; jet?: Bullet["jet"]; returnChill?: Set<number>; chillOnce?: Set<number>; chill?: number; special?: number; specialRange?: number; superTrait?: string; linked?: boolean; arc?: number; bounce?: number; freeze?: number; spd: number; dmg: number; r: number; color: string; alpha: number; life: number; pierce?: number; homing?: boolean; guidedId?: number; aoe?: number; flame?: boolean; orb?: boolean; boomer?: boolean; out?: number; trav?: number; returnSegId?: number; slow?: number; enemy?: boolean; split?: number; burn?: number; src?: string; critRate?: number; critDmg?: number },
   ): void {
     if (o.enemy) {
       const enemyShots = this.bullets.reduce((n, b) => n + (b.enemy ? 1 : 0), 0);
@@ -2359,7 +2369,7 @@ export class Game {
       returnChill: o.returnChill,
       split: o.split,
       burn: o.burn,
-      src: o.src,
+      src: o.src, credit: o.credit,
       critRate: o.critRate,
       critDmg: o.critDmg,
       color: o.color,
@@ -2411,7 +2421,7 @@ export class Game {
           if (b.superTrait === "blade_vortex") {
             const radius = 74 * this.globalArea();
             this.fxs.ring(b.x, b.y, 0xd483ff, 10, radius, 0.35);
-            this.zones.push({ x: b.x, y: b.y, r: radius, t: 1, dps: b.dmg * 0.8, color: b.color, kind: "thousand" });
+            this.zones.push({ credit:b.credit, x: b.x, y: b.y, r: radius, t: 1, dps: b.dmg * 0.8, color: b.color, kind: "thousand" });
           }
         }
         if (b.ret && this.run) {
@@ -2432,7 +2442,7 @@ export class Game {
       b.life -= dt;
       let dead = b.life <= 0;
       if (collapse) {
-        this.explode(b.x, b.y, b.specialRange ?? 75, b.dmg * 0.8 * collapse, "plasma");
+        this.explode(b.x, b.y, b.specialRange ?? 75, b.dmg * 0.8 * collapse, "plasma", b.credit);
       } else if (b.enemy) {
         if (this.empT > 0) {
           this.bullets.splice(i, 1);
@@ -2471,7 +2481,7 @@ export class Game {
               dead = true;
               break;
             }
-            this.hurtBossPart(part, impactDamage, b.src);
+            this.hurtBossPart(part, impactDamage, b.src, b.credit);
             if (b.src === "frost") frostRing(this, b, part);
             this.tryStormBurst(b);
             this.fxs.impact(b.x, b.y, Math.atan2(b.vy, b.vx), feelOf(b.src));
@@ -2498,20 +2508,20 @@ export class Game {
             }
             let directDamage = impactDamage;
             if (b.src === "flamer" && b.special) directDamage *= reignite(this, e, b.special);
-            this.hurtEnemy(e, directDamage, { core, slow: b.slow, freeze: b.freeze, chill: b.chill, chillOnce: b.chillOnce, src: b.src, critRate: b.critRate, critDmg: b.critDmg, fromX: b.x, fromY: b.y, ang: b.boomer || b.orb ? undefined : Math.atan2(b.vy, b.vx), flame: b.flame });
+            this.hurtEnemy(e, directDamage, { core, slow: b.slow, freeze: b.freeze, chill: b.chill, chillOnce: b.chillOnce, src: b.src, credit:b.credit, critRate: b.critRate, critDmg: b.critDmg, fromX: b.x, fromY: b.y, ang: b.boomer || b.orb ? undefined : Math.atan2(b.vy, b.vx), flame: b.flame });
             if (b.src === "boomerang" && b.ret && b.special) hookEnemy(this, b, e);
             if (b.src === "frost") frostRing(this, b, e);
             if (b.arc) {
               if (b.superTrait === "storm_chain") stormImpact(this, b);
-              this.chain(e, b.arc, b.dmg * (b.src === "stormgun" ? 0.65 : 0.45), b.src, b.superTrait);
+              this.chain(e, b.arc, b.dmg * (b.src === "stormgun" ? 0.65 : 0.45), b.src, b.superTrait, undefined, b.credit);
               b.arc = 0;
             }
             this.tryStormBurst(b);
-            if (b.burn) this.ignite(e, b.burn, b.dmg * 0.25, b.src);
+            if (b.burn) this.ignite(e, b.burn, b.dmg * 0.25, b.src, b.credit);
             if (b.split) {
               if (b.superTrait === "storm_split") stormImpact(this, b);
               for (let k = 0; k < b.split; k++) {
-                this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - (b.split - 1) / 2) * 0.4, { spd: 420, dmg: b.dmg * 0.45, r: 3, color: b.color, alpha: 0.8, life: 0.35, src: b.src, superTrait: b.superTrait });
+                this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - (b.split - 1) / 2) * 0.4, { spd: 420, dmg: b.dmg * 0.45, r: 3, color: b.color, alpha: 0.8, life: 0.35, src: b.src, credit:b.credit, superTrait: b.superTrait });
                 this.bullets[this.bullets.length - 1].hit.add(e.id);
               }
               b.split = 0;
@@ -2567,18 +2577,18 @@ export class Game {
       z.t -= liveDt;
       if (z.kind === "poison" && liveDt <= 0) continue;
       if ((z.kind === "starbreaker" && z.blast !== undefined) || z.kind === "cluster" || z.kind === "heat_core" || z.kind === "harrier" || z.kind === "carrier") {
-        if (z.t <= 0) this.explode(z.x, z.y, z.r, z.blast!, z.kind);
+        if (z.t <= 0) this.explode(z.x, z.y, z.r, z.blast!, z.kind, z.credit);
       } else if (z.kind.startsWith("mine:")) {
         const dmg = Number(z.kind.slice(5));
         if (this.enemies.some((e) => !e.dead && dist(e.x, e.y, z.x, z.y) < z.r + e.r)) {
-          this.explode(z.x, z.y, z.r * 2.5, dmg, "mine");
+          this.explode(z.x, z.y, z.r * 2.5, dmg, "mine", z.credit);
           if (z.special && this.zones === zones) mineFragments(this, z, dmg);
           z.t = 0;
         }
       } else {
         const slow = z.kind === "poison" && z.special ? 1.5 * z.special : undefined;
         if (z.side !== "enemy") {
-          for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, z.x, z.y) < z.r + e.r) this.hurtEnemy(e, z.dps * liveDt, { dot: true, src: z.kind, slow });
+          for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, z.x, z.y) < z.r + e.r) this.hurtEnemy(e, z.dps * liveDt, { dot: true, src: z.kind, credit:z.credit, slow });
         }
         if (this.run && exposure > 0 && (z.side === "enemy" || z.side === "terrain")) {
           // 一节装甲踩到同类重叠的火区只受一次持续伤害。
@@ -2604,11 +2614,11 @@ export class Game {
   private tryStormBurst(b: Bullet): void {
     if (b.superTrait === "storm_burst" && !b.hit.size && this.runRng() < 0.25) {
       stormImpact(this, b);
-      this.explode(b.x, b.y, 68 * this.globalArea(), b.dmg * 0.8, "stormgun");
+      this.explode(b.x, b.y, 68 * this.globalArea(), b.dmg * 0.8, "stormgun", b.credit);
     }
   }
 
-  explode(x: number, y: number, r: number, dmg: number, src?: string): void {
+  explode(x: number, y: number, r: number, dmg: number, src?: string, credit?: string): void {
     const blast = src === "bomber" || src === "barrel" ? 0 : chipPower(this.run, "blast_core");
     r *= 1 + blast * BUILD.blastRadius / 100;
     dmg *= 1 + blast * BUILD.blastDamage / 100;
@@ -2621,7 +2631,7 @@ export class Game {
     this.audio.explode(r);
     this.addShake(src==="harrier" ? Math.min(2.4, r*.022) : 3 + r * 0.05);
     for (const {target, core} of attackTargets(this.enemies, this.bossParts, e => touchesEnemy(e, x, y, r))) {
-      this.hurtEnemy(target, dmg, { explosive: true, fromX: x, fromY: y, src, core });
+      this.hurtEnemy(target, dmg, { explosive: true, fromX: x, fromY: y, src, credit, core });
     }
     this.blastTerrain(x, y, r, dmg);
   }
@@ -2646,7 +2656,7 @@ export class Game {
     if (opt?.src === "tail_blade") dmg *= 1 + this.talent("tailDrive") / 100;
     if (opt?.ram && opt.src === "ram") dmg *= 1 + this.talent("ramCore") / 100;
     if (e.part) {
-      this.hurtBossPart(e, dmg, opt?.src);
+      this.hurtBossPart(e, dmg, opt?.src, opt?.credit);
       return;
     }
     const chips = this.run?.chips || [];
@@ -2715,7 +2725,7 @@ export class Game {
     // 记录结算后的伤害，训练靶不扣耐久，但照常触发暴击、冻结、灼烧和击中特效。
     if (this.range) this.range.hit(dmg, opt?.src);
     if (!e.rangeDummy) {
-      if (this.run) recordDamage(this.run, e.hp, dmg, opt?.src);
+      if (this.run) recordDamage(this.run, e.hp, dmg, opt?.src, false, opt?.credit);
       e.hp -= dmg;
     }
     const touch = fireContact(opt?.src, opt?.flame, opt?.dot);
@@ -2729,9 +2739,9 @@ export class Game {
     if (freeze > 0 && !opt?.dot && !opt?.chillOnce?.has(e.id)) {
       opt?.chillOnce?.add(e.id);
       const amount = opt?.chill ?? (opt?.src === "zero" && !opt.explosive ? 2 : 1);
-      if (addChill(e, amount, freeze) && opt?.iceBurst && !e.boss) e.iceBurst = { damage: opt.iceBurst, left: e.freezeT };
+      if (addChill(e, amount, freeze) && opt?.iceBurst && !e.boss) e.iceBurst = { credit:opt.credit, damage: opt.iceBurst, left: e.freezeT };
     }
-    if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2, opt?.src);
+    if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2, opt?.src, opt?.credit);
     if (e.boss) this.maybeEnterBossP2(e);
     if (e.hp <= 0) this.killEnemy(e, opt?.src);
   }
@@ -2834,7 +2844,7 @@ export class Game {
     if (e.infection?.src === "plague") {
       this.fxs.ring(e.x, e.y, 0xb6ff62, 12, 85, 0.42);
       this.fxs.smoke(e.x, e.y, 0x86d63a, 4, 54, 0.48, 1.4);
-      this.zones.push({ x: e.x, y: e.y, r: 85, t: 2.5, dps: e.infection.dps * 0.6, color: "#b6ff62", kind: "plague" });
+      this.zones.push({ x: e.x, y: e.y, r: 85, t: 2.5, credit:e.infection.credit, dps: e.infection.dps * 0.6, color: "#b6ff62", kind: "plague" });
     }
     const heat = chipPower(this.run, "heat_core");
     if (heat && (e.poisonT > 0 || (e.fireTouchT || 0) > 0)) {
@@ -3075,14 +3085,14 @@ export class Game {
       e.shockT -= dt;
       if (e.infection) {
         const poison = e.infection;
-        this.hurtEnemy(e, poison.dps * Math.min(poison.t, dt), { src: poison.src, dot: true });
+        this.hurtEnemy(e, poison.dps * Math.min(poison.t, dt), { src: poison.src, credit:poison.credit, dot: true });
         poison.t -= dt;
         if (poison.t <= 0) { e.infection = undefined; e.plagueStack = undefined; }
         if (e.dead) continue;
       }
       if (e.poisonT > 0) {
         const burn = e.poisonDps * Math.min(dt, e.poisonT) * ((e.burnMulT || 0) > 0 ? GIZMO.heatvent.burnMul : 1);
-        this.hurtEnemy(e, burn, { dot: true, src: e.burnSrc, flame: true });
+        this.hurtEnemy(e, burn, { dot: true, src: e.burnSrc, credit:e.burnCredit, flame: true });
         e.poisonT -= dt;
         e.burnMulT = Math.max(0, (e.burnMulT || 0) - dt);
         if (e.dead) continue;
@@ -3729,7 +3739,7 @@ export class Game {
     const hp = weaponMaxHp(lv);
     recallWing(mount);
     Object.assign(mount, {
-      kind: "weapon", weaponId: id, grade, fusionPoints:undefined, copies:1, weaponLv: lv, mods: undefined, twin: false, superTrait: undefined,
+      kind: "weapon", weaponId: id, mountVersion:(mount.mountVersion??0)+1, grade, fusionPoints:undefined, copies:1, weaponLv: lv, mods: undefined, twin: false, superTrait: undefined,
       cd: 0.3, hp, maxHp: hp, radius: SEG.weapon.radius, paralyzed: false,
     });
     this.showBanner("装备 " + WEAPONS[id].name);
@@ -3765,7 +3775,7 @@ export class Game {
     for (const part of [main, second, third]) recallWing(part);
     if (R.trackedRecipe === ev.to) delete R.trackedRecipe;
     Object.assign(main, {
-      kind: "ultimate", weaponId: ev.to, weaponLv: 1, fusionPoints:fusionPoints([main,second,third]), grade:undefined, copies:undefined, mods: undefined, twin: false, superTrait: undefined, maxHp: SEG.ultimate.hp, hp: SEG.ultimate.hp,
+      kind: "ultimate", weaponId: ev.to, mountVersion:(main.mountVersion??0)+1, weaponLv: 1, fusionPoints:fusionPoints([main,second,third]), grade:undefined, copies:undefined, mods: undefined, twin: false, superTrait: undefined, maxHp: SEG.ultimate.hp, hp: SEG.ultimate.hp,
       radius: SEG.ultimate.radius, armor: SEG.ultimate.armor, branch3: undefined, branch5: undefined,
       paralyzed: false, cd: 0, recoil: 0, hpLag: SEG.ultimate.hp,
     });
@@ -4890,7 +4900,7 @@ export class Game {
       uid: 2,
       chips: [],
       chipPulse: {},
-      dmgByWeapon: {},
+      dmgByWeapon: {}, damageLedger: this.range ? undefined : {},
       combo: 0,
       maxCombo: 0,
       comboT: 0,
@@ -5755,8 +5765,8 @@ export class Game {
       <h2>${LAB_TABS[tab]}</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button>
       ${labNav(tab,d)}${tab === "tree" ? treeNav() : ""}</div>${body}</div>`;
     const panel = document.querySelector<HTMLElement>(".lab-panel")!;
+    if (tab === "tree") wireTree(panel, prev?.dataset.talentBranch);
     panel.scrollTop = this.chipTarget ? 0 : scroll;
-    if (tab === "tree") wireTree(panel);
   }
 
   showCodex(selected?: string): void {
@@ -6213,6 +6223,30 @@ export class Game {
     document.querySelector(".pause-scroll")!.scrollTop=scroll;
   }
 
+  private setDamageView(open:boolean): void {
+    if (!this.run || this.state!=="pause") return;
+    const overlay=$("overlay");
+    const panel=overlay.querySelector<HTMLElement>(".pause-panel");
+    const stats=overlay.querySelector(".damage-panel");
+    if (!panel || open===!!stats) return;
+    this.hideInspect();
+    if (open) {
+      // 保留背包的滚动位置和展开项。切页时解除放弃确认，防止计时结束抢回焦点。
+      if (this.abandonConfirm.armed) {
+        this.abandonConfirm=resetAbandonConfirm();
+        const abandon=panel.querySelector(".abandon-btn")!;
+        abandon.classList.remove("armed");
+        abandon.textContent=abandonButtonLabel(false);
+      }
+      panel.classList.add("hidden");
+      overlay.insertAdjacentHTML("beforeend",pauseDamage(this));
+    } else {
+      stats?.remove();
+      panel.classList.remove("hidden");
+    }
+    overlay.querySelector<HTMLButtonElement>(open ? '[data-act="damageBack"]' : '[data-act="damageStats"]')?.focus({preventScroll:true});
+  }
+
   tickAbandonTimer(dt: number): void {
     if (!this.abandonConfirm.armed) return;
     const next = tickAbandonConfirm(this.abandonConfirm, dt);
@@ -6245,6 +6279,10 @@ export class Game {
   }
 
   dispatchAct(act: string, arg: string): void {
+    if (act==="damageStats" || act==="damageBack") {
+      this.setDamageView(act==="damageStats");
+      return;
+    }
     if (act === "trial" || act === "exitTrial") {
       if (this.trial && act==="exitTrial") location.replace(trialUrl(false));
       else if (!this.trial && act==="trial" && developerModeEnabled() && this.state==="menu" && document.querySelector(".menu-panel")) {
@@ -6401,7 +6439,9 @@ export class Game {
     else if (act === "hyperSlot") this.takeHyper("slot");
     else if (act === "menu") this.showMenu();
     else if (act === "locateCapacity" && this.state === "menu") {
-      const target = document.querySelector<HTMLElement>('.lab-panel [data-meta="slots"]');
+      const tree = document.querySelector<HTMLElement>('.lab-panel[data-tab="tree"]');
+      if (tree && tree.dataset.talentBranch !== "all") tree.querySelector<HTMLButtonElement>('[data-branch="armor"]')?.click();
+      const target = tree?.querySelector<HTMLElement>('[data-meta="slots"]');
       if (target) {
         target.tabIndex = -1;
         target.focus({ preventScroll:true });
@@ -7690,16 +7730,16 @@ export class Game {
     };
   }
 
-  hurtBossPart(p: Enemy, dmg: number, src?: string): void {
+  hurtBossPart(p: Enemy, dmg: number, src?: string, credit?:string): void {
     if (p.dead || p.part === "wreck" || p.broken) return;
     const boss = this.enemies.find((e) => e.id === p.parentId && !e.dead);
     if (!boss) return;
     if (p.part === "core") {
-      if ((boss.stunT || 0) > 0) this.hurtEnemy(boss, dmg, { src, core: p });
+      if ((boss.stunT || 0) > 0) this.hurtEnemy(boss, dmg, { src, credit, core: p });
       return;
     }
     this.range?.hit(dmg, src);
-    if (this.run) recordDamage(this.run, p.hp, dmg, src, true);
+    if (this.run) recordDamage(this.run, p.hp, dmg, src, true, credit);
     p.hp -= dmg;
     p.flash = 0.08;
     this.audio.hit("pierce", false);
@@ -8776,6 +8816,10 @@ export class Game {
       return;
     }
     if (ctx === "pause") {
+      if (document.querySelector(".damage-panel")) {
+        this.setDamageView(false);
+        return;
+      }
       this.abandonConfirm = resetAbandonConfirm();
       this.togglePause();
       return;
