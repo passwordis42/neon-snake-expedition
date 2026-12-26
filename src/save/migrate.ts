@@ -1,3 +1,4 @@
+import { parseReceipts, type Receipts } from "./rewards";
 import { CHIP_IDS, type ChipId } from "../config/chips";
 import { socketsAt, type ChipBag, type Grade } from "../gameplay/chipKit";
 import { SUPPORT_IDS, type SupportId } from "../gameplay/support";
@@ -23,11 +24,13 @@ export interface SaveStats {
   endless: number;
   endlessBest: number;
   bestDps: number;
+  bestEffectiveDps?: number;
   bestHeatClear: number;
 }
 
 export interface SaveData {
   version: 3;
+  receipts?: Receipts;
   souls: number;
   meta: Record<string, number>;
   chars: Record<string, boolean>;
@@ -127,6 +130,7 @@ function safeStats(raw: unknown, fallback = DEFAULT_STATS): SaveStats {
     endless: nonNeg(statsRaw.endless, fallback.endless),
     endlessBest: nonNeg(statsRaw.endlessBest, fallback.endlessBest),
     bestDps: nonNeg(statsRaw.bestDps, fallback.bestDps),
+    bestEffectiveDps: nonNeg(statsRaw.bestEffectiveDps, 0),
     bestHeatClear: nonNeg(statsRaw.bestHeatClear, fallback.bestHeatClear),
   };
 }
@@ -214,6 +218,7 @@ export function parseV3(raw: unknown): SaveData {
     ...base,
     version: 3,
     stats: safeStats(statsRaw, base.stats),
+    receipts: parseReceipts(s.receipts),
     heat,
     heatMax,
     heatTest: s.heatTest === true,
@@ -278,10 +283,11 @@ export function loadAndMigrate(storage: StorageLike): SaveData {
   return defaultSave();
 }
 
-export function persistSave(storage: StorageLike, data: SaveData): void {
+export function persistSave(storage: StorageLike, data: SaveData): boolean {
   try {
     storage.setItem(SAVE_KEY_V3, JSON.stringify({ ...data, version: 3 }));
+    return true;
   } catch {
-    /* ignore quota */
+    return false;
   }
 }

@@ -56,6 +56,8 @@ test("同协提示可点击，双配方可选，合体仅消耗所选三件，�
   });
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(2);
   await page.locator('[data-act="fuseEvo"][data-arg="zero"]').click();
+  await expect(page.locator(".assembly-impact")).toBeVisible();
+  await page.locator('[data-fuse="zero"]').click();
   await page.evaluate(() => window.__NS.game.assembly.skip());
   await expect(page.locator('[data-act="fuseEvo"]')).toHaveCount(0);
   expect(await page.evaluate(() => {
@@ -114,6 +116,8 @@ test("九级材料不能合体，出售后取消同协，补给站合体后不�
     g.renderShop();
   });
   await page.locator('[data-act="fuseEvo"]').click();
+  await expect(page.locator(".assembly-impact")).toBeVisible();
+  await page.locator('[data-fuse="stormgun"]').click();
   await page.evaluate(() => window.__NS.game.assembly.skip());
   await expect(page.locator(".shop-body")).toContainText("超级武器 · 风暴加特林");
   await expect(page.locator('[data-act="undoShop"]')).toBeDisabled();
@@ -248,4 +252,81 @@ test("补给蓝图按已解锁材料筛选，切换配方或检视不会消耗�
   await expect(page.locator(".fusion-part.owned")).toHaveCount(1);
   await expect(page.locator(".fusion-part.absent")).toHaveCount(2);
   await expect(page.locator(".fusion-part.owned")).toContainText("脉冲枪");
+});
+
+test("追踪仅限一套公开配方，付费首刷加权，切换不改变当前货架与余额", async ({page,isMobile}) => {
+  const press = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
+  if (isMobile) await page.setViewportSize({width:320,height:568});
+  const getState = () => page.evaluate(() => {
+    const g = window.__NS.game, r=g.run!;
+    return { tracked: r.trackedRecipe, saved: g.save.resume()?.run.trackedRecipe, hand: r.shopOffers, gold: r.gold, count:r.shopRerollN };
+  });
+  await page.evaluate(() => {
+    const g=window.__NS.game, r=g.run!;
+    r.wave=1;
+    r.gold=32;
+    g.addNormal();
+    window.__NS.skipToShop();
+    r.shopFreeRefresh=1;
+    r.shopOffers=[{kind:"weapon",id:"blaster",grade:0,stat:"damage"},{kind:"weapon",id:"shotgun"},{kind:"weapon",id:"tesla"}];
+    g.renderShop();
+  });
+  const initial=await getState();
+  await press("[data-act=openFusion]");
+  const plan = "#plan-stormgun [data-act=trackRecipe]";
+  await press('label[for="recipe-stormgun"]');
+  await press(plan);
+  await expect(page.locator(plan)).toHaveAttribute("aria-pressed","true");
+  await press('label[for="recipe-zero"]');
+  await press("#plan-zero [data-act=trackRecipe]");
+  await expect(page.locator('[data-act=trackRecipe][aria-pressed=true]')).toHaveCount(1);
+  expect((await getState()).tracked).toBe("zero");
+  await press('label[for="recipe-stormgun"]');
+  await press(plan);
+  await press("[data-act=closeBench]");
+  expect(await getState()).toEqual({...initial, tracked:"stormgun", saved:"stormgun"});
+  const refresh = page.locator("[data-act=rerollShop]");
+  const upgrade = page.locator(".shop-offer[data-arg=blaster] .upgrade-gun");
+  const install = page.locator(".shop-offer[data-arg=blaster] .buy-btn");
+  await expect(upgrade).toContainText("1节");
+  await expect(install).toContainText("第 2 节");
+  await expect(page.locator(".shop-offer[data-arg=shotgun] .tracked-part")).toBeVisible();
+  await expect(page.locator(".shop-offer[data-arg=tesla] .buy-btn")).toBeInViewport({ratio:.99});
+  await expect(refresh).toContainText("免费刷新");
+  await expect(refresh).not.toContainText("追踪 ×2");
+  await press("[data-act=rerollShop]");
+  await expect(refresh).toContainText("追踪 ×2");
+  await expect(refresh).toContainText("余 27 金 · 买枪差 4 金");
+  await press("[data-act=rerollShop]");
+  await expect(refresh).not.toContainText("追踪 ×2");
+  expect(await getState()).toMatchObject({gold:27,count:1,tracked:"stormgun",saved:"stormgun"});
+});
+
+test("确认合体展示实际结果，暂不合体保留三节，确认后不多给空节", async ({page,isMobile}) => {
+  if (isMobile) await page.setViewportSize({width:320,height:568});
+  await page.evaluate(() => {
+    const g=window.__NS.game;
+    g.save.data.meta.armory = 0;
+    g.run!.segs[1].weaponLv = 10;
+    g.grantTestGun("shotgun",10);
+    g.grantTestGun("tesla",10);
+    window.__NS.skipToShop();
+  });
+  await page.locator("[data-act=openFusion]").click();
+  const fuse = page.locator("[data-act=fuseEvo]");
+  await fuse.click();
+  const modal = page.locator(".assembly");
+  await expect(modal).toContainText("3 → 1 节");
+  await expect(modal).toContainText("105 → 95");
+  await expect(modal).toContainText("合体后可立即加装 0 把");
+  expect(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await modal.locator("button.alt").click();
+  expect(await page.evaluate(()=>window.__NS.game.run!.segs.length)).toBe(4);
+  await fuse.click();
+  await page.locator("[data-fuse=stormgun]").click();
+  await page.locator(".assembling button").click();
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    return [g.run!.segs.length-1, g.run!.segs[0].maxHp,g.armoryUsed(),g.canMountBody()];
+  })).toEqual([1,95,1,false]);
 });

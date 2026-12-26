@@ -1,0 +1,19 @@
+import type { Run } from "../engine/Game";
+
+type DamageLog = Pick<Run, "dmgAcc" | "dmgByWeapon" | "partDamage" | "overkill">;
+
+/** 敌人本体与可破坏部件都计有效贡献。训练场的原始读数由独立的 RangeMeter 记录。 */
+export function recordDamage(log: DamageLog, remaining: number, damage: number, source?: string, part = false): void {
+  if (!(damage > 0 && remaining > 0) || !Number.isFinite(damage)) return;
+  const applied = Math.min(remaining, damage);
+  const key = source || "技能与机关";
+  log.dmgAcc += applied;
+  log.dmgByWeapon[key] = (log.dmgByWeapon[key] ?? 0) + applied;
+  if (part) log.partDamage = (log.partDamage ?? 0) + applied;
+  if (damage > applied) log.overkill = (log.overkill ?? 0) + (damage - applied);
+}
+
+export function damageSummary(log: DamageLog) {
+  const total = Math.round(log.dmgAcc), parts = Math.round(log.partDamage ?? 0);
+  return `有效伤害 ${total}（本体 ${total-parts} + 部件 ${parts}） · 溢出 ${Math.round(log.overkill ?? 0)}`;
+}

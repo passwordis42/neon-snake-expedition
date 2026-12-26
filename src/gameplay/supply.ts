@@ -1,5 +1,5 @@
 import { gunStats, type GunCard } from "./armament";
-import { BASE_WEAPON_IDS } from "../config/weapons";
+import { BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { weaponPool } from "./arsenal";
 import { SUPPORT_IDS, unitOffer, type SupportId } from "./support";
 import { TAIL_IDS, TAIL_MODS, type TailMod, type TailId } from "./tail";
@@ -65,15 +65,28 @@ export function hasNewSupply(pool:SupplyCard[], previous:SupplyCard[]) {
   return pool.some(c=>!seen.has(key(c)) || (c.kind==="weapon" && previous.some(p=>p.kind==="weapon" && p.grade!==undefined)));
 }
 
+/** 追踪只认开局武器库中已公开的配方。可提前标记，但至少持有一件才提高权重。 */
+export function trackedRecipe(r: Pick<Run,"trackedRecipe"|"triads"|"arsenal">, id = r.trackedRecipe) {
+  return r.triads.find(p => p.ev.to === id && !p.fused && p.parts.every(part => r.arsenal?.includes(part.id)));
+}
+
+export function trackedMissing(r: Pick<Run,"trackedRecipe"|"triads"|"arsenal">): WeaponId[] {
+  const p = trackedRecipe(r);
+  return p?.count ? p.parts.filter(part => !part.lv).map(part => part.id) : [];
+}
+
 /** 新一手优先抽不同的牌。池子太小时才复用上手，单手无重复。
  * 保底一个主武器与一个非主武器，避免 20 种主武器把辅助和尾武挤出牌池。
  */
-export function dealSupply(pool:SupplyCard[], count:number, previous:SupplyCard[], rng:()=>number): SupplyCard[] {
+export function dealSupply(pool:SupplyCard[], count:number, previous:SupplyCard[], rng:()=>number, boost: readonly WeaponId[] = []): SupplyCard[] {
   const seen=new Set(previous.map(key));
   const deck=[...pool], hand:SupplyCard[]=[];
   const take=(list:SupplyCard[])=>{
     if (!list.length || hand.length>=count) return;
-    const pick=list[Math.floor(rng()*list.length)];
+    // 每个缺件多一张抽签券，不占固定卡位，不向牌库添加实体。抽中任一缺件即恢复原权重。
+    const weighted=boost.length ? [...list,...list.filter(c=>c.kind==="weapon" && boost.includes(c.id))] : list;
+    const pick=weighted[Math.floor(rng()*weighted.length)];
+    if (pick.kind==="weapon" && boost.includes(pick.id)) boost=[];
     deck.splice(deck.indexOf(pick),1);
     hand.push({...pick});
   };

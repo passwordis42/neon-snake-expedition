@@ -27,7 +27,7 @@ function rowHtml({ ev, parts, count, fused, ready, active }: TriadProgress) {
       ${!fused ? `<div class="triad-parts">${partsHtml}</div>` : ""}
       <div>${effect}</div>
     </div>
-    ${ready ? `<button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${w.name}<small>消耗三件与改装 · 空出两格</small></button>` : ""}
+    ${ready ? `<button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${w.name}<small>预览蛇身与挂点变化</small></button>` : ""}
   </div>`;
 }
 
@@ -60,6 +60,9 @@ function inspect(g: Game, id: WeaponId, level = 0): string {
 function blueprint(g: Game, p: TriadProgress) {
   const { parts, ev, ready, fused, active, count } = p;
   const gun = WEAPONS[ev.to];
+  const tracking = g.run!.trackedRecipe === ev.to;
+  const trackNote = g.run!.shopRerollN ? "下站起 · " : "";
+  const tip = count ? "每站首次付费刷新，缺件权重 ×2" : "装上首件后，每站首次付费刷新缺件权重 ×2";
   const materials = parts.map(({id, lv}) => {
     const w = WEAPONS[id];
     const full = lv >= FUSION_LEVEL;
@@ -95,9 +98,10 @@ function blueprint(g: Game, p: TriadProgress) {
         <strong>超级武器 · ${gun.name}</strong>
       </button>
     </div>
-    <footer>${ready ? `<span>消耗三件及改装，空出两个武器位</span>
+    <footer>${ready ? `<span>合体前预览蛇身与挂点变化</span>
       <button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${gun.name}</button>`
-      : fused ? "已合为一节 · 同款限装一件" : next}</footer>
+      : fused ? "已合为一节 · 同款限装一件" : active ? next : `<span class="track-rule">${trackNote}${tip}</span>
+        <button data-act="trackRecipe" data-arg="${ev.to}" aria-pressed="${tracking}">${tracking?"取消追踪":g.run!.trackedRecipe?"改追此配方":"追踪配方"}</button>`}</footer>
   </article>`;
 }
 
@@ -108,13 +112,14 @@ export function fusionHtml(g: Game): string {
   const rows = g.run!.triads.filter(p => p.parts.every(part => unlocked.includes(part.id)))
     .sort((a,b) => rank(b)-rank(a));
   if (!rows.length) return '<div class="triad-guide">解锁同组的三件基础武器后，可在此查看超级武器配方。</div>';
-  const cards = rows.map((p,i) => {
+  const initial = rows.find(p => p.ready) ?? rows.find(p => p.ev.to===g.run!.trackedRecipe) ?? rows[0];
+  const cards = rows.map(p => {
     const { to } = p.ev;
     const progress = p.ready ? "可合体" : p.fused ? "已合体" : p.active ? "同协" : p.count+"/3";
     const id = "recipe-"+to;
-    return `${rows.length > 1 ? `<input class="fusion-switch" type="radio" id="${id}" name="recipe" aria-controls="plan-${to}" ${i===0 ? "checked" : ""}>
+    return `${rows.length > 1 ? `<input class="fusion-switch" type="radio" id="${id}" name="recipe" aria-controls="plan-${to}" ${p===initial ? "checked" : ""}>
       <label for="${id}" class="fusion-choice ${p.ready ? "ready" : ""}">
-        ${weaponIcon(to,36)}<span><b>${WEAPONS[to].name}</b>${progress}</span>
+        ${weaponIcon(to,36)}<span><b>${WEAPONS[to].name}</b>${g.run!.trackedRecipe===to ? "追踪中" : progress}</span>
       </label>` : ""}${blueprint(g,p)}`;
   }).join("");
   return `<section class="fusion-rack ${rows.length === 1 ? "solo" : ""}" aria-label="超级武器配方"

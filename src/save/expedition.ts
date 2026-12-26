@@ -1,3 +1,4 @@
+import { restoreBounty } from "./rewards";
 import { restoreTraitBank } from "../gameplay/traitStation";
 import { isSupplyCard } from "../gameplay/supply";
 import type { Run } from "../engine/Game";
@@ -19,6 +20,7 @@ import { normalizeBody } from "../gameplay/bodyCapacity";
 import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
+export const ENDLESS_KEY = "neonSnakeEndless_v1";
 const CHECKPOINT_VERSION = 5;
 export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "补给站", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
@@ -34,17 +36,24 @@ export function writeCheckpoint(storage: Storage, point: Checkpoint): boolean {
   const { run } = point;
   if (run.daily || run.segs[0]?.hp <= 0) return true;
   try {
-    storage.setItem(RESUME_KEY, JSON.stringify({ ...point, version: CHECKPOINT_VERSION, run: { ...run, shopUndo: null, triads: [] } }));
-    return true;
+    const key = run.endless ? ENDLESS_KEY : RESUME_KEY;
+    const payload = JSON.stringify({ ...point, version: CHECKPOINT_VERSION, run: { ...run, shopUndo: null, triads: [] } });
+    storage.setItem(key, payload);
+    return storage.getItem(key) === payload;
   } catch { return false; }
 }
 
-export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | null {
+export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KEY): Checkpoint | null {
   try {
-    const data = JSON.parse(storage.getItem(RESUME_KEY) || "null");
+    const data = JSON.parse(storage.getItem(key) || "null");
     if (!Number.isInteger(data?.version) || data.version < 1 || data.version > CHECKPOINT_VERSION ||
         !Object.hasOwn(STAGES, data.stage) || !save.stats.runs) return null;
     const { run: r, routes, discoveries } = data as Checkpoint;
+    // 旧断点无法回推溢出量，保留原战报并标明口径，避免刷新新纪录。
+    if (r.overkill === undefined && r.dmgAcc > 0) r.legacyDamage = true;
+    for (const field of ["overkill","partDamage","dmgAcc"] as const) {
+      if (!Number.isFinite(r[field]) || (r[field] ?? 0) < 0) r[field] = 0;
+    }
     // 进行中的远征使用出发时的武器清单，旧档第一次恢复时建立快照。
     const permanent = arsenalFor(save);
     const unlocked = Array.isArray(r.arsenal)
@@ -172,6 +181,8 @@ export function readCheckpoint(storage: Storage, save: SaveData): Checkpoint | n
       }).slice(0, 5);
     }
     data.discoveries = discoveries?.filter(id => unlocked.includes(id));
+    if (!Number.isSafeInteger(r.runId) || !r.runId || r.runId < 1) r.runId = Math.max(1,save.stats.runs);
+    restoreBounty(save, r);
     data.version = CHECKPOINT_VERSION;
     return data;
   } catch { return null; }

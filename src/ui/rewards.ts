@@ -27,7 +27,7 @@ export function traitHtml(id: WeaponId, traits: SuperTrait[], points: number, ta
       <button type="button" data-act="leaveTrait">保留点数离开</button>
     </div>
     <div class="cards">${traits.map((t,i) => `<div class="card lv-card forge-card" data-act="pickTrait" data-arg="${t.id}" data-hot="${i+1}" data-key="${t.id}" style="--tier:#ffd24a">
-      <span class="hotkey-cap">${i+1}</span><span class="lv-cat">专属特性</span>
+      <span class="hotkey-cap">${i+1}</span><span class="lv-cat">${t.purpose}</span>
       <canvas class="shop-ico lv-thumb" data-weapon="${id}" width="108" height="108"></canvas>
       <div class="nm">${t.name}</div><div class="ds">${t.desc}</div>
     </div>`).join("")}</div>

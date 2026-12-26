@@ -1,5 +1,6 @@
 import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
 import { closeGameDialog } from "../ui/gameDialog";
+import { recordDamage, damageSummary } from "../gameplay/damageReport";
 import { awardTraitPoint, eligibleGuns, placeTraitStation, traitChoices, TRAIT_RADIUS } from "../gameplay/traitStation";
 import { drawTraitPad, markTraitPad, traitSignal } from "./traitPad";
 import { applyReward, rewardSummary, rollRewards, type RewardCard } from "../gameplay/rewards";
@@ -9,7 +10,7 @@ import { bonusHtml, traitHtml } from "../ui/rewards";
 import { BAY, repairBay, type RepairPad } from "../gameplay/repairBay";
 import { drawLava, drawSystems, leaveLava } from "./combatReadout";
 import { loadSupportArt } from "../ui/supportArt";
-import { canFitEquipment, syncBodyHp } from "../gameplay/bodyCapacity";
+import { canFitEquipment, supplyMount, syncBodyHp } from "../gameplay/bodyCapacity";
 import { splitCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY } from "../gameplay/segmentShields";
 import { amplifierPower, magnetReach, shieldRate, supportDescription, supportLevel, SUPPORT_IDS, unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT, type SupportId } from "../gameplay/support";
 import { drawSupport, supportArt } from "./supportView";
@@ -22,6 +23,7 @@ import { addChill, blizzard, chillSpeed, tickChill, type ChillState } from "../g
 import { PulseBurst, frostRing, refractLaser, reignite, splitWarhead } from "./primarySpecial";
 import { POCKET_GOAL, RIFT, pocketDeadline, riftAction, riftHold, tickPocketClock, tickPocketReturn, type PocketRun, type RiftPortal } from "../gameplay/pocketFlow";
 import { Assembly } from "./assembly";
+import { fusionParts } from "../gameplay/weaponFusion";
 import { drawJet, drawJets, fireLane, type Jet } from "./flameJet";
 import { sniperTarget, lobVials, drawVial, tickVial, type Lob } from "./groundPatterns";
 import { bladeIntercept, calibrateRound, clearPulse, hookEnemy, mineFragments } from "./groundSpecials";
@@ -54,14 +56,15 @@ import { away as bomberAway, bombImpact } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, flightShadow, recallWing, tickWing } from "./airWing";
 import { tailIcon } from "../ui/tailIcon";
 import { newTail, tailCost, TAILS, type TailRig } from "../gameplay/tail";
-import { dealSupply, supplyPool, onSale, hasNewSupply, tailPrice, type SupplyCard } from "../gameplay/supply";
+import { dealSupply, trackedMissing, trackedRecipe, supplyPool, onSale, hasNewSupply, tailPrice, type SupplyCard } from "../gameplay/supply";
 import { castTail, drawTail, resetTail, tailSkillState, tickTail } from "./tailBlade";
 import { CHIP_RULES, CHIPS, hasChip, type ChipId } from "../config/chips";
 import { loadKit, missingSignature, permanentKit, saveKit } from "../gameplay/hangar";
 import { hangarChips, hangarTails, labNav, LAB_TABS, type LabTab } from "../ui/hangar";
 import { researchTail, researchedTails } from "../gameplay/tailResearch";
-import { BUILD, chipEffect, chipPower, equipChip, linksWeapon, switchChip, utilityDamageMul, type ChipBag, type ChipDrop } from "../gameplay/chipKit";
+import { BUILD, chipEffect, chipPower, equippedGrade, pendingChips, confirmChipGrades, equipChip, linksWeapon, switchChip, utilityDamageMul, type ChipBag, type ChipDrop } from "../gameplay/chipKit";
 import { collectChip, dropChip, recoverBossChips } from "./chipLoot";
+import { applyBounty, waveReceipt, type BossSeat } from "../save/rewards";
 import { branchHudLabel, type BranchSlot } from "../config/branches";
 import {
   SEG,
@@ -363,6 +366,7 @@ import {
 import { absorbShield, beginHeadChipWave, lastStandRateOf, onHeadDamage, tickHeadChips } from "../gameplay/headChips";
 import { canDash, currentSpeed, mouseAimHeading, nextDashLock, steerHeading, turnOmega } from "../gameplay/movement";
 import { PathTrail, sampleBody } from "../gameplay/path";
+import { attackTargets, touchedCore } from "./bossTargets";
 import { angDiff, circlesHit, clamp, dist, pick, rnd, segDist } from "../gameplay/math";
 import { STAGES, type Checkpoint, type Stage } from "../save/expedition";
 import { SaveManager } from "../save/SaveManager";
@@ -442,6 +446,7 @@ export interface Seg {
 }
 
 export interface Enemy extends ChillState {
+  twinBoss?: boolean;
   rangeDummy?: boolean;
   iceBurst?: { damage: number; left: number };
   brandT?: number;
@@ -500,6 +505,9 @@ export interface Enemy extends ChillState {
   trueEye?: boolean;
   part?: "core" | "valve" | "node" | "turret" | "wreck" | "carapace" | "eye";
   partHp?: number;
+  mount?: { dx: number; dy: number; node?: number };
+  nextFlame?: number;
+  wormPath?: PathTrail;
   parentId?: number;
   broken?: boolean;
   p2Hold?: number;
@@ -537,6 +545,7 @@ export interface Enemy extends ChillState {
 }
 
 interface HitOpts {
+  core?: Enemy;
   chill?: number;
   chillOnce?: Set<number>;
   iceBurst?: number;
@@ -607,7 +616,7 @@ interface Pickup {
   y: number;
   kind: "gem" | "coin" | "apple" | "crate" | "relic";
   v: number;
-  chip?: ChipDrop;
+  chip?: ChipDrop & { seat?: BossSeat };
   pull?: boolean;
   vx?: number;
   vy?: number;
@@ -634,6 +643,7 @@ interface Hazard {
 }
 
 interface Zone {
+  side?: "player" | "enemy" | "terrain";
   landingDelay?:number;
   special?: number;
   airDrop?: { x: number; y: number; duration: number };
@@ -650,6 +660,7 @@ interface Zone {
 }
 
 export interface Run {
+  runId?: number;
   tail?: TailRig;
   char: SnakeId;
   segs: Seg[];
@@ -687,6 +698,7 @@ export interface Run {
   nanobotT: number;
   pendingBranches: { segId: number; slot: BranchSlot }[];
   chipBag?: ChipBag;
+  chipInUse?: ChipBag;
   chipFinds?: ChipId[];
   bagUnlocked?: boolean;
   socketUpgrades?: number;
@@ -707,6 +719,7 @@ export interface Run {
   supplySize: number;
   shopFreeRefresh: number;
   shopRerollN: number;
+  trackedRecipe?: WeaponId;
   chapterRefreshWave: number;
   blackMarket: boolean;
   eliteZone: boolean;
@@ -719,6 +732,9 @@ export interface Run {
   waveHurt: boolean;
   flawlessWaves: number;
   dmgAcc: number;
+  partDamage?: number;
+  overkill?: number;
+  legacyDamage?: boolean;
   overflowSkip: number;
   neonDashT: number;
   daily: boolean;
@@ -2194,14 +2210,13 @@ export class Game {
     }
     let first: Enemy | undefined;
     let nearest = Infinity;
-    for (const e of [...this.enemies, ...this.bossParts]) {
-      if (e.dead || e.broken) continue;
-      if (segDist(e.x, e.y, x, y, x2, y2) >= e.r + width) continue;
+    const hit = (e: Enemy) => segDist(e.x, e.y, x, y, x2, y2) < e.r + width;
+    for (const {target: e, core} of attackTargets(this.enemies, this.bossParts, hit)) {
       if (onFirst) {
         const along = (e.x - x) * (x2 - x) + (e.y - y) * (y2 - y);
         if (along < nearest) { nearest = along; first = e; }
       }
-      this.hurtEnemy(e, dmg, { ...opt, freeze, ang: a });
+      this.hurtEnemy(e, dmg, { ...opt, core, freeze, ang: a });
     }
     for (const b of this.terrain.barrels) if (!b.dead && segDist(b.x, b.y, x, y, x2, y2) < BARREL.r + width) this.hitBarrel(b, dmg, true);
     for (const w of this.terrain.walls) if (wallAlive(w) && segDist(w.x + w.w / 2, w.y + w.h / 2, x, y, x2, y2) < WALL.thick / 2 + width) this.damageWall(w, dmg * WALL.shotMul, a);
@@ -2275,7 +2290,7 @@ export class Game {
     }
     if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / 110, b.superTrait, hitId);
     if (b.flame && b.superTrait) dragonImpact(this, b);
-    if (b.flame) this.zones.push({ superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon" });
+    if (b.flame) this.zones.push({ superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon", side: "player" });
   }
 
   spawnBullet(
@@ -2416,7 +2431,7 @@ export class Game {
       } else {
         const impactDamage = b.src === "sniper" && b.special && !b.orb ? calibrateRound(this, b, dt) : b.dmg;
         for (const part of this.bossParts) {
-          if (part.dead || part.part === "wreck" || part.broken || b.hit.has(part.id)) continue;
+          if (part.dead || part.part === "core" || part.part === "wreck" || part.broken || b.hit.has(part.id)) continue;
           if (circlesHit(b.x, b.y, b.r, part.x, part.y, part.r)) {
             if (b.aoe && b.src !== "poison") {
               this.detonateShot(b, b.src === "missile" ? part.parentId : undefined);
@@ -2441,7 +2456,8 @@ export class Game {
         }
         for (const e of this.enemies) {
           if (e.dead || b.hit.has(e.id)) continue;
-          if (touchesEnemy(e, b.x, b.y, b.r)) {
+          const core = e.boss ? touchedCore(e, this.bossParts, p => circlesHit(b.x, b.y, b.r, p.x, p.y, p.r)) : undefined;
+          if (core || touchesEnemy(e, b.x, b.y, b.r)) {
             if (b.aoe) {
               this.detonateShot(b, e.id);
               dead = true;
@@ -2449,7 +2465,7 @@ export class Game {
             }
             let directDamage = impactDamage;
             if (b.src === "flamer" && b.special) directDamage *= reignite(this, e, b.special);
-            this.hurtEnemy(e, directDamage, { slow: b.slow, freeze: b.freeze, chill: b.chill, chillOnce: b.chillOnce, src: b.src, critRate: b.critRate, critDmg: b.critDmg, fromX: b.x, fromY: b.y, ang: b.boomer || b.orb ? undefined : Math.atan2(b.vy, b.vx), flame: b.flame });
+            this.hurtEnemy(e, directDamage, { core, slow: b.slow, freeze: b.freeze, chill: b.chill, chillOnce: b.chillOnce, src: b.src, critRate: b.critRate, critDmg: b.critDmg, fromX: b.x, fromY: b.y, ang: b.boomer || b.orb ? undefined : Math.atan2(b.vy, b.vx), flame: b.flame });
             if (b.src === "boomerang" && b.ret && b.special) hookEnemy(this, b, e);
             if (b.src === "frost") frostRing(this, b, e);
             if (b.arc) {
@@ -2511,11 +2527,13 @@ export class Game {
     }
     // 地雷炸死首领会当场换场并清空区域，这里只遍历进入时的那一份
     const zones = this.zones;
+    let ground: Map<Seg, Map<string, {dps: number; dt: number}>> | undefined;
     for (let i = zones.length - 1; i >= 0 && this.zones === zones; i--) {
       const z = zones[i];
       if (z.clusterFx) guideCluster(z);
       const liveDt = z.landingDelay === undefined ? dt : Math.max(0,dt-z.landingDelay);
       if (z.landingDelay !== undefined) z.landingDelay = undefined;
+      const exposure = Math.min(z.t, liveDt);
       z.t -= liveDt;
       if (z.kind === "poison" && liveDt <= 0) continue;
       if ((z.kind === "starbreaker" && z.blast !== undefined) || z.kind === "cluster" || z.kind === "heat_core" || z.kind === "harrier" || z.kind === "carrier") {
@@ -2529,14 +2547,26 @@ export class Game {
         }
       } else {
         const slow = z.kind === "poison" && z.special ? 1.5 * z.special : undefined;
-        for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, z.x, z.y) < z.r + e.r) this.hurtEnemy(e, z.dps * liveDt, { dot: true, src: z.kind, slow });
-        if (this.run && z.kind === "vent") {
+        if (z.side !== "enemy") {
+          for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, z.x, z.y) < z.r + e.r) this.hurtEnemy(e, z.dps * liveDt, { dot: true, src: z.kind, slow });
+        }
+        if (this.run && exposure > 0 && (z.side === "enemy" || z.side === "terrain")) {
+          // 一节装甲踩到同类重叠的火区只受一次持续伤害。
+          const source = z.kind === "fire" ? "巨蟒尾焰" : z.side === "enemy" ? "燃烧弹" : "岩浆喷口";
           for (const s of this.run.segs) {
-            if (dist(s.x, s.y, z.x, z.y) < z.r + s.radius) this.hurtSeg(s, 9, "喷口");
+            if (dist(s.x, s.y, z.x, z.y) >= z.r + s.radius) continue;
+            ground ??= new Map();
+            let contacts = ground.get(s);
+            if (!contacts) ground.set(s, contacts = new Map());
+            const prior = contacts.get(source);
+            if (!prior || z.dps * exposure > prior.dps * prior.dt) contacts.set(source, { dps: z.dps, dt: exposure });
           }
         }
       }
       if (z.t <= 0) zones.splice(i, 1);
+    }
+    if (ground && this.zones === zones) {
+      for (const [s, contacts] of ground) for (const [source, dose] of contacts) this.groundDamage(s, dose.dps, dose.dt, source);
     }
   }
 
@@ -2560,8 +2590,9 @@ export class Game {
     else this.fxs.explosion(x, y, r, color, feel.hot, volley ? (this.settings.reduceMotion ? 0.24 : 0.42) : 1);
     this.audio.explode(r);
     this.addShake(src==="harrier" ? Math.min(2.4, r*.022) : 3 + r * 0.05);
-    for (const e of this.enemies) if (!e.dead && touchesEnemy(e, x, y, r)) this.hurtEnemy(e, dmg, { explosive: true, fromX: x, fromY: y, src });
-    for (const p of this.bossParts) if (!p.dead && !p.broken && p.part !== "wreck" && dist(p.x, p.y, x, y) < r + p.r) this.hurtBossPart(p, dmg, src);
+    for (const {target, core} of attackTargets(this.enemies, this.bossParts, e => touchesEnemy(e, x, y, r))) {
+      this.hurtEnemy(target, dmg, { explosive: true, fromX: x, fromY: y, src, core });
+    }
     this.blastTerrain(x, y, r, dmg);
   }
 
@@ -2612,7 +2643,19 @@ export class Game {
         return;
       }
     }
-    if (e.boss && e.p2 && e.kind === 0 && (e.stunT || 0) > 0) dmg *= BOSS_P2.beetleCoreVuln;
+    if (e.boss && e.p2 && e.kind === 0 && (e.stunT || 0) > 0) {
+      const core = opt?.core;
+      if (core && core.parentId === e.id) {
+        // 计入弱点倍率之前的有效命中。超出门槛的进度保留，单击最多掉一个苹果。
+        const total = (core.partHp ?? 0) + Math.min(e.hp, dmg);
+        core.partHp = total % BOSS_P2.beetleCoreHp;
+        core.flash = 0.08;
+        if (!this.range && total >= BOSS_P2.beetleCoreHp) {
+          this.pickups.push({ x: core.x, y: core.y, kind: "apple", v: 1 });
+        }
+        dmg *= BOSS_P2.beetleCoreVuln;
+      } else dmg *= BOSS_P2.beetleStunVuln;
+    }
     if (e.boss) dmg *= bossPartVulnMul(!!e.partVuln);
     const vulnerability = e.vulnT > 0 ? (this.run?.char === "frost" ? SNAKE_R6.frostUltVuln : 1.5) : 1;
     dmg *= (e.starMarkT ?? 0) > 0 ? Math.max(1.25, vulnerability) : vulnerability;
@@ -2624,7 +2667,6 @@ export class Game {
     if (opt?.syn?.superconduct && (e.slowT > 0 || chillSpeed(e) < 1)) dmg *= superconductMul(chips);
     if (opt?.syn?.detonate && (e.poisonT > 0 || e.infection)) dmg += detonateBonus(chips);
     const crit = critRoll && dmg > 0;
-    if (this.run && opt?.src) this.run.dmgByWeapon[opt.src] = (this.run.dmgByWeapon[opt.src] || 0) + dmg;
     if (e.boss) {
       this.bossHitGate -= 0.016;
       const ratio = e.hp / e.maxHp;
@@ -2640,7 +2682,10 @@ export class Game {
     }
     // 记录结算后的伤害，训练靶不扣耐久，但照常触发暴击、冻结、灼烧和击中特效。
     if (this.range) this.range.hit(dmg, opt?.src);
-    if (!e.rangeDummy) e.hp -= dmg;
+    if (!e.rangeDummy) {
+      if (this.run) recordDamage(this.run, e.hp, dmg, opt?.src);
+      e.hp -= dmg;
+    }
     const touch = fireContact(opt?.src, opt?.flame, opt?.dot);
     if (touch && dmg > 0) e.fireTouchT = Math.max(e.fireTouchT ?? 0, touch);
     if (opt?.dot) this.dotTick(e, dmg, opt.src);
@@ -2656,7 +2701,6 @@ export class Game {
     }
     if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2, opt?.src);
     if (e.boss) this.maybeEnterBossP2(e);
-    if (this.run) this.run.dmgAcc += dmg;
     if (e.hp <= 0) this.killEnemy(e, opt?.src);
   }
 
@@ -2741,9 +2785,11 @@ export class Game {
     }
   }
 
-  private clearBossClones(e: Enemy): void {
-    if (e.boss && e.kind === 4) {
-      for (const c of this.enemies) if (c.clone) c.dead = true;
+  private removeBossAttachments(e: Enemy): void {
+    if (!e.boss) return;
+    this.bossParts = this.bossParts.filter(p => p.parentId !== e.id);
+    if (e.kind === 4) {
+      for (const c of this.enemies) if (c.clone && c.parentId === e.id) c.dead = true;
     }
   }
 
@@ -2766,23 +2812,25 @@ export class Game {
     if (this.range) {
       this.detonateBomber(e);
       this.splitOnDeath(e);
-      this.clearBossClones(e);
+      this.removeBossAttachments(e);
       if (src === this.range.weapon) this.range.kills++;
-      if (e.boss) this.bossParts = [];
       return;
     }
+    const firstDefeat = dropChip(this, e);
     if (this.run) {
       this.run.kills++;
-      const kills = ++this.save.data.stats.kills;
-      if (KILL_MILESTONES.has(kills)) {
-        this.save.persist();
+      if (firstDefeat) {
+        const kills = ++this.save.data.stats.kills;
+        if (e.boss) {
+          this.save.data.stats.bosses++;
+          if (!this.save.persist()) this.showBanner("本机空间不足，首领奖励待保存");
+        } else if (KILL_MILESTONES.has(kills)) this.save.persist();
       }
       this.bumpRunCombo(1);
       this.clearKills++;
       this.clearT = COMBO.clearWindow;
       if (this.clearKills >= COMBO.clearKills) this.triggerHighlight("clear");
     }
-    dropChip(this, e);
     const xpMul = e.elite && !e.boss ? ELITE.xpMul : 1;
     if (!e.noLoot && e.xp) this.pickups.push({ x: e.x, y: e.y, kind: "gem", v: e.xp * xpMul * (this.blood > 0 ? 2 : 1) });
     if (!e.noLoot && e.gold && (e.boss || this.lootRng() < coinDropChance(e.gold, this.run?.wave || 0, e.elite))) {
@@ -2816,7 +2864,7 @@ export class Game {
       if (this.run && heal > 0) applyAppleHeal(this.run.segs, heal);
       this.spawnVfx("heal_pulse", e.x, e.y, 72, 0.4);
     }
-    this.clearBossClones(e);
+    this.removeBossAttachments(e);
     if (e.boss) this.onBossDead(e);
     if (this.run?.perks.vamp && Math.random() < 0.04 * (this.run.perks.vamp || 0)) this.run.segs[0].hp = Math.min(this.run.segs[0].maxHp, this.run.segs[0].hp + 3);
   }
@@ -2824,8 +2872,6 @@ export class Game {
   onBossDead(e: Enemy): void {
     if (!this.run) return;
     this.run.bosses++;
-    this.save.data.stats.bosses++;
-    this.save.persist();
     if (!this.pocket && endlessBossMode(this.run.wave) && !this.enemies.some((x) => x.boss && !x.dead && x.id !== e.id)) {
       this.pendingHyper = true;
     }
@@ -2845,10 +2891,24 @@ export class Game {
     } else this.beginCleanup();
   }
 
-  hurtSeg(s: Seg, dmg: number, from = "接触"): void {
+  private groundTimers = new WeakMap<Seg, Map<string, number>>();
+
+  /** 只累计实际暴露时间，每半秒结算一次，保留小数余量。环境与直接命中各自计时。 */
+  private groundDamage(s: Seg, dps: number, dt: number, from: string): void {
+    if (s.paralyzed || isAirborne(s.weaponId) || this.range || dt <= 0 || this.phase === "rest" || this.phase === "return" ||
+        this.pickupT !== undefined || this.pocket?.returnT !== undefined || striking(this) || (this.dashHeld && this.run?.perks.dashInv)) return;
+    let timers = this.groundTimers.get(s);
+    if (!timers) this.groundTimers.set(s, timers = new Map());
+    const elapsed = (timers.get(from) ?? 0) + dt;
+    const ticks = Math.floor((elapsed + 1e-8) / 0.5);
+    timers.set(from, Math.max(0, elapsed - ticks * 0.5));
+    for (let i = 0; i < ticks; i++) this.hurtSeg(s, dps * 0.5, from, true);
+  }
+
+  hurtSeg(s: Seg, dmg: number, from = "接触", ground = false): void {
     if (this.range) return;
     if (this.phase === "return" || this.phase === "rest" || this.pickupT !== undefined || this.pocket?.returnT !== undefined) return;
-    if (!this.run || isAirborne(s.weaponId) || s.paralyzed || s.invuln > 0 || s.hp <= 0 || !this.run.segs.includes(s)) return;
+    if (!this.run || isAirborne(s.weaponId) || s.paralyzed || (!ground && s.invuln > 0) || s.hp <= 0 || !this.run.segs.includes(s)) return;
     if (this.dashHeld && this.run.perks.dashInv) return;
     if (striking(this) || (from !== GAS && shieldCovers(this, s.x, s.y, dmg, from))) return;
     const head = s.kind === "head";
@@ -2857,7 +2917,7 @@ export class Game {
     if (s.brace) dealt *= BRACE.mul;
     s.shieldDelay = SHIELD_DELAY;
     const protectedHit = (s.shield || 0) > 0;
-    s.invuln = head ? heatMods(this.run.heat).headInvuln : SEG[s.kind === "support" ? "normal" : s.kind].invuln;
+    if (!ground) s.invuln = head ? heatMods(this.run.heat).headInvuln : SEG[s.kind === "support" ? "normal" : s.kind].invuln;
     dealt = absorbShield(s, dealt);
     if (protectedHit) {
       const broken = !s.shield;
@@ -2949,7 +3009,7 @@ export class Game {
     } else {
       this.state = "dying";
       this.clearDispatch();
-      if (!R.daily) this.save.finishRun();
+      if (!R.daily) this.save.finishRun(R.endless);
       this.bannerT = 1.2;
       this.showBanner("远征失败");
     }
@@ -3059,6 +3119,20 @@ export class Game {
     e.ang += clamp(want - e.ang, -2.2 * dt, 2.2 * dt);
     e.x += Math.cos(e.ang) * sp * dt;
     e.y += Math.sin(e.ang) * sp * dt;
+    // 巨蟒按路径距离跟随，炮位与尾焰不能取决于一秒更新多少帧。
+    if (e.boss && e.kind === 3 && e.segs) {
+      if (!e.wormPath) {
+        e.wormPath = new PathTrail();
+        for (let i = e.segs.length - 1; i >= 0; i--) e.wormPath.push(e.segs[i].x, e.segs[i].y);
+      }
+      e.wormPath.push(e.x, e.y);
+      for (let i = 0; i < e.segs.length; i++) {
+        const at = e.wormPath.sampleBehind((i + 1) * BOSS_P2.pythonGap);
+        e.segs[i].x = at.x;
+        e.segs[i].y = at.y;
+      }
+      return;
+    }
     e.trail = e.trail || [];
     e.trail.push({ x: e.x, y: e.y });
     if (e.trail.length > 80) e.trail.shift();
@@ -3165,13 +3239,16 @@ export class Game {
         this.run.segs[0].y -= uy * 18;
       }
     } else if (e.kind === 3) {
-      const live = this.bossParts.filter((p) => p.part === "turret").length;
-      if (live && e.segs?.length) this.report("turrets");
-      e.segs?.forEach((s, i) => {
-        if (live <= 0) return;
-        if (i >= live * 2) return;
-        if (i % 2 === 0) this.spawnBullet(s.x, s.y, Math.atan2(this.run!.segs[0].y - s.y, this.run!.segs[0].x - s.x), { spd: 200, dmg: e.dmg * 0.5, r: 5, color: "#2dffd2", alpha: 1, life: 2.5, enemy: true });
-      });
+      const live = this.bossParts.filter(p => p.parentId === e.id && p.part === "turret" && !p.dead && !p.broken);
+      if (live.length && e.segs?.length) this.report("turrets");
+      for (const turret of live) {
+        // bossAI 已经移动了巨蟒，此时取本帧炮位而非上一帧的部件坐标。
+        const node = turret.mount?.node;
+        const s = node === undefined ? undefined : e.segs?.[node];
+        if (!s) continue;
+        const head = this.run!.segs[0];
+        this.spawnBullet(s.x, s.y, Math.atan2(head.y - s.y, head.x - s.x), { spd: 200, dmg: e.dmg * 0.5, r: 5, color: "#2dffd2", alpha: 1, life: 2.5, enemy: true });
+      }
     } else if (e.kind === 4) {
       const plan = e.attackPlan || starPlan(!!e.p2, e.x, e.y, this.time * 1.4);
       for (const dir of plan.dirs) this.spawnBullet(e.x, e.y, dir, { spd: plan.spd, dmg: e.dmg * 0.7, r: plan.radius, color: e.clone ? "#c084fc" : "#ff4d9a", alpha: 1, life: plan.duration, enemy: true });
@@ -3294,7 +3371,7 @@ export class Game {
     };
     if (kind === 3) {
       e.trail = [];
-      e.segs = Array.from({ length: 12 }, (_, i) => ({ x: e.x - i * 28, y: e.y, hp: hp / 18, maxHp: hp / 18 }));
+      e.segs = Array.from({ length: 12 }, (_, i) => ({ x: e.x - (i + 1) * BOSS_P2.pythonGap, y: e.y, hp: hp / 18, maxHp: hp / 18 }));
     }
     const mode = endlessBossMode(this.run.wave);
     if (mode === "dual") {
@@ -3306,8 +3383,13 @@ export class Game {
     this.enemies.push(e);
     this.spawnBossParts(e);
     if (mode === "twin") {
-      const twin: Enemy = { ...e, id: this.run.uid++, x: e.x - 80, y: e.y + 120, hp: e.hp * 0.72, maxHp: e.maxHp * 0.72, clone: false };
+      const twin: Enemy = { ...e, twinBoss: true, id: this.run.uid++, x: e.x - 80, y: e.y + 120, hp: e.hp * 0.72, maxHp: e.maxHp * 0.72, clone: false };
+      if (e.segs) {
+        twin.segs = e.segs.map(s => ({ ...s, x: s.x + twin.x - e.x, y: s.y + twin.y - e.y }));
+        twin.trail = [];
+      }
       this.enemies.push(twin);
+      this.spawnBossParts(twin);
     }
     if (!this.range) this.showBanner((mode === "twin" ? "双子首领 " : mode === "dual" ? "双词条首领 " : "") + B.name + " 降临");
   }
@@ -3457,10 +3539,8 @@ export class Game {
   obtainMount(): Seg | undefined {
     if (!this.run || !this.canMountBody()) return;
     const { segs, wave } = this.run;
-    const normal = segs.find(s => s.kind === "normal");
-    if (normal) return normal;
-    const heavy = segs.find(s => s.kind === "heavy");
-    if (!heavy) return;
+    const heavy = supplyMount(segs);
+    if (heavy?.kind !== "heavy") return heavy;
     const hp = normalMaxHp(wave);
     const { shieldMax } = bodyCell(segs[0].coreCapacity!);
     Object.assign(heavy, {
@@ -3614,10 +3694,12 @@ export class Game {
     const R = this.run;
     if (!R) return;
     const ev = findEvolution(this.equippedWeapons(), to);
-    if (!ev || R.segs.some(s => s.weaponId === ev.to)) return;
-    const [main, second, third] = ingredients(ev).map((id) => R.segs.find((s) => s.weaponId === id && !s.trial && s.weaponLv >= FUSION_LEVEL));
-    if (!main || !second || !third) return;
-    recallWing(main);
+    if (!ev) return;
+    const parts = fusionParts(R.segs, ev);
+    if (!parts) return;
+    const { main, second, third } = parts;
+    for (const part of [main, second, third]) recallWing(part);
+    if (R.trackedRecipe === ev.to) delete R.trackedRecipe;
     Object.assign(main, {
       kind: "ultimate", weaponId: ev.to, weaponLv: 1, grade:undefined, copies:undefined, mods: undefined, twin: false, superTrait: undefined, maxHp: SEG.ultimate.hp, hp: SEG.ultimate.hp,
       radius: SEG.ultimate.radius, armor: SEG.ultimate.armor, branch3: undefined, branch5: undefined,
@@ -3671,12 +3753,12 @@ export class Game {
       dailyMul: this.dailyMods().ramMul * (this.hasPact("burnrush") ? 2.5 : 1),
       chips: R.chips,
     });
-    for (const e of [...this.enemies, ...this.bossParts]) {
-      if (e.dead || e.broken || e.part === "wreck" || (e.armT || 0) > 0) continue;
-      if (segDist(e.x, e.y, x0, y0, h.x, h.y) >= h.radius + RAM.reach + e.r) continue;
+    const hit = (e: Enemy) => segDist(e.x, e.y, x0, y0, h.x, h.y) < h.radius + RAM.reach + e.r;
+    for (const {target: e, core} of attackTargets(this.enemies, this.bossParts, hit)) {
+      if ((e.armT || 0) > 0) continue;
       if (!contactDue(this.ramClock.get(e.id) ?? -Infinity, this.time, RAM.cooldown)) continue;
       this.ramClock.set(e.id, this.time);
-      this.ramHit(e, dmg);
+      this.ramHit(e, dmg, core);
     }
     if (hasChip(R.chips, "ram_volley") && !this.dashRam.volley && this.dashRam.hits >= RAM.volleyHits) this.ramVolley();
     if (!this.dashRam.called && this.dashRam.hits >= RAM.highlightHits) {
@@ -3686,7 +3768,7 @@ export class Game {
     }
   }
 
-  ramHit(e: Enemy, dmg: number): void {
+  ramHit(e: Enemy, dmg: number, core?: Enemy): void {
     const R = this.run!;
     const h = R.segs[0];
     const heavy = e.boss || e.elite || !!e.part || e.type === "tank" || e.type === "shielder";
@@ -3698,7 +3780,7 @@ export class Game {
       this.pulseChip("ram_shock");
     }
     const side = Math.atan2(e.y - h.y, e.x - h.x);
-    this.hurtEnemy(e, dmg, { src: "ram", ram: true, ignoreShield: true, fromX: h.x, fromY: h.y });
+    this.hurtEnemy(e, dmg, { core, src: "ram", ram: true, ignoreShield: true, fromX: h.x, fromY: h.y });
     this.knockEnemy(e, R.heading + clamp(angDiff(R.heading, side), -0.9, 0.9), ramKnock(R.chips));
     if (R.char === "frost" && !e.boss && !e.dead) {
       if (addChill(e, 2, RAM.frostFreeze)) this.report("passive_frost");
@@ -4081,8 +4163,8 @@ export class Game {
       if (grassAt(T, e.x, e.y, 32)?.state === "burning") this.hurtEnemy(e, dps * dt, { dot: true, src: "fire" });
     }
     for (const seg of R.segs) {
-      if (seg.invuln <= 0 && grassAt(T, seg.x, seg.y, seg.radius + 4)?.state === "burning")
-        this.hurtSeg(seg, GRASS.snakeDps * heatMods(R.heat).enemyDmg, "燃烧的草");
+      if (grassAt(T, seg.x, seg.y, seg.radius + 4)?.state === "burning")
+        this.groundDamage(seg, GRASS.snakeDps * heatMods(R.heat).enemyDmg, dt, "燃烧的草");
     }
   }
 
@@ -4110,7 +4192,7 @@ export class Game {
         h.t = (h.t || 0) + dt;
         if ((h.t || 0) > 4.2 / heatMods(this.run?.heat || 0).hazardFreq) {
           h.t = 0;
-          this.zones.push({ x: h.x + h.w / 2, y: h.y + h.h / 2, r: 54, t: 1.1, dps: 22, color: "#ff5a22", kind: "vent" });
+          this.zones.push({ x: h.x + h.w / 2, y: h.y + h.h / 2, r: 54, t: 1.1, dps: 22, color: "#ff5a22", kind: "vent", side: "terrain" });
         }
         const warned = h.warn;
         h.warn = (h.t || 0) > 2.7 / heatMods(this.run?.heat || 0).hazardFreq ? 1 : 0;
@@ -4598,9 +4680,9 @@ export class Game {
     this.bounty = null;
     this.syncEventBar();
     this.showBanner(boss ? "首领击破 +" + this.clearBonus + " 金币" : "波次完成");
+    if (boss) recoverBossChips(this);
     this.run.wave++;
     this.run.rerolls = Math.min(DRAFT.rerollCap, this.run.rerolls + 1);
-    if (boss) recoverBossChips(this);
     this.applyRouteClearRewards();
     if (boss) {
       this.phase = "rest";
@@ -4625,8 +4707,7 @@ export class Game {
 
   private savePoint(stage: Stage): void {
     if (!this.run || this.run.daily || this.pocket) return;
-    this.save.persist();
-    if (!this.save.checkpoint({ run: this.run, stage, discoveries: this.newWeapons })) {
+    if (!this.save.persist() || !this.save.checkpoint({ run: this.run, stage, discoveries: this.newWeapons })) {
       this.showBanner("本机空间不足，未能保存本局进度");
     }
   }
@@ -4777,7 +4858,7 @@ export class Game {
       ramKills: 0,
       waveHurt: false,
       flawlessWaves: 0,
-      dmgAcc: 0,
+      dmgAcc: 0, partDamage: 0, overkill: 0,
       overflowSkip: 0,
       neonDashT: 0,
       daily: !!daily,
@@ -4805,6 +4886,7 @@ export class Game {
       this.run.arsenal = [...this.knownWeapons];
       Object.assign(this.run.segs[0], this.station);
       this.run.triads = triadProgress(this.equippedWeapons());
+      if (!trackedRecipe(this.run)) delete this.run.trackedRecipe;
       this.run.shopUndo = null;
     } else {
       this.addNormal();
@@ -4837,7 +4919,7 @@ export class Game {
       this.range.mount(this);
       return;
     }
-    if (!point) this.save.data.stats.runs++;
+    if (!point) this.run.runId = ++this.save.data.stats.runs;
     this.save.persist();
     if (daily) {
       this.save.data.char = prevChar;
@@ -4885,6 +4967,7 @@ export class Game {
     this.zones = [];
     this.pickups = [];
     this.enemies = [];
+    this.bossParts = [];
     this.bullets = [];
     if (chapter === 0) {
       for (let i = 0; i < 5; i++) this.hazards.push({ kind: "boost", x: 400 + i * 520, y: 500 + (i % 2) * 700, w: 168, h: 70, dir: 0 });
@@ -5036,7 +5119,7 @@ export class Game {
     r.traitPoints--;
     // 续玩从波初重来，只更新波初已有的终极武器。波内刚合成的武器和该笔消耗一起回退。
     if (!r.daily) {
-      const checkpoint = this.save.resume();
+      const checkpoint = this.save.resume(r.endless);
       const saved = checkpoint?.run;
       if (checkpoint && saved?.wave === r.wave && saved.traitPoints && !saved.traits?.[id] &&
           saved.segs.some(s => s.weaponId === id)) {
@@ -5100,11 +5183,13 @@ export class Game {
 
   startWave(): void {
     if (!this.run) return;
+    this.groundTimers = new WeakMap();
     for (const s of this.run.segs) {
       delete s.barrelHeat;
       delete s.barrelGrace;
       delete s.guardT;
     }
+    if (this.run.wave >= CAMPAIGN) this.run.endless = true;
     this.savePoint("wave");
     this.terrainView.finish();
     const w = this.run.wave;
@@ -5140,7 +5225,6 @@ export class Game {
     $("overlay").classList.remove("menu-hangar", "settle-scene", "settle-win", "settle-lose");
     $("overlay").style.backgroundImage = "";
     $("overlay").innerHTML = "";
-    if (w >= CAMPAIGN) this.run.endless = true;
     if (isBossWave(w)) {
       this.spawnBoss(bossKindFor(w));
       this.audio.stinger("ST01");
@@ -5500,10 +5584,11 @@ export class Game {
     $("overlay").classList.add("menu-hangar");
     $("overlay").style.backgroundImage = "";
     const st = this.save.data.stats;
-    const point = this.save.resume();
+    const point = this.save.resume(false);
+    const endless = this.save.resume(true);
     const canContinue = this.save.hasProgress;
     const resumeHint = point ? (["victory","firstClear","waveReward","trait"].includes(point.stage) ? STAGES[point.stage] : "第 " + (point.run.wave + 1) + " 波 · " + STAGES[point.stage]) : canContinue ? "保留解锁 · 从首波出发" : "";
-    const endlessOpen = st.wins > 0 || st.bestWave >= 20;
+    const endlessOpen = !!endless || st.wins > 0 || st.bestWave >= 20;
     $("overlay").innerHTML = `<div class="panel menu-panel" data-resume-char="${point?.run.char || ""}">
       ${launchStage()}
       <div class="hangar-tools">
@@ -5520,13 +5605,13 @@ export class Game {
           <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
         </div>
         <div class="save-actions">
-          <button class="start-btn" data-act="start" data-hot="1"><span>${canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}</span><span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>
-          ${canContinue ? '<button class="alt" data-act="newGame">新游戏</button>' : '<button class="alt" disabled>继续游戏</button>'}
+          <button class="start-btn" data-act="start" data-hot="1"><span>${point ? "继续游戏" : endless ? "普通远征" : canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}</span><span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>
+          ${canContinue ? '<button class="alt" data-act="newGame">重置存档</button>' : '<button class="alt" disabled>继续游戏</button>'}
         </div>
         <div class="launch-options">${this.heatCapsuleHtml()}<span class="launch-pilot"></span></div>
         <nav class="bay-nav" aria-label="远征整备">
           ${developerModeEnabled() ? '<button class="range-entry" data-act="range">' + svgIcon("ctrl-radar") + '武器测试场</button>' : ""}
-          ${endlessOpen ? `<button class="endless-btn" data-act="endlessHome">${svgIcon("portal")}无尽远征</button>` : ""}
+          ${endlessOpen ? `<button class="endless-btn" data-act="endlessHome">${svgIcon("portal")}${endless ? "继续无尽 · " + (endless.run.wave - CAMPAIGN + 1) : "无尽远征"}</button>` : ""}
           <button data-act="meta">${bayIcon("meta")}进化树</button>
           <button data-act="labTab" data-arg="tails">${bayIcon("tails")}近战研发</button>
           <button data-act="labTab" data-arg="chips">${bayIcon("chips")}芯片背包${this.save.data.chipUnread.length ? " · " + this.save.data.chipUnread.length : ""}</button>
@@ -5576,7 +5661,10 @@ export class Game {
           const progress = m.id === "armory" ? weaponSlots(lv) + "/" + weaponSlots(m.max)
             : m.id === "slots" ? bodyCapacity(lv) + "/" + bodyCapacity(m.max) + " 节"
             : m.id === "supply" ? supplySlots(lv) + "/" + supplySlots(m.max) + " 张" : lv + "/" + m.max;
-          return `<div class="mi evo-node"><b>${m.name}</b> ${progress}<div class="evo-dots">${dots}</div><div>${m.desc}</div>
+          const need = weaponSlots(lv + (mx ? 0 : 1));
+          const warning = m.id === "armory" && need > this.bodySlots()
+            ? `<div class="capacity-note">第 ${need} 个主武器位需长到 ${need} 节，当前上限 ${this.bodySlots()} 节。可提前购买。<button class="alt" data-act="locateCapacity">查看蛇身扩容</button></div>` : "";
+          return `<div class="mi evo-node" data-meta="${m.id}"><b>${m.name}</b> ${progress}<div class="evo-dots">${dots}</div><div>${m.desc}</div>${warning}
         <button data-act="buyMeta" data-arg="${m.id}" ${mx || this.save.data.souls < c ? "disabled" : ""}>${mx ? "已满级" : "蛇魂 " + c}</button></div>`;
         })
         .join("");
@@ -5613,7 +5701,7 @@ export class Game {
         + arsenalGoalsHtml(this.save.data)
         + unlocked.map((id) => `<div class="mi codex-card"><canvas class="shop-ico" data-weapon="${id}" width="56" height="56"></canvas><b>${WEAPONS[id].name}</b><div>${SCHOOL_NAME[weaponSchool(id)]}</div><div>${WEAPONS[id].desc}</div><div>伤害 ${WEAPONS[id].dmg} · ${WEAPONS[id].cd ? `冷却 ${WEAPONS[id].cd} 秒` : "持续切割"}</div><div class="forge-variant">${variantName(id)}</div><div>史诗 · ${variantDesc(id)}</div><div>传奇 · ${variantDesc(id, 4)}</div></div>`).join("");
     } else if (tab === "triads") {
-      body = `<div class="triad-guide">三件基础武器解锁后显示配方。凑齐三件正式装备就能触发同协，无需相邻。三件都达到 Lv${FUSION_LEVEL} 后，在暂停页或补给站选择合体。合体会消耗三件材料、改装和变种，空出两个主武器位。也可保留满级武器。</div>`
+      body = `<div class="triad-guide">三件基础武器解锁后显示配方。凑齐三件正式装备就能触发同协，无需相邻。三件都达到 Lv${FUSION_LEVEL} 后，在暂停页或补给站选择合体。合体会消耗三件材料、改装和变种，空出两个主武器名额，同时缩短两节。确认前可查看挂点与尾技变化。</div>`
         + EVOS.filter((ev) => ingredients(ev).every((id) => unlocked.includes(id))).map((ev) => `<div class="mi codex-card"><canvas class="shop-ico" data-weapon="${ev.to}" width="56" height="56"></canvas><b>${WEAPONS[ev.to].name}</b><div>${this.save.data.evos[ev.to] ? "已合成" : "未合成"}</div><div class="triad-parts">${ingredients(ev).map((id) => `<span>${weaponIcon(id, 22)}${WEAPONS[id].name}</span>`).join("")}</div><div class="triad-guide">${ev.name} · ${ev.effect}</div><div>合体后 · ${WEAPONS[ev.to].desc}</div></div>`).join("");
     } else if (tab === "chips") {
       body = (Object.keys(CHIPS) as ChipId[]).map((id) => `<div class="mi codex-card">${chipIcon(id, 52)}<b>${CHIPS[id].name}</b><div>${CHIPS[id].desc}</div></div>`).join("");
@@ -5914,7 +6002,7 @@ export class Game {
     const lost = this.state === "dying";
     this.clearDispatch();
     this.run.settled = true;
-    if (!this.run.daily) this.save.finishRun();
+    if (!this.run.daily) this.save.finishRun(this.run.endless);
     const winNow = win || !!this.run.campaignCleared;
     const clearBonus = campaignClearBonus({
       campaignCleared: !!this.run.campaignCleared,
@@ -5944,7 +6032,10 @@ export class Game {
     if (win && this.run.heat >= 10) this.save.data.gloryHeat10 = true;
     if ((this.run.endless && this.run.wave >= 25) || this.save.data.stats.endlessBest >= 25) this.save.data.gloryEndless = true;
     const dps = this.run.runT > 0.5 ? this.run.dmgAcc / this.run.runT : 0;
-    this.save.data.stats.bestDps = Math.max(this.save.data.stats.bestDps, dps);
+    if (!this.run.legacyDamage) {
+      const stats = this.save.data.stats;
+      stats.bestEffectiveDps = Math.max(stats.bestEffectiveDps ?? 0, dps);
+    }
     this.save.data.stats.endlessBest = Math.max(this.save.data.stats.endlessBest, this.run.endless ? this.run.wave : this.save.data.stats.endlessBest);
     if (this.run.daily) {
       const rec = applyDailyRecord(this.save.data.daily, this.run.dailyDate || utc8DateKey(), this.run.wavesCleared, Math.floor(this.run.challengeScore || 0), this.run.runT);
@@ -5970,9 +6061,9 @@ export class Game {
           ${this.rankBannerHtml()}
           ${lost && this.settings.battleText ? this.logLines([this.dispatch.pick(`defeat_${this.run.char}`), this.dispatch.pick("lost")]) : ""}
           ${this.newWeapons.length ? `<div class="arsenal-notice"><b>下局可用</b>${this.newWeapons.map(id=>WEAPONS[id].name).join("、")}</div>` : ""}
-          ${this.run.daily ? `<div class="daily-settle"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><span class="daily-badge">今日挑战</span>${this.dailyRefresh ? `<span class="daily-best">刷新今日最佳</span>` : ""}${this.dailyFirstClear ? `<span class="daily-best">首通 +${DAILY_RULES.firstClearSouls} 蛇魂</span>` : ""}</div>` : ""}
+          ${this.run.daily ? `<div class="daily-settle"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><span class="daily-badge">今日挑战</span>${this.dailyRefresh ? `<span class="daily-best">刷新今日最佳</span>` : ""}${this.dailyFirstClear ? `<span class="daily-best">每日首波奖励 +${DAILY_RULES.firstClearSouls} 蛇魂</span>` : ""}</div>` : ""}
           <div class="souls" style="font-size:32px">+${souls} 蛇魂</div>
-          <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>赏金 ${this.run.bountyWins}</span><span>擦弹 ${this.run.grazeCount}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高DPS ${Math.round(this.save.data.stats.bestDps)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
+          <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>赏金 ${this.run.bountyWins}</span><span>擦弹 ${this.run.grazeCount}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高有效 DPS ${Math.round(this.save.data.stats.bestEffectiveDps ?? 0)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
         </div>
         <div class="settle-col settle-col-right">
           ${this.settleRecapHtml()}
@@ -6020,7 +6111,8 @@ export class Game {
     const char = this.run?.char || this.lastChar || this.save.data.char;
     this.save.data.char = char;
     this.save.persist();
-    this.startRun();
+    if (this.run?.endless) this.startEndlessHome();
+    else this.startRun();
   }
 
   togglePause(): void {
@@ -6144,10 +6236,14 @@ export class Game {
       if (act === "unlockSnake") this.showMenu();
       else showMachine(panel, data, id);
       this.audio.playBgm("S01");
-    } else if (act === "start" && document.querySelector(".menu-panel")) this.startRun(this.save.resume());
+    } else if ((act === "start" || act === "endlessHome") && this.state === "menu" && document.querySelector(".menu-panel")) {
+      this.chooseExpedition(act === "endlessHome");
+    } else if (act === "playSlot" && this.state === "menu" && document.querySelector(".switch-panel")) {
+      this.playSlot(arg === "endless");
+    }
     else if (act === "newGame" && this.state === "menu" && document.querySelector(".menu-panel")) {
       $("overlay").innerHTML = `<div class="panel reset-panel" role="alertdialog" aria-labelledby="reset-title">
-        <h2 id="reset-title">重新开始游戏？</h2>
+        <h2 id="reset-title">重置本机存档？</h2>
         <div class="sub">本机的远征进度、角色、进化、武器解锁、背包、工坊和成就都会清空，且无法撤销。音量和操作设置会保留。</div>
         <button class="alt" data-act="menu">取消</button>
         <button data-act="confirmNew">清空存档并开始</button>
@@ -6171,7 +6267,6 @@ export class Game {
     else if (act === "inspectC") this.showInspect("chip", arg);
     else if (act === "inspectSeg") this.showInspect("seg", arg);
     else if (act === "inspectClose") this.hideInspect(true);
-    else if (act === "endlessHome") this.startEndlessHome();
     else if (act === "meta" && document.querySelector(".menu-panel,.settle-panel")) this.showMeta();
     else if (act === "labTab" && this.state === "menu" && document.querySelector(".menu-panel,.lab-panel") && Object.hasOwn(LAB_TABS, arg)) {
       this.showMeta(arg as LabTab);
@@ -6266,6 +6361,14 @@ export class Game {
     else if (act === "hyperDmg") this.takeHyper("dmg");
     else if (act === "hyperSlot") this.takeHyper("slot");
     else if (act === "menu") this.showMenu();
+    else if (act === "locateCapacity" && this.state === "menu") {
+      const target = document.querySelector<HTMLElement>('.lab-panel [data-meta="slots"]');
+      if (target) {
+        target.tabIndex = -1;
+        target.focus({ preventScroll:true });
+        target.scrollIntoView({block:"center"});
+      }
+    }
     else if (act === "buyMeta" && this.state === "menu" && document.querySelector(".lab-panel")) {
       const m = META.find((x) => x.id === arg);
       if (!m || (arg === "sockets" && !this.save.meta("bag"))) return;
@@ -6325,6 +6428,14 @@ export class Game {
       this.hideInspect();
       document.querySelector(".shop-body")!.scrollTop = 0;
       this.renderShop();
+    } else if (act === "trackRecipe") {
+      if (!this.run || this.shopView!=="fusion" || this.phase!=="rest" || this.state!=="ui" || !document.querySelector(".station-fusion")) return;
+      const plan=trackedRecipe(this.run, arg as WeaponId);
+      if (!plan) return;
+      this.run.trackedRecipe=this.run.trackedRecipe===plan.ev.to ? undefined : plan.ev.to;
+      this.renderShop();
+      const selected=document.getElementById("recipe-"+plan.ev.to) as HTMLInputElement | null;
+      if (selected) selected.checked=true;
     } else if (act === "fitTail" || act === "modTail") {
       this.buyTail(act==="fitTail"?"tail":"mod",arg);
     } else if (act === "installUnit" || act === "upgradeUnit") {
@@ -6412,7 +6523,7 @@ export class Game {
     } else if (act === "nextWave" && this.state === "ui" && this.phase === "rest" && document.querySelector(".shop-panel")) this.depart();
     else if (act === "undoShop") this.undoShop();
     else if (act === "triads" && this.state === "play") this.togglePause();
-    else if (act === "fuseEvo" && arg) this.assembly.play(this, arg as WeaponId);
+    else if (act === "fuseEvo" && arg) this.assembly.offer(this, [arg as WeaponId]);
     else if (act === "repairRule") this.showRepairRule();
     else if (act === "leaveShop") {
       if (this.run) this.run.shopUndo = null;
@@ -6440,6 +6551,14 @@ export class Game {
       else this.renderPause();
     } else if (act === "retrySame") this.retrySameSnake();
     else if (act === "copyReport") void this.copyBattleReport();
+    else if (act === "applyChipGrades" && this.run) {
+      if (this.phase !== "rest" || this.state !== "ui" || this.shopView !== "service" ||
+          !document.querySelector(".station-service") || !pendingChips(this.run).length) return;
+      confirmChipGrades(this.run);
+      this.audio.confirm();
+      this.chipTip = null;
+      this.renderShop();
+    }
     else if ((act === "equipChip" || act === "cancelSwap") && this.run) {
       if (this.phase !== "rest" || this.state !== "ui" || this.shopView !== "service" || !document.querySelector(".station-service")) return;
       if (act === "cancelSwap") this.chipTarget = null;
@@ -6463,15 +6582,30 @@ export class Game {
       this.renderHud();
     } else if (act === "settle") this.runEnd(true);
     else if (act === "endless" && this.run) {
-      this.run.endless = true;
       this.state = "ui";
-      $("overlay").innerHTML = `<div class="panel"><h2>远征热度</h2>
+      const prior = !this.run.daily && this.save.resume(true);
+      $("overlay").innerHTML = `<div class="panel transfer-panel"><h2>远征热度</h2>
         ${this.settings.battleText ? this.logLines([this.dispatch.pick("endless")]) : ""}
         <div class="sub">当前远征热度 Heat ${this.run.heat}</div>
-        <button data-act="heatGo">进入无尽</button></div>`;
+        ${prior ? `<div class="sub">携带本次阵容将替换现有无尽进度（${SNAKES[prior.run.char].name} · 无尽 ${prior.run.wave - CAMPAIGN + 1}）。</div>` : ""}
+        <button class="alt" data-act="backVictory">返回结算</button>
+        <button data-act="heatGo">${prior ? "替换并进入无尽" : "进入无尽"}</button><div role="status"></div></div>`;
+      if (prior) document.querySelector<HTMLButtonElement>("[data-act=backVictory]")?.focus();
+    } else if (act === "backVictory" && document.querySelector(".transfer-panel")) {
+      this.showVictory(true);
     } else if (act === "heat" && this.run) {
       this.run.heat = clampHeat(Number(arg));
-    } else if (act === "heatGo") {
+    } else if (act === "heatGo" && this.run && document.querySelector(".transfer-panel")) {
+      const r = this.run;
+      r.endless = true;
+      if (!r.daily) {
+        if (!this.save.checkpoint({ run:r, stage:"wave" }) || this.save.resume(true)?.run.runId !== r.runId) {
+          r.endless = false;
+          document.querySelector(".transfer-panel [role=status]")!.textContent = "无法写入无尽断点，普通远征仍保留。";
+          return;
+        }
+        this.save.finishRun(false);
+      }
       this.depart();
     }
   }
@@ -7010,11 +7144,11 @@ export class Game {
       .join("") + (normals ? `<div class="segchip normal-count">${svgIcon("seg-normal", 16)}<span>普通节 ×${normals}</span></div>` : "");
     const boss = this.enemies.find((e) => e.boss && !e.dead);
     const tray = R.chips
-      .map((id) => `<button type="button" class="chip-slot ${(R.chipPulse[id] || 0) > 0 ? "pulse" : ""}" data-act="chipTip" data-arg="${id}" style="box-shadow:inset 0 -2px ${RARITY[R.chipBag?.[id] ?? 0].color}" title="${CHIPS[id].name}：${chipEffect(id, R.chipBag?.[id])}">${chipIcon(id, 22)}</button>`)
+      .map((id) => `<button type="button" class="chip-slot ${(R.chipPulse[id] || 0) > 0 ? "pulse" : ""}" data-act="chipTip" data-arg="${id}" style="box-shadow:inset 0 -2px ${RARITY[equippedGrade(R,id)].color}" title="${CHIPS[id].name}：${chipEffect(id, equippedGrade(R,id))}">${chipIcon(id, 22)}</button>`)
       .join("");
     this.syncCrisisHud();
     this.syncLowHpWarn();
-    const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${RARITY[R.chipBag?.[this.chipTip] ?? 0].name} · ${CHIPS[this.chipTip].name}：${chipEffect(this.chipTip, R.chipBag?.[this.chipTip])}</div>` : "";
+    const tip = this.chipTip && R.chips.includes(this.chipTip) ? `<div class="chip-tip">${RARITY[equippedGrade(R,this.chipTip)].name} · ${CHIPS[this.chipTip].name}：${chipEffect(this.chipTip, equippedGrade(R,this.chipTip))}</div>` : "";
     const hud = this.hudParts();
     this.syncUltButton();
     this.syncTailButton();
@@ -7209,6 +7343,10 @@ export class Game {
     const parts = this.bossParts.filter((p) => p.parentId === boss.id || !p.parentId);
     const rows = parts
       .map((p) => {
+        if (p.part === "core") {
+          const progress = (p.partHp || 0) / BOSS_P2.beetleCoreHp;
+          return `<div class="boss-part"><span>暴露核心 ×${BOSS_P2.beetleCoreVuln}</span><div class="bar part"><i style="width:${barPct(progress*100)}%"></i></div><em>苹果</em></div>`;
+        }
         const broken = p.part === "wreck" || p.hp <= 0 || !!p.broken;
         const pr = broken ? 0 : Math.max(0, p.hp / Math.max(1, p.maxHp));
         const wreckName = p.kind === 3 ? "炮塔" : p.kind === 1 ? "散热阀" : p.kind === 0 ? "甲壳" : p.kind === 4 ? "复眼" : "部位";
@@ -7411,7 +7549,7 @@ export class Game {
       const h = this.run?.segs[0];
       const needsRepair = e.kind === 4 && h && h.hp < h.maxHp * .3;
       const livePart = this.bossParts.some(p => p.parentId === e.id && !p.dead && !p.broken && p.part !== "wreck");
-      if (e.kind === 0 || (e.kind === 4 ? this.enemies.some(c => c.clone && !c.dead) : livePart)) {
+      if (e.kind === 0 || (e.kind === 4 ? this.enemies.some(c => c.clone && c.parentId === e.id && !c.dead) : livePart)) {
         this.report(needsRepair ? "phase4_low_hp" : phaseCalls[e.kind]);
       }
     }
@@ -7425,7 +7563,7 @@ export class Game {
       x, y, hp: scaled, maxHp: scaled, spd: 0, dmg: 0, r,
       color: "#ffd24a", xp: 0, gold: 0, elite: false, boss: false, kind: parent.kind,
       ang: 0, atk: 0, slowT: 0, freezeT: 0, vulnT: 0, shockT: 0, poisonT: 0, poisonDps: 0, flash: 0, dead: false,
-      part, partHp: scaled, parentId: parent.id,
+      part, partHp: 0, parentId: parent.id, mount: {dx: x - parent.x, dy: y - parent.y},
     };
   }
 
@@ -7439,7 +7577,13 @@ export class Game {
     } else if (e.kind === 2) {
       this.bossParts.push(this.makePart(e, "node", e.x, e.y - 70, BOSS_P2.voidNodeR, BOSS_P2.voidNodeHp));
     } else if (e.kind === 3) {
-      for (let i = 0; i < 4; i++) this.bossParts.push(this.makePart(e, "turret", e.x - (i + 1) * 36, e.y, BOSS_P2.pythonTurretR, e.maxHp * BOSS_P2.pythonTurretHpRatio));
+      for (const node of [2, 4, 6, 8]) {
+        const seg = e.segs?.[node];
+        if (!seg) continue;
+        const turret = this.makePart(e, "turret", seg.x, seg.y, BOSS_P2.pythonTurretR, e.maxHp * BOSS_P2.pythonTurretHpRatio);
+        turret.mount!.node = node;
+        this.bossParts.push(turret);
+      }
     } else if (e.kind === 4) {
       this.bossParts.push(this.makePart(e, "eye", e.x - 58, e.y - 18, 20, e.maxHp * 0.08));
       this.bossParts.push(this.makePart(e, "eye", e.x + 58, e.y - 18, 20, e.maxHp * 0.08));
@@ -7475,6 +7619,7 @@ export class Game {
       hp,
       maxHp: hp,
       clone: true,
+      parentId: src.id,
       trueEye: false,
       boss: false,
       elite: true,
@@ -7484,18 +7629,17 @@ export class Game {
 
   hurtBossPart(p: Enemy, dmg: number, src?: string): void {
     if (p.dead || p.part === "wreck" || p.broken) return;
+    const boss = this.enemies.find((e) => e.id === p.parentId && !e.dead);
+    if (!boss) return;
+    if (p.part === "core") {
+      if ((boss.stunT || 0) > 0) this.hurtEnemy(boss, dmg, { src, core: p });
+      return;
+    }
     this.range?.hit(dmg, src);
+    if (this.run) recordDamage(this.run, p.hp, dmg, src, true);
     p.hp -= dmg;
     p.flash = 0.08;
     this.audio.hit("pierce", false);
-    const boss = this.enemies.find((e) => e.id === p.parentId);
-    if (!this.range && p.part === "core" && boss) {
-      p.partHp = (p.partHp || 0) + dmg;
-      if ((p.partHp || 0) >= BOSS_P2.beetleCoreHp) {
-        p.partHp = 0;
-        this.pickups.push({ x: p.x, y: p.y, kind: "apple", v: 1 });
-      }
-    }
     if (p.hp > 0) return;
     if (!this.range) this.save.data.partsBroken++;
     if (this.run) this.run.partsBroken++;
@@ -7543,56 +7687,52 @@ export class Game {
 
   updateBossParts(dt: number): void {
     const bosses = this.enemies.filter((e) => e.boss && !e.dead);
-    const boss = bosses[0];
-    if (!boss) {
-      this.bossParts = [];
+    if (!bosses.length) {
+      this.bossParts.length = 0;
       return;
     }
-    for (const other of bosses.slice(1)) {
-      for (const p of this.bossParts.filter((x) => x.parentId === other.id)) {
-        p.x = other.x + (p.x - boss.x);
-        p.y = other.y + (p.y - boss.y);
+    this.bossParts = this.bossParts.filter(p => bosses.some(b => b.id === p.parentId));
+    for (const boss of bosses) {
+      if (!this.range?.stationary && boss.p2) {
+        if (boss.kind === 0) this.tickBeetleP2(boss, dt);
+        if (boss.kind === 2) this.tickVoidP2(boss, dt);
+        if (boss.kind === 3 && !this.range) this.tickPythonTrail(boss, dt);
       }
-    }
-    for (const p of this.bossParts) {
-      if (p.part === "turret" || p.part === "wreck") {
-        const idx = this.bossParts.indexOf(p);
-        const seg = boss.segs?.[Math.min((boss.segs?.length || 1) - 1, 2 + idx * 2)];
-        if (seg) {
-          p.x = seg.x;
-          p.y = seg.y;
+      for (const p of this.bossParts) {
+        if (p.parentId !== boss.id || !p.mount) continue;
+        const { dx, dy, node } = p.mount;
+        if (node !== undefined) {
+          const seg = boss.segs?.[node];
+          if (seg) { p.x = seg.x; p.y = seg.y; }
+        } else if (p.part === "core") {
+          p.x = boss.x - Math.cos(boss.ang) * BOSS_P2.beetleCoreOffset;
+          p.y = boss.y - Math.sin(boss.ang) * BOSS_P2.beetleCoreOffset;
+        } else {
+          p.x = boss.x + dx;
+          p.y = boss.y + dy;
         }
-      } else if (p.part === "valve") {
-        p.x = boss.x + (p.id % 2 === 0 ? -78 : 78);
-        p.y = boss.y;
-      } else if (p.part === "carapace" || p.part === "eye") {
-        const idx = this.bossParts.filter((x) => x.part === p.part).indexOf(p);
-        p.x = boss.x + (idx === 0 ? -1 : 1) * (p.part === "eye" ? 58 : 70);
-        p.y = boss.y + (p.part === "eye" ? -18 : 0);
-      } else if (p.part === "core" && (boss.stunT || 0) > 0) {
-        p.x = boss.x - Math.cos(boss.ang) * 28;
-        p.y = boss.y - Math.sin(boss.ang) * 28;
-      } else if (p.part === "node") {
-        p.x = boss.x;
-        p.y = boss.y - 72;
       }
     }
-    if (this.range?.stationary) return;
-    if (boss.p2 && boss.kind === 0) this.tickBeetleP2(boss, dt);
-    if (boss.p2 && boss.kind === 2) this.tickVoidP2(boss, dt);
-    if (!this.range && boss.p2 && boss.kind === 3) {
-      const tail = boss.segs?.[boss.segs.length - 1];
-      if (tail) this.zones.push({ x: tail.x, y: tail.y, r: 22, t: BOSS_P2.pythonBurn, dps: 10, color: "#ff7a22", kind: "fire" });
+  }
+
+  private tickPythonTrail(boss: Enemy, dt: number): void {
+    const tail = boss.segs?.at(-1);
+    if (!tail || dt <= 0) return;
+    const wait = boss.nextFlame ?? 0;
+    if (wait <= 1e-8) {
+      this.zones.push({ x: tail.x, y: tail.y, r: 22, t: BOSS_P2.pythonBurn, dps: BOSS_P2.pythonDps,
+        color: "#ff4735", kind: "fire", side: "enemy" });
     }
-    void dt;
+    boss.nextFlame = wait + (wait <= 1e-8 ? BOSS_P2.pythonFlameInterval : 0) - dt;
   }
 
   tickBeetleP2(e: Enemy, dt: number): void {
+    const index = this.bossParts.findIndex(p => p.parentId === e.id && p.part === "core");
     if ((e.stunT || 0) > 0) {
-      if (!this.bossParts.some((p) => p.part === "core")) this.bossParts.push(this.makePart(e, "core", e.x, e.y, BOSS_P2.beetleCoreR, 9999));
+      if (index < 0) this.bossParts.push(this.makePart(e, "core", e.x, e.y, BOSS_P2.beetleCoreR, BOSS_P2.beetleCoreHp));
       return;
     }
-    this.bossParts = this.bossParts.filter((p) => p.part !== "core");
+    if (index >= 0) this.bossParts.splice(index, 1);
     if ((e.charge || 0) > 0) {
       e.atk -= dt;
       if (e.atk <= 0) {
@@ -7600,7 +7740,10 @@ export class Game {
         for (let i = -1; i <= 1; i++) this.spawnBullet(e.x, e.y, e.ang + i * 0.28, { spd: 220, dmg: e.dmg * 0.55, r: 6, color: "#ff4d9a", alpha: 1, life: 2.2, enemy: true });
       }
       if (e.x <= 40 || e.y <= 40 || e.x >= ARENA.width - 40 || e.y >= ARENA.height - 40) {
+        // 弱点朝向冲锋来路，避免甲虫贴墙时核心藏进场外。
+        if (e.cx || e.cy) e.ang = Math.atan2(e.cy || 0, e.cx || 0);
         e.stunT = BOSS_P2.beetleStun;
+        this.bossParts.push(this.makePart(e, "core", e.x, e.y, BOSS_P2.beetleCoreR, BOSS_P2.beetleCoreHp));
         this.report("expose");
         e.charge = 0;
       }
@@ -7620,13 +7763,12 @@ export class Game {
     } else if ((e.gravT || 0) <= 0) {
       e.gravT = BOSS_P2.voidHoleEvery;
       e.gravOn = BOSS_P2.voidHoleDur;
-      const node = this.bossParts.find((p) => p.part === "node");
+      const node = this.bossParts.find((p) => p.parentId === e.id && p.part === "node");
       if (node) {
         this.report("pull");
         node.dead = false;
         node.broken = false;
-        node.hp = BOSS_P2.voidNodeHp;
-        node.maxHp = Math.max(node.maxHp, BOSS_P2.voidNodeHp);
+        node.hp = node.maxHp;
       }
     }
   }
@@ -7695,7 +7837,7 @@ export class Game {
   isBurningTarget(e: Enemy): boolean {
     if (e.poisonT > 0) return true;
     if (this.lava.some((z) => dist(e.x, e.y, z.x, z.y) < 22)) return true;
-    return this.zones.some((z) => (z.kind === "fire" || z.kind === "dragon" || z.kind === "vent") && dist(e.x, e.y, z.x, z.y) < z.r + e.r);
+    return this.zones.some((z) => z.side !== "enemy" && (z.kind === "fire" || z.kind === "dragon" || z.kind === "vent") && dist(e.x, e.y, z.x, z.y) < z.r + e.r);
   }
 
   flashPartBreak(): void {
@@ -7913,6 +8055,7 @@ export class Game {
       score: this.run.challengeScore ?? this.run.score,
       rank: this.lastRank,
       dmgByWeapon: this.reportDamage(),
+      damageSummary: damageSummary(this.run) + (this.run.legacyDamage ? " · 含旧版统计" : ""),
       maxCombo: this.run.maxCombo,
       graze: this.run.grazeCount,
       bounty: this.run.bountyWins,
@@ -8110,7 +8253,7 @@ export class Game {
     this.renderShop();
   }
 
-  ensureShopOffers(reroll = false): void {
+  ensureShopOffers(reroll = false, boost: readonly WeaponId[] = []): void {
     const r=this.run!;
     const arrival=r.shopWave!==r.wave;
     // 每波仅在第一次进站发牌。已买的牌留在原位，编组、撤销、续局都不能免费补牌。
@@ -8122,7 +8265,7 @@ export class Game {
       r.shopRerollN=0;
     }
     const pool=supplyPool(r,this.save.data);
-    const hand=dealSupply(pool,r.supplySize,r.shopOffers,this.shopRng);
+    const hand=dealSupply(pool,r.supplySize,r.shopOffers,this.shopRng,boost);
     const guns=hand.filter((c):c is GunCard=>c.kind==="weapon");
     const owned=pool.filter(c=>c.kind==="weapon" && supplyTarget(r.segs,c.id));
     // 型号池扩大后仍留出追同款的机会。没有空位时首张主炮必定可用。
@@ -8178,7 +8321,9 @@ export class Game {
     this.run.shopFreeRefresh = next.free;
     this.run.shopRerollN = next.paidCount;
     this.run.shopUndo = null;
-    this.ensureShopOffers(true);
+    // 每次进站只有首次实际付费生效。免费刷新、换配方、撤销与读档都不能重置付费次数。
+    const boost = !quote.free && next.paidCount === 1 ? trackedMissing(this.run) : [];
+    this.ensureShopOffers(true, boost);
     this.renderShop();
     document.querySelector(".shop-body")!.scrollTop=0;
     document.querySelector(".supply-grid")?.classList.add("drawing");
@@ -8245,7 +8390,7 @@ export class Game {
     else if (this.liveEvent.id === "emp_storm") {
       const next = tickEmpStorm(this.liveEvent, h.x, h.y, dt);
       this.liveEvent = next.ev;
-      if (next.outside) this.hurtSeg(h, EVENT_RULES.empDps * dt);
+      if (next.outside) this.groundDamage(h, EVENT_RULES.empDps, dt, "电磁风暴");
     } else {
       if (this.liveEvent.id === "bounty_hunter" && !this.liveEvent.done && this.liveEvent.t > 5 && this.liveEvent.t - dt <= 5 &&
           this.enemies.some(e => e.id === this.bountyId && e.bounty && !e.dead)) this.report("bounty_escape");
@@ -8403,11 +8548,11 @@ export class Game {
         const row = this.save.data.achievements[a.id] || { progress: 0, unlocked: false, claimed: false };
         const pct = Math.round(Math.min(1, row.progress / a.goal) * 100);
         const cat = ACH_CATEGORY_OF[a.id];
-        return `<div class="ach-row ${row.unlocked ? "done" : ""}">${this.medalImg(ACH_CATEGORY_MEDAL[cat], "ach-medal", ACH_CATEGORY_NAME[cat])}<div><b>${a.name}</b><div>${ACH_CATEGORY_NAME[cat]} · ${a.desc}</div><div class="ach-bar"><i style="width:${pct}%"></i></div><div>${Math.min(a.goal, Math.floor(row.progress))} / ${a.goal} · 蛇魂 ${a.souls} · 进化点 ${a.evo}${row.claimed ? " · 已领取" : row.unlocked ? " · 可领取" : ""}</div></div></div>`;
+        return `<div class="ach-row ${row.unlocked ? "done" : ""}">${this.medalImg(ACH_CATEGORY_MEDAL[cat], "ach-medal", ACH_CATEGORY_NAME[cat])}<div><b>${a.name}</b><div>${ACH_CATEGORY_NAME[cat]} · ${a.desc}</div><div class="ach-bar"><i style="width:${pct}%"></i></div><div>${Math.min(a.goal, Math.floor(row.progress))} / ${a.goal} · 蛇魂 ${a.souls} · 勋章积分 +${a.evo}${row.claimed ? " · 已领取" : row.unlocked ? " · 可领取" : ""}</div></div></div>`;
       })
       .join("");
     $("overlay").classList.remove("hidden", "play");
-    $("overlay").innerHTML = `<div class="panel evo-panel ach-panel"><div class="evo-sticky"><h2>成就勋章</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button><div class="sub">蛇魂 ${this.save.data.souls} · 进化点 ${this.save.data.evoPoints}</div></div>
+    $("overlay").innerHTML = `<div class="panel evo-panel ach-panel"><div class="evo-sticky"><h2>成就勋章</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button><div class="sub">蛇魂 ${this.save.data.souls} · 勋章积分 ${this.save.data.evoPoints} / ${ACHIEVEMENTS.reduce((n,a) => n + a.evo, 0)} · 仅记录收集进度</div></div>
       <div class="ach-cats">${(["basic", "build", "skill", "endgame", "endless"] as AchCategory[]).map((c) => `<span class="ach-cat">${this.medalImg(ACH_CATEGORY_MEDAL[c], "ach-medal", ACH_CATEGORY_NAME[c])}${ACH_CATEGORY_NAME[c]}</span>`).join("")}</div>
       <div class="ach-filters"><button class="${this.achFilter === "all" ? "" : "alt"}" data-act="achFilter" data-arg="all">全部</button><button class="${this.achFilter === "done" ? "" : "alt"}" data-act="achFilter" data-arg="done">已达成</button><button class="${this.achFilter === "todo" ? "" : "alt"}" data-act="achFilter" data-arg="todo">未达成</button><button class="gold" data-act="claimAchs">一键领取蛇魂</button></div>
       <div class="ach-list">${rows}</div></div>`;
@@ -8497,6 +8642,30 @@ export class Game {
     bumpAchievement(this.save.data.achievements, "hyper_core", 1);
     this.save.persist();
     this.finishChapter();
+  }
+
+  private chooseExpedition(endless: boolean): void {
+    const campaign = this.save.resume(false);
+    const marathon = this.save.resume(true);
+    const prior = endless ? campaign : !campaign ? marathon : null;
+    if (!prior) return this.playSlot(endless);
+    const r = prior.run;
+    const progress = r.endless ? "无尽 " + (r.wave - CAMPAIGN + 1)
+      : r.wave >= CAMPAIGN ? "主线通关" : "第 " + (r.wave + 1) + " 波";
+    const action = endless ? (marathon ? "继续无尽" : "进入无尽") : "开始普通远征";
+    $("overlay").innerHTML = `<div role="alertdialog" aria-labelledby="switch-title" class="panel reset-panel switch-panel">
+      <h2 id="switch-title">切换远征模式？</h2>
+      <div class="sub">${SNAKES[r.char].name} · ${progress} · ${STAGES[prior.stage]}<br>两种模式分开保存，切换后可从首页继续。</div>
+      <button data-act="playSlot" data-arg="${endless ? "campaign" : "endless"}">继续原远征</button>
+      <button class="alt" data-act="playSlot" data-arg="${endless ? "endless" : "campaign"}">${action}</button>
+      <button class="alt" data-act="menu">取消</button></div>`;
+    document.querySelector<HTMLButtonElement>(".switch-panel button")?.focus();
+  }
+
+  private playSlot(endless: boolean): void {
+    const point = this.save.resume(endless);
+    if (endless && !point) this.startEndlessHome();
+    else this.startRun(point);
   }
 
   startEndlessHome(): void {
@@ -8700,7 +8869,7 @@ export class Game {
       </div></div>
       <div class="daily-affixes">${brief.affixes.map((a) => `<div class="daily-affix ${a.tone}"><b>${a.name}</b><div>${a.desc}</div></div>`).join("")}</div>
       <div class="stats"><span>今日最佳波次 ${same ? rec.bestWave : 0}</span><span>分数 ${same ? rec.bestScore : 0}</span><span>耗时 ${same && rec.bestTime ? rec.bestTime.toFixed(1) + "s" : "--"}</span><span>累计挑战 ${rec.totalDays} 日</span></div>
-      <div class="sub">基准难度 Heat 0。当日首通奖励 ${DAILY_RULES.firstClearSouls} 蛇魂，每日限领 1 次。</div>
+      <div class="sub">基准难度 Heat 0。局外养成保留，「智慧」的经验加成会提高得分。<br>每日首波奖励 ${DAILY_RULES.firstClearSouls} 蛇魂，当日首次通过第 1 波后结算领取。</div>
       <button class="gold" data-act="dailyStart" data-hot="1">开始今日挑战</button>
     </div>`;
   }
@@ -8746,7 +8915,7 @@ export class Game {
           const pd = dist(head.x, head.y, g.x, g.y);
           if (pd <= GIZMO.heatvent.radius + head.radius) {
             if (dashing) R.gizmoFireT = GIZMO.heatvent.dashBuff;
-            else if (heatVentHurtsPlayer(false, pd - head.radius)) this.hurtSeg(head, GIZMO.heatvent.playerDps * dt);
+            else if (heatVentHurtsPlayer(false, pd - head.radius)) this.groundDamage(head, GIZMO.heatvent.playerDps, dt, "热能喷口");
           }
         }
       } else if (g.kind === "frostpillar") {
@@ -8911,18 +9080,15 @@ export class Game {
 
   completeBounty(): void {
     if (!this.run || !this.bounty) return;
-    this.run.gold += this.bounty.gold;
-    this.run.goldEarned += this.bounty.gold;
-    this.run.bountyGold += this.bounty.gold;
-    this.run.bountySouls += this.bounty.souls;
-    this.run.bountyWins += 1;
-    this.save.data.souls += this.bounty.souls;
-    this.save.persist();
-    const ch = this.bounty.chapter;
-    if (ch >= 0 && ch < this.run.bountyDone.length) this.run.bountyDone[ch] = true;
+    const { chapter, gold, souls } = this.bounty;
+    const receipt = waveReceipt(this.save.data, this.run);
+    if (receipt?.bounty || !applyBounty(this.run, this.bounty)) return;
+    if (receipt) receipt.bounty = { chapter, gold, souls };
+    this.save.data.souls += souls;
+    const saved = this.save.persist();
     this.bountyFlashT = 0.55;
     this.audio.bountyClear();
-    this.showBanner(`赏金达成 +${this.bounty.gold} 金币 +${this.bounty.souls} 蛇魂`);
+    this.showBanner(saved ? `赏金达成 +${gold} 金币 +${souls} 蛇魂` : "本机空间不足，悬赏奖励待保存");
   }
 
   tickR11(dt: number): void {
@@ -9206,7 +9372,9 @@ export class Game {
           .join("")
       : `<div class="sub">本局尚未形成武器伤害构成</div>`;
     return `<div class="settle-analytics">
-      <div class="dmg-share"><b>伤害构成 Top 3</b>${rows}</div>
+      <div class="dmg-share"><b>有效伤害构成 Top 3</b>${rows}
+        <div class="sub">${damageSummary(this.run)}${this.run.legacyDamage ? "<br>含旧版统计，本局不计入最高有效 DPS" : ""}</div>
+      </div>
       <div class="settle-highlights">
         <span>最高连击 ${this.run.maxCombo}</span>
         <span>擦弹 ${this.run.grazeCount}</span>

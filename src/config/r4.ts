@@ -54,7 +54,7 @@ export const EVENTS: Record<
   orbital_drop: { id: "orbital_drop", name: "轨道空投", desc: "蛇头在占领圈停留累计 4 秒，获得辅助装备、武器箱与 6 金币，辅助齐全改送重甲，蛇节满载额外给 12 金币", icon: "event_airdrop", dur: 26 },
   energy_surge: { id: "energy_surge", name: "能源过载", desc: "持续 12 秒，全蛇射速 +40%，敌移速 +20%", icon: "event_overload", dur: 12 },
   bounty_hunter: { id: "bounty_hunter", name: "赏金猎手", desc: "限时击杀高速逃逸精英，掉落 12 金币", icon: "event_bounty", dur: 25 },
-  emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒扣 6 血，存活后获得 10 金币，蛇头恢复 15% 生命值", icon: "event_emp_storm", dur: 18 },
+  emp_storm: { id: "emp_storm", name: "电磁风暴", desc: "外圈收缩至安全区，圈外每秒受到 2.5 点伤害，存活后获得 10 金币，蛇头恢复 15% 生命值", icon: "event_emp_storm", dur: 18 },
   medic_convoy: { id: "medic_convoy", name: "修复无人机群", desc: "3 架医疗机横穿战场，每击落 1 架必掉 1 颗能源苹果", icon: "event_repair_swarm", dur: 20 },
 };
 
@@ -79,7 +79,8 @@ export const EVENT_RULES = {
   empDur: 18,
   empSafeW: 1600,
   empSafeH: 1100,
-  empDps: 6,
+  // 持续伤害独立于无敌帧后，保留原实测每秒约 2 至 3 点的强度。
+  empDps: 2.5,
   empGold: 10,
   empHeal: 0.15,
   medicCount: 3,

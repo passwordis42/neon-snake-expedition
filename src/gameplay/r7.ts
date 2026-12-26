@@ -1,5 +1,6 @@
 /** R7：补给购买预览、首局微引导状态机与快捷键状态机 */
 
+import { supplyMount } from "./bodyCapacity";
 import { SCHOOL_NAME } from "../config/r4";
 import { GUIDE_COPY, GUIDE_DURATION } from "../config/r7";
 import {
@@ -64,8 +65,8 @@ export function cloneShopSegs(segs: ShopSegLite[]): ShopSegLite[] {
 
 export function simulateBuyWeapon(segs: ShopSegLite[], id: WeaponId, grade = 0): { segs: ShopSegLite[]; placedIndex: number; upgraded: boolean } {
   const next = cloneShopSegs(segs);
-  let idx = next.findIndex((s, i) => i > 0 && s.kind === "normal");
-  if(idx<0) idx = next.findIndex(s=>s.kind==="heavy");
+  const mount = supplyMount(next);
+  const idx = mount ? next.indexOf(mount) : -1;
   if (idx >= 0) {
     next[idx] = { kind: "weapon", weaponId: id, grade, weaponLv: 1 };
     return { segs: next, placedIndex: idx, upgraded: false };

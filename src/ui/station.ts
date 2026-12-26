@@ -4,11 +4,13 @@ import { tailIcon } from "./tailIcon";
 import { tailStats } from "../gameplay/tail";
 import { unitIcon } from "./supportArt";
 import { tailOffer, tailSummary } from "./tailRack";
-import { supplyPool } from "../gameplay/supply";
+import { supplyMount } from "../gameplay/bodyCapacity";
+import { supplyPool, trackedRecipe, trackedMissing } from "../gameplay/supply";
 import { CHAPTERS, chapterOf, isBossWave, POCKETS } from "../config/campaign";
 import { POCKET_GOAL, riftAction } from "../gameplay/pocketFlow";
 import type { Game } from "../engine/Game";
-import { openSockets } from "../gameplay/chipKit";
+import { CHIPS } from "../config/chips";
+import { equippedGrade, pendingChips, openSockets } from "../gameplay/chipKit";
 import { ROUTES } from "../config/r4";
 import { FUSION } from "../config/segments";
 import { WEAPONS } from "../config/weapons";
@@ -17,7 +19,7 @@ import { missingHp } from "../gameplay/heal";
 import { repairCostOf } from "../gameplay/r4";
 import { isEndlessWave } from "../gameplay/r5";
 import { previewShopPurchase, shopPreviewHtml } from "../gameplay/r7";
-import { GRADES, cardMod, canUpgradeGun, canCombine, copyCount } from "../gameplay/armament";
+import { GRADES, sameGun, type GunCard, cardMod, canUpgradeGun, canCombine, copyCount } from "../gameplay/armament";
 import { RARITY } from "../config/perks";
 import { shopRerollButtonParts, shopRerollQuote, shopWeaponPrice } from "../gameplay/r15";
 import { chipPack } from "./chipPack";
@@ -32,9 +34,12 @@ export type StationView = keyof typeof titles;
 function stationLinks(g: Game): string {
   const r = g.run!;
   const ready = r.triads.filter(p => p.ready).length;
+  const tracking = trackedRecipe(r);
+  const hint = tracking ? "追踪 " + WEAPONS[tracking.ev.to].name : "查看进度";
   const offline = r.segs.filter(s => s.paralyzed).length;
   const damage = r.segs.filter(s => s.hp < s.maxHp).length;
-  const service = r.bagUnlocked === false && r.chipFinds?.length ? "新芯片暂存 · 机库解锁" : r.chipFinds?.length ? "新芯片 × " + r.chipFinds.length
+  const upgrades = pendingChips(r);
+  const service = upgrades.length ? "待确认升品 × " + upgrades.length : r.bagUnlocked === false && r.chipFinds?.length ? "新芯片暂存 · 机库解锁" : r.chipFinds?.length ? "新芯片 × " + r.chipFinds.length
     : offline ? offline + " 节离线" : damage ? damage + " 处受损" : `已装芯片 ${r.chips.length}/${openSockets(r)}`;
   return `<nav class="station-links" aria-label="补给服务">
     <button class="bench-open" data-act="openBench" ${r.wave < 1 ? "disabled" : ""}>
@@ -42,12 +47,27 @@ function stationLinks(g: Game): string {
       <span>蛇身编组<small>${r.wave < 1 ? "首波后开放" : "换位 · 卖出武器"}</small></span>
     </button>
     <button data-act="openFusion" class="${ready ? "available" : ""}">
-      ${svgIcon("fuse", 32)}<span>同协合体<small>${ready ? ready + " 件可合体" : "查看进度"}</small></span>
+      ${svgIcon("fuse", 32)}<span>同协合体<small>${ready ? ready + " 件可合体" : hint}</small></span>
     </button>
-    <button data-act="openService" class="${r.chipFinds?.length ? "available" : offline ? "offline" : ""}">
+    <button data-act="openService" class="${upgrades.length || r.chipFinds?.length ? "available" : offline ? "offline" : ""}">
       ${svgIcon("repair", 32)}<span>维修与芯片<small>${service}</small></span>
     </button>
   </nav>`;
+}
+
+/** 加装和升级是两笔互斥交易。升品使用同品质首件，不能跟随手动切换的升级目标。 */
+function installPreview(g: Game, card: GunCard) {
+  const segs = g.run!.segs;
+  if (canCombine(segs,card)) {
+    const target = segs.indexOf(sameGun(segs, card)!);
+    return {short:`第 ${target} 节升品`, details:`同品质三合一 · 第 ${target} 节升品，不占新蛇节`};
+  }
+  if (g.armoryFull()) return {short:"武器位已满", details:"加装需要 1 个空节，主武器位已满"};
+  if (!g.canMountBody()) return {short:"需 1 空节", details:"加装需要 1 个空节，请先腾出挂点"};
+  const mount = supplyMount(segs)!;
+  const slot = segs.indexOf(mount), normal = mount.kind === "normal";
+  const label = normal ? "空节" : "重甲";
+  return {short:`第 ${slot} 节 · ${label}`, details:`加装到第 ${slot} 节 · ${normal ? "占 1 空节" : "替换 1 节重甲"}和 1 个主武器位`};
 }
 
 function stockHtml(g: Game): string {
@@ -56,6 +76,7 @@ function stockHtml(g: Game): string {
   const limited=limit>0 && r.shopBuys>=limit;
   const heavy=!r.segs.some(s=>s.kind==="normal") && r.segs.some(s=>s.kind==="heavy");
   const available=supplyPool(r,g.save.data);
+  const missing=trackedMissing(r);
   const cards=r.shopOffers.map((card,i)=>{
     const {kind,id}=card;
     const disabled=card.sold?"已购入":limited?"已达限购":
@@ -73,6 +94,7 @@ function stockHtml(g: Game): string {
       type=RARITY[grade].name;
       tone=RARITY[grade].color;
       mark=grade===3?"":`<small class="stock-count" aria-label="同品质合成进度">${copies}/3</small>`;
+      if (missing.includes(card.id)) mark+='<small class="tracked-part">追踪</small>';
       art=`<canvas class="shop-ico" data-weapon="${id}" width="128" height="128"></canvas>`;
       full=!merge&&(g.armoryFull()||!g.canMountBody());
       const at=selected ? `第 ${r.segs.indexOf(selected)} 节 · Lv.${selected.weaponLv}` : "未装配";
@@ -85,10 +107,10 @@ function stockHtml(g: Game): string {
         :heavy?"将替换重甲":triadHint(r.triads,card.id,selected?.weaponLv)||synergy;
       price=shopWeaponPrice(r.wave,r.heat,r.shopDiscount);
       act="buyW";
-      action=choices.length?"额外加装":"加装";
-      if (!disabled && selected && !canUpgradeGun(selected,card)) upgrade='<button class="upgrade-gun" disabled>已满级</button>';
+      action=`${merge?"合并升品":choices.length?"额外加装":"加装"}<small>${installPreview(g,card).short}</small>`;
+      if (!disabled && selected && !canUpgradeGun(selected,card)) upgrade=`<button class="upgrade-gun" disabled aria-label="${at}，已满级">已满级</button>`;
       else if (!disabled) upgrade=`<button class="upgrade-gun${r.gold<price?" unavailable":""}" data-act="upgradeW" data-arg="${arg}" ${selected?"":"disabled"}>
-        <b>${selected && mod.stat==="special" ? "特性升级" : selected && mod.stat==="variant" ? "变种升级" : "升级"}</b>${selected?`<small>${mod.name.replace(/ [123]\/[23]$/,"")}</small>`:""}</button>`;
+        <b>${selected && mod.stat==="special" ? "特性升级" : selected && mod.stat==="variant" ? "变种升级" : "升级"}${selected?" · "+r.segs.indexOf(selected)+"节":""}</b>${selected?`<small>${mod.name.replace(/ [123]\/[23]$/,"")}</small>`:""}</button>`;
       else upgrade='<button class="upgrade-gun" disabled>升级</button>';
     } else if(card.kind==="support"){
       const mod=SUPPORT[card.id];
@@ -131,6 +153,7 @@ function stockHtml(g: Game): string {
 
 function serviceHtml(g: Game): string {
   const r = g.run!;
+  const changes = pendingChips(r).map(id => `${CHIPS[id].name} · ${RARITY[equippedGrade(r,id)].name} → ${RARITY[r.chipBag![id]!].name}`);
   const miss = missingHp(r.segs);
   const cost = repairCostOf(miss,r.heat);
   const off = r.segs.filter(s => s.paralyzed).length;
@@ -155,6 +178,7 @@ function serviceHtml(g: Game): string {
       </div>
       ${r.endless || isEndlessWave(r.wave) ? g.endlessShopHtml() : ""}
     </section>
+    ${changes.length ? `<button class="chip-apply gold" data-act="applyChipGrades">确认芯片升品<small>${changes.join("　/　")}</small></button>` : ""}
     ${chipPack(r,g.chipTarget)}`;
 }
 
@@ -181,8 +205,9 @@ export function offerDetails(g:Game,arg:string) {
     const damage=100*w.dmg*grade.damage/maxDamage, rate=100*grade.rate/(w.cd||1)/maxRate;
     const stats=`<div class="stat-bars" aria-label="与本排主武器最高值比较">
       <span>伤害</span><i style="width:${damage}%"></i><span>${c.id==="harrier"?"装填速度":w.cd?"射速":"转速"}</span><i class="rate" style="width:${rate}%"></i></div>`;
-    const note=c.sold?"已购入":selected && !canUpgradeGun(selected,c) ? "已满级 · 无法继续强化此项" : selected?`升级第 ${r.segs.indexOf(selected)} 节 · ${RARITY[selected.grade??0].name} · ${stat.name}<br>${stat.desc}`:
-      "加装后可独立开火 · 占用一个主武器位";
+    const upgrade=selected && !canUpgradeGun(selected,c) ? "已满级 · 无法继续强化此项" : selected
+      ? `升级第 ${r.segs.indexOf(selected)} 节 · ${RARITY[selected.grade??0].name} · 不占新蛇节<br>${stat.name} · ${stat.desc}` : "未装配，不能升级";
+    const note=c.sold?"已购入":upgrade+"<br>"+installPreview(g,c).details;
     return inspectWeaponHtml({id:c.id,grade:c.grade,lv:1},{label,stats,note,previewsSpecial:!!selected && canUpgradeGun(selected,c) && !c.sold && stat.stat==="special"});
   }
   if(c.kind==="support") {
@@ -202,6 +227,10 @@ export function stationHtml(g: Game, view: StationView, transmission = ""): stri
   const sale = slot?.support ? `<button class="alt sale-btn" data-act="removeUnit" data-arg="${slot.support}">拆卸辅助装备</button>` : slot?.weaponId && !slot.trial && g.armoryUsed() > 1 ? `<button class="alt sale-btn" data-act="sell">卖出武器 +${saleRefund(slot.weaponLv)} 金币</button>` : "";
   const quote = shopRerollQuote({ heat: r.heat, paidCount: r.shopRerollN, free: r.shopFreeRefresh, protocol: g.protocolMods() });
   const reroll = shopRerollButtonParts(quote);
+  const balance = r.gold - quote.cost;
+  const gap = shopWeaponPrice(r.wave,r.heat,r.shopDiscount) - balance;
+  const budget = balance<0 ? `还差 ${-balance} 金` : `余 ${balance} 金` + (gap>0 ? ` · 买枪差 ${gap} 金` : "");
+  const boosted = !quote.free && r.shopRerollN === 0 && trackedMissing(r).length > 0;
   const body = home ? stationLinks(g) + stockHtml(g)
     : view === "service" ? serviceHtml(g)
     : view === "fusion" ? fusionHtml(g)
@@ -217,7 +246,7 @@ export function stationHtml(g: Game, view: StationView, transmission = ""): stri
     </div>
     <div class="shop-body">${transmission}${body}</div>
     <div class="shop-footer">
-      ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.showGold?"整排刷新":reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span></button>` : ""}
+      ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.showGold?"整排刷新":reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span>${boosted?" · 追踪 ×2":""}<small class="reroll-budget">${budget}</small></button>` : ""}
       ${sale}
       <button class="alt" data-act="undoShop" ${r.shopUndo ? "" : "disabled"}>撤销上一步</button>
       ${home ? `<button class="alt" data-act="leaveShop">返回地图</button>

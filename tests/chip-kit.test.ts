@@ -62,7 +62,7 @@ describe("机甲芯片背包", () => {
     expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(true,v))).toEqual([3,3,2,1,0]);
     expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(false,v))).toEqual([3,2,1,0,0]);
   });
-  it("优先匹配在用武器，地上未拾取的也不重复，全图鉴后只补强未装配芯片", () => {
+  it("优先匹配在用武器，地上未拾取的也不重复，全图鉴后已装配芯片也能升品", () => {
     const r = kit();
     r.chipBag = {};
     expect(chooseDrop(r,[],true,()=>0)).toEqual({ id:"blast_core",grade:3,boss:true });

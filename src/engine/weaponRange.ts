@@ -341,6 +341,7 @@ export class WeaponRange {
     if (this.tails.active) this.tails.pose(r, this.anchor);
     for (const seg of r.segs) seg.slowFireT = 0;
     r.dmgByWeapon = {};
+    r.overkill = r.partDamage = 0;
     r.segs[0].shield = 0;
     Object.assign(s,{ aim:0, cd:0, slowFireT:0, recoil:0, bladePose:undefined, bladeClockT:0, barrelHeat:0, barrelGrace:0, guardT:0 });
     this.meter = new RangeMeter();
