@@ -109,8 +109,18 @@ export function applyReward(r: { segs: (DraftSeg & { hp: number; maxHp: number; 
   return true;
 }
 
+export function rewardItems(perks: Perks) {
+  return [...globalBuffs, ...utilities].filter(id => perks[id] > 0).map(id => {
+    const { name, icon, text } = effects[id];
+    const value = perks[id];
+    const badge = id === "nanoflow" ? "+" + value/100 + "/s"
+      : id === "magnet" ? "+" + value*36 : id === "scholar" ? "+" + value*15 + "%"
+      : "+" + value + (["allDamage", "allRange", "allArea", "allRate", "cruise", "repairYield", "recharge", "safety"].includes(id) ? "%" : "");
+    return { id, name, icon, badge, description: text(value) };
+  });
+}
 export function rewardSummary(perks: Perks): string {
-  return [...globalBuffs, ...utilities].filter(id => perks[id] > 0).map(id => effects[id].text(perks[id])).join(" · ");
+  return rewardItems(perks).map(item => item.description).join(" · ");
 }
 
 export function drawTraits(id: WeaponId, rng: () => number): SuperTrait[] {

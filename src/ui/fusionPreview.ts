@@ -1,6 +1,7 @@
 import type { Game } from "../engine/Game";
 import { RARITY } from "../config/perks";
 import { WEAPONS, type Evolution, type WeaponId } from "../config/weapons";
+import { fusionLabel } from "../gameplay/fusionPower";
 import { fusionPreview, type loadoutAfter } from "../gameplay/weaponFusion";
 
 function links(state: ReturnType<typeof loadoutAfter>) {
@@ -23,6 +24,7 @@ export function fusionPreviewHtml(g: Game, ev: Evolution, icon: (id: WeaponId) =
   return `<section style="--tone:${WEAPONS[ev.to].color}">
     <div class="assembly-parts">${icons.join("<i>+</i>")}<i>›</i><b>${icon(ev.to)}</b></div>
     <p>${WEAPONS[ev.to].desc}</p>
+    <div class="fusion-bonus">材料品质 ${info.points} / 9　<b>基础伤害 ${fusionLabel(info.points)}</b></div>
     <div class="assembly-impact">
       <div>蛇身长度<b>${before.length} → ${after.length} 节</b></div>
       <div>生命上限<b>${before.hp} → ${after.hp}</b></div>

@@ -1,0 +1,126 @@
+/* 与补给站共用背包格。只滚动中段，窄屏也能随时继续。 */
+.panel.pause-panel {
+  width:min(938px,100%);max-width:938px;max-height:100%;padding:0;
+  display:flex;flex-direction:column;overflow:hidden;text-align:left;--pad:24px;
+}
+.pause-header,.pause-actions {
+  display:flex;gap:12px;align-items:center;flex:none;padding:16px var(--pad);
+}
+.pause-header {
+  background:linear-gradient(100deg,#1b263b77,transparent 78%);border-bottom:1px solid var(--line);
+  color:var(--text-2);font-size:14px;
+}
+.pause-panel .pause-header h2 {
+  margin:0;line-height:1;font-size:38px;display:flex;align-items:center;gap:12px;
+}
+.pause-header h2:before {
+  content:"";display:block;width:4px;height:23px;border:solid var(--acid);border-width:0 5px;transform:skewX(-10deg);
+}
+.pause-vitals {margin-left:auto;display:flex;align-items:center;gap:18px}
+.pause-vitals span {display:flex;align-items:center;font:700 18px/1 var(--font-num);color:var(--text)}
+.pause-vitals svg {width:20px;height:20px;margin-right:5px}
+.pause-vitals span:first-child svg {color:#6ff5b8;width:16px;height:16px}
+.pause-vitals small {font-size:14px;font-weight:500;color:var(--text-2);margin-left:2px}
+.pause-vitals span:last-child {color:var(--amber)}
+.pause-scroll {
+  min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  padding:18px var(--pad) 12px;scrollbar-width:thin;scrollbar-color:var(--ink-3) transparent;
+}
+.pause-panel .pause-build {margin:0}
+.pause-columns {display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:24px;margin-bottom:14px}
+.pause-panel .chip-kit h3 {margin:18px 0 9px;letter-spacing:0}
+.pause-panel .chip-kit h3:first-child {margin-top:0}
+.pause-empty {margin:0;font-size:13px;color:var(--text-3)}
+.pause-panel .pause-rail {min-width:0;border-left:1px solid var(--line);padding-left:20px}
+.pause-panel .pause-chips {--pack-gap:6px;--cells:6}
+.pause-rail>.triad-panel h3 {display:flex;align-items:center;justify-content:space-between;font:700 16px/1.45 var(--font-sans)}
+.pause-rail>.triad-panel h3 small {font:500 12px/1.3 var(--font-sans);color:var(--text-2)}
+.pause-kit h3 span {font-size:12px}
+.pause-panel .chip-kit .chip-tile {height:auto;min-height:0;max-width:none;gap:2px;padding:6px 1px;font-size:13px}
+.pause-panel .pause-chips .chip-port {min-height:0;aspect-ratio:1}
+.pause-panel .chip-kit .chip-port {display:flex;align-items:center;justify-content:center;padding:3px}
+.pause-panel .chip-kit .chip-tile :is(b,small) {display:none}
+.pause-panel .chip-kit .chip-tile :is(svg,.chip-ico) {height:auto;width:80%;max-width:48px;aspect-ratio:1;flex:none}
+.pause-panel .chip-kit .chip-tile em {font-size:10px;padding:1px 4px;right:1px;top:1px}
+.pause-grid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.pause-panel .chip-badge {display:block;min-width:0;background:none;padding:0}
+.pause-panel .chip-badge .inspect-btn {width:100%;height:100%}
+.pause-panel .chip-badge .chip-tile small {display:block;line-height:1.2;letter-spacing:0}
+.pause-panel .chip-badge.offline .chip-tile {--grade:var(--rose-soft)!important}
+.pause-panel .chip-badge.offline svg {opacity:.55;filter:grayscale(.65)}
+.pause-panel .pause-buffs .chip-tile svg {width:60%;color:var(--grade)}
+.pause-panel .pause-sr {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.pause-panel .chip-tile:focus-visible {outline:2px solid var(--acid);outline-offset:1px}
+.pause-panel .triad-panel {margin:18px 0 0}
+.pause-panel .triad-row {align-items:center;flex-wrap:wrap;margin:0 0 6px;padding:10px;gap:10px}
+.pause-panel .triad-copy {min-width:min(100%,192px)}
+.pause-panel .triad-goal {display:block;color:var(--text-2);margin:2px 0}
+.pause-panel .triad-parts {gap:5px;margin:5px 0}
+.pause-panel .triad-parts button {
+  display:flex;align-items:center;gap:4px;padding:5px;background:#0d101dd9;color:var(--text);border:1px solid #ffffff24;
+  border-radius:4px;clip-path:none;min-width:0;letter-spacing:0
+}
+.pause-panel .triad-parts button:not(.owned) svg {filter:grayscale(.8);opacity:.62}
+.pause-panel .triad-parts button:hover {background:#293a4a;border-color:var(--cyan)}
+.pause-panel .triad-parts svg {flex:none}
+.pause-panel .pause-effect {color:var(--text-2);font-size:12px;line-height:1.5}
+.pause-panel .triad-row [data-act=fuseEvo] {min-height:42px;flex:auto}
+.pause-panel :is(.pause-extra,.pause-run) {border-top:1px solid var(--line)}
+.pause-panel .pause-extra {display:flex;gap:0 16px;flex-wrap:wrap}
+.pause-panel .pause-extra details {flex:1 1 auto;max-width:100%;margin:0}
+.pause-panel .pause-extra details[open] {flex-basis:100%}
+.pause-panel :is(.pause-extra,.pause-run) summary {padding:10px 0;font-size:13px;cursor:pointer;color:var(--text-2)}
+.pause-panel :is(.pause-extra,.pause-run) summary:is(:hover,:focus-visible),.pause-run span {color:var(--cyan)}
+.pause-panel .pause-run[open] {padding-bottom:12px}
+.pause-run summary span {margin-left:6px;font:600 13px var(--font-num)}
+.pause-panel .pause-actions {border-top:1px solid var(--line);gap:8px;background:#0f1220}
+.pause-actions button {margin:0;min-height:44px}
+.pause-actions button:first-child {min-width:150px}
+.pause-actions button.abandon-btn {margin-left:auto}
+@media(max-width:880px) {
+  .panel.pause-panel {--pad:16px}
+  .pause-columns {gap:16px}
+  .pause-panel .pause-rail {padding-left:12px}
+  .pause-panel .pause-chips {--cells:5}
+  .pause-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(max-width:700px) {
+  #overlay:has(.pause-panel) {--gap:7px}
+  .panel.pause-panel {--pad:13px;--cut:14px}
+  .pause-header,.pause-actions {padding-block:11px;gap:7px}
+  .pause-panel .pause-header h2 {font-size:28px;gap:7px}
+  .pause-header {font-size:12px;flex-wrap:wrap}
+  .pause-header h2:before {height:18px;border-width:0 3px}
+  .pause-vitals {gap:10px}
+  .pause-vitals span {font-size:14px}
+  .pause-vitals small {font-size:12px}
+  .pause-vitals svg {width:16px;height:16px;margin-right:3px}
+  .pause-vitals span:first-child svg {width:13px;height:13px}
+  .pause-columns {grid-template-columns:minmax(0,1fr);gap:14px}
+  .pause-scroll {padding-block:12px 4px}
+  .pause-panel .pause-rail {padding:12px 0 0;border-left:0;border-top:1px solid var(--line)}
+  .pause-panel .chip-kit h3 {font-size:14px;margin:14px 0 8px}
+  .pause-panel .chip-kit h3 small {font-size:11px}
+  .pause-panel .triad-panel {margin-top:14px}
+  .pause-grid {grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  .pause-panel .triad-row {gap:6px;padding:8px}
+  .pause-panel .triad-parts button {width:auto;padding:4px;min-height:42px;flex:1;justify-content:center}
+  .pause-panel .triad-parts {flex-wrap:nowrap}
+  .pause-panel .triad-parts svg {width:24px;height:24px}
+  .pause-panel .pause-kit h3 span {font-size:12px}
+  .pause-panel .pause-kit h3 {flex-wrap:wrap;gap:4px}
+  .pause-panel .pause-rail h3 {font-size:14px}
+  .pause-panel .pause-chips {--cells:6}
+  .pause-chips .chip-grid button.chip-item {min-height:44px}
+  .pause-panel .pause-actions {gap:5px;display:grid;grid-template-columns:1.35fr 1fr 1fr 1.65fr}
+  .pause-panel .pause-actions button {font-size:13px;letter-spacing:0;padding:4px 2px;min-width:0;width:100%;min-height:46px}
+}
+@media(max-width:370px) {
+  .pause-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .pause-panel .pause-chips {--cells:5;--pack-gap:4px}
+  .pause-header .pause-vitals {gap:6px}
+  .pause-panel .pause-kit h3 small {font-size:10px}
+  .pause-panel .triad-row {padding:6px}
+  .pause-panel .triad-parts button {padding:2px;gap:2px}
+  .pause-panel .pause-actions button {font-size:12px}
+}

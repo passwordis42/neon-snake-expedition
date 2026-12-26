@@ -107,7 +107,7 @@ function stockHtml(g: Game): string {
         :heavy?"将替换重甲":triadHint(r.triads,card.id,selected?.weaponLv)||synergy;
       price=shopWeaponPrice(r.wave,r.heat,r.shopDiscount);
       act="buyW";
-      action=`${merge?"合并升品":choices.length?"额外加装":"加装"}<small>${installPreview(g,card).short}</small>`;
+      action=`${merge?"合并升品":choices.length?"额外加装":"加装"}<small>${full || r.gold>=price ? installPreview(g,card).short : "差 "+(price-r.gold)+" 金币"}</small>`;
       if (!disabled && selected && !canUpgradeGun(selected,card)) upgrade=`<button class="upgrade-gun" disabled aria-label="${at}，已满级">已满级</button>`;
       else if (!disabled) upgrade=`<button class="upgrade-gun${r.gold<price?" unavailable":""}" data-act="upgradeW" data-arg="${arg}" ${selected?"":"disabled"}>
         <b>${selected && mod.stat==="special" ? "特性升级" : selected && mod.stat==="variant" ? "变种升级" : "升级"}${selected?" · "+r.segs.indexOf(selected)+"节":""}</b>${selected?`<small>${mod.name.replace(/ [123]\/[23]$/,"")}</small>`:""}</button>`;
@@ -184,7 +184,7 @@ function serviceHtml(g: Game): string {
 
 /** 由当前货架与选中的目标计算详情。不同品质的同型卡不能共用一次查找结果。 */
 export function offerDetails(g:Game,arg:string) {
-  if (!g.run || !document.querySelector(".station-home")) return "";
+  if (!g.run || !(arg==="tail" && g.state==="pause" && g.run.tail) && !document.querySelector(".station-home")) return "";
   const r=g.run!, t=r.tail!, n=r.segs.length-1;
   const info=(name:string,icon:string,type:string,body:string,note:string)=>
     `<div class="inspect-card" data-inspect="offer"><div class="inspect-title">${icon}<div><div class="inspect-kicker">${type}</div><b>${name}</b></div></div>${body}<div class="inspect-line">${note}</div></div>`;

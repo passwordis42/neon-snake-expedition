@@ -1,3 +1,4 @@
+import { fusionScale } from "./fusionPower";
 import { cardOdds } from "./rewardOdds";
 export { cardOdds } from "./rewardOdds";
 import { isAirborne, MAX_WEAPON_LEVEL, weaponLevel, WEAPONS, type WeaponId } from "../config/weapons";
@@ -248,9 +249,9 @@ export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: 
 }
 
 /** 同一套倍率用于实战和详情面板。旧档已有的特化效果仍计入。 */
-export function weaponTuning(s: {mods?: WeaponMods; branch3?: string; branch5?: string}) {
+export function weaponTuning(s: {fusionPoints?:number; mods?: WeaponMods; branch3?: string; branch5?: string}) {
   const out = applyBranches(s.branch3, s.branch5);
-  out.dmg *= 1 + (s.mods?.damage || 0) / 100;
+  out.dmg *= fusionScale(s.fusionPoints) * (1 + (s.mods?.damage || 0) / 100);
   out.rangeMul *= 1 + (s.mods?.range || 0) / 100;
   out.aoeMul *= 1 + (s.mods?.area || 0) / 100;
   out.cd /= 1 + (s.mods?.rate || 0) / 100;

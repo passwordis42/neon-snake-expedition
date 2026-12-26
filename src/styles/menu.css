@@ -327,3 +327,17 @@
 @media (prefers-reduced-motion:reduce) {
   .menu-panel *, .menu-panel *::before, .menu-panel *::after { transition:none !important; animation:none !important; }
 }
+
+.bay-nav .trial-entry {
+  color:var(--acid);
+  background:linear-gradient(90deg,#fcee0a1f,#fcee0a05);
+  box-shadow:inset 2px 0 #fcee0a78
+}
+.bay-nav .range-entry {background:linear-gradient(90deg,#00eeda15,#00eeda04);box-shadow:inset 2px 0 #00eeda77}
+.bay-nav .range-entry svg,.bay-nav .trial-entry svg {width:18px;height:18px;flex-shrink:0}
+.trial-row small {display:block;color:var(--text-2);font-size:13px}
+.fusion-bonus {margin:4px 0;text-align:center;font-size:13px;color:#b8c8d8}
+.fusion-bonus b {color:var(--acid)}
+@media (orientation:portrait) and (max-width:599px) {
+  .bay-nav .range-entry:first-child:nth-last-child(9) {grid-column:span 2}
+}

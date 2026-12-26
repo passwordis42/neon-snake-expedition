@@ -1,5 +1,6 @@
 import { Game } from "./engine/Game";
-import { developerModeEnabled, rangeUrl, restoreDeveloperMode } from "./gameplay/developerMode";
+import { developerModeEnabled, rangeUrl, restoreDeveloperMode, trialUrl } from "./gameplay/developerMode";
+import { SAVE_KEY_V2, SAVE_KEY_V3 } from "./save/migrate";
 import { developerSetting } from "./ui/developerMode";
 
 let game: Game;
@@ -30,24 +31,26 @@ if (typeof ResizeObserver !== "undefined") {
 
 async function boot(): Promise<void> {
   await restoreDeveloperMode();
-  const requested = new URLSearchParams(location.search).get("range") === "1";
-  if (requested && !developerModeEnabled()) history.replaceState(history.state, "", rangeUrl(false));
-  const range = requested && developerModeEnabled() ? new (await import("./engine/weaponRange")).WeaponRange() : null;
-  game = new Game(range);
+  const search = new URLSearchParams(location.search);
+  const requested = search.get("range") === "1";
+  const trial = !requested && search.get("trial") === "1" && developerModeEnabled();
+  if (search.has("trial") && !trial) history.replaceState(history.state, "", requested ? rangeUrl(true) : trialUrl(false));
+  const range = requested ? new (await import("./engine/weaponRange")).WeaponRange() : null;
+  game = new Game(range, trial);
 
-  // 历史页面可能恢复自往返缓存，不能沿用缓存时的开发者状态。
+  // 旧页面从往返缓存中恢复时，重新读取已验证权限和最新的永久解锁记录。
   window.addEventListener("pageshow", async e => {
     if (!e.persisted) return;
-    if (game.range) {
-      if (!developerModeEnabled()) location.replace(rangeUrl(false));
-      return;
-    }
     await restoreDeveloperMode();
-    if (document.querySelector(".menu-panel") && !!document.querySelector(".range-entry") !== developerModeEnabled()) {
-      game.showMenu();
-    }
+    if (game.trial && !developerModeEnabled()) return location.replace(trialUrl(false));
+    if (game.range) return location.reload();
+    if (!game.trial && document.querySelector(".menu-panel")) game.showMenu();
     const row = document.querySelector(".developer-row");
-    if (row) row.outerHTML = developerSetting();
+    if (row && !game.trial) row.outerHTML = developerSetting();
+  });
+  window.addEventListener("storage", e => {
+    if (game.range && !developerModeEnabled() && e.storageArea === localStorage &&
+        (e.key === null || e.key === SAVE_KEY_V2 || e.key === SAVE_KEY_V3)) location.reload();
   });
   await game.boot();
 }

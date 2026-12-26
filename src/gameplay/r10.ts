@@ -1,3 +1,4 @@
+import { fusionLabel } from "./fusionPower";
 import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { superTraits } from "./superTraits";
 /** R10：每日种子、机关状态机、详情速查与高光反馈 */
@@ -388,6 +389,7 @@ export function critFloatScale(): number {
 }
 
 interface WeaponDetail extends GunGrade {
+  fusionPoints?: number;
   perks?: Record<string, number>;
   superTrait?: string;
   id: WeaponId;
@@ -409,6 +411,7 @@ export function inspectWeaponCard(input: WeaponDetail) {
   tuning.aoeMul *= 1 + (input.perks?.allArea || 0) / 100;
   const trait = superTraits(id).find(t => t.id === input.superTrait);
   const active = [
+    w.evo && input.fusionPoints!==undefined ? `合体基础伤害 ${fusionLabel(input.fusionPoints)}` : "",
     w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 第二章起到紫钻特性站花 1 点选特性") : modSummary({ weaponId: id, mods, grade:input.grade }),
     input.branch3 ? branchesFor(id, 3).find(b => b.id === input.branch3)?.name : "",
     input.branch5 ? branchesFor(id, 5).find(b => b.id === input.branch5)?.name : "",

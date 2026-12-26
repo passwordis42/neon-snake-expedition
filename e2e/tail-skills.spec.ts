@@ -306,7 +306,7 @@ test("长蛇的收招延迟回响只向前释放一次，S 形蓄能强化主动
     return {uncharged,charged,stored,plasma,faster};
   });
   expect(data.uncharged[0]).toBe(0);
-  expect(data.uncharged[1]).toBeCloseTo(14*1.32*2.4*.5);
+  expect(data.uncharged[1]).toBeCloseTo(22*1.32*2.4*.5);
   expect(data.uncharged[2]).toBe(data.uncharged[1]);
   expect(data.stored).toBeCloseTo(1e5-data.uncharged[1]);
   expect(data.charged[1]).toBeCloseTo(1.5*data.uncharged[1]);

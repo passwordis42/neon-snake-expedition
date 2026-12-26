@@ -1,3 +1,4 @@
+import { validFusionPoints } from "./fusionPower";
 import { BODY } from "../config/segments";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 import type { Seg } from "../engine/Game";
@@ -29,11 +30,15 @@ export function canFitEquipment(segs: readonly Pick<Seg, "kind">[], capacity: nu
 export function normalizeBody(segs: Seg[]): Seg[] {
   const seen = new Set<WeaponId>();
   const body = segs.filter(s => {
-    if (!s.weaponId || !WEAPONS[s.weaponId].evo) return true;
+    if (!s.weaponId || !WEAPONS[s.weaponId].evo) {
+      delete s.fusionPoints;
+      return true;
+    }
     if (seen.has(s.weaponId)) return false;
     seen.add(s.weaponId);
     s.kind = "ultimate";
     s.weaponLv = 1;
+    if (s.fusionPoints !== undefined) s.fusionPoints=validFusionPoints(s.fusionPoints);
     s.twin = false;
     delete s.grade;
     delete s.copies;

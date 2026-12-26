@@ -14,5 +14,6 @@ export async function unlockFromMenu(page: Page) {
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-act="setDeveloper"]')).toHaveAttribute("aria-pressed","true");
   await page.locator('[data-act="settingsBack"]').click();
-  await expect(page.locator(".range-entry")).toBeVisible();
+  // 测试场常驻，只有独立远征入口可以作为开发者模式已生效的凭据。
+  await expect(page.locator(".trial-entry")).toBeVisible();
 }

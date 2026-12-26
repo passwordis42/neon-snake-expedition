@@ -1,10 +1,12 @@
 import { BOMBER } from "../config/bomber";
 import { RARITY } from "../config/perks";
-import { BASE_WEAPON_IDS, EVOS, WEAPONS, type WeaponId } from "../config/weapons";
+import { WEAPONS, type WeaponId } from "../config/weapons";
+import { fusionLabel, MAX_FUSION_POINTS } from "../gameplay/fusionPower";
 import { superTraits } from "../gameplay/superTraits";
 import { GAIN, variantDesc, variantName } from "../gameplay/weaponMods";
 import { svgIcon } from "./icons";
-import { TAIL_IDS, TAIL_RATE, TAILS } from "../gameplay/tail";
+import type { RangeAccess } from "../gameplay/rangeAccess";
+import { TAIL_RATE, TAILS } from "../gameplay/tail";
 
 export function rangeChoices(id: WeaponId) {
   const base = { id: "", name: "原版", desc: WEAPONS[id].desc };
@@ -14,12 +16,25 @@ export function rangeChoices(id: WeaponId) {
   }))];
 }
 
-export function rangeHtml(targets: {id:string; name:string}[]): string {
+export function rangeWeapons({base, supers}: RangeAccess) {
   const weapon = (id: WeaponId) => `<option value="${id}">${WEAPONS[id].name}</option>`;
+  const ult = supers.length ? `<optgroup label="终极武器">${supers.map(weapon).join("")}</optgroup>` : "";
+  return ult + `<optgroup label="基础武器 · Lv.1">${base.map(weapon).join("")}</optgroup>`;
+}
+
+export function rangeTails({tails}: RangeAccess) {
+  return tails.map(id => `<option value="${id}">${TAILS[id].name}</option>`).join("");
+}
+
+export function rangeHtml(targets: {id:string; name:string}[], access: RangeAccess): string {
+  const mode = access.developer ? "开发者 · 全部开放" : "仅已解锁";
+  const talents = access.developer ? "满级天赋" : "存档天赋";
   const metric = (id: string, name: string) => `<div><span>${name}</span><b id="range${id}">0</b></div>`;
   return `<header class="rg-head">
-    <h1>${svgIcon("portal",26)}武器测试场</h1>
-    <span class="rg-safe">独立测试 · 不存档</span>
+    <div class="rg-title">
+      <h1>${svgIcon("portal",26)}武器测试场</h1>
+      <span class="rg-safe">${mode} · 不存档</span>
+    </div>
     <button id="rangeSound" aria-label="开关声音"></button>
     <button id="rangeSpeed" title="切换模拟速度">1×</button>
     <button id="rangePause" title="P 暂停或继续">暂停</button>
@@ -31,6 +46,10 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
   </section>
   <div id="rangeField" aria-label="点击战场指定刷怪位置">
     <span class="rg-corner"></span><span class="rg-corner"></span>
+    <div class="rg-rules" role="group" aria-label="测试条件">
+      <button id="rangeBaseline" aria-pressed="true" title="不应用局外天赋，按原布阵重测">标准</button>
+      <button id="rangeTalents" aria-pressed="false" title="应用${talents}，按原布阵重测">${talents}</button>
+    </div>
     <button id="rangeTailCast" aria-keyshortcuts="E" hidden>释放尾技</button>
     <button id="rangeTailMode" aria-pressed="false">尾武测试</button>
     <button id="rangeNumbers" aria-pressed="true" title="只影响飘字，伤害统计保持开启">伤害飘字</button>
@@ -43,8 +62,7 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
       <div class="rg-label"><strong>试用武器</strong><span id="rangeSpec"></span></div>
       <div class="rg-kit">
         <label class="rg-gun"><span id="rangeIcon"></span><select id="rangeWeapon" aria-label="选择武器">
-          <optgroup label="终极武器">${EVOS.map(ev=>weapon(ev.to)).join("")}</optgroup>
-          <optgroup label="基础武器 · Lv.1">${BASE_WEAPON_IDS.map(weapon).join("")}</optgroup>
+          ${rangeWeapons(access)}
         </select></label>
         <label class="rg-trait"><select id="rangeTrait" aria-label="选择特性或变种"></select></label>
       </div>
@@ -60,11 +78,14 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
           `<label><select id="range${id}" aria-label="${name}加成">${[0, 25, 50, 100].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
         ).join("")}
         <label><select id="rangeSpecial" aria-label="专属改装"></select></label>
+        <label hidden><select id="rangeFusion" aria-label="合体品质" title="合体品质共 0–9 点，每点提高基础伤害约 11.1%">
+          ${Array.from({length:MAX_FUSION_POINTS+1}, (_, n) => `<option value="${n}">${n === 0 ? "全普通" : n === MAX_FUSION_POINTS ? "全传奇" : n+"点"} ${fusionLabel(n)}</option>`).join("")}
+        </select></label>
         ${([["Flight","飞速",GAIN.flightSpeed],["Chill","凝霜",GAIN.chillRate]] as const).map(([id,name,values]) =>
           `<label hidden><select id="range${id}" aria-label="${name}加成">${[0,...values].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
         ).join("")}
         <label hidden><select id="rangeLoad" aria-label="载弹量加成">${[0,BOMBER.extra].map(n=>`<option value="${n}">载弹 ${BOMBER.load+n} 枚</option>`).join("")}</select></label>
-        <label hidden><select id="rangeTail" aria-label="选择尾武">${TAIL_IDS.map(id => `<option value="${id}">${TAILS[id].name}</option>`).join("")}</select></label>
+        <label hidden><select id="rangeTail" aria-label="选择尾武">${rangeTails(access)}</select></label>
         <label hidden><select id="rangeWave" aria-label="尾技收招剑气">
           <option value="0">无剑气</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
         </select></label>
@@ -95,6 +116,6 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
         <button id="rangeVolley" title="向蛇头发射一组敌弹，测试拦截">发射敌弹</button>
       </div>
     </section>
-    <p class="rg-help">蛇身固定且无敌，仅测试所选武器。切换后按原布阵重测，伤害含持续、暴击及溢出伤害。<br>0–5 切换特性 · N 刷怪 · C 清场 · P 暂停</p>
+    <p class="rg-help">${access.developer ? "全部武器与尾武均可试用。" : "可试用已解锁的主武器、已合成的终极武器与已研发的尾武。"}蛇身固定且无敌，切换后按原布阵重测。伤害含持续、暴击及溢出伤害。<br>0–5 切换特性 · N 刷怪 · C 清场 · P 暂停</p>
   </aside>`;
 }

@@ -6,7 +6,7 @@ import { svgIcon } from "./icons";
 export function developerSetting(): string {
   const enabled = developerModeEnabled();
   return `<div class="set-row developer-row">
-    <span>开发者模式<small aria-live="polite">${enabled ? "已开启 · 回到首页可进入武器测试场" : "已关闭 · 开启时需要验证密码"}</small></span>
+    <span>开发者模式<small aria-live="polite">${enabled ? "已开启 · 测试场全开放，首页可试玩全解锁远征" : "已关闭 · 测试场仅开放已解锁武器"}</small></span>
     <button class="${enabled ? "set-on" : "alt"}" data-act="setDeveloper" aria-pressed="${enabled}">${enabled ? "关闭" : "开启"}</button>
   </div>`;
 }
@@ -30,7 +30,7 @@ export function toggleDeveloperMode(): void {
   dialog.setAttribute("aria-labelledby","developer-title");
   dialog.innerHTML = `<form method="dialog" autocomplete="off">
     <h2 id="developer-title">${svgIcon("lock", 23)}开启开发者模式</h2>
-    <p class="sub">验证后，首页将显示武器测试场。仅在当前标签页生效。</p>
+    <p class="sub">验证后可测试所有武器和天赋，并在首页进入全解锁远征。仅在本标签页生效，试玩进度独立。</p>
     <input type="password" autofocus aria-label="开发者密码" placeholder="请输入开发者密码" maxlength="128"
       autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-describedby="developer-error">
     <div id="developer-error" role="alert"></div>
