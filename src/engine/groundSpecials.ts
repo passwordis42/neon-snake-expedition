@@ -7,7 +7,7 @@ type Shot = Game["bullets"][number];
 /** 共用蛇节上的截弹冷却，多片、双挂与逆转刃环都不增加截弹次数。 */
 export function bladeIntercept(g: Game, s: Seg, radius: number) {
   const key = "intercept:" + s.id;
-  const cd = s.mods?.special === 2 ? 0.3 : 0.6;
+  const cd = 0.6 / (s.mods?.special || 1);
   if (g.time - (g.bladeClock.get(key) ?? -Infinity) + 1e-6 < cd) return;
   for (let i = g.bullets.length - 1; i >= 0; i--) {
     const b = g.bullets[i];
@@ -22,7 +22,8 @@ export function bladeIntercept(g: Game, s: Seg, radius: number) {
 
 /** 允许在仅有来弹时触发，未挡下子弹也没有近敌时不消耗震荡波。 */
 export function clearPulse(g: Game, s: Seg, radius: number): boolean {
-  const reach = radius * (s.mods?.special === 2 ? 1.6 : 1);
+  const rank = s.mods?.special ?? 0;
+  const reach = radius * (rank >= 3 ? 2 : rank === 2 ? 1.6 : 1);
   let n = 0;
   for (let i = g.bullets.length - 1; i >= 0; i--) {
     const b = g.bullets[i];

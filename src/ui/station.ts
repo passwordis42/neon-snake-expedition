@@ -87,7 +87,7 @@ function stockHtml(g: Game): string {
       act="buyW";
       action=choices.length?"额外加装":"加装";
       if (!disabled) upgrade=`<button class="upgrade-gun${r.gold<price?" unavailable":""}" data-act="upgradeW" data-arg="${arg}" ${selected?"":"disabled"}>
-        <b>升级</b>${selected?`<small>${mod.name.replace(/ [12]\/2$/,"")}</small>`:""}</button>`;
+        <b>${selected && mod.stat==="special" ? "特性升级" : selected && mod.stat==="variant" ? "变种升级" : "升级"}</b>${selected?`<small>${mod.name.replace(/ [123]\/[23]$/,"")}</small>`:""}</button>`;
       else upgrade='<button class="upgrade-gun" disabled>升级</button>';
     } else if(card.kind==="support"){
       const mod=SUPPORT[card.id];
@@ -180,9 +180,9 @@ export function offerDetails(g:Game,arg:string) {
     const damage=100*w.dmg*grade.damage/maxDamage, rate=100*grade.rate/(w.cd||1)/maxRate;
     const stats=`<div class="stat-bars" aria-label="与本排主武器最高值比较">
       <span>伤害</span><i style="width:${damage}%"></i><span>${c.id==="harrier"?"装填速度":w.cd?"射速":"转速"}</span><i class="rate" style="width:${rate}%"></i></div>`;
-    const note=c.sold?"已购入":selected?`升级第 ${r.segs.indexOf(selected)} 节 · ${stat.name}<br>${stat.desc}`:
+    const note=c.sold?"已购入":selected?`升级第 ${r.segs.indexOf(selected)} 节 · ${RARITY[selected.grade??0].name} · ${stat.name}<br>${stat.desc}`:
       "加装后可独立开火 · 占用一个主武器位";
-    return inspectWeaponHtml({id:c.id,grade:c.grade,lv:1},{label,stats,note});
+    return inspectWeaponHtml({id:c.id,grade:c.grade,lv:1},{label,stats,note,previewsSpecial:!!selected && !c.sold && stat.stat==="special"});
   }
   if(c.kind==="support") {
     const unit=unitOffer(r.segs,c.id,g.save.data.stats.bestWave,g.save.data.supportLevels);

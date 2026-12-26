@@ -1,4 +1,5 @@
 import { BOMBER } from "../config/bomber";
+import { RARITY } from "../config/perks";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, type WeaponId } from "../config/weapons";
 import { superTraits } from "../gameplay/superTraits";
 import { GAIN, variantDesc, variantName } from "../gameplay/weaponMods";
@@ -47,12 +48,18 @@ export function rangeHtml(targets: {id:string; name:string}[]): string {
         </select></label>
         <label class="rg-trait"><select id="rangeTrait" aria-label="选择特性或变种"></select></label>
       </div>
+      <div id="rangeGrades" class="rg-grades" role="group" aria-label="武器品质" hidden>
+        <span>品质</span>
+        ${RARITY.map(({name,color},grade) =>
+          `<button type="button" data-grade="${grade}" style="--grade:${color}" aria-pressed="false">${name}</button>`
+        ).join("")}
+      </div>
       <div class="rg-picks" id="rangePicks" aria-label="快速切换特性"></div>
       <div class="rg-tuning">
         ${[["Reach","射程"], ["Area","范围"]].map(([id, name]) =>
           `<label><select id="range${id}" aria-label="${name}加成">${[0, 25, 50, 100].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
         ).join("")}
-        <label><select id="rangeSpecial" aria-label="专属改装"><option value="0">无专属</option><option value="1">专属 I</option><option value="2">专属 II</option></select></label>
+        <label><select id="rangeSpecial" aria-label="专属改装"></select></label>
         ${([["Flight","飞速",GAIN.flightSpeed],["Chill","凝霜",GAIN.chillRate]] as const).map(([id,name,values]) =>
           `<label hidden><select id="range${id}" aria-label="${name}加成">${[0,...values].map(n => `<option value="${n}">${name}+${n}%</option>`).join("")}</select></label>`
         ).join("")}

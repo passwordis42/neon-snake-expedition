@@ -1,3 +1,4 @@
+import { escortPower } from "../gameplay/signature";
 import { away, bomberPose, drawBomb, drawBomber, launchBombers, recallBombers, tickBombers } from "./bomber";
 import { fireStriker, isStriker } from "./striker";
 import { feelOf } from "../config/juice";
@@ -229,7 +230,7 @@ export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: nu
   }
   let fired = fireUnit(g,s,id,range,dmg,reach,syn);
   for (const mate of wingmates(s)) {
-    if (mate.weaponId === id && fireUnit(g,mate,id,range,dmg*.6,reach,syn)) fired = true;
+    if (mate.weaponId === id && fireUnit(g,mate,id,range,dmg*escortPower(s.mods?.special),reach,syn)) fired = true;
   }
   return fired;
 }

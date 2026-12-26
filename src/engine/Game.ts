@@ -47,7 +47,7 @@ import { ENEMY, enemyPool, scaleDmg, scaleHp } from "../config/enemies";
 import { META, META_GROUPS, supplySlots } from "../config/meta";
 import { GRADES, gradeLabel, sameGun, copyCount, canCombine, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
-import { cappedUpgrade, cardOdds, weaponTuning, variantName, variantDesc, type WeaponMods } from "../gameplay/weaponMods";
+import { cardOdds, weaponTuning, variantName, variantDesc, type WeaponMods } from "../gameplay/weaponMods";
 import { PERKS, RARITY } from "../config/perks";
 import { isAirborne, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact } from "./bomber";
@@ -2047,7 +2047,7 @@ export class Game {
       }
       case "shotgun": {
         const n = 6 + extra;
-        const spread = 0.38 * (1 - 0.3 * special);
+        const spread = 0.38 * (1 - Math.min(.75, .3 * special));
         const speed = 1 + 0.1 * special;
         for (let i = 0; i < n; i++) {
           const spd = rnd(420,560)*speed;
@@ -2103,7 +2103,7 @@ export class Game {
         return true;
       }
       case "frost": {
-        this.spawnBullet(s.x, s.y, aim, { spd: 480, dmg, r: 6 * br.aoeMul, color: def.color, alpha: 0.85, life: range / 480, ...shot, specialRange: (special === 1 ? 90 : 135) * br.aoeMul, pierce: 2 + br.pierce, chillOnce: special ? new Set<number>() : undefined, chill: 1 + (s.mods?.chillRate || 0) / 100, freeze: power === 2 ? 1.4 : power === 1 ? 1 : 0.3, slow: br.slow });
+        this.spawnBullet(s.x, s.y, aim, { spd: 480, dmg, r: 6 * br.aoeMul, color: def.color, alpha: 0.85, life: range / 480, ...shot, specialRange: (special >= 3 ? 180 : special === 1 ? 90 : 135) * br.aoeMul, pierce: 2 + br.pierce, chillOnce: special ? new Set<number>() : undefined, chill: 1 + (s.mods?.chillRate || 0) / 100, freeze: power === 2 ? 1.4 : power === 1 ? 1 : 0.3, slow: br.slow });
         return true;
       }
       case "mine": {
@@ -5653,13 +5653,13 @@ export class Game {
     const symbol = { bombLoad: "ammo", flightSpeed: "dashInv", chillRate: "chill", damage: "thunder", rate: "rapid", range: "eagle", area: "blast", special: "ultpower", variant: "multi", focus: "crit" }[o.stat];
     const next = o.lv + 1;
     const targets = this.run?.segs.filter(s=>s.weaponId===o.weaponId && !s.trial) ?? [];
-    const match = targets.length > 1 ? targets.find(s=>String(s.id)===o.id) : undefined;
+    const match = targets.find(s=>String(s.id)===o.id && (targets.length>1 || s.grade===3));
     const label = match ? RARITY[match.grade??0].name + "·" + weapon.name : weapon.name;
     const step = next >= FUSION_LEVEL
       ? "已达合体等级" : `合体 Lv${FUSION_LEVEL} · 还差 ${FUSION_LEVEL - next} 级`;
     return `<div class="card lv-card forge-card" data-act="${action}" data-arg="${i}" data-hot="${i + 1}" data-key="${o.key}" style="--tier:${tier.color}">
       <span class="hotkey-cap">${i + 1}</span>
-      <span class="lv-cat">${tier.name}${o.stat === "variant" ? "变种" : o.stat === "special" ? "专属" : ""}</span>
+      <span class="lv-cat">${match?.grade===3 && o.stat==="special" ? "传奇专属特性" : tier.name+(o.stat === "variant" ? "变种" : o.stat === "special" ? "专属" : "")}</span>
       <canvas class="shop-ico lv-thumb" data-weapon="${o.weaponId}" width="108" height="108"></canvas>
       <div class="forge-name">${label} <span>Lv${o.lv} → ${next}</span></div>
       <div class="nm">${perkIcon(symbol, 22)}${o.name}</div><div class="ds">${o.desc}</div>
@@ -6829,7 +6829,7 @@ export class Game {
             for (const mate of wingmates(s)) {
               const fighter = airPose(this, mate);
               flightShadow(this, mate, fighter);
-              drawMount(this, fighter, s.weaponId);
+              drawMount(this, fighter, s.weaponId, s);
             }
           }
           if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, hs, 0.55 + 0.35 * Math.abs(Math.sin(this.time * 14)), true);
@@ -8065,7 +8065,7 @@ export class Game {
     for(const part of freed) recallWing(part);
     if (freed.length) r.pendingBranches=prunePendingBranches(r.segs,r.pendingBranches);
     const merged=old!==(gun.grade??0);
-    this.hullFx.assemble(gun,merged?"merge":"upgrade");
+    this.hullFx.assemble(gun,merged?"merge":"upgrade",old);
     if (merged) {
       this.audio.fuse();
       this.showBanner(WEAPONS[gun.weaponId!].name + " · 升至" + RARITY[gun.grade!].name);
@@ -8133,12 +8133,9 @@ export class Game {
     }
     for (const [i,c] of guns.entries()) {
       const other=guns.slice(0,i).find(x=>x.id===c.id);
-      const rolled=rollGun(c.id,r.segs,this.save.meta("luck"),r.perks.luck??0,this.shopRng,other);
-      if (full && !i && owned.length) {
-        const target=r.segs.find(s=>s.weaponId===c.id)!;
-        rolled.grade=target.grade??0;
-        if (cappedUpgrade(rolled.stat,target.mods)) rolled.stat="damage";
-      }
+      // 先确定保底卡品质，再抽词条，避免重写品质后出现非法的低阶变种。
+      const fixed=full && !i && owned.length ? r.segs.find(s=>s.weaponId===c.id && !s.trial)?.grade??0 : undefined;
+      const rolled=rollGun(c.id,r.segs,this.save.meta("luck"),r.perks.luck??0,this.shopRng,other,fixed);
       Object.assign(c,rolled);
     }
     r.shopOffers=hand;

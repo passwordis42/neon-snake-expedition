@@ -7,6 +7,8 @@ import { isAirborne, WEAPONS, type WeaponId } from "../config/weapons";
 import { patrolRadius, recallWing } from "./airWing";
 import { clearSporeIntake } from "./starPlague";
 import { createToastQueue } from "../gameplay/r14";
+import { inspectWeaponCard } from "../gameplay/r10";
+import { specialCap, type Tier } from "../gameplay/weaponMods";
 import { clamp } from "../gameplay/math";
 import { rangeUrl } from "../gameplay/developerMode";
 import { tailIcon } from "../ui/tailIcon";
@@ -36,6 +38,7 @@ export class WeaponRange {
   stationary = false;
   auto = false;
   private speed = 1;
+  private grade: Tier = 0;
   private halfWidth = 321;
   private halfHeight = 208;
   private mounted = false;
@@ -108,6 +111,14 @@ export class WeaponRange {
     el("Picks").onclick = event => {
       const item = (event.target as Element).closest<HTMLButtonElement>("button[data-index]");
       if (item) this.choose(g, Number(item.dataset.index));
+    };
+    el("Grades").onclick = event => {
+      const item = (event.target as Element).closest<HTMLButtonElement>("button[data-grade]");
+      if (!item || this.tails.active || WEAPONS[this.weapon].evo) return;
+      const grade = Number(item.dataset.grade) as Tier;
+      if (grade === this.grade) return;
+      this.grade = grade;
+      this.equip(g, false);
     };
     el("Spawn").onclick = () => this.spawn(g);
     el("Clear").onclick = () => this.clear(g);
@@ -214,11 +225,16 @@ export class WeaponRange {
   private equip(g: Game, changed: boolean) {
     this.weapon = select("Weapon").value as WeaponId;
     const preview = this.tails.active;
+    const basic = !preview && !WEAPONS[this.weapon].evo;
+    el("Grades").hidden = !basic;
+    if (changed) this.grade = 0;
+    for (const button of el("Grades").querySelectorAll<HTMLButtonElement>("button"))
+      button.setAttribute("aria-pressed", String(basic && Number(button.dataset.grade) === this.grade));
     const copy = this.weapon === "valkyrie";
     const tail = select("Tail").value as TailId;
     el("TailCast").hidden = !preview;
     select("Wave").parentElement!.hidden = !preview;
-    el("Picks").setAttribute("aria-label",preview ? "快速切换尾武" : "快速切换特性");
+    el("Picks").setAttribute("aria-label",preview ? "快速切换尾武" : basic ? "快速切换变种" : "快速切换特性");
     select("MeleeSpeed").parentElement!.hidden = !preview;
     select("Tail").parentElement!.hidden = !preview && !copy;
     select("Tail").setAttribute("aria-label", preview ? "选择尾武" : "御刃天枢复制尾武");
@@ -253,13 +269,21 @@ export class WeaponRange {
     }
     const ranged = hasRange(this.weapon);
     select("Reach").parentElement!.hidden = !ranged;
-    select("Special").parentElement!.hidden = !!w.evo;
+    const mod = select("Special");
+    mod.parentElement!.hidden = !!w.evo;
+    // 传奇的第三阶只随武器品质开放，变种稀有度不会影响上限。
+    const cap = specialCap(this.grade);
+    if (mod.options.length !== cap + 1) {
+      const keep = Math.min(cap, Number(mod.value));
+      mod.replaceChildren(...["无专属","专属 I","专属 II","专属 III"].slice(0,cap+1).map((label,i) => new Option(label,String(i))));
+      mod.value = String(keep);
+    }
     const range = ranged ? Number(select("Reach").value) : 0;
     const area = Number(select("Area").value);
     const flightSpeed = flying ? Number(select("Flight").value) : 0;
     const bombLoad = this.weapon === "harrier" ? Number(select("Load").value) : 0;
     const chillRate = this.weapon === "frost" ? Number(select("Chill").value) : 0;
-    const special = w.evo ? 0 : Number(select("Special").value);
+    const special = w.evo ? 0 : Number(mod.value);
     // 超级武器按全体强化模拟，不写入单件改装。
     g.run!.perks.allRange = w.evo ? range : 0;
     g.run!.perks.allArea = w.evo ? area : 0;
@@ -267,7 +291,8 @@ export class WeaponRange {
     const choice = traits[i];
     const kind = w.evo ? "ultimate" : "weapon";
     Object.assign(s, {
-      kind, weaponId: this.weapon, weaponLv: 1, hp: SEG[kind].hp, maxHp: SEG[kind].hp,
+      kind, weaponId: this.weapon, weaponLv: 1, grade: basic ? this.grade : undefined,
+      hp: SEG[kind].hp, maxHp: SEG[kind].hp,
       radius: SEG[kind].radius, armor: SEG[kind].armor, twin: false,
       superTrait: w.evo && i ? choice.id : undefined,
       mods: !w.evo && (i || range || area || special || flightSpeed || bombLoad || chillRate)
@@ -283,6 +308,15 @@ export class WeaponRange {
     ).join("");
     const spec = signature(this.weapon, special);
     el("Desc").textContent = special ? `${spec.name} · ${spec.desc}${i ? "。 " + choice.desc : ""}` : choice.desc;
+    if (basic) {
+      const stats = inspectWeaponCard({ id:this.weapon, grade:s.grade, mods:s.mods });
+      const rate = this.weapon === "harrier" ? `装填 ${stats.interval.toFixed(2)} 秒`
+        : stats.interval ? `攻速 ${(1/stats.interval).toFixed(2)} 次/秒` : `转速 ×${stats.rotation}`;
+      const summary = document.createElement("span");
+      summary.id = "rangeGradeStats";
+      summary.textContent = `基础伤害 ${stats.damage} · ${rate}`;
+      el("Desc").prepend(summary);
+    }
     if (copy) el("Desc").textContent = `复制${TAILS[tail].name} · ${choice.desc}`;
     this.replay(g);
   }

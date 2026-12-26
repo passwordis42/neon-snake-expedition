@@ -117,6 +117,25 @@
 }
 #weaponRange .rg-picks button { min-height:35px; padding:3px; font-size:15px }
 #weaponRange .rg-picks button[aria-pressed=true] { color:var(--acid); border-color:#e3ca41; background:#352e1b }
+.rg-grades:not([hidden]), .rg-grades:not([hidden]) + .rg-picks {
+  display:grid; align-items:center; gap:5px; font-size:14px; color:var(--text-2);
+  grid-template-columns:2.3em repeat(4,minmax(0,1fr));
+}
+.rg-grades:not([hidden]) + .rg-picks { grid-template-columns:2.3em repeat(3,minmax(0,1fr)) }
+.rg-grades:not([hidden]) + .rg-picks::before { content:"变种" }
+#weaponRange .rg-grades button {
+  min-height:min(35px,var(--btn-h)); padding:3px; font-size:15px; color:var(--grade);
+}
+#weaponRange #rangeGrades button[aria-pressed=true] {
+  color:#080d18; background:var(--grade); border-color:var(--grade);
+}
+#rangeGradeStats { display:block; color:var(--cyan-soft); font-variant-numeric:tabular-nums }
+/* 基础武器多一行品质，常见 720p 屏幕仍可直接看到部署和快捷键。 */
+@media (min-width:981px) and (min-height:691px) and (max-height:780px) {
+  .rg-controls:has(.rg-grades:not([hidden])) { padding-block:12px; gap:12px }
+  .rg-controls:has(.rg-grades:not([hidden])) :is(section,.rg-kit) { gap:8px }
+  .rg-loadout:has(.rg-grades:not([hidden])) + .rg-targets { padding-top:10px }
+}
 #rangeDesc { line-height:1.48; font-size:16px; color:#d5deed; min-height:4.44em; text-wrap:pretty }
 .rg-targets { padding-top:clamp(10px,2.6vh,24px); border-top:1px solid var(--line) }
 .rg-types { grid-template-columns:minmax(0,1fr) 64px 100px }
@@ -190,6 +209,9 @@
   .rg-meter b { font-size:16px }
   .rg-meter { padding-block:6px }
   .rg-readout { padding-block:5px }
+  .rg-controls:has(.rg-grades:not([hidden])) { padding-block:4px; gap:4px }
+  .rg-controls:has(.rg-grades:not([hidden])) section { gap:3px }
+  .rg-loadout:has(.rg-grades:not([hidden])) + .rg-targets { padding-top:3px }
 }
 @media (max-width:365px), (max-height:670px) and (max-width:519px) {
   #weaponRange { --btn-h:33px; --rg-pad:7px }
