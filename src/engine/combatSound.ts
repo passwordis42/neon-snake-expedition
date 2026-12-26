@@ -1,0 +1,81 @@
+import type { ImpactStyle } from "../config/juice";
+import type { WeaponId } from "../config/weapons";
+
+// combat.mp3 以秒标记起点和时长。瞬态、机匣与短尾音已预混，每次开火只占一个声部。
+export const COMBAT = {
+  pulse: [0.07501, 0.14800],
+  pulseB: [0.27701, 0.14499],
+  burst: [0.47599, 0.10601],
+  buck: [0.63599, 0.32800],
+  rail: [1.01798, 0.34000],
+  ray: [1.41197, 0.20299],
+  chain: [1.66896, 0.21601],
+  launch: [1.93896, 0.31800],
+  jet: [2.31095, 0.30900],
+  ice: [2.67395, 0.24900],
+  whip: [2.97694, 0.22200],
+  saw: [3.25293, 0.22399],
+  hammer: [3.53091, 0.26800],
+  plant: [3.85290, 0.17501],
+  acid: [4.08190, 0.21100],
+  plasma: [4.34689, 0.22399],
+  rotary: [4.62488, 0.12499],
+  strike: [4.80385, 0.10399],
+  strikeB: [4.96184, 0.10800],
+  pierce: [5.12383, 0.14701],
+  cut: [5.32483, 0.16399],
+  shock: [5.54281, 0.14000],
+  ember: [5.73680, 0.16499],
+  crit: [5.95578, 0.22601],
+  blast: [6.23578, 0.38000],
+  down: [6.66977, 0.20100],
+  guard: [6.92476, 0.21200],
+  shatter: [7.19075, 0.41000],
+  armor: [7.65474, 0.22601],
+  hull: [7.93474, 0.37501],
+  wreck: [8.36374, 0.50000],
+} as const;
+export type CombatClip = keyof typeof COMBAT;
+
+type Shot = readonly [clip:CombatClip, gain:number, rate:number, group:"gun"|"heavy"|"energy"|"blade", gapMs:number];
+export const SHOTS:Record<WeaponId,Shot> = {
+  blaster: ["pulse", .34, 1, "gun", 66],
+  shotgun: ["buck", .33, .94, "heavy", 136],
+  laser: ["ray", .26, 1.13, "energy", 125],
+  missile: ["launch", .30, .93, "heavy", 138],
+  tesla: ["chain", .24, 1.08, "energy", 120],
+  flamer: ["jet", .25, .98, "energy", 228],
+  frost: ["ice", .26, 1.07, "energy", 132],
+  blade: ["whip", .24, 1.12, "blade", 155],
+  mine: ["plant", .29, .9, "gun", 144],
+  sniper: ["rail", .35, 1.01, "heavy", 154],
+  boomerang: ["whip", .23, .8, "blade", 122],
+  poison: ["acid", .26, .95, "energy", 143],
+  plasma: ["plasma", .28, .91, "energy", 116],
+  shockwave: ["hammer", .31, .79, "heavy", 148],
+  kestrel: ["burst", .26, 1.12, "gun", 88],
+  harrier: ["launch", .28, 1.19, "heavy", 155],
+  kite: ["chain", .22, 1.26, "energy", 140],
+  swift: ["whip", .25, 1.12, "blade", 120],
+  sawwing: ["saw", .26, 1.07, "blade", 142],
+  maul: ["hammer", .31, 1.08, "blade", 126],
+  stormgun: ["rotary", .245, 1.06, "gun", 58],
+  dragon: ["buck", .31, .8, "heavy", 149],
+  zero: ["ice", .32, .79, "energy", 127],
+  cluster: ["launch", .34, .77, "heavy", 169],
+  thousand: ["saw", .28, 1.24, "blade", 121],
+  starbreaker: ["rail", .36, .78, "heavy", 158],
+  plague: ["acid", .33, .74, "energy", 139],
+  carrier: ["rotary", .3, .81, "gun", 85],
+  valkyrie: ["whip", .31, .88, "blade", 125],
+};
+
+// 对装甲的命中比发射更短，暴击和玩家挨打另外占用优先声部。
+export const HITS:Record<ImpactStyle,readonly [CombatClip,number,number]> = {
+  spark: ["strike", .205, 1.06], pellet: ["strikeB", .205, .87],
+  pierce: ["pierce", .176, 1.19], slash: ["cut", .186, 1.04],
+  burst: ["ember", .181, .82], ice: ["ice", .162, 1.5],
+  burn: ["ember", .144, 1.21], toxic: ["acid", .147, 1.32],
+  arc: ["shock", .173, 1.33], plasma: ["shock", .186, .84],
+  shock: ["shock", .17, 1.04], crush: ["hammer", .206, 1.24],
+};

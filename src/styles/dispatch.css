@@ -14,7 +14,7 @@
   .mix-level input {height:38px}
 }
 
-/* 固定在底部技能栏上方。长段对白只进可停留的界面。 */
+/* 桌面固定在底部技能栏上方，触屏位置交给 HintLayer。长段对白只进可停留的界面。 */
 .dispatch {
   --signal:var(--cyan);
   margin:10px auto; width:fit-content; max-width:min(100%, 48em);
@@ -64,4 +64,10 @@
 }
 @media (min-width:721px) and (min-height:561px) {
   #r14Toast:not(.hidden) ~ #battleDispatch { bottom:calc(204px + var(--safe-bottom)) }
+}
+html.touch-ui #battleDispatch .dispatch { max-width:100%; font-size:13px; line-height:1.35 }
+html.touch-ui #battleDispatch .transmission { display:block; padding:5px 7px }
+html.touch-ui #battleDispatch b { margin-right:6px; white-space:nowrap }
+@media (orientation:landscape) and (max-height:480px) {
+  html.touch-ui #battleDispatch .dispatch { font-size:12px }
 }

@@ -14,6 +14,7 @@ export function bladeIntercept(g: Game, s: Seg, radius: number) {
     if (!b.enemy || !s.bladePose?.some(blade => circlesHit(blade.x, blade.y, radius, b.x, b.y, b.r))) continue;
     g.bullets.splice(i, 1);
     g.bladeClock.set(key, g.time);
+    g.audio.intercept();
     g.fxs.ring(b.x, b.y, 0xdc9bff, 5, 30, 0.2);
     g.fxs.sparks(b.x, b.y, 0xeac2ff, 5, 240, Math.atan2(-b.vy, -b.vx), 1.2);
     return;

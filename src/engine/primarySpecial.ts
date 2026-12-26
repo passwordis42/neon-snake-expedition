@@ -32,6 +32,7 @@ export class PulseBurst {
       if (p.wait > 1e-6) { i++; continue; }
       const x = s.x + p.dx, y = s.y + p.dy;
       g.spawnBullet(x, y, p.aim, p.shot);
+      g.audio.followUp();
       g.fxs.flash(x + Math.cos(p.aim) * 20, y + Math.sin(p.aim) * 20, 0x87ffdf, 26, 0.08);
       this.pending.splice(i, 1);
     }

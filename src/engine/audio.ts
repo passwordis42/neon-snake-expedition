@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS, type GameSettings } from "../config/r5";
 import type { WeaponId } from "../config/weapons";
 import type { ImpactStyle } from "../config/juice";
+import { COMBAT, HITS, SHOTS, type CombatClip } from "./combatSound";
 import { AUDIO_MIX } from "../config/r6";
 import { R13_AUDIO } from "../config/r13";
 import { Music, Recordings, type BgmTrack, type Stinger } from "./music";
@@ -70,6 +71,13 @@ export class AudioBus {
   private music: Music | null = null;
   private recordings?: Recordings;
   private effects?: AudioBuffer;
+  private combat?: AudioBuffer;
+  private combatPending?: Promise<void>;
+  private offense?: GainNode;
+  private alternateShot = false;
+  private alternateHit = false;
+  private heavyHitUntil = 0;
+  private retryCombatAt = 0;
   private uiEffects?: AudioBuffer;
   private uiPending?: Promise<void>;
   private lastUI?: { cue: Cue; gain: number; rate: number; at: number };
@@ -143,11 +151,8 @@ export class AudioBus {
   unlock(): void {
     const ctx = this.ac();
     if (!ctx) return;
-    if (!this.effects || !this.uiEffects) this.loadEffects();
+    if (!this.effects || !this.uiEffects || !this.combat) this.loadEffects();
     if (this.bgmOn && this.bgm) this.music?.resume(this.bgm, BGM_FADE);
-    if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => undefined);
-    }
   }
 
   bindUnlock(): void {
@@ -178,7 +183,8 @@ export class AudioBus {
       if (!Ctor) return null;
       this.ctx = this.ctx || new Ctor();
       this.ensureGraph(this.ctx);
-      if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => undefined);
+      // Safari 被通话中断时也需要在下一次用户手势恢复。
+      if (this.ctx.state !== "running" && this.ctx.state !== "closed") void this.ctx.resume().catch(() => undefined);
       return this.ctx;
     } catch {
       return null;
@@ -204,6 +210,8 @@ export class AudioBus {
     this.effectsBus.gain.value = this.mix.effectsVolume;
     this.score.connect(this.master);
     this.effectsBus.connect(this.master);
+    this.offense = ctx.createGain();
+    this.offense.connect(this.effectsBus);
     this.music = new Music(ctx, this.score, this.recordings);
     this.loadEffects();
   }
@@ -215,6 +223,11 @@ export class AudioBus {
         const pending = this.lastUI;
         if (pending && performance.now() - pending.at < 450) this.cue(pending.cue, pending.gain, pending.rate);
       }).catch(() => {}).finally(() => { this.uiPending = undefined; this.lastUI = undefined; });
+    }
+    if (!this.combat && !this.combatPending && this.recordings && performance.now()>=this.retryCombatAt) {
+      this.combatPending = this.recordings.get("combat").then(b => { this.combat = b; })
+        .catch(() => { this.retryCombatAt = performance.now() + 15000; })
+        .finally(() => { this.combatPending = undefined; });
     }
     if (this.effects) return;
     this.recordings?.get("hardware").then(b => { this.effects = b; }).catch(() => {});
@@ -244,27 +257,31 @@ export class AudioBus {
     }
   }
 
-  /** 低优先级的连射不能淹没受伤、冲刺与首领预警。 */
+  /** 连射最多占用 21 个声部，余下 5 个供重要反馈使用，其中 2 个只留给玩家受击。 */
   private play(key: Clip, volume: number, rate = 1, important = false): void {
     this.sample(this.effects, CLIPS[key], volume, rate, important);
   }
 
-  private sample(buffer: AudioBuffer | undefined, [start, length]: readonly [number, number], volume: number, rate: number, important: boolean): void {
-    if (!buffer || !this.enabled || !this.ctx || !this.master || this.ctx.state !== "running") return;
-    if (this.sfxVoices >= AUDIO_MIX.maxVoices - (important ? 0 : 5)) return;
-    const src = this.ctx.createBufferSource();
-    const amp = this.ctx.createGain();
+  private sample(buffer: AudioBuffer | undefined, [start, length]: readonly [number, number],
+    volume: number, rate: number, important: boolean, bus: "attack"|"defense"|"other" = "other", delay = 0): boolean {
+    const ctx=this.ctx;
+    if (!buffer || !this.enabled || !ctx || !this.effectsBus || ctx.state !== "running") return false;
+    const reserve=bus==="defense" ? 0 : important ? 2 : 5;
+    if (this.sfxVoices >= AUDIO_MIX.maxVoices - reserve) return false;
+    const src = ctx.createBufferSource();
+    const amp = ctx.createGain();
     src.buffer = buffer;
     src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * AUDIO_MIX.pitchJitter);
     amp.gain.value = volume;
-    src.connect(amp).connect(this.effectsBus ?? this.master);
+    src.connect(amp).connect(bus==="attack" && this.offense ? this.offense : this.effectsBus);
     this.sfxVoices++;
     src.onended = () => {
       this.sfxVoices--;
       src.disconnect();
       amp.disconnect();
     };
-    src.start(0, start, length);
+    src.start(ctx.currentTime+delay, start, length);
+    return true;
   }
 
   private due(key: string, ms: number): boolean {
@@ -274,36 +291,91 @@ export class AudioBus {
     return true;
   }
 
-  shoot(id: WeaponId | "sub"): void {
-    if (id === "sub") {
-      if (this.due("sub", 147)) this.play("pop", 0.068, 0.94);
-      return;
-    }
-    if (!this.due(id, id === "flamer" ? 275 : 72) || !this.due("gun", AUDIO_MIX.shootGapMs)) return;
-    this.play(GUNS[id], id === "stormgun" ? 0.118 : 0.19, id === "laser" ? 1.35 : 1);
-    if (["cluster", "zero", "plague", "starbreaker", "thousand"].includes(id)) this.play("bass", 0.14, 1.18);
+  // 新音效加载期间或下载失败时，仍然使用原有机械音效。
+  private attack(clip:CombatClip, fallback:Clip, gain:number, rate=1, important=false) {
+    return this.sample(this.combat ?? this.effects, this.combat ? COMBAT[clip] : CLIPS[fallback],
+      gain,rate,important,"attack");
   }
 
+  shoot(id: WeaponId | "sub", tail = false): void {
+    if (id === "sub") {
+      if (this.due("sub", 147)) this.attack("burst","pop",.105,1.32);
+      return;
+    }
+    const [clip,gain,rate,group,gap]=SHOTS[id];
+    // 主动尾技及不同发声类型可同时响。只有真正播出的射击才占用单武器冷却。
+    const now=performance.now(), lane=tail ? "tail" : "shot:"+group;
+    if (!tail && now-(this.last[id]??-Infinity)<gap) return;
+    if (now-(this.last[lane]??-Infinity)<(tail ? 54 : AUDIO_MIX.shootGapMs)) return;
+    const alternate=clip==="pulse" && this.alternateShot;
+    if (this.attack(alternate ? "pulseB" : clip,GUNS[id],tail ? .34 : gain,rate,tail)) {
+      this.last[lane]=now;
+      if(!tail) this.last[id]=now;
+      if(clip==="pulse") this.alternateShot=!this.alternateShot;
+    }
+  }
+
+  followUp():void { if(this.due("follow",48)) this.attack("burst","bolt",.21,1.1); }
+  intercept():void { if(this.due("intercept",100)) this.attack("cut","metal",.21,1.4); }
+
   hit(style: ImpactStyle, crit: boolean): void {
+    if (crit) {
+      if (this.due("crit",112)) this.attack("crit","metal",.275,1,true);
+      return;
+    }
     if (!this.due("impact", AUDIO_MIX.hitGapMs * 2)) return;
-    this.play(IMPACTS[style], crit ? 0.14 : 0.074, crit ? 0.86 : 1.12);
+    const [clip,gain,rate]=HITS[style];
+    if (clip==="strike") this.alternateHit=!this.alternateHit;
+    this.attack(clip==="strike" && this.alternateHit ? "strikeB" : clip, IMPACTS[style],gain,rate);
   }
 
   explode(r: number): void {
-    if (this.due("blast", 145)) this.play("bass", 0.215, r > 100 ? 0.85 : 1.2);
+    if (this.due("blast", 145)) this.attack("blast","bass",r > 100 ? .288 : .225,r > 100 ? .85 : 1.19);
   }
 
   kill(tier: 0 | 1 | 2 | 3): void {
-    if (tier === 3) { this.play("power", 0.44, 0.96, true); this.play("break", 0.26); }
-    else if (this.due("kill", 140)) this.play(tier === 2 ? "break" : tier ? "scrap" : "armor", tier ? 0.22 : 0.16, 1);
+    if (tier === 3) { this.play("power", 0.44, 0.96, true); this.attack("blast","break",.32,.79,true); }
+    else if (this.due("kill", 140)) this.attack("down","scrap",tier === 2 ? .23 : tier ? .18 : .135,tier === 2 ? .74 : tier ? 1 : 1.22);
+  }
+
+  /** 受击时短暂压低进攻音量，不动护盾、装甲、预警与音乐。 */
+  private damage(clip:"guard"|"shatter"|"armor"|"hull"|"wreck",fallback:Clip,volume:number,gap:number) {
+    if (!this.enabled || !this.ctx || !this.offense || !this.due(clip,gap)) return;
+    if (!this.sample(this.combat ?? this.effects,this.combat ? COMBAT[clip] : CLIPS[fallback],
+      volume,1,true,"defense")) return;
+    const t=this.ctx.currentTime, gain=this.offense.gain;
+    const light=clip==="guard" || clip==="armor";
+    // 同一帧有多节挨打时，轻击不能缩短破盾或蛇头受损的提示。
+    if (light && t < this.heavyHitUntil) return;
+    if (!light) this.heavyHitUntil = t + .12;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(gain.value,t);
+    gain.linearRampToValueAtTime(light ? .56 : .31, t + .008);
+    gain.setTargetAtTime(1, t + (light ? .05 : .10), light ? .042 : .075);
   }
 
   shieldHit(broken: boolean): void {
-    if (broken && this.due("shatter", 190)) this.play("break", 0.34, 1.3, true);
-    else if (this.due("shield", 115)) this.play("spark", 0.2, 1.2);
+    if (broken) this.damage("shatter","break",.335,175);
+    else this.damage("guard","spark",.29,114);
   }
-  bodyHit(): void { if (this.due("body", 140)) this.play("armor", 0.35, 0.85); }
-  hurt(): void { this.play("scrap", 0.44, 0.93, true); }
+  bodyHit(): void { this.damage("armor","armor",.297,124); }
+  hurt(): void { this.damage("hull","scrap",.414,115); }
+  segmentBreak(): void { this.damage("wreck","break",.36,155); }
+
+  async previewCombat(): Promise<void> {
+    this.unlock();
+    if(!this.enabled || !this.due("preview",1300)) return;
+    const started=performance.now();
+    await this.combatPending;
+    if(performance.now()-started>850) return;
+    if(!this.combat) { this.play("boom",.32); return; }
+    // 用音频时钟排好四个事件，不占用战斗的限流或改变混音。
+    this.sample(this.combat,COMBAT.pulse,.34,1,true);
+    this.sample(this.combat,COMBAT.crit,.275,1,true,"other",.19);
+    this.sample(this.combat,COMBAT.shatter,.335,1,true,"other",.51);
+    this.sample(this.combat,COMBAT.hull,.414,1,true,"other",.94);
+  }
+
   private cue(cue: Cue, gain: number, rate = 1): void {
     if (!this.enabled) return;
     if (!this.uiEffects && cue !== "hover") {
@@ -319,6 +391,7 @@ export class AudioBus {
   confirm(): void { this.cue("accept", 0.24); }
   travel(): void { this.cue("travel", 0.45, 1.28); }
   interact(act: string): void {
+    if (act === "sampleSfx") return;
     if (["go","start","confirmNew","nextWave","lv","waveReward","pickTrait","route","dailyStart","settle"].includes(act)) this.confirm();
     else if (/^(close|cancel|leave|menu|undo|resume|inspectClose|pauseBack)/.test(act)) this.cue("back", 0.17, 0.78);
     else if (act && !["equipChip","char"].includes(act)) this.cue("switch", 0.33);
@@ -327,7 +400,7 @@ export class AudioBus {
   wave(): void { this.play("latch", 0.3, 1.2, true); }
   ult(): void { this.play("power", 0.52, 1, true); }
   evo(): void { this.play("power", 0.48, 1.15, true); }
-  ram(): void { if (this.due("ram", 110)) this.play("boom", 0.38, 0.78); }
+  ram(): void { if (this.due("ram", 110)) this.attack("hammer","boom",.31,.88,true); }
   dash(): void { if (this.due("dash", 330)) this.play("thrust", 0.28, 1.15, true); }
   coilUp(): void { this.play("charge", 0.32, 1.1); }
   coilBlock(charge: number): void {

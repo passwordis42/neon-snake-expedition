@@ -873,6 +873,7 @@ export class Game {
     if (!message) return;
     this.remember([message.line]);
     showDispatch(message.line, message.urgent);
+    this.hints.place(this);
   }
 
   private checkDispatch(): void {
@@ -1936,7 +1937,6 @@ export class Game {
           this.fxs.muzzle(s.x + Math.cos(s.aim) * tip, s.y + Math.sin(s.aim) * tip, s.aim, feel);
         }
         this.kickCamera(s.aim + Math.PI, feel.kick);
-        this.audio.shoot(s.weaponId);
       }
       s.cd = fired ? weaponCooldown(s.weaponId, s.weaponLv) * syn.cdMul * br.cd : 0.12;
     }
@@ -1993,7 +1993,13 @@ export class Game {
   }
 
   fireWeapon(s: Seg, index: number, syn: ReturnType<typeof computeSynergy>, sight = sightFor(this)): boolean {
-    if (!s.twin || isAirborne(s.weaponId) || WEAPONS[s.weaponId!].evo) return this.fireSingle(s, index, syn, sight);
+    const fired = s.twin && !isAirborne(s.weaponId) && !WEAPONS[s.weaponId!].evo
+      ? this.fireTwin(s, index, syn, sight) : this.fireSingle(s, index, syn, sight);
+    if (fired && s.weaponId) this.audio.shoot(s.weaponId);
+    return fired;
+  }
+
+  private fireTwin(s: Seg, index: number, syn: ReturnType<typeof computeSynergy>, sight: Sight | null): boolean {
     const target = sight ? null : this.gunTarget(s, Infinity, !this.range);
     const aim = sight ? gunAngle(s, sight) : target ? Math.atan2(target.y - s.y, target.x - s.x) : s.ang;
     // 两个独立炮口共用同一节的等级、变种和冷却。光束、闪电等即时攻击也独立结算。
@@ -2867,8 +2873,8 @@ export class Game {
     this.fxs.sparks(s.x, s.y, 0xff5d78, head ? 9 : 4, 260);
     this.fxs.flash(s.x, s.y, 0xff3355, head ? 96 : 48, 0.13);
     if (!head) {
-      this.audio.bodyHit();
       if (s.hp <= 0) this.breakSeg(s);
+      else this.audio.bodyHit();
       return;
     }
     this.run.lastHitSrc = from;
@@ -2925,7 +2931,7 @@ export class Game {
         this.showBanner(segmentName(s) + " 离线 · 拾取苹果修复");
         this.report("offline");
       }
-      this.audio.partBreak();
+      this.audio.segmentBreak();
       return;
     }
     if (R.perks.phoenix) {
@@ -6196,10 +6202,8 @@ export class Game {
     } else if (act === "claimAchs") this.claimAchievements();
     else if (act === "settings") this.showSettings(this.state === "pause" ? "pause" : "menu");
     else if (act === "setDeveloper") toggleDeveloperMode();
-    else if (act === "sampleSfx") {
-      this.audio.unlock();
-      this.audio.dash();
-    } else if (act === "mixReset" || act === "battleText") {
+    else if (act === "sampleSfx") this.audio.previewCombat();
+    else if (act === "mixReset" || act === "battleText") {
       if (act === "mixReset") resetMix(this.settings);
       else {
         this.settings.battleText = !this.settings.battleText;
