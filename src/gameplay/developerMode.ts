@@ -45,7 +45,17 @@ export function disableDeveloperMode(): void {
 
 export function rangeUrl(enter: boolean): string {
   const url = new URL(location.href);
+  url.searchParams.delete("trial");
   if (enter) url.searchParams.set("range", "1");
   else url.searchParams.delete("range");
+  return url.href;
+}
+
+// 参数只选择页面。是否有资格进入全解锁远征始终取决于本标签页已验证的状态。
+export function trialUrl(enter: boolean): string {
+  const url = new URL(location.href);
+  url.searchParams.delete("range");
+  if (enter) url.searchParams.set("trial","1");
+  else url.searchParams.delete("trial");
   return url.href;
 }

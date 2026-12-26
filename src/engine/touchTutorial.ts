@@ -47,7 +47,7 @@ export class TouchTutorial {
     if (this.active || g.range) return;
     g.clearCombatInput();
     this.lesson = new Lesson(g, practice, completed => {
-      if (!practice || completed) {
+      if (!g.trial && (!practice || completed)) {
         this.remembered = true;
         try { localStorage.setItem(KEY, "1"); } catch { /* 不阻止开战 */ }
       }

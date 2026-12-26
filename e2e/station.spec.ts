@@ -21,6 +21,55 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("普通等离子球未追踪也能亮色加装，缺金币时提示差额并保留商品", async ({ page, isMobile }) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.addNormal();
+    window.__NS.skipToShop();
+    const r = g.run!;
+    delete r.trackedRecipe;
+    r.shopOffers = [{ kind:"weapon", id:"plasma", grade:0, stat:"damage" }];
+    g.renderShop();
+  });
+  const offer = page.locator('.shop-offer[data-arg="plasma"]');
+  const buy = offer.locator(".buy-btn");
+  const press = () => isMobile ? buy.tap() : buy.click();
+  await expect(offer.locator(".supply-type")).toContainText("普通");
+  await expect(offer.locator(".tracked-part")).toHaveCount(0);
+  await expect(offer.locator(".upgrade-gun")).toBeDisabled();
+  await expect(buy).toContainText("加装");
+  await expect(buy).toBeEnabled();
+  await expect(buy).not.toHaveClass(/unavailable/);
+  // 检查真实计算出的操作色，避免普通品质的灰色或未追踪样式覆盖可用按钮。
+  await expect(buy).toHaveCSS("background-color", "rgb(252, 238, 10)");
+  const price = Number((await offer.locator(".stock-price").innerText()).trim());
+  expect(price).toBeGreaterThan(3);
+  const setGold = (amount:number) => page.evaluate(gold => {
+    const g = window.__NS.game;
+    g.run!.gold = gold;
+    g.renderShop();
+  }, amount);
+  const state = () => page.evaluate(() => {
+    const r = window.__NS.game.run!;
+    return { gold:r.gold, sold:!!r.shopOffers[0].sold,
+      guns:r.segs.filter(s=>s.weaponId==="plasma").map(s=>[s.grade,s.weaponLv]) };
+  });
+  await setGold(price-3);
+  await expect(buy).toHaveClass(/unavailable/);
+  await expect(buy).toContainText("差 3 金币");
+  await press();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("金币不足");
+  await expect(dialog).toContainText("购买等离子球还差 3 金币");
+  expect(await state()).toEqual({ gold:price-3, sold:false, guns:[] });
+  await dialog.locator('[data-act="closeAlert"]').click();
+  await setGold(price);
+  await expect(buy).not.toHaveClass(/unavailable/);
+  await press();
+  await expect(buy).toBeDisabled();
+  expect(await state()).toEqual({ gold:0, sold:true, guns:[[0,1]] });
+});
+
 test("主武器满位时可继续强化同款同品质武器，买新品提示去编组，卖出后能换装", async ({ page, isMobile }) => {
   const next = await page.evaluate(() => {
     const g = window.__NS.game;

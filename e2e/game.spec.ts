@@ -410,7 +410,9 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "装甲生存" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "火力武装" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "战术经济" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "机动操控" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "战地补给" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "资源成长" })).toBeVisible();
     await page.getByRole("button", { name: "返回" }).click();
 
     if (info.project.name === "mobile-compact") await page.setViewportSize(info.project.use.viewport!);

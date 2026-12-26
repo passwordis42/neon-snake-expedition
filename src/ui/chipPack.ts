@@ -7,7 +7,7 @@ import type { Game, Run } from "../engine/Game";
 import { linksWeapon, SOCKET_COUNT, openSockets, type Loadout } from "../gameplay/chipKit";
 import { CHIP_HINT, chipIcon } from "./chipIcons";
 
-type PackView = Loadout & { segs: { weaponId: WeaponId | null }[] };
+type PackView = Loadout & Pick<Run,"chipInUse"> & { segs: { weaponId: WeaponId | null }[] };
 
 function linkText(r: PackView, id: ChipId): string {
   if (CHIPS[id].group !== "build") return "";
@@ -19,7 +19,7 @@ function linkText(r: PackView, id: ChipId): string {
 }
 
 /** 机库与补给站共用物品格。点击只查看详情，明确确认后才会修改装配。 */
-export function chipPack(r: PackView, target: ChipId | null): string {
+export function chipPack(r: PackView, target: ChipId | null, pause = false): string {
   const slots = openSockets(r);
   const grade = (id: ChipId) => r.chipBag?.[id] ?? 0;
   const finds = r.chipFinds ?? [];
@@ -27,10 +27,11 @@ export function chipPack(r: PackView, target: ChipId | null): string {
   bag.sort((a,b) => Number(finds.includes(b)) - Number(finds.includes(a)) || grade(b) - grade(a));
 
   function tile(id: ChipId, port: boolean) {
-    const q = RARITY[grade(id)];
+    const active = pause && port ? r.chipInUse?.[id] : undefined;
+    const q = RARITY[active ?? grade(id)];
     const fresh = !port && finds.includes(id);
     const selected = target === id;
-    const badge = selected ? "已选" : fresh ? "新" : "";
+    const badge = selected ? "已选" : active!==undefined && active<grade(id) ? "↑" : fresh ? "新" : "";
     const status = port ? (target ? "可替换" : "已装配") : badge;
     return `<button type="button" class="chip-tile ${port ? "chip-port" : "chip-item"}${selected ? " picked" : ""}"
       data-act="inspectC" data-inspect-c="${id}" data-arg="${id}" style="--grade:${q.color}"
@@ -53,6 +54,12 @@ export function chipPack(r: PackView, target: ChipId | null): string {
     </div>`;
   }).join("");
   const cards = bag.map(id => tile(id,false)).join("");
+  if (pause) return `<section class="chip-kit pause-chips">
+    <h3>机甲芯片 <span>${slots ? r.chips.length + " / " + slots : "背包未解锁"}</span></h3>
+    ${slots ? `<div class="chip-strip chip-sockets">${sockets}</div>` : ""}
+    ${cards ? `<h3>${slots ? "背包 · 回补给站装配" : "暂存区 · 回机库解锁背包"} <span>${bag.length}</span></h3><div class="chip-grid">${cards}</div>`
+      : `<p class="pause-empty">${r.chips.length ? "已全部装配" : slots ? "击败首领可获得芯片" : "可在机库解锁第一个槽位"}</p>`}
+  </section>`;
   const swap = target ? `<div class="chip-swap" role="status">
     <span>选一个槽位换入<b>${CHIPS[target].name.replace(/芯片$/, "")}</b></span>
     <button type="button" class="alt" data-act="cancelSwap">取消</button></div>` : "";
@@ -91,19 +98,4 @@ export function chipPackDetails(g: Game, id: ChipId, fromHover: boolean): string
       ${!slots || target === id ? "disabled" : ""}>${label}</button>`;
   }
   return inspectChipHtml(id,grade,pending+extra);
-}
-
-/** 暂停可查阅库存，回机库或补给站装配。 */
-export function pauseKit(r: Run): string {
-  const badge = (id: ChipId) => {
-    const grade = r.chipBag?.[id] ?? 0;
-    const q = RARITY[grade];
-    return `<span class="chip-badge" data-inspect-c="${id}" style="color:${q.color}">
-      ${chipIcon(id, 22)} ${q.name} · ${CHIPS[id].name}
-      <button type="button" class="inspect-btn" data-act="inspectC" data-arg="${id}" aria-label="芯片详情">i</button></span>`;
-  };
-  const stored = CHIP_IDS.filter(id => r.chipBag?.[id] !== undefined && !r.chips.includes(id));
-  return `<h3>机甲芯片　${openSockets(r) ? r.chips.length + " / " + openSockets(r) : "背包未解锁"}</h3>
-    <div class="chip-strip">${r.chips.map(badge).join("") || '<span class="sub">尚未装配芯片</span>'}</div>
-    ${stored.length ? `<h3>${openSockets(r) ? "背包 · 回补给站装配" : "暂存区 · 回机库解锁背包"}</h3><div class="chip-strip">${stored.map(badge).join("")}</div>` : ""}`;
 }

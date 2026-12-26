@@ -2,6 +2,7 @@ import script from "../config/dispatch.json";
 import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { sortieLabel } from "./bomber";
 import type { Game } from "./Game";
+import { SNAKES } from "../config/snakes";
 import { SEG } from "../config/segments";
 import { isAirborne, WEAPONS, type WeaponId } from "../config/weapons";
 import { patrolRadius, recallWing } from "./airWing";
@@ -10,15 +11,20 @@ import { createToastQueue } from "../gameplay/r14";
 import { inspectWeaponCard } from "../gameplay/r10";
 import { specialCap, type Tier } from "../gameplay/weaponMods";
 import { clamp } from "../gameplay/math";
-import { rangeUrl } from "../gameplay/developerMode";
+import { MAX_FUSION_POINTS, validFusionPoints } from "../gameplay/fusionPower";
+import { rangeAccess, type RangeAccess } from "../gameplay/rangeAccess";
+import { headHpWithProtocol } from "../gameplay/r12";
+import { splitCore, bodyCell } from "../gameplay/segmentShields";
+import { syncBodyHp } from "../gameplay/bodyCapacity";
+import { developerModeEnabled, rangeUrl } from "../gameplay/developerMode";
 import { tailIcon } from "../ui/tailIcon";
 import { RangeMeter } from "../gameplay/rangeMeter";
 import { areaLabel, areaSize, hasRange } from "../gameplay/weaponArea";
 import { signature } from "../gameplay/signature";
-import { TAIL_IDS, TAILS, tailStats, type TailId, type TailRig } from "../gameplay/tail";
+import { newTail, TAILS, tailStats, type TailId } from "../gameplay/tail";
 import { castTail, resetTail, tailSkillState } from "./tailBlade";
 import { TailPreview } from "./tailPreview";
-import { rangeChoices, rangeHtml } from "../ui/weaponRange";
+import { rangeChoices, rangeHtml, rangeTails, rangeWeapons } from "../ui/weaponRange";
 import { svgIcon, weaponIcon } from "../ui/icons";
 import { separateFoes, updateStrikes } from "./foes";
 import { RANGE_TARGET_CAP, RANGE_TARGETS, spawnRangeTargets } from "./rangeTargets";
@@ -31,7 +37,11 @@ interface Batch { kind: string; count: number; distance: number; at?: Point }
 
 /** 测试场有独立的页面和战斗时钟。只跑武器、敌人和特效，永远不推进波次或结算。 */
 export class WeaponRange {
-  weapon: WeaponId = "stormgun";
+  useTalents = false;
+  private access!: RangeAccess;
+  private currentWeapon: WeaponId = "blaster";
+  private currentTail: TailId = "blade";
+  get weapon() { return this.currentWeapon; }
   meter = new RangeMeter();
   kills = 0;
   paused = false;
@@ -48,8 +58,7 @@ export class WeaponRange {
   private noticeLeft = 0;
   private hudClock = 0;
   private readonly anchor: Point = { x: 0, y: 0 };
-  private readonly tails = new TailPreview();
-  private defaultTail?: TailRig;
+  private tails!: TailPreview;
 
   loading() {
     const splash = document.querySelector("#splash span");
@@ -61,7 +70,10 @@ export class WeaponRange {
     document.getElementById("overlay")!.classList.add("hidden");
     const panel = document.createElement("div");
     panel.id = "weaponRange";
-    panel.innerHTML = rangeHtml(RANGE_TARGETS);
+    this.access = rangeAccess(g.save.data, developerModeEnabled());
+    this.currentWeapon = this.access.developer ? "stormgun" : this.access.base[0];
+    this.tails = new TailPreview(this.access.tails);
+    panel.innerHTML = rangeHtml(RANGE_TARGETS, this.access);
     document.getElementById("app")!.append(panel);
     const r = g.run!;
     // 蛇头朝右，尾节在左。只挂一件，杜绝普通节副炮、尾刃与邻接加成混入读数。
@@ -78,8 +90,10 @@ export class WeaponRange {
     g.settings.dmgNumbers = true;
     g.terrainView.finish();
     this.mounted = true;
-    this.defaultTail = r.tail;
-    select("Tail").value = r.tail?.id ?? "blade";
+    r.tail = newTail(this.access.tails);
+    select("Tail").value = this.currentTail;
+    el("Baseline").onclick = () => this.setTalents(g, false);
+    el("Talents").onclick = () => this.setTalents(g, true);
     el("TailMode").onclick = () => {
       this.tails.toggle(r);
       panel.classList.toggle("tail-preview", this.tails.active);
@@ -88,7 +102,9 @@ export class WeaponRange {
       this.equip(g, false);
     };
     const useTail = () => {
-      if (!this.paused && this.tails.active && castTail(g)) this.refresh(g);
+      if (this.paused || !this.tails.active) return;
+      this.verifyLoadout(g);
+      if (castTail(g)) this.refresh(g);
     };
     el("TailCast").onclick = useTail;
     el("Field").addEventListener("contextmenu", event => {
@@ -100,7 +116,7 @@ export class WeaponRange {
     select("Weapon").value = this.weapon;
     select("Weapon").onchange = () => this.equip(g, true);
     select("Trait").onchange = () => this.equip(g, false);
-    for (const id of ["Reach", "Area", "Special", "Flight", "Chill", "Load", "Tail", "Wave", "MeleeSpeed", "MeleeReach", "MeleeArc"]) select(id).onchange = () => this.equip(g, false);
+    for (const id of ["Reach", "Area", "Special", "Fusion", "Flight", "Chill", "Load", "Tail", "Wave", "MeleeSpeed", "MeleeReach", "MeleeArc"]) select(id).onchange = () => this.equip(g, false);
     select("Target").onchange = () => {
       const boss = select("Target").value.startsWith("boss");
       select("Count").disabled = boss;
@@ -116,7 +132,7 @@ export class WeaponRange {
       const item = (event.target as Element).closest<HTMLButtonElement>("button[data-grade]");
       if (!item || this.tails.active || WEAPONS[this.weapon].evo) return;
       const grade = Number(item.dataset.grade) as Tier;
-      if (grade === this.grade) return;
+      if (!Number.isInteger(grade) || grade < 0 || grade > 3 || grade === this.grade) return;
       this.grade = grade;
       this.equip(g, false);
     };
@@ -139,12 +155,13 @@ export class WeaponRange {
       el("Speed").textContent = this.speed + "×";
     };
     el("Exit").onclick = () => location.replace(rangeUrl(false));
+    let enabled = g.save.data.sound;
     const sound = () => {
-      g.audio.setEnabled(g.save.data.sound && g.settings.volume > 0);
-      el("Sound").innerHTML = svgIcon(g.save.data.sound ? "sound" : "mute",18);
-      el("Sound").setAttribute("aria-pressed", String(g.save.data.sound));
+      g.audio.setEnabled(enabled && g.settings.volume > 0);
+      el("Sound").innerHTML = svgIcon(enabled ? "sound" : "mute",18);
+      el("Sound").setAttribute("aria-pressed", String(enabled));
     };
-    el("Sound").onclick = () => { g.save.data.sound = !g.save.data.sound; sound(); };
+    el("Sound").onclick = () => { enabled = !enabled; sound(); };
     sound();
     panel.addEventListener("click", ev => {
       if ((ev.target as Element).closest("button")) g.audio.interact("pickTrait");
@@ -210,10 +227,22 @@ export class WeaponRange {
       top:y-this.halfHeight+32, bottom:y+this.halfHeight-32 };
   }
 
+  private setTalents(g: Game, enabled: boolean) {
+    if (this.useTalents === enabled) return;
+    this.useTalents = enabled;
+    el("Baseline").setAttribute("aria-pressed", String(!enabled));
+    el("Talents").setAttribute("aria-pressed", String(enabled));
+    this.equip(g, false);
+    const profile = this.access.developer ? "满级天赋" : "存档天赋";
+    this.notify(enabled
+      ? `${profile} · 伤害 +${6*g.save.meta("dmg")}% · 盾容 ${g.run!.segs[0].shieldMax}`
+      : "标准基准 · 不计局外天赋");
+  }
+
   private choose(g: Game, index: number) {
     if (this.tails.active) {
-      if (!TAIL_IDS[index]) return;
-      select("Tail").value = TAIL_IDS[index];
+      if (!this.access.tails[index]) return;
+      select("Tail").value = this.access.tails[index];
       this.equip(g, false);
       return;
     }
@@ -223,15 +252,31 @@ export class WeaponRange {
   }
 
   private equip(g: Game, changed: boolean) {
-    this.weapon = select("Weapon").value as WeaponId;
+    // 切换标签、快捷键、御刃天枢复制和手工改写的选项都必须再次通过清单。
+    const gun = select("Weapon"), blade = select("Tail");
+    const requested = gun.value as WeaponId;
     const preview = this.tails.active;
+    const allowed = this.access.weapons.includes(requested);
+    if (!allowed || (preview && requested !== this.weapon)) {
+      gun.innerHTML = rangeWeapons(this.access);
+      gun.value = this.weapon;
+    }
+    const validTail = this.access.tails.includes(blade.value as TailId);
+    if (!validTail) {
+      blade.innerHTML = rangeTails(this.access);
+      blade.value = this.currentTail;
+    }
+    changed = !preview && ((changed && allowed) || this.weapon !== gun.value);
+    this.currentWeapon = gun.value as WeaponId;
+    this.currentTail = blade.value as TailId;
     const basic = !preview && !WEAPONS[this.weapon].evo;
     el("Grades").hidden = !basic;
+    select("Fusion").parentElement!.hidden = preview || basic;
     if (changed) this.grade = 0;
     for (const button of el("Grades").querySelectorAll<HTMLButtonElement>("button"))
       button.setAttribute("aria-pressed", String(basic && Number(button.dataset.grade) === this.grade));
     const copy = this.weapon === "valkyrie";
-    const tail = select("Tail").value as TailId;
+    const tail = this.currentTail;
     el("TailCast").hidden = !preview;
     select("Wave").parentElement!.hidden = !preview;
     el("Picks").setAttribute("aria-label",preview ? "快速切换尾武" : basic ? "快速切换变种" : "快速切换特性");
@@ -246,13 +291,14 @@ export class WeaponRange {
     if (preview) this.tails.equip(g.run!, tail, select("Wave").value, Number(select("MeleeSpeed").value),
       Number(select("MeleeReach").value), Number(select("MeleeArc").value));
     else if (copy) this.tails.equip(g.run!, tail, "0", 0);
-    else g.run!.tail = this.defaultTail;
+    else g.run!.tail = newTail(this.access.tails);
     if (preview) {
       for (const id of ["Reach", "Special"]) select(id).parentElement!.hidden = true;
       const stats = tailStats(g.run!.tail!, g.run!.segs.length - 1);
       el("Spec").textContent = `长度 ${stats.reach} · 接触 ${Math.round(stats.damage)} · 冷却 ${+stats.cooldown.toFixed(2)} 秒`;
-      el("Picks").innerHTML = TAIL_IDS.map((id, n) =>
-        `<button data-index="${n}" aria-label="${TAILS[id].name}" aria-pressed="${tail === id}">${tailIcon(id)}<span>${["双月", "长刀", "战斧", "链锯", "重锤","星枪","磁钩","飞轮","棱盾"][n]}</span></button>`
+      const short = { blade:"双月", saber:"长刀", axe:"战斧", saw:"链锯", hammer:"重锤", lance:"星枪", hook:"磁钩", disc:"飞轮", aegis:"棱盾" };
+      el("Picks").innerHTML = this.access.tails.map((id, n) =>
+        `<button data-index="${n}" aria-label="${TAILS[id].name}" aria-pressed="${tail === id}">${tailIcon(id)}<span>${short[id]}</span></button>`
       ).join("");
       el("Desc").textContent = `${stats.skill} · ${stats.skillDesc}${stats.wave ? "。出招时" + stats.effect : ""}`;
       this.replay(g);
@@ -265,7 +311,7 @@ export class WeaponRange {
       select("Reach").setAttribute("aria-label",reach+"加成");
       for (const option of Array.from(select("Reach").options)) option.text = reach+"+"+option.value+"%";
       chooser.replaceChildren(...traits.map(t => new Option(t.name,t.id)));
-      for (const id of ["Reach", "Area", "Special", "Flight", "Chill", "Load"]) select(id).value = "0";
+      for (const id of ["Reach", "Area", "Special", "Fusion", "Flight", "Chill", "Load"]) select(id).value = "0";
     }
     const ranged = hasRange(this.weapon);
     select("Reach").parentElement!.hidden = !ranged;
@@ -287,11 +333,13 @@ export class WeaponRange {
     // 超级武器按全体强化模拟，不写入单件改装。
     g.run!.perks.allRange = w.evo ? range : 0;
     g.run!.perks.allArea = w.evo ? area : 0;
-    const i = chooser.selectedIndex;
+    const i = Math.max(0, traits.findIndex(t => t.id === chooser.value));
     const choice = traits[i];
+    if (chooser.value !== choice.id) chooser.value = choice.id;
     const kind = w.evo ? "ultimate" : "weapon";
     Object.assign(s, {
       kind, weaponId: this.weapon, weaponLv: 1, grade: basic ? this.grade : undefined,
+      fusionPoints: w.evo ? validFusionPoints(Number(select("Fusion").value)) : undefined,
       hp: SEG[kind].hp, maxHp: SEG[kind].hp,
       radius: SEG[kind].radius, armor: SEG[kind].armor, twin: false,
       superTrait: w.evo && i ? choice.id : undefined,
@@ -308,16 +356,19 @@ export class WeaponRange {
     ).join("");
     const spec = signature(this.weapon, special);
     el("Desc").textContent = special ? `${spec.name} · ${spec.desc}${i ? "。 " + choice.desc : ""}` : choice.desc;
+    if (copy) el("Desc").textContent = `复制${TAILS[tail].name} · ${choice.desc}`;
+    const stats = inspectWeaponCard({ id:this.weapon, grade:s.grade, mods:s.mods, fusionPoints:s.fusionPoints });
+    const summary = document.createElement("span");
     if (basic) {
-      const stats = inspectWeaponCard({ id:this.weapon, grade:s.grade, mods:s.mods });
       const rate = this.weapon === "harrier" ? `装填 ${stats.interval.toFixed(2)} 秒`
         : stats.interval ? `攻速 ${(1/stats.interval).toFixed(2)} 次/秒` : `转速 ×${stats.rotation}`;
-      const summary = document.createElement("span");
       summary.id = "rangeGradeStats";
       summary.textContent = `基础伤害 ${stats.damage} · ${rate}`;
-      el("Desc").prepend(summary);
+    } else {
+      summary.id = "rangeFusionStats";
+      summary.textContent = `合体品质 ${s.fusionPoints}/${MAX_FUSION_POINTS} · 基础伤害 ${stats.damage}`;
     }
-    if (copy) el("Desc").textContent = `复制${TAILS[tail].name} · ${choice.desc}`;
+    el("Desc").prepend(summary);
     this.replay(g);
   }
 
@@ -342,7 +393,13 @@ export class WeaponRange {
     for (const seg of r.segs) seg.slowFireT = 0;
     r.dmgByWeapon = {};
     r.overkill = r.partDamage = 0;
-    r.segs[0].shield = 0;
+    // 尾武试装借用长蛇，切回主武器要按原长度、当前天赋重建生命与盾容。
+    const h = r.segs[0];
+    const hp = SNAKES[r.char].hp + (this.useTalents ? 7.5 * g.save.meta("hp") : 0);
+    const core = splitCore(headHpWithProtocol(hp, g.protocolMods()));
+    Object.assign(h, core, { bodyHp:0, shield:0 });
+    syncBodyHp(h, r.segs.length - 1);
+    for (let i=1; i<r.segs.length; i++) Object.assign(r.segs[i], bodyCell(core.shieldMax));
     Object.assign(s,{ aim:0, cd:0, slowFireT:0, recoil:0, bladePose:undefined, bladeClockT:0, barrelHeat:0, barrelGrace:0, guardT:0 });
     this.meter = new RangeMeter();
     this.kills = this.refill = this.noticeLeft = 0;
@@ -477,10 +534,24 @@ export class WeaponRange {
       : far ? "超出射程，试试近处放怪" : airborne ? "飞行武器自动追敌，失去目标后返航" : "点按战场指定刷怪位置";
   }
 
+  private verifyLoadout(g: Game) {
+    // 普通试用只挂一件。开发者的组合伤害试验允许在阵地上额外挂载武器。
+    if (this.access.developer) return;
+    const r = g.run!;
+    if ((!this.tails.active && r.segs[1].weaponId !== this.weapon) || !r.tail || !this.access.tails.includes(r.tail.id)) {
+      this.equip(g, false);
+    }
+    for (let i = this.tails.active ? 1 : 2; i < r.segs.length; i++) {
+      const s = r.segs[i];
+      if (s.weaponId) Object.assign(s,{kind:"normal",weaponId:null,mods:undefined,superTrait:undefined,fusionPoints:undefined});
+    }
+  }
+
   frame(g: Game, real: number) {
+    this.verifyLoadout(g);
+    const r = g.run!;
     const dt = real * this.speed;
     if (!this.paused && dt > 0) {
-      const r = g.run!;
       this.meter.tick(dt);
       g.time += dt;
       r.runT += dt;

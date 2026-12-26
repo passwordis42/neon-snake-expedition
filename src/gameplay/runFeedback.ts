@@ -4,7 +4,7 @@ import type { LevelDraftCard } from "./weaponMods";
 import { areaLabel } from "./weaponArea";
 
 const sources = {
-  timed:"定时", elite:"精英", pocket:"异界精英", goldbug:"黄金甲虫", vault:"宝库",
+  timed:"定时", reserve:"天赋空投", elite:"精英", pocket:"异界精英", goldbug:"黄金甲虫", vault:"宝库",
   orbital:"空投", market:"黑市", other:"其他"
 };
 export type CrateSource = keyof typeof sources;

@@ -1,5 +1,5 @@
 import type { Game, Run, Seg } from "./Game";
-import { newTail, tailStats, TAIL_IDS, type TailId, type TailRig } from "../gameplay/tail";
+import { newTail, tailStats, type TailId, type TailRig } from "../gameplay/tail";
 import { resetTail, tickTail } from "./tailBlade";
 
 type Point = { x: number; y: number };
@@ -7,6 +7,7 @@ const COUNT = 12;
 
 /** 靶场借用一条没有炮台的长蛇。退出时原样归还炮台、装甲、特性和配件。 */
 export class TailPreview {
+  constructor(private readonly allowed: readonly TailId[]) {}
   private original?: Pick<Run, "segs" | "tail">;
   readonly headX = -162;
   get active() { return !!this.original; }
@@ -22,13 +23,13 @@ export class TailPreview {
     const tail = r.segs.at(-1)!;
     const body = Array.from({ length: COUNT }, (_, i): Seg => ({
       ...tail, id: -100 - i, kind: "normal", weaponId: null, grade: undefined, copies: undefined,
-      superTrait: undefined, mods: undefined,
+      superTrait: undefined, fusionPoints: undefined, mods: undefined,
     }));
     r.segs = [{ ...r.segs[0] }, ...body];
   }
 
   equip(r: Run, id: TailId, mode: string, speed: number, reach=0, arc=0): void {
-    r.tail = newTail(TAIL_IDS, { id, wave:Number(mode), speed, reach, arc });
+    r.tail = newTail(this.allowed, { id, wave:Number(mode), speed, reach, arc });
   }
 
   /** 保持同一朝向，便于对比主动攻击与接触伤害。 */

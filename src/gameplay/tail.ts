@@ -1,23 +1,23 @@
 import { angDiff } from "./math";
 
 export const TAILS = {
-  blade: { name:"双月尾刃", wave:0, reach:82, radius:15, damage:14, period:.34, color:0x63fff1,
+  blade: { name:"双月尾刃", wave:0, reach:82, radius:15, damage:22, period:.34, color:0x63fff1,
     cooldown:2.8, skill:"双月横斩", skillDesc:"横斩身后扇区。接触同一目标每两击增伤 60%", effect:"甩出一弯贯穿刃光" },
-  saber: { name:"流光长刀", wave:5, reach:110, radius:14, damage:26, period:.35, color:0x54dfff,
+  saber: { name:"流光长刀", wave:5, reach:110, radius:14, damage:37, period:.35, color:0x54dfff,
     cooldown:3.2, skill:"流光拔刀", skillDesc:"拔刀远斩。外侧三分之一增伤 45%", effect:"剑气飞行距离 ×1.5" },
-  axe: { name:"破阵战斧", wave:10, reach:92, radius:25, damage:46, period:.58, color:0xff9450,
+  axe: { name:"破阵战斧", wave:10, reach:92, radius:25, damage:66, period:.58, color:0xff9450,
     cooldown:3.8, skill:"断甲处决", skillDesc:"大范围劈斩。对生命低于 35% 的敌人增伤 65%", effect:"甩出两道交叉斧光" },
-  saw: { name:"裂齿链锯", wave:13, reach:84, radius:16, damage:12, period:.125, color:0xffdc50,
+  saw: { name:"裂齿链锯", wave:13, reach:84, radius:16, damage:17, period:.125, color:0xffdc50,
     cooldown:3.0, skill:"锯齿过载", skillDesc:"横向切开敌群。接触同一目标每三击翻倍", effect:"旋转锯波可多次命中" },
-  hammer: { name:"震地重锤", wave:15, reach:74, radius:26, damage:72, period:.88, color:0xc6a0ff,
+  hammer: { name:"震地重锤", wave:15, reach:74, radius:26, damage:104, period:.88, color:0xc6a0ff,
     cooldown:4.5, skill:"震地冲击", skillDesc:"落锤震击周围敌人。接触溅射 45% 伤害", effect:"引发震荡并击退周围敌人" },
-  lance: { name:"贯星枪", wave:7, reach:109, radius:8, damage:31, period:.46, color:0x78eeff,
+  lance: { name:"贯星枪", wave:7, reach:109, radius:8, damage:44, period:.46, color:0x78eeff,
     cooldown:3.15, skill:"贯星突刺", skillDesc:"向后突刺贯穿，枪尖延伸 120", effect:"瞬间贯穿后方整列敌人" },
-  hook: { name:"磁锁钩", wave:9, reach:84, radius:16, damage:29, period:.48, color:0xff759e,
+  hook: { name:"磁锁钩", wave:9, reach:84, radius:16, damage:41, period:.48, color:0xff759e,
     cooldown:3.6, skill:"磁锁回收", skillDesc:"横扫并拉回至多 2 名普通敌人", effect:"抛出钩链将沿途敌人拉回" },
-  disc: { name:"回旋轮", wave:12, reach:68, radius:18, damage:22, period:.42, color:0xffbe4e,
+  disc: { name:"回旋轮", wave:12, reach:68, radius:18, damage:30, period:.42, color:0xffbe4e,
     cooldown:3.25, skill:"折返飞轮", skillDesc:"抛出一枚实体飞轮，往返均可命中", effect:"甩出大飞轮，回程可再次命中" },
-  aegis: { name:"棱镜盾", wave:16, reach:63, radius:29, damage:23, period:.55, color:0x82f6ac,
+  aegis: { name:"棱镜盾", wave:16, reach:63, radius:29, damage:32, period:.55, color:0x82f6ac,
     cooldown:4.0, skill:"棱镜反射", skillDesc:"盾击震退敌人，反射至多 3 发敌弹。被动挡弹间隔 0.55 秒", effect:"盾震清除至多 3 发敌弹并反击" },
 } as const;
 export type TailId = keyof typeof TAILS;

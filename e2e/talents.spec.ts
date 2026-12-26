@@ -1,0 +1,118 @@
+import { test, expect } from "@playwright/test";
+import type { Game } from "../src/engine/Game";
+import { TALENTS } from "../src/config/talents";
+
+declare global {
+  interface Window { __NS: { game: Game; skipToShop(): void } }
+}
+
+test.beforeEach(async({page})=>{
+  await page.goto("/");
+  await page.waitForFunction(()=>window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.evaluate(()=>window.__NS.game.app.ticker.stop());
+});
+
+test("分支跳转、购买、满级保护和重载均保留，窄屏不会横向溢出",async({page})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.souls=260;
+    g.save.data.meta.xp=3;
+    g.showMeta();
+  });
+  await expect(page.locator(".talent-grid .evo-node")).toHaveCount(30);
+  expect(await page.evaluate(()=>{
+    const panel=document.querySelector(".lab-panel")!;
+    return panel.scrollWidth<=panel.clientWidth && Array.from(document.querySelectorAll(".talent-grid .evo-node"))
+      .every(el=>el.scrollWidth<=el.clientWidth);
+  })).toBe(true);
+  for (const [group,id] of [["motion","cruiseDrive"],["tactics","cache"],["growth","xp"]]) {
+    const tab=page.locator('[data-branch="'+group+'"]');
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-current","true");
+    const card=page.locator('[data-meta="'+id+'"]');
+    await card.locator('[data-act="buyMeta"]').click();
+    await expect(tab).toHaveAttribute("aria-current","true");
+    if(id==="xp") await expect(card).toContainText("已满级");
+  }
+  await expect(page.locator('[data-meta="xp"] button')).toBeDisabled();
+  await expect(page.locator('[data-meta="cache"] button')).toBeDisabled();
+  await page.reload();
+  await page.waitForFunction(()=>window.__NS?.game.engineReady);
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    return [g.save.meta("cruiseDrive"),g.save.meta("cache"),g.save.meta("xp"),g.save.data.souls];
+  })).toEqual([1,1,4,0]);
+});
+
+test("补给和成长天赋实际改变苹果、牵引与零件经验，武器箱不重复投放",async({page})=>{
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    Object.assign(g.save.data.meta,{cache:2,xp:4,battery:2,fieldRepair:3,appleShield:2,tractor:4});
+    g.startRun();
+    g.startWave();
+    const r=g.run!,h=r.segs[0];
+    const reserve=()=>g.pickups.filter(p=>p.crateSource==="reserve").length;
+    const first=reserve();
+    h.hp=1;h.shield=2;r.ult=0;
+    g.collect({kind:"apple",v:1,x:h.x,y:h.y});
+    g.collect({kind:"gem",v:2,x:h.x,y:h.y});
+    const apple=[h.hp,h.shield,r.ult,r.xp,r.score];
+    const pickup={x:h.x+80,y:h.y,kind:"coin" as const,v:1};
+    g.pickups=[pickup]; g.updatePickups(.05);
+    const gap=pickup.x-h.x;
+    r.wave=1;g.startWave();
+    const count=reserve();
+    g.startWave();
+    return {apple,gap,first,count,repeated:reserve(),log:r.crateLog?.reserve};
+  });
+  expect(result.apple).toEqual([41.25,4,6,2.8,2]);
+  expect(result.gap).toBeCloseTo(54.8);
+  expect(result).toMatchObject({first:0,count:1,repeated:1,log:{spawned:1,picked:0}});
+});
+
+test("机动与装甲天赋实际改变巡航、转向、回能、破墙消耗及分段回盾",async({page})=>{
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game;g.startRun();g.startWave();
+    const r=g.run!, h=r.segs[0];
+    g.terrain.walls=[];g.hazards=[];g.pickups=[];
+    g.input.desiredHeading=()=>Math.PI/2;
+    const travel=()=>{
+      const {x,y}=h;
+      g.aimSmooth=Math.PI/2;r.heading=0;h.shield=0;h.shieldDelay=0;
+      g.updatePlay(1/60);
+      return {speed:Math.hypot(h.x-x,h.y-y)*60,turn:r.heading,charge:h.shield!};
+    };
+    const base=travel();
+    Object.assign(g.save.data.meta,{cruiseDrive:5,dynamo:4,fastReset:3,shieldAmp:3,rudder:3,breach:2});
+    const next=travel(), energy=g.applyDashEnergyDaily(0,false,1);
+    h.invuln=0;g.hurtSeg(h,1);
+    const wait=h.shieldDelay;
+    r.energy=100;
+    g.terrain.walls=[{id:999,x:h.x+8,y:h.y-10,w:36,h:20,hp:30,maxHp:30,shakeT:0}];
+    g.collideHeadWalls(true);
+    return {base,next,energy,wait,wall:r.energy};
+  });
+  expect(result.next.speed/result.base.speed).toBeCloseTo(1.05);
+  expect(result.next.turn/result.base.turn).toBeCloseTo(1.06);
+  expect(result.next.charge/result.base.charge).toBeCloseTo(1.12);
+  expect(result.wait).toBeCloseTo(3.7);
+  expect(result.energy).toBeCloseTo(20.16);
+  expect(result.wall).toBe(95);
+});
+
+test("战斗尾刃、撞击、弱点分别生效，直接火力不会吃到近战和撞击加成",async({page})=>{
+  const result=await page.evaluate(levels=>{
+    const g=window.__NS.game;g.startRun();g.startWave();
+    const e=Object.assign(g.spawnEnemy("grunt")!,{hp:1e5,maxHp:1e5,armT:0});
+    const hit=(src:"tail_blade"|"ram"|"blaster",roll:number)=>{
+      const hp=e.hp;
+      g.lootRng=()=>roll;
+      g.hurtEnemy(e,100,{src,ram:src==="ram"});
+      return hp-e.hp;
+    };
+    const before=hit("blaster",.095);
+    Object.assign(g.save.data.meta,levels);
+    return [before,hit("tail_blade",1),hit("ram",1),hit("blaster",1),hit("blaster",.095)];
+  },Object.fromEntries(Object.entries(TALENTS).map(([id,s])=>[id,s.max])));
+  expect(result).toEqual([100,106,112,100,200]);
+});

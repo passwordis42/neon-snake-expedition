@@ -1,6 +1,8 @@
-import { BODY } from "./segments";
+import { TALENT_NODES } from "./talents";
+import { BODY, bodyCapacity } from "./segments";
+import { weaponSlots } from "./threat";
 
-export type MetaGroup = "armor" | "fire" | "tactics";
+export type MetaGroup = "armor" | "fire" | "motion" | "tactics" | "growth";
 
 export interface MetaDef {
   id: string;
@@ -9,12 +11,15 @@ export interface MetaDef {
   max: number;
   cost: (lv: number) => number;
   group: MetaGroup;
+  display?: (level:number) => string;
 }
 
 export const META_GROUPS: { id: MetaGroup; name: string }[] = [
   { id: "armor", name: "装甲生存" },
   { id: "fire", name: "火力武装" },
-  { id: "tactics", name: "战术经济" },
+  { id: "motion", name: "机动操控" },
+  { id: "tactics", name: "战地补给" },
+  { id: "growth", name: "资源成长" },
 ];
 
 const SUPPLY_UPGRADES = 2;
@@ -23,24 +28,25 @@ export function supplySlots(level: number): number {
 }
 
 export const META: MetaDef[] = [
-  { id: "hp", name: "坚韧鳞甲", desc: "蛇头生命与护盾合计 +7.5，合计后取整", max: 5, cost: (l) => 30 + l * 30, group: "armor" },
-  { id: "dmg", name: "锋利獠牙", desc: "全部伤害 +6%", max: 5, cost: (l) => 40 + l * 35, group: "fire" },
-  { id: "armor", name: "硬化外壳", desc: "护甲 +1", max: 3, cost: (l) => 50 + l * 50, group: "armor" },
-  { id: "gold", name: "私房钱", desc: "开局金币 +3", max: 5, cost: (l) => 25 + l * 20, group: "tactics" },
-  { id: "greed", name: "贪婪", desc: "拾取金币 +10%", max: 3, cost: (l) => 40 + l * 40, group: "tactics" },
-  { id: "xp", name: "智慧", desc: "经验获取 +10%", max: 3, cost: (l) => 40 + l * 40, group: "tactics" },
-  { id: "magnet", name: "磁场", desc: "拾取范围 +24 px", max: 3, cost: (l) => 30 + l * 30, group: "tactics" },
-  { id: "ult", name: "大招充能", desc: "开局大招能量 +20%", max: 3, cost: (l) => 40 + l * 40, group: "fire" },
-  { id: "supply", name: "补给扩容", desc: "中央补给站每次多抽 1 张卡，最多 5 张", max: SUPPLY_UPGRADES, cost: (l) => 50 + l * 50, group: "tactics" },
-  { id: "reroll", name: "命运骰子", desc: "每次补给站免费刷新 +1", max: 3, cost: (l) => 40 + l * 40, group: "tactics" },
-  { id: "luck", name: "幸运值", desc: "每级提高强化卡与武器的史诗及以上概率，第 1 至 4 章分别 +0.5、1、1.5、2 个百分点", max: 5, cost: (l) => 35 + l * 35, group: "tactics" },
-  { id: "armory", name: "主武器位", desc: "每级 +1 个主武器位（初始 3 个）", max: 10, cost: (l) => 45 + 25 * l, group: "fire" },
+  { id: "hp", name: "坚韧鳞甲", desc: "蛇头生命与护盾总增量，合计后取整", display: lv => lv*7.5+" 点", max: 5, cost: (l) => 30 + l * 30, group: "armor" },
+  { id: "dmg", name: "锋利獠牙", desc: "全部伤害提高", display: lv => lv*6+"%", max: 5, cost: (l) => 40 + l * 35, group: "fire" },
+  { id: "armor", name: "硬化外壳", desc: "各节护甲提高", display: lv => lv+" 点", max: 3, cost: (l) => 50 + l * 50, group: "armor" },
+  { id: "gold", name: "私房钱", desc: "开局额外获得金币", display: lv => lv*3+" 枚", max: 5, cost: (l) => 25 + l * 20, group: "tactics" },
+  { id: "greed", name: "贪婪", desc: "拾取金币收益提高", display: lv => lv*10+"%", max: 3, cost: (l) => 40 + l * 40, group: "growth" },
+  { id: "xp", name: "智慧", desc: "零件经验获取提高", display: lv => lv*10+"%", max: 4, cost: (l) => 40 + l * 40, group: "growth" },
+  { id: "magnet", name: "磁场", desc: "拾取半径增加", display: lv => lv*24+" px", max: 3, cost: (l) => 30 + l * 30, group: "growth" },
+  { id: "ult", name: "大招充能", desc: "开局获得大招能量", display: lv => lv*20+"%", max: 3, cost: (l) => 40 + l * 40, group: "motion" },
+  { id: "supply", name: "补给扩容", desc: "中央补给站每次陈列的卡牌数量", display: lv => supplySlots(lv)+" 张", max: SUPPLY_UPGRADES, cost: (l) => 50 + l * 50, group: "tactics" },
+  { id: "reroll", name: "命运骰子", desc: "补给站额外免费刷新次数", display: lv => lv+" 次", max: 3, cost: (l) => 40 + l * 40, group: "tactics" },
+  { id: "luck", name: "幸运值", desc: "每级提高强化卡与武器的史诗及以上概率，第 1 至 4 章分别 +0.5、1、1.5、2 个百分点", display: lv => lv+" 级", max: 5, cost: (l) => 35 + l * 35, group: "growth" },
+  { id: "armory", name: "主武器位", desc: "蛇身可同时装配的主武器数量", display: lv => weaponSlots(lv)+" 个", max: 10, cost: (l) => 45 + 25 * l, group: "fire" },
   { id: "bag", name: "芯片背包", desc: "解锁装配功能与首个槽位", max: 1, cost: () => 12, group: "armor" },
   { id: "sockets", name: "芯片扩容", desc: "每级 +1 个芯片槽", max: 5, cost: (l) => 50 + 50 * l, group: "armor" },
-  { id: "slots", name: "蛇身扩容", desc: `开局带 1 节主武器，拾取零件生长。初始上限 6 节，每级提高 1 节。每节为蛇头增加 ${BODY.hpPerSegment} 点生命上限，合计取整。尾节也能装装备。`, max: BODY.max - BODY.base, cost: l => 30 + l * 15, group: "armor" },
-  { id: "choice", name: "第三只眼", desc: "升级选项 3 变为 4", max: 1, cost: () => 180, group: "fire" },
-  { id: "revive", name: "不死图腾", desc: "每局可复活一次", max: 1, cost: () => 250, group: "armor" },
-  { id: "soul", name: "灵魂收割", desc: "蛇魂获取 +20%", max: 3, cost: (l) => 60 + l * 60, group: "tactics" },
+  { id: "slots", name: "蛇身扩容", desc: `长度上限 +1。局内吃零件生长，每节为蛇头增加 ${BODY.hpPerSegment} 生命上限，合计取整。`, display: lv => bodyCapacity(lv)+" 节", max: BODY.max - BODY.base, cost: l => 30 + l * 15, group: "armor" },
+  { id: "choice", name: "第三只眼", desc: "经验升级的候选卡数量", display: lv => (3+lv)+" 张", max: 1, cost: () => 180, group: "fire" },
+  { id: "revive", name: "不死图腾", desc: "每局自动复活次数", display: lv => lv+" 次", max: 1, cost: () => 250, group: "armor" },
+  { id: "soul", name: "灵魂收割", desc: "结算蛇魂收益提高", display: lv => lv*20+"%", max: 3, cost: (l) => 60 + l * 60, group: "growth" },
+  ...TALENT_NODES,
 ];
 
 export const META_IDS = META.map((m) => m.id);

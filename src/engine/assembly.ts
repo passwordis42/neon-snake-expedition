@@ -42,7 +42,7 @@ export class Assembly {
     const dialog = this.create();
     const icon = (id: WeaponId) => `<canvas width="100" height="100" data-part="${id}"></canvas>${WEAPONS[id].name}`;
     dialog.innerHTML = `<h2 id="assembly-heading">合体为超级武器？</h2>
-      <p>三节合一，释放两个主武器名额。材料品质、改装与变种不保留。</p>
+      <p>三节合一，释放两个主武器位。品质转为伤害，改装与变种不继承。</p>
       ${recipes.map(ev => fusionPreviewHtml(g, ev, icon)).join("")}
       <button class="alt" autofocus>暂不合体</button>`;
     dialog.querySelectorAll<HTMLCanvasElement>("canvas").forEach(el => {

@@ -1,7 +1,7 @@
 import type { Game } from "../engine/Game";
 import "../styles/inspection.css";
 
-const hot = "[data-inspect-w],[data-inspect-c],[data-inspect-seg],[data-inspect-offer]";
+const hot = "[data-inspect-w],[data-inspect-c],[data-inspect-seg],[data-inspect-offer],[data-inspect-pause]";
 const hit = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>(hot) : null;
 
 /** 悬停详情紧靠当前物品，在滚动窗口的外层绘制，鼠标可以直接移到下一件。 */
@@ -31,10 +31,11 @@ export function bindInspection(g: Game) {
     if (g.inspectPinned || el===anchor) return;
     dismiss();
     anchor=el;
-    const {inspectW,inspectC,inspectSeg,inspectOffer}=el.dataset;
+    const {inspectW,inspectC,inspectSeg,inspectOffer,inspectPause}=el.dataset;
     if (inspectW!==undefined) g.showInspect("weapon",inspectW,true,el);
     else if (inspectC!==undefined) g.showInspect("chip",inspectC,true,el);
     else if (inspectOffer!==undefined) g.showInspect("offer",inspectOffer,true,el);
+    else if (inspectPause!==undefined) g.showInspect("pause",inspectPause,true,el);
     else g.showInspect("seg",inspectSeg!,true,el);
   };
   // 关闭弹窗后浏览器会向原地的指针补发 pointerover。等鼠标真的移动再展示悬浮详情。

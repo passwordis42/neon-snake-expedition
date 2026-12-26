@@ -6,26 +6,34 @@ declare global {
 }
 
 async function lockedMenu(page: Page) {
+  await page.waitForFunction(() => window.__NS?.game.engineReady);
   await expect(page.locator(".menu-panel")).toBeVisible();
-  await expect(page.locator(".range-entry, #weaponRange")).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.has("range")).toBe(false);
+  await expect(page.locator(".menu-panel .range-entry")).toBeVisible();
+  await expect(page.locator(".trial-entry, #weaponRange, [data-act=exitTrial]")).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has("trial")).toBe(false);
 }
 
-test("未验证时首页、旧直达地址和菜单动作都不能进入，测试场脚本不加载", async ({ page }) => {
-  const chunks: string[] = [];
-  page.on("request", req => { if (/\/weaponRange[-.]/.test(req.url())) chunks.push(req.url()); });
-  await page.goto("/?range=1&v=test#home");
+test("测试场常驻，未验证时不能通过地址、菜单动作或伪造开关进入全解锁远征", async ({ page }) => {
+  await page.goto("/?trial=1&v=test#home");
   await lockedMenu(page);
   expect(page.url()).toMatch(/\?v=test#home$/);
   await page.waitForFunction(() => window.__NS?.game.engineReady);
   await page.evaluate(() => {
-    window.__NS.game.dispatchAct("range","");
+    window.__NS.game.dispatchAct("trial","");
     sessionStorage.setItem("neonSnakeDeveloper_v1", "0".repeat(64));
   });
   await lockedMenu(page);
-  await page.goto("/?range=1");
+  await page.goto("/?trial=1");
   await lockedMenu(page);
-  expect(chunks).toEqual([]);
+  expect(await page.evaluate(() => window.__NS.game.trial)).toBe(false);
+  await page.locator(".range-entry").click();
+  await expect(page.locator("#rangeWeapon option")).toHaveCount(3);
+  await expect(page.locator("#rangeTail option")).toHaveCount(1);
+  await page.locator("#rangeExit").click();
+  await lockedMenu(page);
+  await page.goto("/?trial=1&range=1");
+  await expect(page.locator("#rangeWeapon option")).toHaveCount(3);
+  expect(new URL(page.url()).searchParams.has("trial")).toBe(false);
 });
 
 test("空密码、错误密码和取消不会解锁，键入密码不会触发游戏快捷键", async ({ page, isMobile }) => {
@@ -54,7 +62,7 @@ test("空密码、错误密码和取消不会解锁，键入密码不会触发�
   await lockedMenu(page);
 });
 
-test("开启后可刷新和往返，其他标签页仍关闭，关闭后旧链接也失效", async ({ page, isMobile, context }) => {
+test("验证只在本标签页生效，关闭后原地址恢复普通靶场，试玩链接失效", async ({ page, isMobile, context }) => {
   const password = process.env.NEON_DEV_PASSWORD;
   test.skip(!password, "需通过 NEON_DEV_PASSWORD 提供开发者密码");
   const tap = (selector: string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
@@ -67,26 +75,31 @@ test("开启后可刷新和往返，其他标签页仍关闭，关闭后旧链�
   await expect(page.locator(".developer-dialog")).toHaveCount(0);
   await expect(page.locator(".developer-row")).toContainText("已开启");
   await tap('[data-act="settingsBack"]');
-  await expect(page.locator(".range-entry")).toBeVisible();
+  await expect(page.locator(".trial-entry")).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain(password);
   await page.reload();
-  await expect(page.locator(".range-entry")).toBeVisible();
+  await expect(page.locator(".trial-entry")).toBeVisible();
   await tap(".range-entry");
-  await expect(page.locator("#rangeWeapon")).toBeVisible();
+  await expect(page.locator("#rangeWeapon")).toHaveValue("stormgun");
+  await expect(page.locator("#rangeTail option")).toHaveCount(9);
   const link = page.url();
   const other = await context.newPage();
   await other.goto(link);
+  await expect(other.locator("#rangeWeapon option")).toHaveCount(3);
+  await other.goto("/?trial=1");
   await lockedMenu(other);
   await other.close();
   await page.bringToFront();
   await tap("#rangeExit");
-  await expect(page.locator(".range-entry")).toBeVisible();
+  await expect(page.locator(".trial-entry")).toBeVisible();
   await tap('[data-act="settings"]');
   await tap('[data-act="setDeveloper"]');
   await expect(page.locator(".developer-row")).toContainText("已关闭");
   await tap('[data-act="settingsBack"]');
   await lockedMenu(page);
   await page.goto(link);
+  await expect(page.locator("#rangeWeapon option")).toHaveCount(3);
+  await page.goto("/?trial=1");
   await lockedMenu(page);
 });
 

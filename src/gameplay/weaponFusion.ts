@@ -1,14 +1,16 @@
+import { fusionPoints } from "./fusionPower";
 import { FUSION_LEVEL, ingredients, type Evolution } from "../config/weapons";
 import type { Seg } from "../engine/Game";
 import { syncBodyHp } from "./bodyCapacity";
 import { relayRate } from "./support";
 import { newTail, tailStats, type TailRig } from "./tail";
 
-/** 预览和提交共用同一组实体。跳过试用与低等级同名武器，满级重复时取靠前的一把。 */
+/** 预览和提交共用同一组实体。跳过试用与低等级同名武器，满级重复时先取品质最高的一把，同品质取靠前的一把。 */
 export function fusionParts(segs: readonly Seg[], ev: Evolution) {
   if (segs.some(s => s.weaponId === ev.to)) return;
   const [main, second, third] = ingredients(ev).map(id =>
-    segs.find(s => s.weaponId === id && !s.trial && s.weaponLv >= FUSION_LEVEL));
+    segs.filter(s => s.weaponId === id && !s.trial && s.weaponLv >= FUSION_LEVEL)
+      .sort((a,b)=>(b.grade??0)-(a.grade??0))[0]);
   if (main && second && third) return { main, second, third };
 }
 
@@ -38,6 +40,6 @@ export function fusionPreview(segs: readonly Seg[], ev: Evolution, slots: number
     .map(s => s !== main ? s : { ...main, kind: "ultimate" as const, weaponId: ev.to, paralyzed: false });
   const before = loadoutAfter(segs, slots, capacity, rig);
   const after = loadoutAfter(body, slots, capacity, rig);
-  return { materials: [main, second, third].map(s => ({ index: segs.indexOf(s), grade: s.grade ?? 0 })),
+  return { points:fusionPoints([main, second, third]), materials: [main, second, third].map(s => ({ index: segs.indexOf(s), grade: s.grade ?? 0 })),
     before, after, hasRelay: segs.some(s => s.support === "relay") };
 }

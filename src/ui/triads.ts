@@ -1,3 +1,5 @@
+import { fusionLabel, fusionPoints } from "../gameplay/fusionPower";
+import { fusionParts } from "../gameplay/weaponFusion";
 import type { Game } from "../engine/Game";
 import { FUSION_LEVEL, WEAPONS, type TriadProgress, type WeaponId } from "../config/weapons";
 import { weaponIcon } from "./icons";
@@ -12,26 +14,27 @@ export function triadHint(rows: TriadProgress[], id: WeaponId, selectedLevel?:nu
   return `<div class="triad-hint">${final ? "可合体" : "同协"} · ${WEAPONS[link.ev.to].name}</div>`;
 }
 
-function rowHtml({ ev, parts, count, fused, ready, active }: TriadProgress) {
+function rowHtml({ ev, parts, count, fused, ready, active }: TriadProgress, g?: Game) {
   const w = WEAPONS[ev.to];
   const partsHtml = parts.map(({ id, lv }) => {
     const state = lv ? `Lv${lv}` : "缺";
-    return `<span class="${lv ? "owned" : ""}">${weaponIcon(id, 21)}${WEAPONS[id].name} <em>${state}</em></span>`;
+    const attrs = g ? inspect(g,id,lv) : "";
+    return `<button type="button" ${attrs} class="${lv ? "owned" : ""}" aria-label="${WEAPONS[id].name} ${state}">${weaponIcon(id, 28)}<em>${state}</em></button>`;
   }).join("");
   const title = ready ? "可合体" : fused ? "超级武器" : active ? "同协" : `${count}/3`;
   const effect = ready || fused ? w.desc : ev.effect;
   return `<div class="triad-row ${ready ? "ready" : active || fused ? "active" : ""}" data-recipe="${ev.to}">
     ${weaponIcon(ev.to, 39)}
     <div class="triad-copy"><strong>${title} · ${ready || fused ? w.name : ev.name}</strong>
-      ${!ready && !fused ? `<span class="triad-goal">全员 Lv${FUSION_LEVEL} → ${w.name}</span>` : ""}
+      ${!ready && !fused ? `<span class="triad-goal">全员 Lv.${FUSION_LEVEL} → ${w.name}</span>` : ""}
       ${!fused ? `<div class="triad-parts">${partsHtml}</div>` : ""}
-      <div>${effect}</div>
+      <div class="pause-effect">${effect}</div>
     </div>
     ${ready ? `<button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${w.name}<small>预览蛇身与挂点变化</small></button>` : ""}
   </div>`;
 }
 
-export function triadPanel(progress: TriadProgress[], unlocked: readonly WeaponId[]): string {
+export function triadPanel(progress: TriadProgress[], unlocked: readonly WeaponId[], g?: Game): string {
   const rows = progress.filter((p) => p.parts.every(({ id }) => unlocked.includes(id)));
   const priority = (p: TriadProgress) => p.ready ? 5 : p.fused ? 4 : p.count;
   const relevant = rows.filter((p) => p.count >= 2 || p.fused).sort((a, b) => priority(b) - priority(a));
@@ -40,11 +43,11 @@ export function triadPanel(progress: TriadProgress[], unlocked: readonly WeaponI
     if (first) relevant.push(first);
   }
   if (!relevant.length) return "";
-  const html = relevant.map(rowHtml);
+  const html = relevant.map(p=>rowHtml(p,g));
   const visible = Math.max(1, relevant.filter((p) => p.ready).length);
   const rest = html.slice(visible);
   return `<section class="triad-panel">
-    <h3>三件同协 · 正式装备即可生效，无需相邻</h3>
+    <h3>三件同协 <small>正式装配即可，无需相邻</small></h3>
     ${html.slice(0, visible).join("")}
     ${rest.length ? `<details><summary>更多同协与超级武器（${rest.length}）</summary>${rest.join("")}</details>` : ""}
   </section>`;
@@ -52,12 +55,16 @@ export function triadPanel(progress: TriadProgress[], unlocked: readonly WeaponI
 
 function inspect(g: Game, id: WeaponId, level = 0): string {
   // 与进度计算一致，同款多把时展示本配方计入的最高等级正式装配。
-  const slot = g.run!.segs.findIndex(s => s.weaponId === id && !s.trial && (!level || s.weaponLv === level));
+  const segs = g.run!.segs;
+  const slot = segs.reduce((best,s,i)=>s.weaponId === id && !s.trial && (!level || s.weaponLv === level)
+    && (best<0 || (s.grade??0)>(segs[best].grade??0)) ? i : best,-1);
   return slot < 0 ? `data-inspect-w="${id}" data-act="inspectW" data-arg="${id}"`
     : `data-inspect-seg="${slot}" data-act="inspectSeg" data-arg="${slot}"`;
 }
 
 function blueprint(g: Game, p: TriadProgress) {
+  const pieces = p.ready ? fusionParts(g.run!.segs,p.ev) : undefined;
+  const points = pieces ? fusionPoints([pieces.main,pieces.second,pieces.third]) : g.run!.segs.find(s=>s.weaponId===p.ev.to)?.fusionPoints;
   const { parts, ev, ready, fused, active, count } = p;
   const gun = WEAPONS[ev.to];
   const tracking = g.run!.trackedRecipe === ev.to;
@@ -98,9 +105,9 @@ function blueprint(g: Game, p: TriadProgress) {
         <strong>超级武器 · ${gun.name}</strong>
       </button>
     </div>
-    <footer>${ready ? `<span>合体前预览蛇身与挂点变化</span>
+    <footer>${ready ? `<span>合体基础伤害 ${fusionLabel(points)}</span>
       <button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${gun.name}</button>`
-      : fused ? "已合为一节 · 同款限装一件" : active ? next : `<span class="track-rule">${trackNote}${tip}</span>
+      : fused ? "已合为一节 · 基础伤害 " + fusionLabel(points) : active ? next : `<span class="track-rule">${trackNote}${tip}</span>
         <button data-act="trackRecipe" data-arg="${ev.to}" aria-pressed="${tracking}">${tracking?"取消追踪":g.run!.trackedRecipe?"改追此配方":"追踪配方"}</button>`}</footer>
   </article>`;
 }
