@@ -1,0 +1,31 @@
+name: Mandarin voice audition
+on:
+  push:
+    branches: ['audio/mandarin-audition-20261226']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/radio
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install audio renderer
+        run: |
+          python -m pip install sherpa-onnx==1.12.20 numpy==2.2.6 scipy==1.15.3 lameenc==1.8.1
+          curl -fsSL --retry 2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2 -o voice.tar.bz2
+          tar xjf voice.tar.bz2
+          ls -lh kokoro-multi-lang-v1_1
+      - run: python scripts/radio/render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radio
+          path: out/
+          retention-days: 2
