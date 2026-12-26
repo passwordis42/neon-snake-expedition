@@ -40,7 +40,7 @@ export function mineFragments(g: Game, z: Game["zones"][number], dmg: number) {
   const count = 6 * (z.special ?? 0);
   for (let i = 0; i < count; i++) {
     g.spawnBullet(z.x, z.y, i * TAU / count, {
-      src: "mine", spd: 430, dmg: dmg * 0.35, r: 4, color: "#ffbd64", alpha: 0.95, life: 0.42,
+      src: "mine", credit: z.credit, spd: 430, dmg: dmg * 0.35, r: 4, color: "#ffbd64", alpha: 0.95, life: 0.42,
     });
   }
 }

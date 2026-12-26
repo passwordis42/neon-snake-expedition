@@ -1,3 +1,4 @@
+import { gunCredit } from "../gameplay/damageLedger";
 import type { Enemy, Game, Seg } from "./Game";
 import { clamp, dist } from "../gameplay/math";
 import { wallBetween } from "../gameplay/terrain";
@@ -21,7 +22,7 @@ export function sniperTarget(g:Game, s:Seg, range:number, armedOnly:boolean):Ene
 
 /** 投射中只记录落点，不提前生成毒区。弹道高度只参与绘制，不改变落点。 */
 export function lobVials(g:Game,s:Seg,landing:{x:number;y:number},power:number,area:number,dmg:number,color:string) {
-  const dx=landing.x-s.x, dy=landing.y-s.y;
+  const dx=landing.x-s.x, dy=landing.y-s.y, credit=gunCredit(s);
   for(let k=0;k<=power;k++) {
     const f=1-k/(power+1);
     const x=s.x+dx*f, y=s.y+dy*f;
@@ -29,7 +30,7 @@ export function lobVials(g:Game,s:Seg,landing:{x:number;y:number},power:number,a
     const duration=.18+span/680;
     const lob={x,y,duration,height:Math.min(98,25+span*.25)};
     g.spawnBullet(s.x,s.y,Math.atan2(dy,dx),{spd:span/duration,dmg:k ? dmg*.5 : dmg,r:6,
-      src:"poison",alpha:1,color,life:duration,lob,aoe:70*area,special:s.mods?.special});
+      src:"poison",credit,alpha:1,color,life:duration,lob,aoe:70*area,special:s.mods?.special});
   }
 }
 
@@ -39,7 +40,7 @@ export function tickVial(g:Game,b:Shot,lob:Lob,dt:number) {
   b.y=lob.y-b.vy*Math.max(0,b.life);
   if (b.life>1e-6) return false;
   const r=b.aoe!;
-  g.zones.push({kind:"poison",x:lob.x,y:lob.y,r,t:3.2,dps:b.dmg,color:b.color,special:b.special,landingDelay:clamp(dt+b.life,0,dt)});
+  g.zones.push({kind:"poison",credit:b.credit,x:lob.x,y:lob.y,r,t:3.2,dps:b.dmg,color:b.color,special:b.special,landingDelay:clamp(dt+b.life,0,dt)});
   g.fxs.ring(lob.x,lob.y,0xb3ff57,5,r,.28);
   g.fxs.sparks(lob.x,lob.y,0xc9ff68,g.settings.reduceMotion?3:10,160);
   return true;

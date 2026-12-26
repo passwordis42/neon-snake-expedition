@@ -27,6 +27,9 @@ export function pauseHeader(g: Game) {
       <span aria-label="护盾">${svgIcon("hp")}${Math.ceil(head.shield||0)}<small>/${Math.ceil(head.shieldMax||0)}</small></span>
       <span aria-label="金币">${svgIcon("gold")}${r.gold}</span>
     </div>
+    <button type="button" class="damage-entry" data-act="damageStats">
+      <svg aria-hidden="true" viewBox="0 0 20 20"><path stroke="currentColor" stroke-width="3.6" d="M4 17v-6m6 6V6m6 11V2"/></svg>伤害统计
+    </button>
   </header>`;
 }
 

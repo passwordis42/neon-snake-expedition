@@ -10,7 +10,7 @@
 .lab-panel[data-tab="tree"] .evo-back { grid-area:1/3; font-size:13px; padding:9px 15px; margin-right:6px; }
 .lab-panel[data-tab="tree"] .lab-tabs { margin:0; }
 .lab-panel[data-tab="tree"] .lab-tabs button { padding:9px 4px; }
-.talent-nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+.talent-nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; }
 .talent-nav button { background:transparent; clip-path:none; border-bottom:3px solid transparent; color:var(--text-2); padding:9px 0; }
 .talent-nav button[aria-current=true],.talent-nav button:hover:enabled {
   color:var(--branch); border-color:var(--branch); background:linear-gradient(transparent,color-mix(in srgb,var(--branch) 12%,transparent));
@@ -59,7 +59,8 @@
   .lab-panel[data-tab="tree"] .evo-sticky h2 { font-size:25px; }
   .lab-panel[data-tab="tree"] .evo-sticky .sub { font-size:14px; }
   .lab-panel[data-tab="tree"] .evo-back { padding:8px 10px; }
-  .talent-nav button { font-size:13px; padding:10px 0; }
+  .talent-nav { gap:2px; }
+  .talent-nav button { font-size:13px; padding:10px 0; min-height:42px; letter-spacing:0; }
   .talent-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
   .talent-grid .evo-node { padding:10px; gap:5px 9px; }
   .talent-grid .talent-buy button { min-height:38px; }

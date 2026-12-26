@@ -1,3 +1,4 @@
+import { gunCredit } from "../gameplay/damageLedger";
 import { aimedTarget, impactPoint, type Sight } from "./fireControl";
 import { fireStorm } from "./stormDragon";
 import { iceBeams } from "./iceCluster";
@@ -10,7 +11,7 @@ import type { Enemy, Game, Seg } from "./Game";
 
 /** 两种毒环共享侵蚀。只有超级武器感染的目标能在死亡时留下毒雾。 */
 export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "shockwave" | "plague", knock: number): void {
-  const zones = g.zones;
+  const zones = g.zones, credit = gunCredit(s);
   const superRing = src === "plague";
   const trait = superRing ? s.superTrait : undefined;
   g.shockwaveFx(s.x, s.y, radius, feelOf("plague"), true);
@@ -44,9 +45,9 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
       const reinfected = trait === "plague_stack" && e.infection && e.infection.t > 0;
       e.plagueStack = trait === "plague_stack" ? (reinfected ? 2 : 1) : undefined;
       if (reinfected) doubled = true;
-      e.infection = { src, t: 3, dps: dmg * (reinfected ? 1 : superRing ? 0.5 : 0.22) };
+      e.infection = { src, credit, t: 3, dps: dmg * (reinfected ? 1 : superRing ? 0.5 : 0.22) };
     }
-    g.hurtEnemy(e, dmg, { src, fromX: s.x, fromY: s.y, slow: trait === "plague_slow" && !e.boss ? 2 : 0 });
+    g.hurtEnemy(e, dmg, { src, credit, fromX: s.x, fromY: s.y, slow: trait === "plague_slow" && !e.boss ? 2 : 0 });
     if (zones !== g.zones) return; // 击杀首领后已换场，旧场的毒雾不可带入新场。
     // 本次施加菌丝以后才放大毒伤，Boss 不受行动限制也能获得易伤。
     if (trait === "plague_slow" && !e.dead) e.plagueSlowT = 2;
@@ -56,7 +57,7 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
     w0: still ? radius*1.6 : 18, w1: radius*1.9, color, life: 0.5, delay: 0.11, alpha: 0.72,
   });
   if (trait === "plague_cloud") {
-    g.zones.push({ kind: "plague", superTrait: trait, x: s.x, y: s.y, t: 2, r: radius * 0.55, dps: dmg * 0.35, color: "#b6ff62" });
+    g.zones.push({ kind: "plague", credit, superTrait: trait, x: s.x, y: s.y, t: 2, r: radius * 0.55, dps: dmg * 0.35, color: "#b6ff62" });
   }
   if (g.run && trait === "plague_charge" && hits >= 3) {
     g.run.ult = Math.min(100, g.run.ult + 6);
@@ -73,28 +74,28 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
 function starBeam(g: Game, s: Seg, lock: Enemy | null, range: number, dmg: number, reach: number, sight: Sight | null) {
   const target = lock ?? impactPoint(s,sight,s.aim,range);
   const { x, y, aim, superTrait: trait } = s;
-  const zones = g.zones;
+  const zones = g.zones, credit = gunCredit(s);
   g.fxs.ring(target.x, target.y, 0xff82ed, 120 * reach, 12, 0.24);
   for (const sign of [-1, 1]) {
     const dx = x - Math.sin(aim) * sign * 32;
     const dy = y + Math.cos(aim) * sign * 32;
     if (trait === "star_parallel") {
-      g.beam(dx, dy, aim, range, 12 * reach, dmg * 0.35, 0, { src: "starbreaker" });
+      g.beam(dx, dy, aim, range, 12 * reach, dmg * 0.35, 0, { src: "starbreaker", credit });
       if (zones !== g.zones) return;
       lightRails(g, dx, dy, aim, range);
     } else g.fxs.beam(dx, dy, aim, range, 5, 0xbf71ff, 0.34);
   }
-  g.beam(x, y, aim, range, 27 * reach, dmg, 0, { src: "starbreaker" });
+  g.beam(x, y, aim, range, 27 * reach, dmg, 0, { src: "starbreaker", credit });
   if (zones !== g.zones) return;
-  g.explode(target.x, target.y, 118 * reach, dmg * 0.35, "starbreaker");
+  g.explode(target.x, target.y, 118 * reach, dmg * 0.35, "starbreaker", credit);
   if (zones !== g.zones) return;
   if (trait === "star_remnant") {
-    g.zones.push({ kind: "starbreaker", x: target.x, y: target.y, r: 118 * reach, t: 2, dps: dmg * 0.35, color: "#e89dff" });
+    g.zones.push({ kind: "starbreaker", credit, x: target.x, y: target.y, r: 118 * reach, t: 2, dps: dmg * 0.35, color: "#e89dff" });
   } else if (trait === "star_pull") {
     const radius = 260 * reach;
     if (!g.settings.reduceMotion) g.fxs.ring(target.x, target.y, 0xc878ff, radius, 10, 0.4);
     // 固定在首次命中位置，主目标死亡或移动不影响这次坍缩。
-    g.zones.push({ kind: "starbreaker", superTrait: trait, x: target.x, y: target.y, r: 128 * reach,
+    g.zones.push({ kind: "starbreaker", credit, superTrait: trait, x: target.x, y: target.y, r: 128 * reach,
       t: 0.4, dps: 0, blast: dmg * 0.6, color: "#c878ff" });
     for (const e of g.enemies) {
       const d = dist(e.x, e.y, target.x, target.y);
@@ -118,7 +119,7 @@ function starBeam(g: Game, s: Seg, lock: Enemy | null, range: number, dmg: numbe
       exclude.add(other.id);
       g.fxs.bolt(target.x, target.y, other.x, other.y, 0xff82ed, 3);
       novaSatellite(g, target.x, target.y, other, reach);
-      g.explode(other.x, other.y, 86 * reach, dmg * 0.4, "starbreaker");
+      g.explode(other.x, other.y, 86 * reach, dmg * 0.4, "starbreaker", credit);
       if (zones !== g.zones) return;
     }
   }
@@ -132,7 +133,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
   const guided = id === "cluster" || trait === "dragon_seek";
   const guidedId = !guided || g.range ? undefined :
     sight ? aimedTarget(g, s, aim, range, 6, 0.48, true)?.id ?? -1 : target?.id;
-  const shot = { src: id, dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait, guidedId };
+  const shot = { src: id, credit: gunCredit(s), dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait, guidedId };
   switch (id) {
     case "stormgun":
       fireStorm(g, s, range, dmg);

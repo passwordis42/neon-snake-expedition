@@ -15,7 +15,7 @@ function arc(g:Game,x:number,y:number,a:number,width:number,color:number) {
 }
 
 /** 从实际机身位置出刀。冲锋斩使用线段判定，锤与锯只作用于机身近旁。 */
-export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,dmg:number,area:number):boolean {
+export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,dmg:number,area:number,credit:string):boolean {
   const r=g.run!, d=dist(x,y,t.x,t.y), a=s.aim=Math.atan2(t.y-y,t.x-x);
   const superWing=id==="valkyrie", trait=superWing?s.superTrait:undefined;
   const rig=r.tail ?? newTail();
@@ -39,13 +39,13 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
     for(const e of g.enemies) {
       if (e.dead || segDist(e.x,e.y,originX,originY,originX+dx,originY+dy)>width+e.r) continue;
       const freeze=trait==="val_freeze" && !e.boss ? 1:0;
-      g.hurtEnemy(e,dmg*scale*(trait==="val_freeze" && e.boss?1.4:1),{src:id,freeze,chill:2,chillOnce,fromX:x,fromY:y});
+      g.hurtEnemy(e,dmg*scale*(trait==="val_freeze" && e.boss?1.4:1),{src:id,credit,freeze,chill:2,chillOnce,fromX:x,fromY:y});
     }
   };
   const pulse=(size:number,scale:number,c:number,px=cx,py=cy) => {
     g.fxs.ring(px,py,c,8,size,.26);
     for (const e of g.enemies) if (!e.dead && dist(e.x,e.y,px,py)<=size+e.r)
-      g.hurtEnemy(e,dmg*scale,{src:id,slow:saw?variant*.6:0,fromX:x,fromY:y});
+      g.hurtEnemy(e,dmg*scale,{src:id,credit,slow:saw?variant*.6:0,fromX:x,fromY:y});
   };
   const len=d+35;
   // 两侧前刃分别划出短刃痕，中心保留机身。黄白火星沿撞击切线飞散。
@@ -76,10 +76,10 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
         if(dist(e.x,e.y,cx,cy)<=119*area && reel(g,{x:cx,y:cy},e,86) && ++pulled===2) break;
       }
     } else if (rig.id==="disc") {
-      castDisc(g,{x,y},s,a,170*area,18*area,dmg*.36,id);
+      castDisc(g,{x,y},s,a,170*area,18*area,dmg*.36,id,credit);
     } else if (rig.id==="aegis") {
       pulse(78*area,.45,color);
-      reflect(g,{x,y},100*area,1,dmg*.65,id);
+      reflect(g,{x,y},100*area,1,dmg*.65,id,credit);
     } else line(a+Math.PI,len,.65,cx,cy);
     if (trait==="val_cross") line(a+Math.PI/2,190*area,.7,cx+Math.sin(a)*95*area,cy-Math.cos(a)*95*area);
     if (trait==="val_nova") pulse(108*area,.55,0xff8e44);
@@ -94,7 +94,7 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
         if (e===t || e.dead || dist(e.x,e.y,cx,cy)>245*area) continue;
         const l=dist(e.x,e.y,cx,cy);
         g.fxs.emit("wbVolt","over",(cx+e.x)/2,(cy+e.y)/2,{rot:Math.atan2(e.y-cy,e.x-cx),w0:l,w1:l,h0:16,h1:4,color:0x66eaff,life:.26});
-        g.hurtEnemy(e,dmg*.5,{src:id,fromX:cx,fromY:cy});
+        g.hurtEnemy(e,dmg*.5,{src:id,credit,fromX:cx,fromY:cy});
         if(++n===3) break;
       }
     }

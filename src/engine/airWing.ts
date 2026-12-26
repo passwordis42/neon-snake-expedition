@@ -1,3 +1,4 @@
+import { gunCredit } from "../gameplay/damageLedger";
 import { FLIGHT } from "../config/flight";
 import { chipPower, BUILD } from "../gameplay/chipKit";
 import { escortPower } from "../gameplay/signature";
@@ -220,14 +221,16 @@ export function fireWing(g: Game, s: Seg, id: AircraftId, range: number, dmg: nu
     formations.set(s,mates);
     return true;
   }
-  let fired = fireUnit(g,s,id,range,dmg,reach,syn);
+  // 僚机的临时 ID 只用于寻敌和飞行，整个编队按同一挂架累计伤害。
+  const credit = gunCredit(s);
+  let fired = fireUnit(g,s,id,range,dmg,reach,syn,credit);
   for (const mate of wingmates(s)) {
-    if (mate.weaponId === id && fireUnit(g,mate,id,range,dmg*escortPower(s.mods?.special),reach,syn)) fired = true;
+    if (mate.weaponId === id && fireUnit(g,mate,id,range,dmg*escortPower(s.mods?.special),reach,syn,credit)) fired = true;
   }
   return fired;
 }
 
-function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, reach: number, syn: SynergyMods): boolean {
+function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, reach: number, syn: SynergyMods, credit: string): boolean {
   const { x, y } = airPose(g, s);
   const prev = flights.get(s);
   const f = prev?.id === id ? prev : undefined;
@@ -241,7 +244,7 @@ function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, r
   const aim = s.aim = Math.atan2(t.y - y, t.x - x);
   const twin = s.twin && !WEAPONS[id].evo;
   if (isStriker(id)) {
-    const hit = fireStriker(g,s,id,x,y,t,dmg*(twin?2:1),reach);
+    const hit = fireStriker(g,s,id,x,y,t,dmg*(twin?2:1),reach,credit);
     if (hit && f && id !== "sawwing") {
       const speed = FLIGHT[id].speed * (1 + (s.mods?.flightSpeed || 0) / 100);
       f.pass = { aim, left: id === "maul" ? .22 : (distance + 52) / (speed * 1.15) };
@@ -254,13 +257,13 @@ function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, r
     const mx = x + Math.cos(aim) * forward - Math.sin(aim) * side;
     const my = y + Math.sin(aim) * forward + Math.cos(aim) * side;
     const target = t.dead ? g.nearest(mx, my, engage) : t;
-    if (target) firePayload(g, s, id, range, dmg, reach, syn, mx, my, target);
+    if (target) firePayload(g, s, id, range, dmg, reach, syn, mx, my, target, credit);
   }
   return true;
 }
 
 function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, reach: number, syn: SynergyMods,
-  x: number, y: number, t: Enemy): void {
+  x: number, y: number, t: Enemy, credit: string): void {
   const aim = Math.atan2(t.y - y, t.x - x);
   g.fxs.muzzle(x, y, aim, feelOf(id));
   const power = (s.mods?.variant ?? 2) - 2;
@@ -279,7 +282,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
       const heading = escort ? Math.atan2(t.y - py, t.x - px) : aim;
       g.spawnBullet(px, py, heading, {
         spd: 720, dmg: escort ? dmg * 0.65 : dmg, r: (carrier ? 8 : 4)*reach, color: escort ? ESCORT_ROUND : color,
-        superTrait: trait, alpha: 0.95, life: range / 720, src: id,
+        superTrait: trait, alpha: 0.95, life: range / 720, src: id, credit,
         pierce: carrier ? 4 : power, linked, arc: linked ? 1 : 0,
       });
       if (escort) {
@@ -291,7 +294,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
   if (carrier) {
     const radius = 106 * reach;
     const drop = (offset: number, r: number, blast: number, delay: number) =>
-      g.zones.push({ kind: id, color, superTrait: trait, x: t.x - Math.sin(aim) * offset, y: t.y + Math.cos(aim) * offset, r, blast, t: delay, dps: 0, airDrop: { x, y, duration: delay } });
+      g.zones.push({ kind: id, credit, color, superTrait: trait, x: t.x - Math.sin(aim) * offset, y: t.y + Math.cos(aim) * offset, r, blast, t: delay, dps: 0, airDrop: { x, y, duration: delay } });
     drop(0, radius, dmg * 2.5, 0.42);
     if (trait === "carrier_carpet") {
       // 在投弹轴铺开两道平行的金色导航线，与敌方红色打击预警区分。
@@ -324,8 +327,8 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
         rot: TAU / 12, vr: g.settings.reduceMotion ? 0 : -1, w0: size * 0.7, w1: size*1.2, life: 0.42, color: 0x36acff,
       });
     }
-    g.hurtEnemy(t, dmg, { src: id, slow: power * 0.8, freeze: trait === "carrier_cage" ? 1.2 : 0, chill: 2, fromX: x, fromY: y, syn });
-    g.chain(t, trait === "carrier_chain" ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id, undefined, reach);
+    g.hurtEnemy(t, dmg, { src: id, credit, slow: power * 0.8, freeze: trait === "carrier_cage" ? 1.2 : 0, chill: 2, fromX: x, fromY: y, syn });
+    g.chain(t, trait === "carrier_chain" ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id, undefined, reach, credit);
   }
 }
 

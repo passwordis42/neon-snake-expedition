@@ -1,3 +1,4 @@
+import { gunCredit } from "../gameplay/damageLedger";
 import type { Enemy, Game, Seg } from "./Game";
 import { TAU, dist } from "../gameplay/math";
 
@@ -11,13 +12,14 @@ const gold = 0xffdc54;
 export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range: number, dmg: number, reach: number) {
   const { x, y, aim, superTrait: trait } = s;
   const calm = g.settings.reduceMotion;
+  const credit = gunCredit(s);
   const sides = trait === "zero_prism" ? 2 : 1;
   const chillOnce = new Set<number>();
   const mark = trait === "zero_deep" ? dmg * 0.6 : undefined;
   for (let side = -sides; side <= sides; side++) {
     const a = aim + side * 0.24;
     const dx = Math.cos(a), dy = Math.sin(a);
-    g.beam(x, y, a, range, 20 * reach, dmg, 1.5, { src: "zero", iceBurst: mark, chillOnce });
+    g.beam(x, y, a, range, 20 * reach, dmg, 1.5, { src: "zero", credit, iceBurst: mark, chillOnce });
     if (trait === "zero_prism") {
       // 五枚有切面的冰棱排成扇面，外侧两路保留蓝紫色的折射轨迹。
       const outer = Math.abs(side) === 2;
@@ -38,7 +40,7 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
   if (trait === "zero_cross") {
     const a = aim + Math.PI / 2;
     g.beam(target.x - Math.cos(a) * range / 2, target.y - Math.sin(a) * range / 2,
-      a, range, 16 * reach, dmg * 0.6, 1.5, { src: "zero", chillOnce });
+      a, range, 16 * reach, dmg * 0.6, 1.5, { src: "zero", credit, chillOnce });
     g.fxs.emit("star", "over", target.x, target.y, { w0: 146, w1: 70, h0: 218, h1: 102, rot: aim, life: 0.45, color: 0xe7ffff });
     for (let i = 0; i < 4; i++) {
       const axis = aim + i * Math.PI / 2, dx = Math.cos(axis), dy = Math.sin(axis);
@@ -52,7 +54,7 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
       const a = aim + TAU * i / 8;
       // 从目标外沿向外发射，避免八枚碎片同时命中爆心。
       g.spawnBullet(target.x + Math.cos(a) * (target.r + 8), target.y + Math.sin(a) * (target.r + 8), a, {
-        src: "zero", superTrait: trait, spd: 510, dmg: dmg * 0.3, r: 6 * reach, color: "#84eeff", alpha: 1, life: 0.46 * g.globalRange(), freeze: 0.6, chill: 1, chillOnce,
+        src: "zero", credit, superTrait: trait, spd: 510, dmg: dmg * 0.3, r: 6 * reach, color: "#84eeff", alpha: 1, life: 0.46 * g.globalRange(), freeze: 0.6, chill: 1, chillOnce,
       });
     }
   } else if (trait === "zero_guard") {
@@ -94,7 +96,7 @@ export function onIceDeath(g: Game, e: Enemy): void {
   for (let i = 0, n = enemies.length; i < n && g.enemies === enemies && i < enemies.length; i++) {
     const other = enemies[i];
     if (other === e || other.dead || other.part || dist(e.x, e.y, other.x, other.y) > r + other.r) continue;
-    g.hurtEnemy(other, fuse.damage, { src: "zero", explosive: true, freeze: 0.75, fromX: e.x, fromY: e.y });
+    g.hurtEnemy(other, fuse.damage, { src: "zero", credit: fuse.credit, explosive: true, freeze: 0.75, fromX: e.x, fromY: e.y });
   }
 }
 
@@ -116,7 +118,7 @@ export function guideCluster(z: Zone) {
   }
 }
 
-export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: number, reach = 1, trait?: string, hitId?: number) {
+export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: number, reach = 1, trait?: string, hitId?: number, credit?: string) {
   const locked = trait === "cluster_swarm" ? new Set<number>() : undefined;
   if (hitId !== undefined) locked?.add(hitId);
   const scatter = (distance: number, delay: number, outer: boolean) => {
@@ -131,7 +133,7 @@ export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: 
       }
       g.zones.push({
         x: target?.x ?? x + dx, y: target?.y ?? y + dy, r: 64 * reach, t, dps: 0,
-        blast: dmg * 0.42, color: "#ffe14a", kind: "cluster", superTrait: trait,
+        blast: dmg * 0.42, color: "#ffe14a", kind: "cluster", credit, superTrait: trait,
         clusterFx: trait ? { x0: x, y0: y, duration: t, target, outer } : undefined,
       });
     }
@@ -142,7 +144,7 @@ export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: 
     g.fxs.ring(x, y, gold, 72 * reach, 84 * reach, 0.34, 0.8);
     g.fxs.ring(x, y, 0xffa22f, (g.settings.reduceMotion ? 162 : 90) * reach, 165 * reach, 0.66, 0.85);
   } else if (trait === "cluster_echo") {
-    g.zones.push({ x, y, r: 110 * reach, t: 0.45, dps: 0, blast: dmg * 0.8, color: "#ffe14a", kind: "cluster",
+    g.zones.push({ x, y, r: 110 * reach, t: 0.45, dps: 0, blast: dmg * 0.8, color: "#ffe14a", kind: "cluster", credit,
       superTrait: trait, clusterFx: { x0: x, y0: y, duration: 0.45, echo: true } });
   } else if (trait === "cluster_fire") {
     // 主弹才点火，子弹药仍是普通破片。

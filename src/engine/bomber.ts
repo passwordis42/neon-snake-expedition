@@ -1,3 +1,4 @@
+import { gunCredit } from "../gameplay/damageLedger";
 import { escortPower } from "../gameplay/signature";
 import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { WEAPONS } from "../config/weapons";
@@ -12,7 +13,7 @@ interface Flight extends Point {
   vx:number; vy:number;
   range:number; speed:number;
   load:number; dropped:number;
-  radius:number; damage:number;
+  radius:number; damage:number; credit:string;
   elapsed:number; delay:number;
   returning:boolean;
   docked?:boolean;
@@ -70,12 +71,13 @@ export function launchBombers(g:Game, base:Seg, mates:readonly Seg[], range:numb
   const choices=targets(g,base,range,radius);
   if (!choices.length) return false;
   const speed=BOMBER.speed*(1+(base.mods?.flightSpeed||0)/100);
+  const credit=gunCredit(base);
   const load=BOMBER.load+Math.min(BOMBER.extra,base.mods?.bombLoad||0);
   for (const [i,unit] of [base,...mates].entries()) {
     const target=choices[i%choices.length].e;
     flights.set(unit,{
       x:base.x,y:base.y,angle:Math.atan2(target.y-base.y,target.x-base.x),
-      target,lastX:target.x,lastY:target.y,vx:0,vy:0,range,speed,load,radius,
+      target,lastX:target.x,lastY:target.y,vx:0,vy:0,range,speed,load,radius,credit,
       damage:damage*(i?escortPower(base.mods?.special):base.twin?2:1),
       elapsed:0,delay:0,dropped:0,returning:false,
     });
@@ -121,7 +123,7 @@ function advance(g:Game,base:Seg,f:Flight,dt:number):boolean {
   f.lastX=e.x; f.lastY=e.y;
   if(move(f,e,step) && f.delay<=0) {
     const lead=Math.min(BOMBER.dive,f.radius*.7/Math.max(1,Math.hypot(f.vx,f.vy)));
-    g.zones.push({kind:"harrier",color:WEAPONS.harrier.color,
+    g.zones.push({kind:"harrier",credit:f.credit,color:WEAPONS.harrier.color,
       x:e.x+lead*f.vx,y:e.y+lead*f.vy,r:f.radius,blast:f.damage,t:BOMBER.dive,dps:0,
       airDrop:{x:f.x,y:f.y,duration:BOMBER.dive}});
     f.delay=BOMBER.salvo;
