@@ -402,7 +402,8 @@ test.describe("霓虹蛇武装远征 v3", () => {
     await expect(page.getByRole("heading", { name: "霓虹蛇 · 武装远征" })).toBeVisible();
     if (info.project.name === "mobile-compact") {
       await expect(page.locator("#snakeSummary")).toBeVisible();
-      await expect(page.locator("#snakeDots i").first()).toBeVisible();
+      await expect(page.locator(".snake-card")).toHaveCount(5);
+      await expect(page.locator('.snake-card.equipped[aria-pressed="true"]')).toBeVisible();
       await shot(page, "r2_mobile_home.png");
     }
 
