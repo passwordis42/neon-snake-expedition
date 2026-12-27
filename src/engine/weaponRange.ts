@@ -66,7 +66,7 @@ export class WeaponRange {
   }
 
   mount(g: Game) {
-    document.title = "武器测试场 · 霓虹蛇";
+    document.title = "武器测试场 · 赛博蛇";
     document.getElementById("overlay")!.classList.add("hidden");
     const panel = document.createElement("div");
     panel.id = "weaponRange";
