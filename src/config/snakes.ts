@@ -1,3 +1,4 @@
+import { SEG } from "./segments";
 import { OVERCHARGE } from "./ultCharge";
 import type { WeaponId } from "./weapons";
 
@@ -7,9 +8,9 @@ export type SnakeId = "neon" | "ember" | "volt" | "frost" | "midas";
 export const ULT_HIT = { neon: 1800, ember: 480, volt: 220, frost: 800, midas: 20 } as const;
 
 /** 升级卡展示与伤害结算共用。黄金时代返回首领生命上限的百分比。 */
-export function ultPower(id: SnakeId, rank = 0): number {
+export function ultPower(id: SnakeId, rank = 0, boost = 0): number {
   const level = Math.max(0, Math.min(OVERCHARGE.max, rank));
-  return ULT_HIT[id] * (1 + level * OVERCHARGE.damage / 100);
+  return ULT_HIT[id] * (100 + level * OVERCHARGE.damage) * (100 + boost) / 10000;
 }
 
 export interface SnakeDef {
@@ -34,7 +35,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     name: "霓虹零号机",
     oldName: "霓虹蛇",
     cost: 0,
-    hp: 90,
+    hp: SEG.head.hp,
     hue: 168,
     startWeapons: ["blaster"],
     startNormals: 2,
@@ -49,7 +50,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     name: "熔核霸王",
     oldName: "熔岩蛇",
     cost: 150,
-    hp: 108,
+    hp: SEG.head.hp,
     hue: 18,
     startWeapons: ["flamer"],
     startNormals: 2,
@@ -64,7 +65,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     name: "苍雷特装",
     oldName: "雷霆蛇",
     cost: 250,
-    hp: 83,
+    hp: SEG.head.hp,
     hue: 192,
     startWeapons: ["tesla"],
     startNormals: 2,
@@ -79,7 +80,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     name: "极寒刃影",
     oldName: "寒霜蛇",
     cost: 300,
-    hp: 75,
+    hp: SEG.head.hp,
     hue: 208,
     startWeapons: ["frost", "blade"],
     startNormals: 1,
@@ -94,7 +95,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     name: "黄金领主",
     oldName: "黄金蛇",
     cost: 400,
-    hp: 90,
+    hp: SEG.head.hp,
     hue: 46,
     startWeapons: ["shotgun"],
     startNormals: 2,

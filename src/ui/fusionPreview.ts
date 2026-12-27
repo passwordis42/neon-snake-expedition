@@ -18,7 +18,7 @@ export function fusionPreviewHtml(g: Game, ev: Evolution, icon: (id: WeaponId) =
     before.tail.echo && !after.tail.echo && (before.tail.wave ? "S 形蓄能与蛇头回响" : "蛇头回响") + "暂停，恢复到 8 节可用",
   ].filter(Boolean);
   const icons = materials.map(({index, grade}) =>
-    `<span>${icon(r.segs[index].weaponId!)}<small style="color:${RARITY[grade].color}">第${index}节·${RARITY[grade].name}</small></span>`);
+    `<span>${icon(r.segs[index].weaponId!)}<small style="color:${RARITY[grade].color}">第${index}节·${RARITY[grade].name}</small><em style="color:${RARITY[grade].color}">+${grade}点</em></span>`);
   const mounts = after.install > after.vacant ? `其中 ${after.install-after.vacant} 把需替换重甲`
     : !after.install && !after.vacant ? "需先长出新节或腾出挂点" : "";
   return `<section style="--tone:${WEAPONS[ev.to].color}">
@@ -28,6 +28,7 @@ export function fusionPreviewHtml(g: Game, ev: Evolution, icon: (id: WeaponId) =
     <div class="assembly-impact">
       <div>蛇身长度<b>${before.length} → ${after.length} 节</b></div>
       <div>生命上限<b>${before.hp} → ${after.hp}</b></div>
+      <div>护盾上限<b>${before.shield} → ${after.shield}</b></div>
       <div>主武器占用<b>${before.used} → ${after.used} / ${slots}</b></div>
       <div>空挂点<b>${before.vacant} → ${after.vacant} 节</b></div>
     </div>

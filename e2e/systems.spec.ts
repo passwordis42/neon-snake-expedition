@@ -166,9 +166,11 @@ test("蛇节满载时空投折为金币，保留原有武器和辅助装备", as
     r.wave = 3;
     r.gold = 100;
     window.__NS.skipToShop();
-    r.shopOffers = [{kind:"support",id:"medic"}, {kind:"support",id:"field"}, {kind:"support",id:"relay"}];
-    g.renderShop();
-    for (const id of ["medic","field","relay"]) g.installUnit(id);
+    for (const id of ["medic","field","relay"] as const) {
+      r.shopOffers = [{kind:"support",id}];
+      g.renderShop();
+      g.installUnit(id);
+    }
     g.startWave();
     const gold = r.gold;
     const modules = () => r.segs.map(s => s.weaponId ?? s.support ?? s.kind);

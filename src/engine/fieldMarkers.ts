@@ -1,5 +1,6 @@
 import { Container, Sprite, Texture } from "pixi.js";
 import { planFieldMarkers, type FieldMarker } from "../gameplay/fieldMarkers";
+import type { ScreenBox } from "../gameplay/camera";
 import type { Game } from "./Game";
 
 /** 切角标牌和指向物件的箭头共用一张小贴图，每种内容、方向各烘焙一次。 */
@@ -11,7 +12,7 @@ function labelTexture(m: FieldMarker): Texture {
   const c = canvas.getContext("2d")!;
   c.scale(3, 3);
   const medical = m.kind === "apple";
-  const primary = m.kind === "crate" || medical;
+  const primary = m.kind === "crate" || m.kind === "altar" || medical;
   const ink = "#081020";
   const mid = w / 2;
   const arrow = primary ? 10 : 8;
@@ -62,6 +63,16 @@ function labelTexture(m: FieldMarker): Texture {
     c.fillRect(cx - 5, cy - 1.6, 10, 3.2);
   }
   if (text) {
+    if (m.kind === "altar") {
+      c.fillStyle = ink;
+      c.beginPath();
+      for (let i=0; i<8; i++) {
+        const a=i*Math.PI/4, r=i%2===0 ? 9 : 4;
+        c.lineTo(14+Math.cos(a)*r,cy+Math.sin(a)*r);
+      }
+      c.closePath();
+      c.fill();
+    }
     if (m.kind === "crate") {
       c.fillStyle = ink;
       c.beginPath();
@@ -87,6 +98,7 @@ export class FieldMarkers {
 
   private hudBoxes: DOMRect[] = [];
   private observer?: ResizeObserver;
+  get hudBounds(): readonly ScreenBox[] { return this.hudBoxes; }
 
   /** HUD 骨架常驻。只在面板尺寸或窗口变化时重测，不在逐帧绘制时查询布局。 */
   watchHud(root: HTMLElement): void {
@@ -102,8 +114,8 @@ export class FieldMarkers {
     for (const el of panels) this.observer.observe(el);
   }
 
-  sync(g: Game): void {
-    const markers = planFieldMarkers(g, this.hudBoxes);
+  sync(g: Game, vitals?: ScreenBox): void {
+    const markers = planFieldMarkers(g, vitals ? [...this.hudBoxes, vitals] : this.hudBoxes);
     for (let i = 0; i < markers.length; i++) {
       const m = markers[i];
       const key = `${m.kind}/${m.text}/${m.above}/${m.pinX}`;

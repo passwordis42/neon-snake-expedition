@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { TALENTS } from "../src/config/talents";
+import { META } from "../src/config/meta";
+
+const treeNodes=META.filter(m=>m.id!=="bag" && m.id!=="sockets");
 
 declare global {
   interface Window { __NS: { game: Game; skipToShop(): void } }
@@ -27,7 +30,7 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
   await expect(tabs).toHaveText(["全部","装甲","火力","机动","补给","成长"]);
   await expect(active).toHaveText("全部");
   await expect(groups).toHaveCount(5);
-  await expect(cards).toHaveCount(33);
+  await expect(cards).toHaveCount(treeNodes.length);
   await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
   await expect(cards.last()).toBeInViewport();
   await expect(active).toHaveText("全部");
@@ -36,7 +39,7 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
     await expect(active).toHaveAttribute("data-branch",id);
     await expect(groups).toHaveCount(1);
     await expect(groups.locator("h3")).toContainText(name);
-    await expect(cards).toHaveCount(id==='armor'?9:6);
+    await expect(cards).toHaveCount(treeNodes.filter(m=>m.group===id).length);
     expect(await panel.evaluate(el=>[el.scrollTop,el.clientWidth>=el.scrollWidth])).toEqual([0,true]);
     await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
     await expect(cards.last()).toBeInViewport();
@@ -46,10 +49,10 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
   await expect(active).toHaveText("装甲");
   await expect(page.locator('[data-meta="slots"]')).toBeFocused();
   await expect(page.locator('[data-meta="slots"]')).toBeInViewport();
-  await expect(cards).toHaveCount(9);
+  await expect(cards).toHaveCount(treeNodes.filter(m=>m.group==="armor").length);
   await tabs.first().click();
   await expect(groups).toHaveCount(5);
-  await expect(cards).toHaveCount(33);
+  await expect(cards).toHaveCount(treeNodes.length);
   await page.locator('[data-branch="growth"]').click();
   await page.locator('[data-act=labTab][data-arg=tails]').click();
   await page.locator('[data-act=labTab][data-arg=tree]').click();
@@ -60,11 +63,11 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
 test("筛选后购买保持分组和滚动位置，满级与重载均保留，窄屏不会横向溢出",async({page})=>{
   await page.evaluate(()=>{
     const g=window.__NS.game;
-    g.save.data.souls=260;
+    g.save.data.souls=196;
     g.save.data.meta.xp=3;
     g.showMeta();
   });
-  await expect(page.locator(".talent-grid .evo-node")).toHaveCount(33);
+  await expect(page.locator(".talent-grid .evo-node")).toHaveCount(treeNodes.length);
   expect(await page.evaluate(()=>{
     const panel=document.querySelector(".lab-panel")!;
     return panel.scrollWidth<=panel.clientWidth && Array.from(document.querySelectorAll(".talent-grid .evo-node"))
@@ -98,7 +101,7 @@ test("筛选后购买保持分组和滚动位置，满级与重载均保留，�
 test("补给和成长天赋实际改变苹果、牵引与零件经验，武器箱不重复投放",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game;
-    Object.assign(g.save.data.meta,{cache:2,xp:4,battery:2,fieldRepair:3,appleShield:2,tractor:4});
+    Object.assign(g.save.data.meta,{hp:5,cache:2,xp:4,battery:2,fieldRepair:3,appleShield:2,tractor:4});
     g.startRun();
     g.startWave();
     const r=g.run!,h=r.segs[0];
@@ -116,8 +119,8 @@ test("补给和成长天赋实际改变苹果、牵引与零件经验，武器�
     g.startWave();
     return {apple,gap,first,count,repeated:reserve(),log:r.crateLog?.reserve};
   });
-  expect(result.apple).toEqual([41.25,4,9,2.8,2]);
-  expect(result.gap).toBeCloseTo(54.8);
+  expect(result.apple).toEqual([46.5,4,9,2.8,2]);
+  expect(result.gap).toBeCloseTo(52.7);
   expect(result).toMatchObject({first:0,count:1,repeated:1,log:{spawned:1,picked:0}});
 });
 
@@ -143,18 +146,18 @@ test("机动与装甲天赋实际改变巡航、转向、回能、破墙消耗�
     g.collideHeadWalls(true);
     return {base,next,energy,wait,wall:r.energy};
   });
-  expect(result.next.speed/result.base.speed).toBeCloseTo(1.05);
+  expect(result.next.speed/result.base.speed).toBeCloseTo(1.1);
   expect(result.next.turn/result.base.turn).toBeCloseTo(1.06);
-  expect(result.next.charge/result.base.charge).toBeCloseTo(1.12);
+  expect(result.next.charge/result.base.charge).toBeCloseTo(1.3);
   expect(result.wait).toBeCloseTo(3.7);
-  expect(result.energy).toBeCloseTo(20.16);
+  expect(result.energy).toBeCloseTo(23.4);
   expect(result.wall).toBe(95);
 });
 
 test("火力页两项近战天赋从 10% 升到 30%，已购等级重新打开仍然生效",async({page})=>{
   await page.evaluate(()=>{
     const g=window.__NS.game;
-    g.save.data.souls=390;
+    g.save.data.souls=292;
     g.showMeta();
   });
   await page.locator('[data-branch="fire"]').click();
@@ -195,7 +198,7 @@ test("战斗尾刃、撞击、弱点分别生效，直接火力不会吃到近�
   },Object.fromEntries(Object.entries(TALENTS).map(([id,s])=>[id,s.max])));
   expect(result).toEqual({before:100,damage:[
     [100,100,100],[110,100,100],[100,110,100],[120,120,100],[130,130,100],
-  ],critical:200});
+  ],critical:230});
 });
 
 test("蛇身三项可分别购买，存档保留，第一章不变，第四章承伤与合体、重组、续玩生效",async({page})=>{
@@ -258,6 +261,6 @@ test("蛇身三项可分别购买，存档保留，第一章不变，第四章�
     return {levels,early,late,base,retro,empty:[empty.maxHp,empty.shieldMax],heavy:[heavy.maxHp,heavy.shieldMax],
       restored:[restored.hp,restored.maxHp,restored.shield,restored.shieldMax]};
   });
-  expect(result).toEqual({levels:[3,3,3],early:[95,15,6,25],late:[131,33,10,25],base:[95,15,6,25],
-    retro:[131,33],empty:[95,33],heavy:[239,41],restored:[128,256,11,33]});
+  expect(result).toEqual({levels:[3,3,3],early:[48,5,3,0],late:[84,23,7,0],base:[48,5,3,0],
+    retro:[84,23],empty:[84,23],heavy:[198,26],restored:[73,146,11,23]});
 });

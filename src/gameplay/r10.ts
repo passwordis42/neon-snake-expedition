@@ -375,8 +375,8 @@ export function gravityPulls(enemy: { boss?: boolean; dead?: boolean }, dist: nu
   return dist <= GIZMO.gravity.radius;
 }
 
-export function heatVentHurtsPlayer(dashing: boolean, dist: number): boolean {
-  return !dashing && dist <= GIZMO.heatvent.radius;
+export function heatVentHurtsPlayer(dist: number): boolean {
+  return dist <= GIZMO.heatvent.radius;
 }
 
 export function shouldSpeedLines(combo: number, prevCombo: number): boolean {

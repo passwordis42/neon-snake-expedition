@@ -109,7 +109,7 @@ describe("局外近战研发", () => {
   it("补给扩容消耗 50 和 100 蛇魂，卡位限制在 3 到 5 之间", () => {
     const node = META.find(m => m.id === "supply")!;
     expect(node.group).toBe("tactics");
-    expect([node.max, node.cost(0), node.cost(1)]).toEqual([2,50,100]);
+    expect([node.max, node.cost(0), node.cost(1)]).toEqual([2,38,75]);
     expect([0,1,2,3,-1,Infinity,NaN,1.5].map(supplySlots)).toEqual([3,4,5,5,3,3,3,4]);
     expect(parseV3({version:3, meta:{supply:99}}).meta.supply).toBe(2);
   });

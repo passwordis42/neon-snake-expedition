@@ -1,3 +1,4 @@
+import { TRACKED_PART_WEIGHT } from "../gameplay/supply";
 import { fusionLabel, fusionPoints } from "../gameplay/fusionPower";
 import { fusionParts } from "../gameplay/weaponFusion";
 import type { Game } from "../engine/Game";
@@ -69,7 +70,7 @@ function blueprint(g: Game, p: TriadProgress) {
   const gun = WEAPONS[ev.to];
   const tracking = g.run!.trackedRecipe === ev.to;
   const trackNote = g.run!.shopRerollN ? "下站起 · " : "";
-  const tip = count ? "每站首次付费刷新，缺件权重 ×2" : "装上首件后，每站首次付费刷新缺件权重 ×2";
+  const tip = `${count ? "" : "装上首件后，"}每站首次付费刷新，缺件权重 ×${TRACKED_PART_WEIGHT}`;
   const materials = parts.map(({id, lv}) => {
     const w = WEAPONS[id];
     const full = lv >= FUSION_LEVEL;

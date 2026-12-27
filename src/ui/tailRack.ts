@@ -8,10 +8,10 @@ export function tailSummary(t:TailRig, count:number) {
   return `<button class="tail-summary" data-inspect-offer="tail" data-act="inspectOffer" data-arg="tail" aria-label="当前尾武 ${s.name} 详情">${tailIcon(t.id)}<b>${s.name}</b></button>`;
 }
 
-export function tailOffer(card:Extract<SupplyCard,{kind:"mod"}>, t:TailRig, count:number) {
-  const id=card.id, rule=TAIL_MODS[id], lv=t[id], old=tailStats(t,count);
-  const upgraded=tailStats({...t,[id]:Math.min(lv+1,rule.cap)},count);
-  const note=id==="speed"?`尾技冷却 ${+old.cooldown.toFixed(1)} → ${+upgraded.cooldown.toFixed(1)} 秒`
+export function tailOffer(card:Extract<SupplyCard,{kind:"mod"}>, t:TailRig, count:number, meta:Record<string,number>) {
+  const id=card.id, rule=TAIL_MODS[id], lv=t[id], old=tailStats(t,count,meta);
+  const upgraded=tailStats({...t,[id]:Math.min(lv+1,rule.cap)},count,meta);
+  const note=id==="speed"?`接触间隔 ${+old.period.toFixed(3)} → ${+upgraded.period.toFixed(3)} 秒<br>尾技冷却 ${+old.cooldown.toFixed(2)} → ${+upgraded.cooldown.toFixed(2)} 秒`
     :id==="power"?`伤害 ${+old.damage.toFixed(1)} → ${+upgraded.damage.toFixed(1)}`
     :id==="reach"?`长度 ${old.reach} → ${upgraded.reach}`
     :id==="arc"?`宽度 +${lv*15}% → +${(lv+1)*15}%`

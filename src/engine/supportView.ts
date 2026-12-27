@@ -40,38 +40,7 @@ export function drawSupport(g: Game, unit: Seg, i: number): void {
   g.sprites.put("unit" + unit.id, key, x, y, 0, supportSize, unit.paralyzed ? 0.38 : 1, true);
   if (unit.paralyzed) return;
   g.fxs.draw("glow", "under", x, y, 0, 62, 62, color, 0.27 + pulse * 0.13);
-  if (id === "medic") {
-    // 机库占一节，出动的无人机只是精灵，没有额外碰撞体。
-    const h = run.segs[0];
-    if (h.hp <= 0) return;
-    const recent = unit.recoil > 0 ? repaired.get(unit) : undefined;
-    const targets = recent?.every(s => run.segs.includes(s)) ? recent : repairTargets(run.segs, unit.medicTwin);
-    const drone = register(g, id);
-    for (let j = 0; j < (unit.medicTwin ? 2 : 1); j++) {
-      const target = targets[j];
-      const anchor = target ?? h;
-      const a = t * 2.25 - 1.25 + j * Math.PI;
-      const radius = 54 + 3 * Math.sin(3*t);
-      const dx = anchor.x + Math.cos(a) * radius, dy = anchor.y + Math.sin(a) * radius;
-      const tilt = 0.24 * Math.sin(a);
-      g.sprites.put("medic" + unit.id + (j ? "-2" : ""), drone, dx, dy, tilt, 34, 1, true);
-      g.fxs.draw("glow","under",dx,dy,0,48,48,color,0.25 + 0.12*pulse);
-      if (t) {
-        for (const sign of [-1,1]) {
-          const rotor = sign * 9.3;
-          const spin = t * 17 * sign;
-          g.strokeArc(g.fx, dx + rotor * Math.cos(tilt), dy + rotor * Math.sin(tilt) - 0.8, 5, spin, spin + 2.2,
-            {color:0xceffef, width:1.3, alpha:0.9});
-        }
-      }
-      if (target) {
-        const k = t ? 0.2 + 0.55 * ((t * 1.5) % 1) : 0.52;
-        const px = dx+(target.x-dx)*k, py = dy+(target.y-dy)*k;
-        g.fx.moveTo(dx,dy).lineTo(target.x,target.y).stroke({ color, width: 2 + unit.recoil * 3, alpha: 0.52 });
-        g.fx.rect(px-5,py-1.5,10,3).rect(px-1.5,py-5,3,10).fill({color:0xbdffe3});
-      }
-    }
-  } else if (id === "relay" || id === "amplifier") {
+  if (id === "relay" || id === "amplifier") {
     for (const j of [i - 1, i + 1]) {
       // 金色箭头表示加速，红晶脉冲表示增伤。均只流向有增益的相邻武器。
       const gun = run.segs[j];
@@ -125,6 +94,44 @@ export function drawSupport(g: Game, unit: Seg, i: number): void {
     for (const sign of [-1,1]) {
       const a = tail.ang + sign * (1.2 + 0.35 * pulse);
       g.strokeArc(g.fx,tail.x,tail.y,tail.radius+5,a-0.36,a+0.36,{color,width:2.6,alpha:0.85});
+    }
+  }
+}
+
+/** 维修机库仍在实体层。离架的无人机、旋翼和修复光束跟随离架武器的显示设置。 */
+export function drawRepairDrones(g:Game, unit:Seg):void {
+  const run = g.run!;
+  const t = g.settings.reduceMotion ? 0 : run.runT;
+  const color = 0x66ffb4;
+  const pulse = 0.5 + 0.5 * Math.sin(4*t);
+  // 机库占一节，出动的无人机只是精灵，没有额外碰撞体。
+  const h = run.segs[0];
+  if (h.hp <= 0) return;
+  const recent = unit.recoil > 0 ? repaired.get(unit) : undefined;
+  const targets = recent?.every(s => run.segs.includes(s)) ? recent : repairTargets(run.segs, unit.medicTwin);
+  const drone = register(g, "medic");
+  for (let j = 0; j < (unit.medicTwin ? 2 : 1); j++) {
+    const target = targets[j];
+    const anchor = target ?? h;
+    const a = t * 2.25 - 1.25 + j * Math.PI;
+    const radius = 54 + 3 * Math.sin(3*t);
+    const dx = anchor.x + Math.cos(a) * radius, dy = anchor.y + Math.sin(a) * radius;
+    const tilt = 0.24 * Math.sin(a);
+    g.sprites.put("medic" + unit.id + (j ? "-2" : ""), drone, dx, dy, tilt, 34, 1, true);
+    g.fxs.draw("glow","under",dx,dy,0,48,48,color,0.25 + 0.12*pulse);
+    if (t) {
+      for (const sign of [-1,1]) {
+        const rotor = sign * 9.3;
+        const spin = t * 17 * sign;
+        g.strokeArc(g.fx, dx + rotor * Math.cos(tilt), dy + rotor * Math.sin(tilt) - 0.8, 5, spin, spin + 2.2,
+          {color:0xceffef, width:1.3, alpha:0.9});
+      }
+    }
+    if (target) {
+      const k = t ? 0.2 + 0.55 * ((t * 1.5) % 1) : 0.52;
+      const px = dx+(target.x-dx)*k, py = dy+(target.y-dy)*k;
+      g.fx.moveTo(dx,dy).lineTo(target.x,target.y).stroke({ color, width: 2 + unit.recoil * 3, alpha: 0.52 });
+      g.fx.rect(px-5,py-1.5,10,3).rect(px-1.5,py-5,3,10).fill({color:0xbdffe3});
     }
   }
 }

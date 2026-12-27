@@ -55,28 +55,28 @@ test("一枚敌弹只命中一个身节，先扣盾，破盾溢出才扣该节�
       return { shots: g.bullets.length, shield: tail.shield, hpLoss: tail.maxHp - tail.hp,
         shieldFx: (tail.shieldFlash || 0) > 0, hitFx: (tail.flash || 0) > 0, delay: tail.shieldDelay };
     };
-    const blocked = hit(10);
+    const blocked = hit(3);
     const invulnerable = hit(50);
     tail.invuln = 0;
-    const broken = hit(12);
+    const broken = hit(9);
     return { head: [h.maxHp, h.shieldMax], max: tail.shieldMax, before, after: others(), blocked, invulnerable, broken };
   });
-  expect(data.head).toEqual([55, 45]);
-  expect(data.max).toBe(15);
+  expect(data.head).toEqual([60, 10]);
+  expect(data.max).toBe(5);
   expect(data.before).toEqual(data.after);
-  expect(data.blocked).toEqual({ shots: 0, shield: 5, hpLoss: 0, shieldFx: true, hitFx: false, delay: 4 });
+  expect(data.blocked).toEqual({ shots: 0, shield: 2, hpLoss: 0, shieldFx: true, hitFx: false, delay: 4 });
   expect(data.invulnerable).toEqual(data.blocked);
   expect(data.broken).toMatchObject({ shots: 0, shield: 0, hpLoss: 7, hitFx: true, shieldFx: true });
 });
 
-test("三节普通装甲合成重甲后独立供盾，蛇头按当前节数取整并保持生命比例", async ({ page }) => {
+test("三节普通装甲合成重甲后独立供盾，蛇头按当前节数重算并保持生命比例", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
     const cells = () => r.segs.map(s => [s.kind, s.shield, s.shieldMax]);
     const health = () => [r.segs[0].hp, r.segs[0].maxHp];
     const before = cells();
-    g.hurtSeg(r.segs[0], 45 + 27.5);
+    g.hurtSeg(r.segs[0], 10 + 30);
     g.applyFusion(true);
     const after = cells();
     const two = health();
@@ -86,12 +86,12 @@ test("三节普通装甲合成重甲后独立供盾，蛇头按当前节数取�
     return { before, after, two, three, four: health() };
   });
   expect(result.before).toEqual([
-    ["head",45,45], ["normal",15,15], ["normal",15,15], ["normal",15,15], ["weapon",15,15],
+    ["head",10,10], ["normal",5,5], ["normal",5,5], ["normal",5,5], ["weapon",5,5],
   ]);
-  expect(result.after).toEqual([["head",0,45], ["heavy",23,23], ["weapon",15,15]]);
-  expect(result.two).toEqual([25,50]);
-  expect(result.three).toEqual([26.5,53]);
-  expect(result.four).toEqual([27.5,55]);
+  expect(result.after).toEqual([["head",0,10], ["heavy",8,8], ["weapon",5,5]]);
+  expect(result.two).toEqual([20,40]);
+  expect(result.three).toEqual([25,50]);
+  expect(result.four).toEqual([30,60]);
 });
 
 test("近战命中单节，范围爆炸最多命中最近两个身体节，核心独立判定", async ({ page }) => {
@@ -104,23 +104,24 @@ test("近战命中单节，范围爆炸最多命中最近两个身体节，核�
     Object.assign(grunt, { x: tail.x, y: tail.y, armT: 0, spd: 0 });
     g.updateEnemies(1 / 60);
     const melee = affected();
+    const hp = tail.hp;
     segs.slice(1).forEach((s, i) => {
       s.invuln = 0;
       s.shield = s.shieldMax;
       s.x = tail.x + (segs.length - i - 2) * 8;
     });
-    g.blastSnake(tail.x, tail.y, 120, 0.6, 15, "自爆虫");
+    g.blastSnake(tail.x, tail.y, 120, 0.6, 8, "自爆虫");
     const area = affected();
     const loss = tail.shieldMax! - tail.shield!;
-    g.blastSnake(h.x, h.y, 90, 0.6, 15, "自爆虫");
+    g.blastSnake(h.x, h.y, 90, 0.6, 8, "自爆虫");
     return { count: segs.length, melee, tail: tail.id, area, near: segs.slice(-2).map(s => s.id), loss,
-      headLoss: h.shieldMax! - h.shield!, protected: segs.every(s => s.hp === s.maxHp) };
+      headLoss: h.shieldMax! - h.shield!, protected: segs.every(s => s.hp === (s === tail ? hp : s.maxHp)) };
   });
   expect(data.count).toBeGreaterThanOrEqual(4);
   expect(data.melee).toEqual([data.tail]);
   expect(data.area).toEqual(data.near);
-  expect(data.loss).toBeCloseTo(9);
-  expect(data.headLoss).toBeCloseTo(15);
+  expect(data.loss).toBeCloseTo(4.8);
+  expect(data.headLoss).toBeCloseTo(8);
   expect(data.protected).toBe(true);
 });
 
@@ -136,16 +137,16 @@ test("实战中受击会重新计时，四秒后受损节开始回充，不改�
       }
       return tail.shield;
     };
-    g.hurtSeg(tail, 8);
+    g.hurtSeg(tail, 3);
     const wait = tick(30);
     g.hurtSeg(tail, 7);
     const reset = tick(240);
     const charging = tick(15);
     return { wait, reset, charging, other: segs.slice(0, -1).every(s => s.shield === s.shieldMax) };
   });
-  expect(data.wait).toBe(7);
+  expect(data.wait).toBe(2);
   expect(data.reset).toBeCloseTo(0);
-  expect(data.charging).toBeCloseTo(0.625);
+  expect(data.charging).toBeCloseTo(5 * .25 / 6);
   expect(data.other).toBe(true);
 });
 

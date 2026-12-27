@@ -1,4 +1,5 @@
 import { attackInterval } from "../config/attackSpeed";
+import { talentValue } from "../config/talents";
 import { angDiff } from "./math";
 
 export const TAILS = {
@@ -23,20 +24,23 @@ export const TAILS = {
 } as const;
 export type TailId = keyof typeof TAILS;
 export const TAIL_IDS = Object.keys(TAILS) as TailId[];
-export const TAIL_RATE = { contact: 8, skill: 4 } as const;
+export const TAIL_RATE = { contact: 8, skill: 5 } as const;
 
 /** 机库预览与实战共用。保留原始 period 作为等离子尾刃单次技能的伤害基准。 */
-export function tailTiming(id: TailId, speed = 0) {
+export function tailTiming(id: TailId, speed = 0, meta?: Record<string,number>) {
   const w = TAILS[id];
+  // 局外天赋与局内改装相加。同一比率下，原本冷却更长的武器省下更多秒。
+  const rate = speed * TAIL_RATE.contact + talentValue("tailRate", meta?.tailRate ?? 0);
+  const haste = speed * TAIL_RATE.skill + talentValue("tailHaste", meta?.tailHaste ?? 0);
   return {
-    period: attackInterval(w.period) / (1 + speed * TAIL_RATE.contact / 100),
-    cooldown: attackInterval(w.cooldown) / (1 + speed * TAIL_RATE.skill / 100),
+    period: attackInterval(w.period) / (1 + rate / 100),
+    cooldown: attackInterval(w.cooldown) / (1 + haste / 100),
   };
 }
 
 export const TAIL_MODS = {
   power: { name:"重铸", cap:4, price:14, step:8, min:4, desc:"尾武伤害 +25%" },
-  speed: { name:"近战攻速", cap:4, price:14, step:8, min:4, desc:`接触攻速 +${TAIL_RATE.contact}%，技能冷却速率 +${TAIL_RATE.skill}%` },
+  speed: { name:"近战攻速", cap:4, price:14, step:8, min:4, desc:`接触攻速 +${TAIL_RATE.contact}%，尾技冷却速率 +${TAIL_RATE.skill}%` },
   reach: { name:"延长轴", cap:3, price:16, step:8, min:4, desc:"尾武长度 +15%" },
   arc: { name:"横扫扩幅", cap:3, price:16, step:8, min:5, desc:"命中宽度和爆震半径 +15%，扇形单侧 +8°" },
   wave: { name:"甩尾剑气", cap:3, price:22, step:12, min:6, desc:"主动出招附带剑气，8 节后可用 S 形蓄能" },
@@ -58,12 +62,12 @@ export function tailCost(rig: TailRig, mod: TailMod) {
 }
 
 // 实际装甲节计数，不含头。保留满编的收益，合体缩身后按新长度即时重算。
-export function tailStats(rig: TailRig, count: number) {
+export function tailStats(rig: TailRig, count: number, meta?: Record<string,number>) {
   const w = TAILS[rig.id];
   const area = 1 + (rig.arc || 0) * .15;
   const extra = Math.min(16,Math.max(0,count - 4));
   return {
-    ...w, ...tailTiming(rig.id, rig.speed),
+    ...w, ...tailTiming(rig.id, rig.speed, meta),
     reach:Math.round(w.reach * (1 + extra * .04 + rig.reach * .15)),
     radius:w.radius * area, area, arcBonus:(rig.arc || 0) * 8 * Math.PI / 180,
     echo:count >= 8,

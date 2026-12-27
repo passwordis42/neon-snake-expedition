@@ -111,6 +111,7 @@ export function assetPlan(): AssetSpec[] {
   for (const id of BASE_WEAPON_IDS) add("combat", `turrets/${id}`, () => drawTurret(id), false);
   for (const type of ENEMY_TYPES) add("combat", `enemies/${type}`, () => drawEnemy(type), false);
   for (const kind of V2_PICKUPS) add("combat", `pickups/${kind}`, () => drawPickup(kind), false);
+  add("combat", "pickups/magnet", () => drawPickup("magnet"), false);
   for (const kind of V2_SEGMENTS) add("combat", `segments/${kind}`, () => drawSegmentPart(kind === "seg_joint" ? "seg_joint" : "tail_thruster"));
   for (const kind of ["damage", "paralyzed"] as const) add("combat", `overlays/${kind}`, () => drawOverlay(kind), false);
   add("combat", "projectiles/mine_deployed", drawDeployedMine, false);

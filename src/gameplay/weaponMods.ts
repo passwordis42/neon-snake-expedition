@@ -9,7 +9,7 @@ import { DRAFT } from "../config/threat";
 import { weaponMaxHp } from "../config/segments";
 import { applyBranches } from "./branches";
 import { signature } from "./signature";
-import { areaLabel, hasRange, ORBIT_CAP } from "./weaponArea";
+import { areaLabel, hasAreaUpgrade, hasRange, ORBIT_CAP } from "./weaponArea";
 
 export type Tier = 0 | 1 | 2 | 3;
 type Variant = 3 | 4;
@@ -121,7 +121,7 @@ export const GAIN = {
 function bonuses(stat: Upgrade, tier: Tier): WeaponMods {
   if (stat === "special") return { damage: 0, rate: 0, range: 0, special: 1 };
   if (stat === "variant") return { damage: 0, rate: 0, range: 0, variant: tier === 3 ? 4 : 3 };
-  if (stat === "focus") return { damage: GAIN.damage[tier] / 2, range: 0, rate: GAIN.rate[tier] / 2 };
+  if (stat === "focus") return { damage: GAIN.damage[tier] / 2, range: 0, rate: DRAFT.speedBonus[tier] };
   return { damage: 0, range: 0, rate: 0, [stat]: GAIN[stat][tier] };
 }
 
@@ -158,7 +158,7 @@ export function statsFor(id: WeaponId): Upgrade[] {
   const stats: Upgrade[] = ["damage", "rate"];
   if (id === "blade") stats.push("orbit");
   else if (hasRange(id)) stats.push("range");
-  stats.push("area");
+  if (hasAreaUpgrade(id)) stats.push("area");
   if (isAirborne(id) && !WEAPONS[id].evo) stats.push("flightSpeed");
   if (id === "frost") stats.push("chillRate");
   if (id === "harrier") stats.push("bombLoad");
@@ -224,6 +224,7 @@ export function rollLevelDraft({ n, segs, luck, runLuck, waveReward, wave, first
 
 /** 只有补给站能为满级传奇补齐有限的专属和变种。 */
 export function canLearn(s: DraftSeg, stat: Upgrade, station: boolean) {
+  if (stat==="area" && s.weaponId && !hasAreaUpgrade(s.weaponId)) return false;
   if (canLevelGun(s)) return true;
   return station && !!s.weaponId && !WEAPONS[s.weaponId].evo && !s.trial &&
     s.weaponLv === MAX_WEAPON_LEVEL && s.grade === 3 && (stat === "special" || stat === "variant");

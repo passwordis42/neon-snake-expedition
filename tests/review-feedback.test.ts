@@ -12,7 +12,7 @@ it("一张卡只改自己的维度，激光长度与宽度分开，地雷标爆�
   expect(upgradeEffect(range)).toBe("射程延伸");
   expect(range.desc).toContain("射程");
   expect(upgradeEffect(makeCard({...gun,weaponId:"mine"},"area",0))).toBe("爆区扩大");
-  expect(upgradeEffect(makeCard({...gun,weaponId:"shotgun"},"area",0))).toBe("弹丸变大");
+  expect(upgradeEffect(makeCard({...gun,weaponId:"frost"},"area",0))).toBe("冰锥变粗");
 });
 it("箱子按来源分开计算生成和拾取，空战报不占行",()=>{
   const run:{crateLog?:CrateLog}={};

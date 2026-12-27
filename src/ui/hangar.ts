@@ -56,7 +56,7 @@ export function hangarTails(d: SaveData, focus?: string): string {
       ${tailIcon(id)}<span>${w.name}<small>${label}</small></span></button>`;
   }).join("");
   const w = TAILS[selected];
-  const timing = tailTiming(selected);
+  const timing = tailTiming(selected, 0, d.meta);
   const move = COMBOS[selected][0];
   const control = `点尾技或按右键 / E 出招一次，造成接触伤害的 ${+(move.power*100).toFixed(1)}%`;
   const cost = RESEARCH_COST[selected], learned = researched.includes(selected);

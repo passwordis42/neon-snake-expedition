@@ -36,7 +36,7 @@ it("连选与混合强化的小数攻速正确累计，火控以外的常驻增�
   for (let n=0;n<6;n++) expect(applyUpgrade(s,makeCard(s,"rate",1))).toBe(true);
   expect(modSummary(s)).toBe("攻速 +38.4%");
   expect(applyUpgrade(s,makeCard(s,"focus",3))).toBe(true);
-  expect(modSummary(s)).toContain("攻速 +45.6%");
+  expect(modSummary(s)).toContain("攻速 +46.4%");
   expect(LEGACY_RATE).toEqual({rapid:4,ammo:12});
   expect(overclockRateMul(3,["overclock_amp"])).toBeCloseTo(1.12,8);
   expect(ENDLESS_SHOP.overclock.rate).toBe(.012);

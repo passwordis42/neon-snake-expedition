@@ -14,8 +14,8 @@ it("三节合一仅释放名额，预览不改变身体、血量或装备", () =
   const segs = body(...parts());
   const initial = structuredClone(segs);
   const plan = fusionPreview(segs, ev, 3, 6)!;
-  expect(plan.before).toMatchObject({ length:3, hp:98, used:3, install:0 });
-  expect(plan.after).toMatchObject({ length:1, hp:93, used:1, vacant:0, install:0 });
+  expect(plan.before).toMatchObject({ length:3, hp:120, used:3, install:0 });
+  expect(plan.after).toMatchObject({ length:1, hp:100, used:1, vacant:0, install:0 });
   expect(segs).toEqual(initial);
   expect(fusionPreview(body(...parts(), gun(ev.to)), ev, 5, 6)).toBeUndefined();
 });
@@ -48,13 +48,17 @@ it("配方须公开，首件必须正式装配，合成、锁定和无关配方�
   expect(trackedMissing({...inventory,triads:triadProgress([{id:ev.to,lv:1},{id:ev.a,lv:1}])})).toEqual([]);
 });
 
-it("缺件加权不锁定卡位，抽中第一件后本轮立即恢复普通权重", () => {
+it("单个和多个缺件的抽取权重均为三倍，不锁定卡位，抽中第一件后本轮立即恢复普通权重", () => {
   const deck:SupplyCard[]=[ev.a,ev.b,ev.c,"laser" as const].map(id=>({kind:"weapon",id}));
   const odds=(boost: WeaponId[]) => Array.from({length:120}, (_,i) =>
     dealSupply(deck,1,[],()=>(i+.5)/120,boost)[0].id);
   const rated=odds([ev.b,ev.c]);
-  expect(rated.filter(id => id===ev.b)).toHaveLength(40);
-  expect(rated.filter(id => id===ev.a)).toHaveLength(20);
+  expect(rated.filter(id => id===ev.b)).toHaveLength(45);
+  expect(rated.filter(id => id===ev.c)).toHaveLength(45);
+  expect(rated.filter(id => id===ev.a)).toHaveLength(15);
+  const single=odds([ev.b]);
+  expect(single.filter(id => id===ev.b)).toHaveLength(60);
+  expect(single.filter(id => id===ev.c)).toHaveLength(20);
   expect(odds([]).filter(id => id===ev.b)).toHaveLength(30);
   const hand=dealSupply(deck,2,[],()=>.99,[ev.b,ev.c]);
   expect(hand.map(c=>c.id)).toEqual([ev.c,"laser"]);

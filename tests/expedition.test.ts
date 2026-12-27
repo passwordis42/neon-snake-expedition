@@ -41,7 +41,7 @@ describe("旧版远征的主武器等级迁移",()=>{
     expect(other).toMatchObject({weaponLv:10,grade:2,copies:2,mods:{damage:45,special:2}});
     expect(low.weaponLv).toBe(1);
     expect(writeCheckpoint(storage,point)).toBe(true);
-    expect(JSON.parse(storage.getItem(RESUME_KEY)!).version).toBe(7);
+    expect(JSON.parse(storage.getItem(RESUME_KEY)!).version).toBe(8);
     expect(read()!.run.perks).toEqual({allRate:4.8});
     expect(read()!.run.segs).toEqual(point.run.segs);
   });
@@ -130,7 +130,7 @@ describe("远征断点的攻速调整",()=>{
         expect(checkpoint([{mods:{damage:0,range:0,rate}}],version).read()).toBeNull();
       }
     }
-    for (const version of [0,4.5,8]) expect(checkpoint([{}],version).read()).toBeNull();
+    for (const version of [0,4.5,9]) expect(checkpoint([{}],version).read()).toBeNull();
   });
 });
 

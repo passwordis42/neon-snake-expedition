@@ -66,7 +66,12 @@ test("射程只拉长激光，范围单独加宽光束与放大地雷，专属�
       el.dispatchEvent(new Event("change"));
     };
     const enemy = (x: number, y: number) => Object.assign(g.spawnEnemy("grunt")!, { x, y, r: 4, hp: 1e4, maxHp: 1e4, armT: 0 });
-    pick("Weapon", "laser");
+    const areaVisible=()=>!document.getElementById("rangeArea")!.parentElement!.hidden;
+    const visibility=["blaster","sniper","shotgun","kestrel","frost","missile","laser"].map(id=>{
+      pick("Weapon",id);
+      pick("Area","50");
+      return [areaVisible(),s.mods?.area??0];
+    });
     const beams: number[][] = [];
     const beam = g.fxs.beam.bind(g.fxs);
     g.fxs.beam = (...args) => { beams.push([args[3], args[4]]); beam(...args); };
@@ -98,11 +103,12 @@ test("射程只拉长激光，范围单独加宽光束与放大地雷，专属�
     pick("Weapon", "starbreaker");
     pick("Reach", "25");
     pick("Area", "50");
-    return { beams, hit, mine, mods, global: [!s.mods, g.globalRange(), g.globalArea()] };
+    return { visibility, beams, hit, mine, mods, global: [!s.mods, g.globalRange(), g.globalArea()] };
   });
   expect(result.beams).toEqual([[440, 10], [660, 10], [440, 15]]);
   expect(result.hit).toEqual([[false, false], [true, false], [false, true]]);
   expect(result.mine).toEqual([[28, false], [42, true]]);
+  expect(result.visibility).toEqual([...Array(4).fill([false,0]),...Array(3).fill([true,50])]);
   expect(result.mods).toMatchObject({ range: 0, area: 50, special: 2, variant: 4 });
   expect(result.global).toEqual([true, 1.25, 1.5]);
 });

@@ -50,6 +50,8 @@ test("同型优先消耗满级高品质，确认前后显示同一加成，低�
     return count;
   });
   expect(before).toBe(4);
+  await expect(page.locator("#fusionBanner .fusion-sources b")).toHaveText(["传奇 +3点","史诗 +2点","优秀 +1点"]);
+  await expect(page.locator("#fusionBanner .fusion-total b")).toHaveText("+66.7%");
   const read=()=>page.evaluate(()=>{
     const g=window.__NS.game,r=g.run!;
     return r.segs.slice(1).map(s=>({id:s.id,kind:s.kind,weapon:s.weaponId,grade:s.grade??null,
@@ -111,4 +113,73 @@ test("同样的全体强化下，环刃接触、折返飞刃、飞行近战、�
     expect(rows[1][i]/base).toBeCloseTo(13/9,6);
     expect(rows[2][i]/base).toBeCloseTo(2,6);
   });
+});
+
+test("合体演出按传奇、普通、史诗三件逐步充能，结算显示实际基础伤害 +55.6%", async ({page}) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!;
+    g.settings.reduceMotion = false;
+    r.segs[1].weaponLv = 10;
+    g.grantTestGun("tesla",10);
+    g.grantTestGun("shotgun",10);
+    Object.assign(r.segs[1],{grade:3});
+    Object.assign(r.segs[2],{grade:0});
+    Object.assign(r.segs[3],{grade:2});
+    g.checkEvolve();
+    g.togglePause();
+    g.assembly.offer(g,["stormgun"]);
+  });
+  await expect(page.locator(".assembly-parts em")).toHaveText(["+3点","+0点","+2点"]);
+  await expect(page.locator(".assembly .fusion-bonus")).toContainText("基础伤害 +55.6%");
+  await page.locator('[data-fuse="stormgun"]').click();
+  const d = page.locator(".assembly.assembling");
+  await expect(d.locator(".fusion-sources span")).toHaveText(["脉冲枪","特斯拉线圈","霰弹炮"]);
+  await expect(d.locator(".fusion-sources b")).toHaveText(["传奇 +3点","普通 +0点","史诗 +2点"]);
+  expect(await d.locator(".fusion-sources b").evaluateAll(labels => labels.map(el=>getComputedStyle(el).color)))
+    .toEqual(["rgb(255, 210, 74)","rgb(207, 216, 220)","rgb(199, 125, 255)"]);
+  const step = (dt:number) => page.evaluate(t=>window.__NS.game.assembly.step(t),dt);
+  await step(.65);
+  await expect(d.locator(".lit .charged")).toHaveCount(3);
+  await expect(d.locator(".fusion-readout b")).toHaveText("3 / 9");
+  await step(1.56);
+  await expect(d.locator(".lit .charged")).toHaveCount(5);
+  await expect(d.locator(".fusion-readout b")).toHaveText("5 / 9");
+  await expect(d.locator(".fusion-readout strong")).toHaveText("+22.2%");
+  await step(.52);
+  await expect(d.locator(".fusion-readout strong")).toHaveText("+55.6%");
+  await expect(d.locator("button")).toBeInViewport();
+  expect(await d.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)).toBe(true);
+  expect(await page.evaluate(()=>window.__NS.game.run!.segs.length)).toBe(4);
+  await step(.5);
+  await expect(d).toHaveCount(0);
+  await expect(page.locator("#fusionBanner .fusion-total")).toContainText("基础伤害 +55.6%");
+  expect(await page.evaluate(()=>window.__NS.game.run!.segs.map(s=>s.fusionPoints??0))).toEqual([0,5]);
+});
+
+test("减弱动态和关闭震屏时直接展示最终品质，跳过后仍能读取两端数值",async({page})=>{
+  for (const grade of [0,3] as const) {
+    const label=grade ? "+100%" : "+0%";
+    await page.evaluate(grade=>{
+      const g=window.__NS.game;
+      g.startRun();
+      g.startWave();
+      Object.assign(g.settings,{reduceMotion:true,shake:"off",hitstop:false});
+      g.run!.segs[1].weaponLv=10;
+      g.grantTestGun("tesla",10);
+      g.grantTestGun("shotgun",10);
+      for(const s of g.run!.segs) if(s.weaponId) s.grade=grade;
+      g.checkEvolve();
+      g.assembly.play(g,"stormgun");
+    },grade);
+    await expect(page.locator(".fusion-readout strong")).toHaveText(label);
+    await expect(page.locator(".lit .charged")).toHaveCount(grade*3);
+    await page.locator(".assembling button").click();
+    await expect(page.locator("#fusionBanner")).toBeVisible();
+    await expect(page.locator("#fusionBanner .fusion-total b")).toHaveText(label);
+    expect(await page.evaluate(()=>{
+      const g=window.__NS.game;
+      g.assembly.skip();
+      return [g.run!.segs.length,g.run!.segs[1].fusionPoints,g.fusionShow];
+    })).toEqual([2,grade*3,null]);
+  }
 });

@@ -120,8 +120,8 @@ describe("R10 每日挑战、地形机关与详情速查", () => {
     }
     expect(sawWarn).toBe(true);
     expect(sawErupt).toBe(true);
-    expect(heatVentHurtsPlayer(true, 10)).toBe(false);
-    expect(heatVentHurtsPlayer(false, 10)).toBe(true);
+    expect(heatVentHurtsPlayer(GIZMO.heatvent.radius + 1)).toBe(false);
+    expect(heatVentHurtsPlayer(GIZMO.heatvent.radius)).toBe(true);
     expect(GIZMO.heatvent.cycle).toBe(12);
     expect(GIZMO.heatvent.warn).toBe(1.2);
     expect(GIZMO.heatvent.erupt).toBe(3.5);

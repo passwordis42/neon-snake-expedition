@@ -45,7 +45,7 @@ describe("自动分配升级与清场奖励", () => {
 
   it("普通品质首抽的单件总权重随枪数按平方根增长，射程和范围降至常规词条的六成", () => {
     for (const count of [1,4,9]) {
-      const guns=Array.from({length:count},(_,i)=>gun("blaster",i+1));
+      const guns=Array.from({length:count},(_,i)=>gun("laser",i+1));
       const n=2000;
       let weapon=0, utility=0, size=0;
       for (let i=0; i<n; i++) {
@@ -108,7 +108,7 @@ describe("自动分配升级与清场奖励", () => {
     const after = inspectWeaponCard({id:"carrier",perks:r.perks});
     expect(+after.dps).toBeGreaterThan(+before.dps);
     expect(+after.range).toBeGreaterThan(+before.range);
-    expect(r).toMatchObject({ gold:8, goldEarned:8, perks:{allDamage:6,allRate:1.6,allRange:4} });
+    expect(r).toMatchObject({ gold:8, goldEarned:8, perks:{allDamage:6,allRate:2,allRange:4} });
     expect(r.segs[0]).toEqual(gun("carrier"));
   });
 
@@ -126,10 +126,10 @@ describe("自动分配升级与清场奖励", () => {
     }
   });
 
-  it("同步齐射四档按实际百分点叠加，小数在卡面和射速计算中均保留",()=>{
+  it("同步齐射四档按实际百分点叠加，卡面与射速计算一致",()=>{
     const r={segs:[gun("stormgun")],gold:0,goldEarned:0,perks:{} as Record<string,number>};
     const base=inspectWeaponCard({id:"stormgun"}).interval;
-    for (const [roll,amount] of [[0,1.6],[.8,2.8],[.975,4.4],[.995,6.4]] as const) {
+    for (const [roll,amount] of [[0,2],[.8,4],[.975,6],[.995,8]] as const) {
       const card=bonus(r,"allRate",roll);
       expect(card).toMatchObject({stat:"allRate",amount,desc:`全体攻速 +${amount}%`});
       const prev=r.perks.allRate??0;
@@ -148,7 +148,7 @@ describe("自动分配升级与清场奖励", () => {
     }
     expect(r.perks).toEqual({luck:4,armor:4});
     expect(r.gold).toBe(26);
-    expect(cardOdds(5,true,6)).toEqual([51,34,12,3]);
+    expect(cardOdds(5,true,6)).toEqual([23.5,34,34,8.5]);
     expect(cardOdds(0,false,r.perks.luck)).toEqual([66,28,4.6,1.4]);
     expect(bonus(r,"luck",0.995,true,15)).toMatchObject({
       amount:1, desc:"幸运 +1 · 本章史诗及以上 +2 个百分点",

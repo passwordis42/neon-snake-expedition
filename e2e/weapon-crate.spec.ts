@@ -124,7 +124,7 @@ test("长出空节后可开出同型号的传奇武器，保留原炮并分别�
     g.addNormal();
     g.lootRng=()=>.999;
     g.collect({kind:"crate",v:1,x:0,y:0});
-    return g.run!.segs.slice(1).map(s=>[s.weaponId,s.grade??0,s.weaponLv,s.mods?.area??0]);
+    return g.run!.segs.slice(1).map(s=>[s.weaponId,s.grade??0,s.weaponLv,s.mods?.range??0,s.mods?.area??0]);
   });
-  expect(got).toEqual([["blaster",0,1,0],["blaster",3,1,60]]);
+  expect(got).toEqual([["blaster",0,1,0,0],["blaster",3,1,32,0]]);
 });

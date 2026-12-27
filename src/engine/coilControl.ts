@@ -142,7 +142,7 @@ function shieldRadius(g: Game): number {
 }
 
 function strikeStats(g: Game): number {
-  return strikeDamage(g.run!.wave, g.coil.s.power, protocolDmgMul(g.dmgMul(), g.protocolMods()));
+  return strikeDamage(g.run!.wave, g.coil.s.power, protocolDmgMul(g.dmgMul(), g.protocolMods())) * (1 + g.talent("coilStrike") / 100);
 }
 
 function launch(g: Game): void {

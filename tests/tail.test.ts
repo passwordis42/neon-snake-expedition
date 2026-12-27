@@ -20,7 +20,7 @@ describe("后期近战", () => {
     expect(newTail(["saber"], {unlocked:["blade","hammer"],id:"hammer"}).unlocked).toEqual(["blade"]);
     expect(newTail(["hook"], {id:"hook",unlocked:["hook","hook"]}).unlocked).toEqual(["hook"]);
   });
-  it("九件尾武初始频率降低 15%，满级接触攻速 +32%、技能冷却速率 +16%，动作不变", () => {
+  it("九件尾武初始频率降低 15%，满级接触攻速 +32%、技能冷却速率 +20%，动作不变", () => {
     expect(new Set(TAIL_IDS.map(id=>TAILS[id].period)).size).toBe(TAIL_IDS.length);
     for (const id of TAIL_IDS) {
       const base=tailStats(newTail(TAIL_IDS,{id}),12);
@@ -29,12 +29,33 @@ describe("后期近战", () => {
       expect(TAILS[id].cooldown / base.cooldown).toBeCloseTo(.85, 8);
       expect(max.period).toBeCloseTo(base.period / 1.32, 8);
       expect(max.damage).toBe(base.damage);
-      expect(max.cooldown).toBeCloseTo(base.cooldown / 1.16, 8);
+      expect(max.cooldown).toBeCloseTo(base.cooldown / 1.20, 8);
       expect(COMBOS[id]).toHaveLength(1);
       expect(COMBOS[id][0].duration).toBeCloseTo(.34);
       expect(COMBOS[id].reduce((t,b)=>t+b.duration,0)+.18).toBeLessThan(max.cooldown);
       expect(max.recovery).toBe(base.recovery);
     }
+  });
+  it("两类天赋分开生效，与改装按速率相加。短冷却节省秒数更少，单击伤害与蓄能条件不变", () => {
+    const saved: Record<string,number> = {};
+    for(const id of TAIL_IDS) {
+      const rig=newTail(TAIL_IDS,{id}), base=tailStats(rig,12);
+      expect(tailStats(rig,12,{})).toEqual(base);
+      const first=tailStats(rig,12,{tailRate:1});
+      expect(first.period).toBeCloseTo(base.period/1.06,8);
+      expect(first.cooldown).toBe(base.cooldown);
+      const second=tailStats(rig,12,{tailHaste:1});
+      expect(second.cooldown).toBeCloseTo(base.cooldown/1.05,8);
+      expect(second.period).toBe(base.period);
+      const full=tailStats({...rig,speed:4},12,{tailHaste:6,tailRate:5});
+      expect(full.period).toBeCloseTo(base.period/1.62,8);
+      expect(full.cooldown).toBeCloseTo(base.cooldown/1.5,8);
+      expect(full.damage).toBe(base.damage);
+      expect(full.recovery).toBe(base.recovery);
+      expect(full.cooldown).toBeGreaterThan(COMBOS[id][0].duration+.18);
+      saved[id]=base.cooldown-full.cooldown;
+    }
+    expect(saved.blade).toBeLessThan(saved.hammer);
   });
   it("延长轴与横扫扩幅独立，六节可学剑气，八节解锁收招回响与反向蓄能",()=>{
     const old = newTail([], {reach:1,wave:2});

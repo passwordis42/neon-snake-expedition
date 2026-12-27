@@ -33,14 +33,14 @@ describe("蛇身防御", ()=>{
 
   it("改装升级和同型号合并保留天赋增量，释放的空节不丢失增量",()=>{
     const gun=(id:number)=>({id, kind:"weapon", weaponId:"blaster", weaponLv:1, grade:0,
-      hp:95,maxHp:95,shield:15,shieldMax:15} as Seg);
+      hp:weaponMaxHp(1),maxHp:weaponMaxHp(1),shield:5,shieldMax:5} as Seg);
     const a=gun(1), b=gun(2);
     syncBodyDefense([a,b],maxed);
     for(const s of [a,b]) expect(applyUpgrade(s,makeCard(s,"damage",0))).toBe(true);
     expect(a.maxHp).toBe(weaponMaxHp(2)+36);
     collectCopy([a,b],a,15);
     expect(a).toMatchObject({weaponLv:3,maxHp:weaponMaxHp(3)+36});
-    expect(b).toMatchObject({kind:"normal",hp:normalMaxHp(15)+36,shieldMax:33});
+    expect(b).toMatchObject({kind:"normal",hp:normalMaxHp(15)+36,shieldMax:23});
   });
 
   it("重甲超频只叠加一次生命天赋",()=>{

@@ -89,7 +89,7 @@ export function rangeHtml(targets: {id:string; name:string}[], access: RangeAcce
         <label hidden><select id="rangeWave" aria-label="尾技收招剑气">
           <option value="0">无剑气</option><option value="1" selected>剑气 I</option><option value="2">剑气 II</option><option value="3">剑气 III</option>
         </select></label>
-        <label hidden><select id="rangeMeleeSpeed" aria-label="近战攻速">
+        <label hidden><select id="rangeMeleeSpeed" aria-label="近战攻速" title="每级接触攻速 +${TAIL_RATE.contact}%，尾技冷却速率 +${TAIL_RATE.skill}%">
           ${[0,1,2,3,4].map(n => `<option value="${n}">攻速+${n*TAIL_RATE.contact}%</option>`).join("")}
         </select></label>
       </div>

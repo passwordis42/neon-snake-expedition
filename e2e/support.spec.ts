@@ -23,14 +23,16 @@ test.beforeEach(async ({ page }) => {
 });
 
 // 固定每手补给，避免随机抽牌与辅助装备本身的测试相互干扰。
-async function offerSupport(page: Page, ...ids: SupportId[]) {
-  await page.evaluate(cards => {
+async function offerSupport(page: Page, id: SupportId) {
+  await page.evaluate(id => {
     const g = window.__NS.game;
     const r = g.run!;
     r.shopUndo = null;
-    r.shopOffers = [{ kind:"weapon", id:"shotgun" }, ...cards.map(id => ({kind:"support" as const, id}))];
+    r.shopOffers = [{kind:"weapon",id:"shotgun"}, {kind:"support",id}, {kind:"weapon",id:"tesla"}];
+    if (r.supplySize>=4) r.shopOffers.push({kind:"weapon",id:"blaster"});
+    if (r.supplySize>=5) r.shopOffers.push({kind:"weapon",id:"shotgun",grade:1});
     g.renderShop();
-  }, ids);
+  }, id);
 }
 
 test("首波回站后可安装修复无人机、撤销和重新装配，下一波按时修复蛇头", async ({ page, isMobile }) => {
@@ -186,9 +188,11 @@ test("三种辅助装备能同时上场，迟滞力场随所在蛇节移动，�
     g.run!.wave = 3;
     g.run!.gold = 100;
     window.__NS.skipToShop();
-    g.run!.shopOffers = [{kind:"support",id:"medic"}, {kind:"support",id:"relay"}, {kind:"support",id:"field"}];
-    g.renderShop();
-    for (const id of ["medic", "relay", "field"]) g.installUnit(id);
+    for (const id of ["medic", "relay", "field"] as const) {
+      g.run!.shopOffers = [{kind:"support",id}];
+      g.renderShop();
+      g.installUnit(id);
+    }
     g.startWave();
     g.terrain = { chapter: 0, walls: [], pools: [], tufts: [], caves: [], rocks: [], barrels: [], grid: new Map() };
     g.enemies = [];
@@ -326,8 +330,8 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
   const medicCard = page.locator(".unit-offer[data-arg=medic]");
   const medicSlot = page.locator(".station-slot:has([data-unit=medic])");
   const level = () => page.evaluate(() => window.__NS.game.run!.segs.find(s => s.support === "medic")?.supportLevel);
-  await offerSupport(page,"medic","relay","field","magnet");
-  await expect(page.locator(".unit-offer")).toHaveCount(4);
+  await offerSupport(page,"medic");
+  await expect(page.locator(".unit-offer")).toHaveCount(1);
   await expect(page.locator(".supply-card")).toHaveCount(5);
   await expect(medicCard).toContainText("修复无人机");
   await expect(medicCard).not.toContainText("每 2 秒修复 4 点生命");
@@ -337,15 +341,20 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
   expect(await level()).toBeUndefined();
   // 未抽到不能通过调用旧接口安装，不能用已消耗的卡继续升级。
   await page.evaluate(() => window.__NS.game.installUnit("amplifier"));
-  for (const id of ["medic","relay","field"]) await click("installUnit",id);
+  await click("installUnit","medic");
   await expect(medicCard.locator(".buy-btn")).toBeDisabled();
   await page.evaluate(() => window.__NS.game.installUnit("medic", true));
   expect(await level()).toBe(2);
+  for (const id of ["relay","field"] as const) {
+    await offerSupport(page,id);
+    await click("installUnit",id);
+  }
+  await offerSupport(page,"magnet");
   await click("installUnit","magnet");
   await expect(page.getByRole("dialog")).toContainText("蛇节已满");
   await click("closeAlert");
-  await offerSupport(page,"medic","amplifier","aegis","servo");
-  await expect(page.locator(".unit-offer")).toHaveCount(4);
+  await offerSupport(page,"medic");
+  await expect(page.locator(".unit-offer")).toHaveCount(1);
   await expect(medicCard).toContainText("升级至 Lv.3");
   await click("upgradeUnit","medic");
   expect(await level()).toBe(3);
@@ -354,7 +363,7 @@ test("辅助补给每张限购一次，再次抽到可升级，满载保护、�
   expect(await level()).toBe(2);
   await expect(medicCard.locator(".buy-btn")).toBeEnabled();
   for (let i=3; i<=5; i++) {
-    if (i>3) await offerSupport(page,"medic","amplifier");
+    if (i>3) await offerSupport(page,"medic");
     await expect(medicCard).toContainText("升级至 Lv."+i);
     await click("upgradeUnit","medic");
     expect(await level()).toBe(i);
@@ -422,16 +431,15 @@ test("七款辅助装置在货架、编组与底栏各有独立模型，战场�
     r.segs.push(...units);
     r.wave = 1;
     window.__NS.skipToShop();
-    r.shopOffers = ids.map(id => ({kind:"support",id}));
-    g.renderShop();
-    const models = (sel:string) => {
-      const images = Array.from(document.querySelectorAll<HTMLCanvasElement>(sel), cv => cv.toDataURL());
-      return new Set(images).size;
-    };
-    const shop = models(".shop-ico[data-unit]");
+    const models = (sel:string) => Array.from(document.querySelectorAll<HTMLCanvasElement>(sel), cv => cv.toDataURL());
+    const shop = new Set(ids.flatMap(id => {
+      r.shopOffers = [{kind:"support",id}];
+      g.renderShop();
+      return models(".shop-ico[data-unit]");
+    })).size;
     g.shopView = "bench";
     g.renderShop();
-    const bench = models('.bench-sprite[data-kind="support"]');
+    const bench = new Set(models('.bench-sprite[data-kind="support"]')).size;
     g.startWave();
     g.renderHud();
     const hud = Array.from(document.querySelectorAll(".segchip.support [data-unit-art]"), el => getComputedStyle(el).backgroundImage);
@@ -470,13 +478,13 @@ async function prepareMedic(page: Page) {
     r.gold = 160;
     window.__NS.skipToShop();
   });
-  await offerSupport(page,"medic","relay");
+  await offerSupport(page,"medic");
   await page.evaluate(() => window.__NS.game.installUnit("medic"));
 }
 
 test("补给站双机扩编不占第二节，可撤销和续玩，双机分修停机武器与蛇头", async ({page,isMobile}) => {
   await prepareMedic(page);
-  await offerSupport(page,"medic","relay");
+  await offerSupport(page,"medic");
   const expand = page.locator('[data-act="expandMedic"]');
   const press = async (act:string) => {
     await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
@@ -501,7 +509,7 @@ test("补给站双机扩编不占第二节，可撤销和续玩，双机分修�
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   await page.locator(".menu-panel .start-btn").click();
   expect(await snapshot()).toEqual([122,5,1,1,true]);
-  await offerSupport(page,"medic","relay");
+  await offerSupport(page,"medic");
   await expect(expand).toHaveCount(0);
   await page.evaluate(() => window.__NS.game.installUnit("medic","expand"));
   expect(await snapshot()).toEqual([122,5,1,1,true]);

@@ -28,6 +28,13 @@ const runtime = new WeakMap<Run,Runtime>();
 export function resetTail(r: Run): void { runtime.delete(r); }
 const starter = newTail();
 
+/** 天赋只参与读数，不写进尾座。续玩、靶场切换时不会重复叠加。 */
+export function activeTailStats(g:Game) {
+  const r=g.run;
+  return tailStats(r?.tail ?? starter, r ? r.segs.length-1 : 0,
+    g.range && !g.range.useTalents ? undefined : g.save.data.meta);
+}
+
 export function bladeTip(segs:readonly Seg[], length=82) {
   const s=segs[segs.length-1];
   return { x:s.x-Math.cos(s.ang)*length, y:s.y-Math.sin(s.ang)*length };
@@ -100,7 +107,7 @@ function freeToSwing(g:Game) {
 export function tailSkillState(g:Game) {
   const r=g.run;
   const rig=r?.tail ?? starter;
-  const stats=tailStats(rig,r ? r.segs.length-1 : 0);
+  const stats=activeTailStats(g);
   const stored=r && runtime.get(r);
   const rt=stored?.kind===rig.id && stored.scene===g.terrain ? stored : undefined;
   const left=Math.max(0,(rt?.attackAt??0)-(r?.runT??0));
@@ -123,7 +130,7 @@ export function castTail(g:Game):boolean {
   const status=tailSkillState(g);
   if(!status.ready) return false;
   const r=g.run!, rig=r.tail!, s=r.segs.at(-1)!;
-  const stats=tailStats(rig,r.segs.length-1);
+  const stats=activeTailStats(g);
   const rt=runtimeFor(g,s,bladeTip(r.segs,stats.reach),rig.id);
   rt.attackAt=r.runT+stats.cooldown;
   rt.strike=beat(s,rig.id,stats,0,r.runT,status.charged);
@@ -270,7 +277,7 @@ export function tickTail(g:Game,dt=1/60):void {
     resetTail(r);
     return;
   }
-  const rig=r.tail ?? starter, stats=tailStats(rig,r.segs.length-1);
+  const rig=r.tail ?? starter, stats=activeTailStats(g);
   const tip=bladeTip(r.segs,stats.reach);
   const rt=runtimeFor(g,s,tip,rig.id);
   advance(g,rt,dt);
@@ -305,7 +312,7 @@ export function tickTail(g:Game,dt=1/60):void {
 
 export function drawTail(g:Game, hue:number):void {
   const r=g.run!, s=r.segs[r.segs.length-1], rt=runtime.get(r);
-  const rig=r.tail??starter, stats=tailStats(rig,r.segs.length-1);
+  const rig=r.tail??starter, stats=activeTailStats(g);
   const color=rt && r.runT-rt.hit<.13 ? 0xffffff : hasChip(r.chips,"tail_blade")?0xf475ff:rig.id==="blade"?hue:stats.color;
   const a=s.ang+Math.PI;
   const strike=rt?.kind===rig.id && s===rt.last && rt.scene===g.terrain ? rt.strike : undefined;

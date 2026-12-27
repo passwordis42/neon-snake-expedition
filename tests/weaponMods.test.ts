@@ -18,15 +18,15 @@ function special(s: DraftSeg, rarity: 2 | 3) {
 describe("武器改装", () => {
   it("每波清场改装提高高阶概率，幸运优先提升史诗且有上限", () => {
     expect(cardOdds()).toEqual([68, 28, 3, 1]);
-    expect(cardOdds(5)).toEqual([65.5, 28, 5, 1.5]);
+    expect(cardOdds(5)).toEqual([38, 28, 27, 7]);
     expect(cardOdds(0, true)).toEqual([56, 34, 8, 2]);
-    expect(cardOdds(8, true)).toEqual([53.5, 34, 10, 2.5]);
+    expect(cardOdds(8, true)).toEqual([26, 34, 32, 8]);
     const segs = [{ id: 9, weaponId: "blaster", weaponLv: 1 }] as DraftSeg[];
     const draw = (waveReward: boolean, luck: number) =>
-      rollLevelDraft({ n: 1, waveReward, luck, segs, rng: () => 0.94 })[0].tier;
+      rollLevelDraft({ n: 1, waveReward, luck, segs, rng: () => 0.92 })[0].tier;
     expect([draw(false, 0), draw(false, 5), draw(true, 0)]).toEqual([1, 2, 2]);
   });
-  it("每五波进入下一章，经验和清场分别调整，幸运增益随章节增长且总概率保持百分百", () => {
+  it("每五波进入下一章，经验和清场分别调整，满级进化树全章 +30 个百分点，局内幸运另按章节增益", () => {
     const chapters = [
       [[68,28,3,1], [56,34,8,2]],
       [[64,29,6,1], [48,36,13,3]],
@@ -38,13 +38,21 @@ describe("武器改装", () => {
         for (const waveReward of [false, true]) {
           const base = waveReward ? clear : xp;
           expect(cardOdds(0, waveReward, 0, wave)).toEqual(base);
-          const capped = cardOdds(5, waveReward, 5, wave);
-          const gain = 5 * (chapter + 1);
-          expect(capped).toEqual([base[0]-gain, base[1], base[2]+gain*0.8, base[3]+gain*0.2]);
-          expect(capped.reduce((a,b)=>a+b)).toBe(100);
+          for (let meta=0;meta<=5;meta++) for (let run=0;run<=5;run++) {
+            const odds=cardOdds(meta, waveReward, run, wave);
+            const gain=meta*6+run*(chapter+1)*.5;
+            expect(odds.every(n=>n>=0)).toBe(true);
+            expect(odds[2]).toBeCloseTo(base[2]+gain*.8);
+            expect(odds[3]).toBeCloseTo(base[3]+gain*.2);
+            expect(odds.reduce((a,b)=>a+b)).toBeCloseTo(100);
+          }
         }
       }
     });
+    expect(cardOdds(5,true,0,15)).toEqual([0,38,49,13]);
+    expect(cardOdds(5,true,5,19)).toEqual([0,28,57,15]);
+    expect(cardOdds(90,true,90,49)).toEqual([0,28,57,15]);
+    expect(cardOdds(NaN,true,-1,1)).toEqual([56,34,8,2]);
     const draw = (wave:number) => rollLevelDraft({ n:1, segs:[gun()], wave, rng:()=>0.9 })[0].tier;
     expect([draw(4),draw(5),draw(9),draw(10),draw(15)]).toEqual([1,1,1,2,2]);
   });
@@ -66,12 +74,12 @@ describe("武器改装", () => {
     const old = { damage: 0, rate: 0, range: 0, area: 0 };
     const rolls = [0, 0.8, 0.975, 0.995];
     for (const [tier, roll] of rolls.entries()) {
-      const s = gun();
+      const s = gun("laser");
       s.mods = { damage: 0, rate: 0, range: 0, special: 2, variant: 4 };
       const cards = rollLevelDraft({ n: 4, segs: [s], rng: () => roll });
       expect(cards.every(c => c.tier === tier)).toBe(true);
       for (const stat of ["damage", "rate", "range", "area"] as const) {
-        const s = gun();
+        const s = gun("laser");
         expect(applyUpgrade(s, cards.find(c => c.stat === stat)!)).toBe(true);
         expect(s.mods![stat]).toBeGreaterThan(old[stat]);
         old[stat] = s.mods![stat]!;

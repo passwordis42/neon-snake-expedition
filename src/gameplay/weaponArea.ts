@@ -14,6 +14,11 @@ export function hasRange(id: WeaponId): boolean {
   return id !== "mine" && id !== "shockwave" && id !== "plague";
 }
 
+/** 单发枪弹不再单独抽弹径，变种穿透、跳弹也不重新开放。旧档弹径仍按原数值结算。 */
+export function hasAreaUpgrade(id: WeaponId): boolean {
+  return id !== "blaster" && id !== "sniper" && id !== "shotgun" && id !== "kestrel";
+}
+
 /** 与战斗基础尺寸对应。光束、刀片和弹体显示完整宽度，圆形区域显示半径。 */
 const areaInfo: Record<WeaponId, [string, number]> = {
   blaster: ["弹径", 10], shotgun: ["弹丸直径", 8], laser: ["光束宽度", 20],

@@ -23,11 +23,11 @@ export function crateReport(r:Pick<Run,"crateLog">) {
 }
 
 const sizes:Partial<Record<WeaponId,string>>={
-  laser:"光束更粗", shotgun:"弹丸变大", blaster:"弹丸变大", sniper:"弹丸变大",
+  laser:"光束更粗",
   flamer:"火焰变宽", frost:"冰锥变粗", mine:"爆区扩大", missile:"爆区扩大",
   harrier:"爆区扩大", tesla:"连锁更远", kite:"连锁更远", poison:"毒区扩大",
   shockwave:"冲击扩圈", blade:"刀刃变宽", boomerang:"飞镖变大", plasma:"电球变大",
-  swift:"斩击更宽", maul:"锤击扩圈", sawwing:"切割扩圈", kestrel:"弹丸变大",
+  swift:"斩击更宽", maul:"锤击扩圈", sawwing:"切割扩圈",
 };
 /** 标题描述实际改变的维度，数值、适用部件与卡片的抽样权重仍来自原词条。 */
 export function upgradeEffect(o:LevelDraftCard):string {

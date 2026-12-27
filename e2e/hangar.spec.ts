@@ -226,7 +226,7 @@ test("进化树保留成长与芯片入口，角色须先合成专属超级武�
     const d = g.save.data;
     return [d.char, d.souls, g.armorySlots(), g.save.meta("luck")];
   });
-  expect(result).toEqual(["ember",770,4,1]);
+  expect(result).toEqual(["ember",790,4,1]);
 });
 
 test("旧远征断点的高品芯片迁到本地，继续游戏沿用机库新装配", async ({page}) => {
