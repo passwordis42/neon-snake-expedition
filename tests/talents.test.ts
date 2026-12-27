@@ -35,6 +35,17 @@ describe("远征天赋", () => {
     expect(talentValue("cruiseDrive",5)).toBe(5);
   });
 
+  it.each(["tailDrive","ramCore"] as const)("%s 按已有等级每级增加 10%，预览和实战一致，价格不变", id=>{
+    const node=TALENTS[id];
+    expect(node.max).toBe(3);
+    expect([0,1,2].map(node.cost)).toEqual([35,65,95]);
+    expect([0,1,2,3].map(node.display)).toEqual(["0%","10%","20%","30%"]);
+    expect([0,1,2,3,4].map(level=>{
+      const save=parseV3({version:3,meta:{[id]:level}});
+      return talentValue(id,save.meta[id]);
+    })).toEqual([0,10,20,30,30]);
+  });
+
   it("额外武器箱每级恰好多一箱，避开首波和首领，独立计入投放和拾取", () => {
     for (let level=0;level<=4;level++) {
       const waves=Array.from({length:100},(_,i)=>i).filter(w=>cacheDue(w,level));

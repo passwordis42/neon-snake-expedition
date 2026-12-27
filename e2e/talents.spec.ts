@@ -151,6 +151,30 @@ test("机动与装甲天赋实际改变巡航、转向、回能、破墙消耗�
   expect(result.wall).toBe(95);
 });
 
+test("火力页两项近战天赋从 10% 升到 30%，已购等级重新打开仍然生效",async({page})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.souls=390;
+    g.showMeta();
+  });
+  await page.locator('[data-branch="fire"]').click();
+  for(const id of ["tailDrive","ramCore"]){
+    const card=page.locator('[data-meta="'+id+'"]');
+    for(const preview of ["0% → 10%","10% → 20%","20% → 30%"]){
+      await expect(card.locator(".talent-value")).toHaveText(preview);
+      await card.locator('[data-act="buyMeta"]').click();
+    }
+    await expect(card.locator(".talent-value")).toHaveText("30%");
+    await expect(card.locator('[data-act="buyMeta"]')).toBeDisabled();
+  }
+  await page.reload();
+  await page.waitForFunction(()=>window.__NS?.game.engineReady);
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    return [g.talent("tailDrive"),g.talent("ramCore"),g.save.data.souls];
+  })).toEqual([30,30,0]);
+});
+
 test("战斗尾刃、撞击、弱点分别生效，直接火力不会吃到近战和撞击加成",async({page})=>{
   const result=await page.evaluate(levels=>{
     const g=window.__NS.game;g.startRun();g.startWave();
@@ -162,8 +186,14 @@ test("战斗尾刃、撞击、弱点分别生效，直接火力不会吃到近�
       return hp-e.hp;
     };
     const before=hit("blaster",.095);
+    const damage=[[0,0],[1,0],[0,1],[2,2],[3,3]].map(([tailDrive,ramCore])=>{
+      Object.assign(g.save.data.meta,{tailDrive,ramCore});
+      return [hit("tail_blade",1),hit("ram",1),hit("blaster",1)];
+    });
     Object.assign(g.save.data.meta,levels);
-    return [before,hit("tail_blade",1),hit("ram",1),hit("blaster",1),hit("blaster",.095)];
+    return {before,damage,critical:hit("blaster",.095)};
   },Object.fromEntries(Object.entries(TALENTS).map(([id,s])=>[id,s.max])));
-  expect(result).toEqual([100,106,112,100,200]);
+  expect(result).toEqual({before:100,damage:[
+    [100,100,100],[110,100,100],[100,110,100],[120,120,100],[130,130,100],
+  ],critical:200});
 });
