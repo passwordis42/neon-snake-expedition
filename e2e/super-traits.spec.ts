@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import { EVOS, type WeaponId } from "../src/config/weapons";
 import { superTraits } from "../src/gameplay/superTraits";
 
-test("九种终极武器的 45 项特性分别改变弹道、命中、场地或资源", async ({ page }) => {
+test("十二种终极武器的 60 项特性分别改变弹道、命中、场地或资源", async ({ page }) => {
   const pool = EVOS.flatMap(({ to }) => superTraits(to).map(t => ({ gun: to, trait: t.id })));
-  expect(new Set(pool.map(p => p.trait)).size).toBe(45);
+  expect(new Set(pool.map(p => p.trait)).size).toBe(60);
 
   await page.goto("/");
   await page.waitForFunction(() => !!window.__NS?.game.engineReady);
@@ -50,7 +50,7 @@ test("九种终极武器的 45 项特性分别改变弹道、命中、场地或�
       if (trait==="zero_cross") second.chill=2;
       if (trait==="blade_frost") target.chill=3;
       if (trait === "zero_guard" || trait === "carrier_guard") {
-        for (const offset of [60, 40, 200, 30, 300]) {
+        for (const offset of (trait === "zero_guard" ? [60, 40, 200, -30, -300] : [60, 40, 200, 30, 300])) {
           g.spawnBullet(head.x + offset, head.y, 0, { enemy: true, spd: 0, life: 3, dmg: 1, r: 1, color: "#ffffff", alpha: 1 });
         }
       }
@@ -63,10 +63,31 @@ test("九种终极武器的 45 项特性分别改变弹道、命中、场地或�
       };
 
       switch (trait) {
+        case "sun_center": return shots.length === 3 && shots[2].dmg === first.dmg*.65;
+        case "sun_wide": return shots.length === 2 && shots.every(b=>b.r===36);
+        case "sun_return": return shots.every(b=>b.boomer && b.out!>0);
+        case "sun_back": return shots.length === 3 && shots[2].vx < 0;
+        case "sun_split":
+          fly(12);
+          return g.bullets.filter(b=>b.r===3).length===6;
+        case "rail_parallel": return beams === 3;
+        case "rail_chain": return g.enemies[6].hp < target.maxHp && g.enemies[7].hp === target.maxHp;
+        case "rail_cross": return beams === 2 && second.hp < target.maxHp;
+        case "rail_core": return blasts === 1;
+        case "rail_residue": return g.zones.some(z=>z.kind==="arcrail" && z.dps>0 && z.t===1.5);
+        case "acid_carpet": return g.zones.length===5 && new Set(g.zones.map(z=>z.y)).size===5;
+        case "acid_cross": return g.zones.length===5 && new Set(g.zones.map(z=>z.x)).size===3;
+        case "acid_persist":
+          fly(30);
+          return g.zones.length===3 && g.zones.every(z=>!z.airDrop && z.t>3 && z.dps>0);
+        case "acid_focus": return Math.abs(g.zones[0].blast! / g.zones[1].blast! - 1.8/.65) < 1e-5;
+        case "acid_slow":
+          fly(30);
+          return target.slowT===1;
         case "storm_triple": return shots.length === 3;
         case "storm_burst":
           fly(12);
-          return blasts === (roll < 0.25 ? 2 : 0) && second.hp < second.maxHp;
+          return blasts === (roll < 0.15 ? 2 : 0) && second.hp < second.maxHp;
         case "storm_bounce":
           fly(8);
           return first.bounce === 0 && first.vy > 0 && first.pierce === 1;
@@ -92,7 +113,7 @@ test("九种终极武器的 45 项特性分别改变弹道、命中、场地或�
         case "zero_deep": return target.freezeT === 1.5 && !!target.iceBurst;
         case "zero_shards": return shots.length === 8 && shots.every(b => b.freeze === 0.6);
         case "zero_cross": return beams === 4 && second.freezeT === 1.5;
-        case "zero_guard": return g.bullets.filter(b => b.enemy).length === 2;
+        case "zero_guard": return g.bullets.filter(b => b.enemy).map(b => b.x - head.x).join() === "200,-30,-300";
         case "cluster_swarm":
           fly(13);
           return g.zones.length === 5 && g.zones.some(z => !!z.clusterFx?.target);
@@ -149,7 +170,7 @@ test("九种终极武器的 45 项特性分别改变弹道、命中、场地或�
       }
     }
     const failed = pool.filter(({ gun, trait }) => !fires(gun, trait)).map(p => p.trait);
-    if (!fires("stormgun", "storm_burst", 0.25)) failed.push("storm_burst_threshold");
+    if (!fires("stormgun", "storm_burst", 0.14999) || !fires("stormgun", "storm_burst", 0.15)) failed.push("storm_burst_threshold");
     return failed;
   }, pool);
   expect(failed).toEqual([]);

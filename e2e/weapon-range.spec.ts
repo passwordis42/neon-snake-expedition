@@ -1,4 +1,4 @@
-import { unlockFromMenu } from "./developer-session";
+import { collectedRange } from "./collected-range";
 import { test, expect } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { ENEMY } from "../src/config/enemies";
@@ -9,13 +9,11 @@ declare global {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
-  await unlockFromMenu(page);
-  await page.goto("/?range=1");
+  await collectedRange(page);
   await expect(page.locator("#rangeWeapon")).toBeVisible();
 });
 
-test("测试场中 45 种终极特性、原版与所有基础武器变种都能命中并统计", async ({ page }) => {
+test("测试场中 60 种终极特性、原版与所有基础武器变种都能命中并统计", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", err => errors.push(err.message));
   const result = await page.evaluate(() => {
@@ -53,8 +51,8 @@ test("测试场中 45 种终极特性、原版与所有基础武器变种都能�
     return { issues, checked, traits: traits.size };
   });
   expect(result.issues).toEqual([]);
-  expect(result.checked).toBe(9 * 6 + 20 * 3);
-  expect(result.traits).toBe(45);
+  expect(result.checked).toBe(12 * 6 + 20 * 3);
+  expect(result.traits).toBe(60);
   expect(errors).toEqual([]);
 });
 
@@ -142,6 +140,7 @@ test("逐个部署全部敌人和首领，不重复生成首领，不结算奖�
 });
 
 test("点按刷怪、暂停慢放、自动补怪、同阵重测与近防拦截", async ({ page }) => {
+  await page.selectOption("#rangeWeapon", "stormgun");
   await expect.poll(() => page.evaluate(() => window.__NS.game.range!.meter.total)).toBeGreaterThan(0);
   await page.click("#rangePause");
   await expect(page.locator("#rangeStopped")).toBeVisible();

@@ -7,7 +7,7 @@ import { fireStriker, isStriker } from "./striker";
 import { feelOf } from "../config/juice";
 import { ARENA } from "../config/movement";
 import { isAirborne, WEAPONS, type AircraftId, type SynergyMods } from "../config/weapons";
-import { clamp, dist, TAU } from "../gameplay/math";
+import { clamp, dist, segDist, TAU } from "../gameplay/math";
 import { wallBetween } from "../gameplay/terrain";
 import { weaponTuning } from "../gameplay/weaponMods";
 import type { Enemy, Game, Seg } from "./Game";
@@ -15,6 +15,14 @@ import { EXHAUST, MOUNTS } from "./weaponView";
 
 export const ESCORT_ROUND = "#4ffff0";
 export const ESCORT_OFFSET = 27;
+
+const RETURN_COLOR = [0xffcf4a, 0x5afaff] as const;
+const RETURN_SPEED = 1.85;
+
+interface SwiftReturn {
+  x:number; y:number; target:Enemy;
+  remaining:number; damage:number; width:number; credit:string;
+}
 
 interface Flight {
   id: AircraftId;
@@ -25,7 +33,7 @@ interface Flight {
   angle: number;
   target: Enemy | null;
   // 接触后锁住本次冲撞方向，穿过目标再转身。破城锤机撞停后反推。
-  pass?: { aim:number; left:number };
+  pass?: { aim:number; left:number; follow?:SwiftReturn; returnStep?:1|2 };
 }
 
 // 飞行与瞄准由战斗时钟驱动。位置和目标引用都不能写进蛇节存档。
@@ -107,6 +115,34 @@ function conductiveTarget(g:Game,s:Seg,scan:number,taken?:Set<Enemy>):Enemy|null
   return choice;
 }
 
+/** 燕返只有穿过敌人后才折返。每一刀独立扫过实际路径，僚机沿用母节伤害归属。 */
+function turnSwift(g:Game, f:Flight, follow:SwiftReturn, speed:number) {
+  const t=follow.target;
+  if (!t.dead && g.enemies.includes(t) && dist(t.x,t.y,f.x,f.y)<130) {
+    follow.x=t.x;
+    follow.y=t.y;
+  }
+  const aim=Math.atan2(follow.y-f.y,follow.x-f.x);
+  const length=dist(f.x,f.y,follow.x,follow.y)+48;
+  const dx=Math.cos(aim)*length, dy=Math.sin(aim)*length;
+  const returnStep=f.pass?.returnStep ? 2 : 1;
+  const color=RETURN_COLOR[returnStep-1];
+  // 下一段追斩与首击错开，金色返切后接青白色二次突进。
+  follow.remaining--;
+  f.pass={ aim, left:length/(speed*RETURN_SPEED), follow, returnStep };
+  f.angle=aim;
+  g.fxs.emit("beam","over",f.x,f.y,{rot:aim,ax:0,w0:length,w1:length,h0:18,h1:2,color,life:.18});
+  g.fxs.emit("slash","over",f.x+dx*.5,f.y+dy*.5,{rot:aim,w0:length*.8,w1:length*1.2,h0:65,h1:94,color,life:.22});
+  if (!g.settings.reduceMotion) {
+    g.fxs.emit("wbSwiftEdge","body",f.x,f.y,{rot:aim,w0:66,w1:80,color,life:.18,alpha:.7});
+    g.fxs.sparks(follow.x,follow.y,color,5,140,aim,.8);
+  }
+  for (const e of g.enemies) {
+    if (e.dead || (e.armT??0)>0 || segDist(e.x,e.y,f.x,f.y,f.x+dx,f.y+dy)>follow.width+e.r) continue;
+    g.hurtEnemy(e,follow.damage,{src:"swift",credit:follow.credit,fromX:f.x,fromY:f.y});
+  }
+}
+
 function tickUnit(g:Game,s:Seg,id:keyof typeof FLIGHT,dt:number,slot:number,taken?:Set<Enemy>) {
   const homeY = dockY(g,s) - (slot ? 30 : 0);
   const homeX = s.x + (slot===1 ? -36 : slot===2 ? 36 : 0);
@@ -146,11 +182,10 @@ function tickUnit(g:Game,s:Seg,id:keyof typeof FLIGHT,dt:number,slot:number,take
   const dx = x - f.x, dy = y - f.y;
   const pass = f.pass;
   if (pass) {
-    const velocity = id === "maul" ? (pass.left > .15 ? speed : -speed * .7) : speed * 1.15;
+    const velocity = id === "maul" ? (pass.left > .15 ? speed : -speed * .7) : speed * (pass.returnStep ? RETURN_SPEED : 1.15);
     f.vx = Math.cos(pass.aim) * velocity;
     f.vy = Math.sin(pass.aim) * velocity;
     pass.left -= dt;
-    if (pass.left <= 0) delete f.pass;
   } else {
     // 无目标时快速返航，赶上正在加速的蛇身。飞行速度不改弹速、射程或开火冷却。
     const scale = Math.min(9 * thrust, (target ? speed : 880) / Math.max(1, Math.hypot(dx, dy)));
@@ -161,8 +196,13 @@ function tickUnit(g:Game,s:Seg,id:keyof typeof FLIGHT,dt:number,slot:number,take
   const field = g.range?.flightBounds();
   f.x = clamp(f.x + f.vx * dt, field?.left ?? 18, field?.right ?? ARENA.width - 18);
   f.y = clamp(f.y + f.vy * dt, field?.top ?? 18, field?.bottom ?? ARENA.height - 18);
-  if (pass) s.aim = pass.aim;
-  else if (target) s.aim = Math.atan2(target.y - f.y, target.x - f.x);
+  if (pass) {
+    if (pass.left <= 0) {
+      if (pass.follow?.remaining) turnSwift(g,f,pass.follow,speed);
+      else delete f.pass;
+    }
+    s.aim = f.pass?.aim ?? pass.aim;
+  } else if (target) s.aim = Math.atan2(target.y - f.y, target.x - f.x);
   else s.aim = Math.hypot(dx, dy) > 12 ? Math.atan2(dy, dx) : s.ang;
 }
 
@@ -197,7 +237,7 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
   const along=40*u;
   if (f.pass) {
     const span = MOUNTS[f.id].size * .34;
-    const tone = feelOf(f.id).color;
+    const tone = f.pass.returnStep ? RETURN_COLOR[f.pass.returnStep-1] : feelOf(f.id).color;
     for (const side of [-1,1]) {
       const x = air.x - Math.sin(a)*side*span;
       const y = air.y + Math.cos(a)*side*span;
@@ -244,11 +284,17 @@ function fireUnit(g: Game, s: Seg, id: AircraftId, range: number, dmg: number, r
   const aim = s.aim = Math.atan2(t.y - y, t.x - x);
   const twin = s.twin && !WEAPONS[id].evo;
   if (isStriker(id)) {
-    const hit = fireStriker(g,s,id,x,y,t,dmg*(twin?2:1),reach,credit);
-    if (hit && f && id !== "sawwing") {
+    const power = dmg*(twin ? 2 : 1);
+    const hit = fireStriker(g,s,id,x,y,t,power,reach,credit);
+    if (hit && id !== "sawwing" && (f || id === "swift")) {
+      const flight:Flight = f ?? {id,x,y,vx:0,vy:0,angle:aim,target:t};
+      if (!f) flights.set(s,flight);
       const speed = FLIGHT[id].speed * (1 + (s.mods?.flightSpeed || 0) / 100);
-      f.pass = { aim, left: id === "maul" ? .22 : (distance + 52) / (speed * 1.15) };
-      f.angle = id === "maul" ? aim + Math.PI : aim;
+      const follow = id === "swift" && s.mods?.variant ? {
+        x:t.x,y:t.y,target:t,remaining:s.mods.variant-2,damage:power*.35,width:15*reach,credit,
+      } : undefined;
+      flight.pass = { aim, left: id === "maul" ? .22 : (distance + 52) / (speed * 1.15), follow };
+      flight.angle = id === "maul" ? aim + Math.PI : aim;
     }
     return hit;
   }
@@ -358,6 +404,12 @@ export function drawAirStrike(g: Game, z: Game["zones"][number]): void {
   const y = drop ? z.y + (drop.y - z.y) * left - Math.sin(Math.PI * left) * arc : z.y;
   const aim = drop ? Math.atan2(z.y - drop.y + Math.PI * arc * Math.cos(Math.PI * left), z.x - drop.x) : Math.PI / 2;
   const r = z.r * (0.2 + z.t * 1.2);
+  if (z.kind === "acidrain") {
+    g.fxs.draw("ring", "under", z.x, z.y, 0, 2*z.r, 2*z.r, 0xaaff50, .6);
+    g.fxs.draw("streak", "over", x, y, aim, 50, 14, 0xbaff34, .9, .95);
+    g.fxs.draw("sporeCell", "over", x, y, aim, 29, 29, 0xafff66);
+    return;
+  }
   if (z.superTrait === "carrier_carpet") {
     g.fxs.draw("wbLock", "under", z.x, z.y, 0, r*1.8, r*1.8, 0xffd83d, 0.82);
     g.fxs.draw("streak", "over", x, y, aim, g.settings.reduceMotion ? 20 : 50, 12, 0xffcc33, 0.85, 1);

@@ -1,6 +1,7 @@
 import { CHIPS } from "../config/chips";
 import { RARITY } from "../config/perks";
 import { CHIP_HINT, chipIcon } from "../ui/chipIcons";
+import { storeChip } from "../gameplay/chipFusion";
 import { chooseDrop, type ChipDrop } from "../gameplay/chipKit";
 import type { Enemy, Game } from "./Game";
 import { waveReceipt, type BossSeat } from "../save/rewards";
@@ -33,18 +34,12 @@ export function collectChip(g: Game, { id, grade, seat }: ChipDrop & { seat?: Bo
     bag[id] = grade;
     r.chipFinds = [id, ...(r.chipFinds || []).filter(i => i !== id)];
   }
-  const d = g.save.data;
-  const improved = (d.chipVault[id] ?? -1) < grade;
-  if (improved) {
-    d.chipVault[id] = grade;
-    d.chipsOwned[id] = true;
-    d.chipUnread = [id, ...d.chipUnread.filter(i => i !== id)];
-  }
-  if (improved || claim) g.save.persist();
+  storeChip(g.save.data,id,grade);
+  if (!g.save.persist()) g.showBanner("本机空间不足，芯片待保存");
   g.audio.chip();
   const quality = RARITY[grade];
   const text = `${quality.name} · ${CHIPS[id].name}`;
-  const note = duplicate ? "已保留最高品质" : mounted ? "已升品 · 回维修与芯片确认" : r.bagUnlocked ? "已入包 · 回站装配" : "已暂存 · 回机库解锁背包";
+  const note = duplicate ? "副本已入包" : mounted ? "已升品 · 回维修与芯片确认" : r.bagUnlocked ? "已入包 · 回站装配" : "已暂存 · 回机库解锁背包";
   if (g.achToast) g.showBanner(text + " · " + note);
   else {
     const html = `${chipIcon(id,32)}<span><b style="color:${quality.color}">${text}</b><br>${CHIP_HINT[id]}<br>${note}</span>`;

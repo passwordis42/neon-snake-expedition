@@ -25,7 +25,7 @@ test("单发鹞式在战场底栏依次显示离架、投弹、返航和原等�
     Object.assign(s,{weaponId:"harrier",cd:0,mods:undefined,weaponLv:5});
     Object.assign(g.spawnEnemy("grunt")!,{x:s.x+315,y:s.y,armT:0,hp:1e5,maxHp:1e5,spd:0});
     const events:string[]=[];
-    for(let i=0;i<120;i++){
+    for(let i=0;i<150;i++){
       r.runT+=1/60;
       g.tickWeaponTraits(1/60);g.updateWeapons(1/60);
       g.bullets=[];g.updateBullets(1/60);

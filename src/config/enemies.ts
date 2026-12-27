@@ -13,6 +13,7 @@ export interface EnemyDef {
 
 export const ENEMY: Record<string, EnemyDef> = {
   grunt: { name: "爬虫", hp: 26, spd: 112, dmg: 8, r: 14, color: "#ff4d6d", xp: 1, gold: 0.25 },
+  headhunter: { name: "猎首蜂", hp: 46, spd: 182, dmg: 14, r: 15, color: "#ff4762", xp: 3, gold: 0.48 },
   runner: { name: "疾行者", hp: 18, spd: 196, dmg: 7, r: 12, color: "#ffd24a", xp: 1, gold: 0.2 },
   shooter: { name: "射手", hp: 32, spd: 94, dmg: 8, r: 15, color: "#4cc9f0", xp: 2, gold: 0.35 },
   splitter: { name: "分裂体", hp: 46, spd: 98, dmg: 10, r: 18, color: "#80ffdb", xp: 2, gold: 0.35 },

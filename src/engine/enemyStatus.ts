@@ -1,5 +1,5 @@
 import type { Enemy, Game } from "./Game";
-import { CHILL } from "../gameplay/chill";
+import { CHILL, controlImmune } from "../gameplay/chill";
 import { FLAMES } from "./statusArt";
 
 /** 接触火焰只产生短暂余焰。武器灼烧由已有的 poisonT 计时，毒环用独立的 infection。 */
@@ -32,14 +32,23 @@ export function shatterIce(g: Game, e: Enemy): void {
 export function drawEnemyStatus(g: Game, e: Enemy, width: number): void {
   const fire = Math.max(e.poisonT, e.fireTouchT ?? 0);
   const frozen = e.freezeT > 0;
-  const slowed = e.slowT>0 || (e.plagueSlowT??0)>0 || !!e.chill;
-  if ((!frozen && !slowed && fire <= 0) || e.dead || e.part || e.mind?.phase === "fade" || !inView(g, e)) return;
+  const immune = controlImmune(e);
+  const slowed = !immune && (e.slowT>0 || (e.plagueSlowT??0)>0 || !!e.chill);
+  if ((!immune && !frozen && !slowed && fire <= 0) || e.dead || e.part || e.mind?.phase === "fade" || !inView(g, e)) return;
   const { x, y, boss } = e;
   const fx = g.fxs;
   const reduced = g.settings.reduceMotion;
   const detail = g.quality.profile.softGlow && !reduced;
   const t = (reduced ? 0 : g.run!.runT) + (e.id % 17) * 0.127;
   const size = Math.max(width, 30);
+  if (immune) {
+    // 解冻后的琥珀色短杠每秒熄灭一格，避开敌人身上的受击区域。
+    const left = e.thawT!;
+    for (let i = 0; i < CHILL.immune; i++) {
+      fx.draw("core", "status", x + (i - 1) * 9, y - size * .54, 0, 9, 4, 0xffc45e,
+        .24 + .76 * Math.max(0, Math.min(1, left - i)));
+    }
+  }
   if (!frozen && slowed) {
     // 减速只画脚下双箭头。差一层冻结时两侧收拢冰棱，低画质也保留轮廓。
     const near=(e.chill??0)>=CHILL.max-1;

@@ -62,7 +62,7 @@ function weaponIndex(g:Game, available:WeaponId[], recipes:TriadProgress[]): Ind
     const parts = [
       stats([["基础伤害",w.dmg],[w.cd ? (id==="harrier" ? "装填间隔" : "攻击间隔") : "转速",w.cd ? w.cd.toFixed(2)+" 秒" : turnsPerSecond().toFixed(2)+" 圈/秒"],[id==="blade" ? "外圈直径" : "射程",id==="blade" ? 2 * w.range : w.range || "原地布雷"]]),
       `<section class="cx-variants"><h4>变种 · ${variantName(id)}</h4>
-        <p><b>史诗</b>${variantDesc(id)}</p><p><b>传奇</b>${variantDesc(id,4)}</p></section>`,
+        <p><b>一阶</b>${variantDesc(id)}</p><p><b>二阶</b>${variantDesc(id,4)}</p></section>`,
       links.length ? info("可合成",`<span class="cx-links">${links.join("")}</span>`) : "",
       `<details class="cx-grades"><summary>武器品质和等级有什么区别？</summary>
         <p>同级时，品质越高，基础伤害和攻速越高。下表以普通品质为基准。</p>
@@ -148,7 +148,7 @@ function recipeIndex(g:Game, recipes:TriadProgress[], available:WeaponId[]): Ind
 function chipIndex(g:Game, visible:WeaponId[]): Index {
   const d=g.save.data;
   const equipped=g.run?.chips ?? d.chipLoadout;
-  const owned=CHIP_IDS.filter(id=>d.chipVault[id]!==undefined || g.run?.chipBag?.[id]!==undefined);
+  const owned=CHIP_IDS.filter(id=>d.chipsOwned[id] || d.chipVault[id]!==undefined || g.run?.chipBag?.[id]!==undefined);
   const rank=(id:typeof CHIP_IDS[number])=>equipped.includes(id) ? 0 : owned.includes(id) ? 1 : 2;
   const entries=[...CHIP_IDS].sort((a,b)=>rank(a)-rank(b)).map(id=>{
     const chip=CHIPS[id];
@@ -160,12 +160,12 @@ function chipIndex(g:Game, visible:WeaponId[]): Index {
     return {
       id, name:chip.name, tone:chip.color, icon:chipIcon(id,44), art:chipIcon(id,104),
       label:CHIP_GROUPS.find(row=>row.id===chip.group)!.name,
-      status:on ? "已装配" : stored!==undefined ? "已取得" : "未取得",
+      status:on ? "已装配" : stored!==undefined ? "已取得" : d.chipsOwned[id] ? "已收集 · 无库存" : "未取得",
       description:chipEffect(id,grade),
       details:info(on?"装配品质":stored!==undefined?"库存品质":"效果预览",
         `<span style="color:${RARITY[grade].color}">${RARITY[grade].name}</span>${pending ? " · 补给站可确认升至"+RARITY[stored].name : ""}`)
         + (links.length ? info("已知联动",`<span class="cx-links">${links.join("")}</span>`) : "")
-        + info("装配方式",d.meta.bag ? "在机库的芯片背包或中央补给站装配。重复获得同款芯片时保留最高品质。" : "先在进化树解锁芯片背包，再到机库装配。"),
+        + info("装配方式",d.meta.bag ? "在机库的芯片背包或中央补给站装配。装配采用最高品质。点选主芯片，再消耗两枚同品质芯片，可升至下一品质。" : "先在进化树解锁芯片背包，再到机库装配。"),
     };
   });
   return {summary:summary(`已取得 ${owned.length}/${entries.length}`,
@@ -190,6 +190,7 @@ function snakeIndex(g:Game, recipes:TriadProgress[]):Index {
 
 const tactics:Record<string,[string,string]> = {
   grunt:["近战","沿怪群边缘游走，留出回转空间。"],
+  headhunter:["锁头","第二章出现。黄线追踪蛇头，箭头变红后横移。突袭穿过蛇身，不会伤到其他蛇节。"],
   runner:["追击","移速高，转向前先清掉贴身的疾行者。"],
   shooter:["射击","横向移动，让弹道从身后穿过。"],
   splitter:["分裂","击破后会分裂，小心贴身的小鬼。"],

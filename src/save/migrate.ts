@@ -2,6 +2,7 @@ import { parseReceipts, type Receipts } from "./rewards";
 import type { WeaponId } from "../config/weapons";
 import { eligibleWeapons, parseUnlockedWeapons } from "../gameplay/arsenal";
 import { CHIP_IDS, type ChipId } from "../config/chips";
+import { setStack, validStack, type ChipStacks } from "../gameplay/chipFusion";
 import { socketsAt, type ChipBag, type Grade } from "../gameplay/chipKit";
 import { SUPPORT_IDS, type SupportId } from "../gameplay/support";
 import type { TailId } from "../gameplay/tail";
@@ -49,6 +50,7 @@ export interface SaveData {
   evoPoints: number;
   chipsOwned: Record<string, boolean>;
   chipVault: ChipBag;
+  chipStacks: ChipStacks;
   chipLoadout: ChipId[];
   chipUnread: ChipId[];
   supportLevels: Partial<Record<SupportId, number>>;
@@ -97,6 +99,7 @@ export function defaultSave(): SaveData {
     evoPoints: 0,
     chipsOwned: {},
     chipVault: {},
+    chipStacks: {},
     chipLoadout: [],
     chipUnread: [],
     supportLevels: {},
@@ -179,6 +182,7 @@ export function migrateV2(raw: unknown): SaveData {
     evoPoints: 0,
     chipsOwned: {},
     chipVault: {},
+    chipStacks: {},
     chipLoadout: [],
     chipUnread: [],
     supportLevels: {},
@@ -207,7 +211,15 @@ export function parseV3(raw: unknown): SaveData {
   const chipsOwned: Record<string, boolean> = {};
   const vaultRaw = asRecord(s.chipVault);
   const chipVault: ChipBag = {};
+  const stacks = asRecord(s.chipStacks);
+  const chipStacks: ChipStacks = {};
   for (const id of CHIP_IDS) {
+    const stack = stacks[id];
+    if (validStack(stack)) {
+      setStack({chipVault,chipStacks},id,[...stack]);
+      if (chipsRaw[id] === true || chipVault[id] !== undefined) chipsOwned[id] = true;
+      continue;
+    }
     const tier = num(vaultRaw[id], -1);
     if (Number.isInteger(tier) && tier >= 0 && tier <= 3) chipVault[id] = tier as Grade;
     else if (chipsRaw[id] === true) chipVault[id] = 0; // 旧版图鉴未保存品质
@@ -242,6 +254,7 @@ export function parseV3(raw: unknown): SaveData {
     evoPoints: Math.max(0, Math.floor(num(s.evoPoints, 0))),
     chipsOwned,
     chipVault,
+    chipStacks,
     chipLoadout,
     chipUnread,
     supportLevels,

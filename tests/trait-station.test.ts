@@ -23,7 +23,7 @@ it("旧断点按已通关章节扣除已强化的型号，存档不能超发或�
   }
 });
 
-it("切换型号和跨章重进不刷新特性，九件终极武器均有三张不同候选", () => {
+it("切换型号和跨章重进不刷新特性，十二件终极武器均有三张不同候选", () => {
   for (const {to} of EVOS) {
     const cards = traitChoices({wave:6,traitSeed:1234},to);
     expect(new Set(cards.map(c=>c.id)).size).toBe(3);

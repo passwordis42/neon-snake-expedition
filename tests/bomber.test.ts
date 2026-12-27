@@ -84,8 +84,8 @@ describe("鹞式轰炸机的自动追击与弹舱",()=>{
       return Math.hypot(to.x-from.x,to.y-from.y)/.1;
     };
     const outbound=measure();
-    expect(outbound).toBeCloseTo(430*(1+flightSpeed/100));
-    for(let i=0;i<60 && !g.zones.length;i++) tickWing(g,s,1/60);
+    expect(outbound).toBeCloseTo(301*(1+flightSpeed/100));
+    for(let i=0;i<90 && !g.zones.length;i++) tickWing(g,s,1/60);
     expect(sortieLabel(s)).toBe("返航");
     expect(measure()).toBeCloseTo(outbound);
     s.y-=24;
@@ -149,7 +149,7 @@ describe("鹞式轰炸机的自动追击与弹舱",()=>{
     g.zones=[];
     const escape=spawn(1200);
     expect(launch()).toBe(true);
-    for(let frame=0;frame<360 && away(s);frame++) {
+    for(let frame=0;frame<420 && away(s);frame++) {
       escape.x+=12;
       tickWing(g,s,1/60);
     }
@@ -186,7 +186,7 @@ describe("鹞式轰炸机的自动追击与弹舱",()=>{
     }
   });
 
-  it("原版、史诗和传奇的基础半径为 72、90、108，均不额外投弹",()=>{
+  it("基础、一阶和二阶的基础半径为 72、90、108，均不额外投弹",()=>{
     for(const variant of [undefined,3,4] as const) {
       const {g,spawn,launch,finish}=sortie({variant});
       spawn(1240);

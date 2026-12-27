@@ -372,6 +372,21 @@ export function updateFoe(g: Game, e: Enemy, dt: number, sp: number, ux: number,
     e.y += uy * sp * dt;
   };
   switch (e.type) {
+    case "headhunter": {
+      const m = mindOf(e);
+      // 黄线跟踪，红线锁定后留出横移时间。蛇头入洞或绕到墙后立即取消蓄力。
+      if (m.phase === "aim") {
+        const { s, d: distance } = targetHead(g, e);
+        if (!Number.isFinite(distance) || wallBetween(g.terrain, e.x, e.y, s.x, s.y)) {
+          m.phase = "chase";
+          m.cd = .45;
+        } else if (m.t > FOE.headhunter.lock) {
+          m.a = Math.atan2(s.y-e.y, s.x-e.x);
+        }
+      }
+      lunge(g, e, dt, FOE.headhunter, chase);
+      return true;
+    }
     case "grunt":
       lunge(g, e, dt, FOE.grunt, chase);
       return true;
@@ -548,7 +563,19 @@ export function drawFoeTells(g: Game): void {
   for (const e of g.enemies) {
     const m = e.mind;
     if (e.dead || !m) continue;
-    if (m.phase === "aim" && (e.type === "grunt" || e.type === "runner")) {
+    if (e.type === "headhunter" && m.phase === "aim") {
+      const spec = FOE.headhunter;
+      const locked = m.t <= spec.lock;
+      const dx = Math.cos(m.a), dy = Math.sin(m.a), len = spec.speed * spec.leap;
+      const color = locked ? 0xff3856 : 0xffc74c;
+      d.moveTo(e.x,e.y).lineTo(e.x+dx*len,e.y+dy*len).stroke({color,width:e.r*1.5,alpha: locked ? .24 : .1});
+      for (let t = 36; t < len; t += 46) {
+        const x=e.x+dx*t,y=e.y+dy*t;
+        d.moveTo(x-dx*9-dy*7,y-dy*9+dx*7).lineTo(x,y).lineTo(x-dx*9+dy*7,y-dy*9-dx*7)
+          .stroke({color,width: locked ? 3 : 2,alpha:.95});
+      }
+      g.fxs.draw("wbLock","over",e.x,e.y,m.a,56,56,color,.86);
+    } else if (m.phase === "aim" && (e.type === "grunt" || e.type === "runner")) {
       const spec = e.type === "grunt" ? FOE.grunt : FOE.runner;
       const k = 1 - m.t / (m.lessonAim ?? spec.aim);
       const len = spec.speed * spec.leap;

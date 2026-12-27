@@ -71,6 +71,7 @@ export const SQUADS: SquadDef[] = [
 
 export const FOE = {
   separate: 0.82,
+  headhunter: { range: 296, aim: .56, lock: .32, leap: .38, speed: 850, rest: 1.4 },
   grunt: { range: 165, aim: 0.42, leap: 0.3, speed: 470, rest: 0.8 },
   runner: { range: 190, aim: 0.24, leap: 0.34, speed: 520, rest: 0.9, orbit: 210 },
   bomber: { range: 88, fuse: 0.72, blast: 96, crawl: 0.4, deathBlast: 74 },

@@ -116,3 +116,33 @@
 /* 新存档尚无装配时，一排六个状态图标即可，不为锁定槽占去半块手机屏幕。 */
 .chip-kit .chip-sockets.vacant { --ports:6; }
 .chip-kit .chip-sockets.vacant .chip-empty { min-height:43px; }
+
+/* 三合一：主芯片和结果固定在上方，只滚动可选材料。 */
+#inspectLayer .chip-fuse {
+  display:block; width:100%; min-height:42px; margin:8px 0 0; padding:7px;
+  font:700 14px/1.3 var(--font-sans); letter-spacing:0; white-space:normal;
+}
+#inspectLayer .chip-fuse.alt { color:var(--cyan-soft); box-shadow:inset 0 0 0 1px #346275; }
+#inspectLayer .chip-fuse.alt:hover:not(:disabled) { color:#04181a; }
+#inspectLayer .chip-fuse:disabled { color:var(--text-2); background:var(--ink-2); opacity:1; }
+.chip-fuse-note { margin:9px 0; color:var(--text-2); }
+.chip-fuse-status { color:var(--acid); margin:8px 0 0; font-weight:600; }
+.chip-materials { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px;
+  max-height:clamp(102px,calc(var(--safe-height) - 320px),248px); overflow:auto; scrollbar-width:thin; }
+.chip-materials button.alt {
+  display:flex; align-items:center; gap:4px; min-width:0; margin:0; padding:6px; min-height:48px;
+  font:600 13px/1.3 var(--font-sans); text-align:left; letter-spacing:0; white-space:normal; clip-path:none;
+}
+.chip-materials button.alt:disabled { opacity:.5; }
+.chip-materials button.alt small { display:block; font-size:11px; font-weight:400; }
+.chip-materials button.alt .chip-ico { flex:none; }
+.chip-materials button.alt[aria-pressed=true] { color:var(--acid); background:#24351e; box-shadow:inset 0 0 0 2px var(--acid); }
+.chip-materials button.alt:focus-visible { outline-offset:-3px; }
+@media(max-height:480px) {
+  #inspectLayer .inspect-layer:has(.chip-materials) { width:min(580px,100%); }
+  #inspectLayer .inspect-card:has(.chip-materials) { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:4px 12px; }
+  #inspectLayer .inspect-card:has(.chip-materials) > * { min-width:0; margin:0; }
+  #inspectLayer .inspect-card:has(.chip-materials) .inspect-title { padding-right:0; }
+  #inspectLayer .inspect-card:has(.chip-materials) .inspect-kicker { padding-right:0; }
+  .chip-materials { grid-area:1 / 2 / 6 / 3; max-height:calc(var(--safe-height) - 96px); align-self:center; margin-top:40px !important; }
+}

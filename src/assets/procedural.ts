@@ -507,6 +507,41 @@ function drawTurretBody(ctx: CanvasRenderingContext2D, id: WeaponId, color: stri
       ctx.lineTo(46, 8);
       ctx.stroke();
       break;
+    case "sunwheel":
+      plate(ctx,-24,-15,48,30,shade(color,.44),6);
+      for (const y of [-17,17]) {
+        ctx.save();
+        ctx.translate(7,y);
+        for (let i=0;i<10;i++) {
+          ctx.rotate(Math.PI/5);
+          poly(ctx,[4,-14,9,-23,16,-6,13,6],metal(ctx,6,-23,12,0,"#472035","#ff661d","#fff2b0"),"#271121",2);
+        }
+        core(ctx,0,0,13,"#ff6819");
+        core(ctx,0,0,6,"#ffed7b");
+        ctx.restore();
+      }
+      break;
+    case "arcrail":
+      plate(ctx,-32,-17,46,34,shade(color,.4),6);
+      for (const side of [-1,1]) {
+        ctx.save(); ctx.scale(1,side);
+        poly(ctx,[-30,21,-12,29,13,19,44,15,42,6,-20,8],metal(ctx,0,5,0,23,"#131a45","#355acc","#ddfcff"));
+        barrel(ctx,4,11,39,6,"#43dfff");
+        for (let i=0;i<3;i++) glowBar(ctx,-19+6*i,11,3,9,"#61f5ff");
+        ctx.restore();
+      }
+      glowBar(ctx,5,-2,34,4,"#8fffff");
+      break;
+    case "acidrain":
+      plate(ctx,-27,-27,44,54,shade(color,.32),9);
+      for(const i of [-1,1,0]){
+        const y=i*19, end=i?23:36;
+        barrel(ctx,-8,y,end+8,16,"#7dd354");
+        plate(ctx,end-3,y-9,9,18,"#19291e",3);
+        core(ctx,end+1,y,6,"#c6ff4d");
+        glowBar(ctx,-21,y-4,10,8,"#b0fd4a");
+      }
+      break;
     case "plague":
       plate(ctx, -10, -12, 18, 24, shade(color, 0.4), 4);
       ctx.beginPath();

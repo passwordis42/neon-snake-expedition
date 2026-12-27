@@ -3,16 +3,16 @@ import { RARITY } from "../config/perks";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 import { fusionLabel, MAX_FUSION_POINTS } from "../gameplay/fusionPower";
 import { superTraits } from "../gameplay/superTraits";
-import { GAIN, variantDesc, variantName } from "../gameplay/weaponMods";
+import { GAIN, variantDesc, variantName, variantRank } from "../gameplay/weaponMods";
 import { svgIcon } from "./icons";
 import type { RangeAccess } from "../gameplay/rangeAccess";
 import { TAIL_RATE, TAILS } from "../gameplay/tail";
 
 export function rangeChoices(id: WeaponId) {
-  const base = { id: "", name: "原版", desc: WEAPONS[id].desc };
+  const base = { id: "", name: WEAPONS[id].evo ? "原版" : variantRank(), desc: WEAPONS[id].desc };
   if (WEAPONS[id].evo) return [base, ...superTraits(id)];
   return [base, ...([3,4] as const).map(tier => ({
-    id: String(tier), name: (tier === 3 ? "史诗" : "传奇") + " · " + variantName(id), desc: variantDesc(id, tier),
+    id: String(tier), name: variantRank(tier) + " · " + variantName(id), desc: variantDesc(id, tier),
   }))];
 }
 

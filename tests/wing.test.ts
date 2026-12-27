@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { WEAPONS, type AircraftId } from "../src/config/weapons";
-import { airPose, patrolRadius, recallWing, tickWing } from "../src/engine/airWing";
+import { WEAPONS, type AircraftId, type SynergyMods } from "../src/config/weapons";
+import { airPose, fireWing, patrolRadius, recallWing, tickWing } from "../src/engine/airWing";
 import type { Enemy, Game, Seg } from "../src/engine/Game";
 
 const distance = (a: {x:number; y:number}, b: {x:number; y:number}) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -101,5 +101,42 @@ describe("飞行速度与贴身冲撞", () => {
     expect(distance(slow,home)).toBeLessThan(210);
     expect(distance(fast,home)).toBeGreaterThan(distance(slow,home)*1.32);
     expect(distance(fast,turbo.e)).toBeGreaterThan(120);
+  });
+});
+
+describe("燕刃突击机的燕返",()=>{
+  it.each([30,60,120])("%i FPS 下沿原路折返，基础只首击，一阶追斩一次，二阶追斩两次",fps=>{
+    for(const variant of [undefined,3,4] as const) {
+      const {g,s,e,fly}=sortie("swift");
+      e.x=s.x+210;
+      e.y=s.y-34;
+      Object.assign(g.run!,{segs:[{},s],triads:[]});
+      s.mods={damage:0,rate:0,range:0,variant};
+      const timeline:{frame:number;damage:number;credit?:string}[]=[];
+      const colors:number[]=[];
+      let frame=0;
+      g.fxs={emit(tex:string,_layer:string,_x:number,_y:number,options:{color:number}){
+        if (tex==="beam") colors.push(options.color);
+      }} as Game["fxs"];
+      g.hurtEnemy=(_enemy,dmg,opt)=>{ timeline.push({frame,damage:dmg,credit:opt?.credit}); };
+      while(frame<fps*2 && !timeline.length) {
+        fly(1,fps);
+        fireWing(g,s,"swift",360,100,1,{} as SynergyMods);
+        frame++;
+      }
+      expect(timeline.map(hit=>hit.damage)).toEqual([100]);
+      const count=(variant??2)-2;
+      const sides:number[]=[];
+      for(let n=0;n<fps;n++,frame++) {
+        const previous=timeline.length;
+        const pos=fly(1,fps);
+        if (timeline.length>previous) sides.push(Math.sign(pos.x-e.x));
+      }
+      expect(sides).toEqual([1,-1].slice(0,count));
+      expect(timeline.map(hit=>hit.damage)).toEqual([100,...Array(count).fill(35)]);
+      expect(new Set(timeline.map(hit=>hit.frame)).size).toBe(count+1);
+      expect(new Set(timeline.map(hit=>hit.credit)).size).toBe(1);
+      expect(colors.slice(1)).toEqual([0xffcf4a,0x5afaff].slice(0,count));
+    }
   });
 });

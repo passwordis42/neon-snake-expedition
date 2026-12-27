@@ -44,7 +44,7 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
     return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),g.save.data.weaponPoints,localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
   })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],0,null,"保留"]);
   await ready(page);
-  await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/9");
+  await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/12");
 });
 
 test("清场后保留随机战区和已购物品，战斗中刷新回到本波开局，结算清除本局", async ({ page }) => {

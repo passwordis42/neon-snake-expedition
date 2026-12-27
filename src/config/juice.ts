@@ -62,6 +62,9 @@ export const WEAPON_FEEL: Record<WeaponId, WeaponFeel> = {
   cluster: f(0xffe14a, 0xffffff, "burst", "smoke", 420, 0.06, 8, 3, 10),
   thousand: f(0xe4c4ff, 0xffffff, "slash", "ring", 160, 0.016, 1.2, 1, 0),
   starbreaker: f(0xffffff, 0xffffff, "pierce", "rail", 620, 0.085, 11, 16, 18),
+  sunwheel: f(0xff7438, 0xffefa8, "slash", "cone", 75, 0.014, 1.1, 1, 4),
+  arcrail: f(0x78baff, 0xbffaff, "arc", "rail", 145, 0.03, 2, 4, 8),
+  acidrain: f(0x9af54b, 0xe1ffa3, "toxic", "smoke", 42, 0.014, 1, 1, 5),
   plague: f(0xb6ff62, 0xf4ffd8, "toxic", "ring", 460, 0.035, 4, 2, 0),
 };
 

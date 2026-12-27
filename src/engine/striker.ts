@@ -2,6 +2,7 @@ import { type AircraftId, type StrikerId } from "../config/weapons";
 import { dist, segDist } from "../gameplay/math";
 import { newTail, tailStats } from "../gameplay/tail";
 import { feelOf } from "../config/juice";
+import { startRift } from "./valkyrie";
 import { castDisc, reel, reflect } from "./tailSkills";
 import type { Game, Seg, Enemy } from "./Game";
 
@@ -56,6 +57,7 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
     if (!g.settings.reduceMotion) g.fxs.sparks(px,py,color,3,100);
   }
   if (superWing) {
+    startRift(g,t,a,dmg,area,credit,chillOnce);
     // 尾武决定追斩形态。独立的尾座强化仅影响实际尾武，不写入终极武器词条。
     line(a,len,1);
     if (hammer) pulse(86*area,.75,color);
@@ -108,8 +110,8 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
     g.fxs.sparks(cx,cy,color,10,125);
   } else {
     line(a,len,1);
-    const bonus=variant*.35+(r.triads.some(p=>p.active && p.ev.a===id) ? .65 : 0);
-    if(bonus) line(a+Math.PI,len,bonus,cx,cy);
+    // 同协反斩即时结算。燕返的追斩由飞行状态驱动，穿过目标再折返。
+    if(r.triads.some(p=>p.active && p.ev.a===id)) line(a+Math.PI,len,.65,cx,cy);
   }
   return true;
 }

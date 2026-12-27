@@ -10,7 +10,7 @@ import type { Game, Seg } from "../src/engine/Game";
 describe("武器流派的战斗反馈",()=>{
   it("往返按等速出击和回收估计，不把装弹量或装填时间算成推进收益",()=>{
     const gun={id:2,weaponId:"harrier",weaponLv:4,mods:{damage:0,rate:30,range:0,bombLoad:1,flightSpeed:50}} as Seg;
-    const preview="300 像素往返约 0.93→0.70 秒";
+    const preview="300 像素往返约 1.33→1.00 秒";
     expect(makeCard(gun,"flightSpeed",3).desc).toContain(preview);
     expect(cardMod({kind:"weapon",id:"harrier",stat:"flightSpeed",grade:3},gun).desc).toContain(preview);
     expect(flightEstimate("swift",0,50)).toBe("300 像素直飞约 0.71→0.47 秒");

@@ -48,7 +48,7 @@ test("混池抽卡、重抽可全是武器、变种连升至十级和合体重�
   expect(await cards.evaluateAll(nodes => new Set(nodes.map(n => n.getAttribute("data-key"))).size)).toBe(3);
   await page.evaluate(() => {
     const g = window.__NS.game;
-    // 付费重抽与下一次升级分别给出史诗、传奇变种。
+    // 付费重抽与下一次升级分别给出一阶、二阶变种。
     const rolls = [0.32, 0.97, 0, 0, 0, 0, 0.32, 0.995];
     g.runRng = () => rolls.shift() ?? 0;
   });
@@ -57,13 +57,13 @@ test("混池抽卡、重抽可全是武器、变种连升至十级和合体重�
   await expect(page.locator(reroll)).toBeDisabled();
   await expect(page.locator(".forge-gold")).toContainText("6 金币");
   const variant = '.lv-card[data-key$=":variant"]';
-  await expect(page.locator(variant)).toContainText("史诗变种");
+  await expect(page.locator(variant)).toContainText("一阶变种");
   await expect(page.locator(variant)).toContainText("跳弹回路");
   await expect(page.locator(variant)).toContainText("Lv8 → 9");
   await press(variant);
   await expect(page.locator(variant)).toContainText("Lv9 → 10");
   await expect(page.locator(variant)).toContainText("已满级 · 可用于合体");
-  await expect(page.locator(variant)).toContainText("传奇变种");
+  await expect(page.locator(variant)).toContainText("二阶变种");
   await press(variant);
   await expect(page.locator("#overlay")).toBeHidden();
   const result = await page.evaluate(() => {
@@ -84,7 +84,7 @@ test("混池抽卡、重抽可全是武器、变种连升至十级和合体重�
   });
 });
 
-test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({ page }) => {
+test("十四种二阶变种实际改变弹道、命中或伤害区域", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
@@ -131,7 +131,7 @@ test("十四种传奇变种实际改变弹道、命中或伤害区域", async ({
     };
   });
   expect(result).toMatchObject({
-    pulseHits: 3, shotgun: [6, 2], missile: 3, flamer: 6, chilled: [3,0], freeze: 1.4, blade: 5, mine: 3,
+    pulseHits: 3, shotgun: [6, 2], missile: 3, flamer: 6, chilled: [3,0], freeze: 1.5, blade: 5, mine: 3,
     shards: 4, boomerang: 3, poison: 3, plasma: 3,
   });
   expect(result.laser).toBeGreaterThan(70);

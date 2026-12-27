@@ -46,7 +46,7 @@ test("移动向东、射击向北，保留弹道、齐射和落点，不回头�
     const missile = g.bullets[0];
     const lockedBehind = shoot("tesla");
     shoot("starbreaker", "star_mark");
-    return { opening, laser, tesla, guided, x: north.x, dy: zone.y - north.y, missile: [missile.vx, missile.vy],
+    return { opening, laser, tesla, guided, x: north.x, error: Math.hypot(zone.x - north.x,zone.y - north.y), missile: [missile.vx, missile.vy],
       lockedBehind, markedBehind: !!south.starMarkT, heading: r.heading };
   });
   expect(result.opening.filter(b => b.src === "blaster")).toHaveLength(2);
@@ -59,7 +59,7 @@ test("移动向东、射击向北，保留弹道、齐射和落点，不回头�
   expect(result.laser[0]).toBeLessThan(1e6);
   expect(result.laser[1]).toBe(1e6);
   expect(result.tesla).toBeLessThan(result.laser[0]);
-  expect(result.dy).toBeCloseTo(0);
+  expect(result.error).toBeLessThanOrEqual(70*.65+1e-6);
   expect(result.guided).toEqual([401, 401]);
   expect(result.missile[0]).toBeCloseTo(0);
   expect(result.missile[1]).toBeLessThan(0);

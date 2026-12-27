@@ -15,7 +15,7 @@ export type Tier = 0 | 1 | 2 | 3;
 type Variant = 3 | 4;
 export type Upgrade = "orbit" | "bombLoad" | "flightSpeed" | "chillRate" | "damage" | "range" | "area" | "rate" | "focus" | "variant" | "special";
 
-/** 属性是相对武器基础数值的累加百分点，跟随蛇节换位；变种单独保存品质，不叠加实例。 */
+/** 属性是相对武器基础数值的累加百分点，跟随蛇节换位；变种沿用旧存档 3 / 4 表示一阶和二阶，不叠加实例。 */
 export interface WeaponMods {
   damage: number;
   rate: number;
@@ -58,14 +58,14 @@ const variants: Partial<Record<WeaponId, [string, string, string]>> = {
   missile: ["蜂群弹舱", "追加 1 枚半伤追踪弹", "追加 2 枚半伤追踪弹"],
   tesla: ["回流电弧", "连锁后回击首个目标，伤害 60%", "连锁后回击首个目标，伤害 120%"],
   flamer: ["双翼喷口", "两侧各增 1 道半伤火舌", "两侧各增 2 道半伤火舌"],
-  frost: ["深冻冰锥", "冰锥叠满后冻结 1 秒", "冰锥叠满后冻结 1.4 秒"],
-  blade: ["逆转刃环", "内圈增设 2 枚反转飞刃", "内圈增设 4 枚反转飞刃"],
+  frost: ["深冻冰锥", "冰锥叠满后冻结 1 秒", "冰锥叠满后冻结 1.5 秒"],
+  blade: ["逆转刃环", "内圈增设 2 枚反转飞刃", "保留内圈，最外侧新增 2 枚飞刃，形成内中外三环"],
   mine: ["侧翼布雷", "两侧各布 1 颗半伤雷", "两侧各布 1 颗全伤雷"],
   sniper: ["碎甲弹头", "首次命中扇射 2 枚破片", "首次命中扇射 4 枚破片"],
   boomerang: ["回旋阵列", "两侧各追加 1 枚半伤镖", "两侧各追加 1 枚全伤镖"],
   poison: ["腐蚀蔓延", "沿弹道多留 1 片半伤毒区", "沿弹道多留 2 片半伤毒区"],
   plasma: ["双星伴轨", "两侧各放出 1 颗半伤小球", "两侧各放出 1 颗全伤小球"],
-  swift: ["燕返", "折返追斩，追加 35% 伤害", "折返追斩，追加 70% 伤害"],
+  swift: ["燕返", "折返追斩 1 次，追加 35% 伤害", "连续折返追斩 2 次，每次追加 35% 伤害"],
   sawwing: ["锯齿牵引", "切割减速 0.6 秒", "切割减速 1.2 秒"],
   maul: ["裂地震击", "锤击外圈追加 35% 伤害", "锤击外圈追加 70% 伤害"],
   kestrel: ["钨芯穿甲", "双炮可贯穿 1 个目标", "双炮可贯穿 2 个目标"],
@@ -73,6 +73,11 @@ const variants: Partial<Record<WeaponId, [string, string, string]>> = {
   kite: ["电磁禁锢", "首个目标减速 0.8 秒", "首个目标减速 1.6 秒"],
   shockwave: ["余震回响", "外圈追加一震，造成 50% 伤害", "外圈追加一震，造成 100% 伤害"],
 };
+
+/** 变种阶数独立显示，武器和奖励卡仍沿用各自的品质。 */
+export function variantRank(variant?: number) {
+  return variant === 4 ? "二阶" : variant === 3 ? "一阶" : "基础";
+}
 
 export function variantName(id: WeaponId) {
   return variants[id]?.[0] ?? "";
@@ -97,7 +102,7 @@ export function modSummary({ weaponId, mods, grade }: Pick<DraftSeg, "weaponId" 
     mods.flightSpeed && isAirborne(weaponId) && `飞行速度 +${mods.flightSpeed}%`,
     mods.chillRate && weaponId==="frost" && `寒霜积累 +${mods.chillRate}%`,
     mods.special && `${signature(weaponId, mods.special).name} ${mods.special}/${specialCap(grade)}`,
-    mods.variant && (mods.variant === 4 ? "传奇" : "史诗") + "·" + variantName(weaponId),
+    mods.variant && variantRank(mods.variant) + "·" + variantName(weaponId),
   ].filter(Boolean).join(" · ");
 }
 
@@ -127,12 +132,12 @@ export function makeCard(s: DraftSeg, stat: Upgrade, tier: Tier): LevelDraftCard
   if (bonus.chillRate) bonus.chillRate = Math.min(100 - (s.mods?.chillRate || 0), bonus.chillRate);
   const rank = (s.mods?.special || 0) + 1;
   const spec = stat === "special" ? signature(weaponId, rank) : undefined;
-  const name = stat === "variant" ? variantName(weaponId) : stat === "special" ? `${spec!.name} ${rank}/${specialCap(s.grade)}` : ({
+  const name = stat === "variant" ? variantRank(bonus.variant)+"·"+variantName(weaponId) : stat === "special" ? `${spec!.name} ${rank}/${specialCap(s.grade)}` : ({
     orbit: "外环扩径", bombLoad: "扩容弹舱", flightSpeed: "矢量推进", chillRate: "极速凝霜",
     damage: "火力强化", rate: weaponId==="harrier"?"快速装填":"攻击加速", range: weaponId==="harrier"?"扩大出击半径":"射程延伸", area: weaponId==="harrier"?"高爆航弹":"攻击范围", focus: "火力增幅",
   })[stat];
   let desc = spec?.desc ?? (bonus.variant ? variantDesc(weaponId, bonus.variant) : modSummary({ weaponId, mods: bonus }));
-  if (bonus.orbit) desc += " · 内圈与刃宽不变";
+  if (bonus.orbit) desc += " · 只扩最外圈，刃宽不变";
   if (bonus.flightSpeed) desc += " · " + flightEstimate(weaponId,s.mods?.flightSpeed??0,bonus.flightSpeed);
   return { k: "wup", id: String(s.id), lv: s.weaponLv, weaponId, stat, tier, name, desc, key: `weapon:${s.id}:${stat}` };
 }

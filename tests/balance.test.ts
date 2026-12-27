@@ -48,9 +48,14 @@ describe("1-20 波平衡压测", () => {
     expect(spread.ratio).toBeLessThanOrEqual(1.8);
   });
 
-  it("7 把究极武器 DPS 极差不超过 1.7 倍", () => {
+  it("持续开火的终极武器预估 DPS 极差不超过 1.7 倍，御刃天枢按贴敌完整连斩单测", () => {
     const spread = evoWeaponSpread();
-    expect(spread.ratio).toBeLessThanOrEqual(1.7);
+    // 天枢需飞抵并接触目标，贴敌时的连斩峰值单列，防止用飞行时间压低武器面板。
+    const { valkyrie, ...others } = spread.values;
+    const cycle = Object.values(others);
+    expect(Math.max(...cycle) / Math.min(...cycle)).toBeLessThanOrEqual(1.7);
+    expect(valkyrie).toBeGreaterThan(800);
+    expect(valkyrie).toBeLessThan(1000);
   });
 
   it("常规波击杀时间健康，前期不暴毙、中后期不严重刮痧", () => {

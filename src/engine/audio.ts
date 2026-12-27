@@ -54,6 +54,7 @@ const GUNS: Record<WeaponId | "sub", Clip> = {
   swift: "rush", sawwing: "metal", maul: "block", valkyrie: "power",
   kestrel: "bolt", harrier: "thrust", kite: "arc", carrier: "power",
   stormgun: "boom", dragon: "power", zero: "ice", cluster: "thrust", thousand: "rush",
+  sunwheel: "metal", arcrail: "arc", acidrain: "acid",
   starbreaker: "arc", plague: "acid",
 };
 const IMPACTS: Record<ImpactStyle, Clip> = {

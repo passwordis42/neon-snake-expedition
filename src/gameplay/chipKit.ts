@@ -96,12 +96,12 @@ export function equipChip(r: Run, id: string, replacing: ChipId | null) {
 
 // 武器类型同时供掉落偏好、背包装配预览及命中判定使用。合体后仍可联动。
 export const BUILD_LINKS = {
-  blast_core: ["harrier", "carrier", "mine", "missile", "cluster", "dragon", "starbreaker"],
+  blast_core: ["acidrain", "harrier", "carrier", "mine", "missile", "cluster", "dragon", "starbreaker"],
   cryo_core: ["frost", "zero"],
-  heat_core: ["flamer", "dragon"],
-  arc_core: ["kite", "carrier", "tesla", "stormgun"],
-  kinetic_core: ["kestrel", "carrier", "blaster", "shotgun", "sniper", "stormgun", "starbreaker"],
-  edge_core: ["blade", "boomerang", "thousand", "swift", "sawwing", "maul", "valkyrie"],
+  heat_core: ["sunwheel", "flamer", "dragon"],
+  arc_core: ["arcrail", "kite", "carrier", "tesla", "stormgun"],
+  kinetic_core: ["arcrail", "kestrel", "carrier", "blaster", "shotgun", "sniper", "stormgun", "starbreaker"],
+  edge_core: ["sunwheel", "blade", "boomerang", "thousand", "swift", "sawwing", "maul", "valkyrie"],
 } satisfies Partial<Record<ChipId, WeaponId[]>>;
 
 export function linksWeapon(id: ChipId, weapon?: string | null): boolean {
