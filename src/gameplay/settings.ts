@@ -30,6 +30,8 @@ export function parseSettings(raw: unknown): GameSettings {
     shake: asShake(s.shake),
     hitstop: s.hitstop !== false,
     dmgNumbers: s.dmgNumbers !== false,
+    enemyOutline: s.enemyOutline === true,
+    translucentWeapons: s.translucentWeapons === true,
     turnFeel: s.turnFeel === "agile" ? "agile" : "standard",
     reduceMotion: s.reduceMotion === true,
     touchAutoAttack: s.touchAutoAttack !== false,

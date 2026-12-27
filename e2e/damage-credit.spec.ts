@@ -112,3 +112,33 @@ test("首领外甲只计剩余耐久，核心命中只按本体实际掉血记�
   expect(result.total).toBeCloseTo(result.part! + result.body);
   expect(result.ledger[gunCredit(result.owner)]).toBeCloseTo(result.total);
 });
+
+test("五种机甲大招分别增伤，超载核心只对大招生效，持续打击每击只加成一次", async ({page}) => {
+  const rows = await page.evaluate(() => {
+    const g=window.__NS.game, r=g.run!;
+    const rows:number[][] = [];
+    // 固定陨石落点在镜头中心，不让落点分布干扰单次命中的伤害。
+    Math.random = () => .5;
+    for (const char of ["neon","ember","volt","frost","midas"] as const) {
+      const hits = [];
+      for (const level of [0,1,2]) {
+        g.state="play"; g.cutin=null; g.ultFx=null;
+        g.enemies=[]; g.bossParts=[];
+        r.char=char; r.ult=100; r.gold=0; r.perks.ultpower=level;
+        const e=Object.assign(g.spawnEnemy("grunt")!,g.cam,{armT:0,hp:10000,maxHp:10000,boss:char==="midas"});
+        if (g.dmgMul()!==1) throw Error("大招加成污染普通武器");
+        g.tryUlt();
+        const duration = (g.ultFx as {t:number}|null)?.t;
+        if(char==="ember" || char==="volt"){
+          if(duration!==6) throw Error("大招持续时间变化");
+          g.updateUltFx(1/60);
+        }
+        hits.push(e.maxHp-e.hp);
+      }
+      rows.push(hits);
+    }
+    return rows;
+  });
+  // 极寒刃影首击享受自身 40% 易伤。黄金领主的靶子有 10000 点耐久。
+  expect(rows).toEqual([400,130,145,112,1500].map(n=>[n,n*1.5,n*2]));
+});

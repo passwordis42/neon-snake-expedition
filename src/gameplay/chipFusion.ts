@@ -1,4 +1,4 @@
-import { CHIP_IDS, type ChipId } from "../config/chips";
+import { CHIP_IDS, minChipGrade, type ChipId } from "../config/chips";
 import type { SaveData } from "../save/migrate";
 import type { Grade } from "./chipKit";
 
@@ -23,6 +23,7 @@ export function stackOf(d: Stock, id: ChipId): ChipStack {
 
 // 战斗、装配和暂停页继续只读最高品质，副本不会叠加战斗效果。
 export function setStack(d: Pick<Stock,"chipVault" | "chipStacks">, id: ChipId, stack: ChipStack) {
+  if (minChipGrade(id) === 3) stack = [0,0,0,stack[3]];
   d.chipStacks[id] = stack;
   const highest = ([3,2,1,0] as const).find(i => stack[i] > 0);
   if (highest === undefined) delete d.chipVault[id];
@@ -30,6 +31,7 @@ export function setStack(d: Pick<Stock,"chipVault" | "chipStacks">, id: ChipId, 
 }
 
 export function storeChip(d: SaveData, id: ChipId, grade: Grade) {
+  if (grade < minChipGrade(id)) return;
   const stack = stackOf(d,id);
   const improved = grade > (d.chipVault[id] ?? -1);
   stack[grade] = Math.min(Number.MAX_SAFE_INTEGER, stack[grade] + 1);
@@ -39,9 +41,9 @@ export function storeChip(d: SaveData, id: ChipId, grade: Grade) {
 }
 
 export function chipMaterials(d: Stock, target: ChipId, grade = d.chipVault[target]) {
-  if (grade === undefined || grade === 3 || !stackOf(d,target)[grade]) return [];
+  if (grade === undefined || grade < minChipGrade(target) || grade === 3 || !stackOf(d,target)[grade]) return [];
   return CHIP_IDS.flatMap(id => {
-    if (id !== target && d.chipLoadout.includes(id)) return [];
+    if (grade < minChipGrade(id) || (id !== target && d.chipLoadout.includes(id))) return [];
     const count = stackOf(d,id)[grade] - Number(id === target);
     return count > 0 ? [{ id, count, spare: id === target || d.chipVault[id]! > grade }] : [];
   });

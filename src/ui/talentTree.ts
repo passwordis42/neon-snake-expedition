@@ -11,6 +11,7 @@ const branches: Record<MetaGroup, [string,string]> = {
 };
 const symbols: Record<string,string> = {
   hp:"core-head", armor:"armor-shield", slots:"seg-normal", revive:"repair-apple", shieldAmp:"res-superconduct", fastReset:"coil",
+  bodyArmor:"seg-guard", bodyShield:"armor-shield", bodyHealth:"repair-wrench",
   dmg:"wp-pulse", armory:"wp-shotgun", choice:"ctrl-radar", precision:"wp-sniper", tailDrive:"wp-sawblade", ramCore:"wp-maul",
   ult:"ult", cruiseDrive:"dash", dynamo:"wp-tesla", rudder:"wp-boomerang", breach:"wp-missile", battery:"score-crystal",
   gold:"gold", supply:"fusion-3to1", reroll:"coil", cache:"wp-harrier", fieldRepair:"repair", appleShield:"repair-apple",

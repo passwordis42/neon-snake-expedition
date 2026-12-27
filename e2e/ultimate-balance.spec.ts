@@ -103,8 +103,8 @@ test("御刃天枢三刀分别命中，末段横扫周围，低帧率下完整�
     };
     return [hits([0, .074, .001, .075, .11]), hits([.3])];
   });
-  [1.65, 1.65, 2.2, 2.75, 3.65].forEach((value, i) => expect(rows[0].combo[i]).toBeCloseTo(value));
-  expect(rows[1].combo[0]).toBeCloseTo(3.65);
+  [1.65, 1.65, 2.2, 2.75, 3.25].forEach((value, i) => expect(rows[0].combo[i]).toBeCloseTo(value));
+  expect(rows[1].combo[0]).toBeCloseTo(3.25);
   for (const row of rows) {
     expect(row.side).toBeGreaterThan(0);
     expect(row).toMatchObject({outside:0, chill:2, frozen:0, remaining:0});

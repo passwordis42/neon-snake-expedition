@@ -13,6 +13,7 @@ export class SpriteBook {
   private readonly ids = new WeakMap<object, number>();
   private nextId = 1;
   private stamp = 0;
+  opacity = 1;
 
   constructor(private readonly layer: Container, private readonly texture: (key: string) => Texture) {}
 
@@ -47,7 +48,7 @@ export class SpriteBook {
     sp.rotation = rot;
     if (pixels) sp.scale.set(size / t.orig.width, (sizeH ?? size) / t.orig.height);
     else sp.scale.set(size);
-    sp.alpha = alpha;
+    sp.alpha = alpha * this.opacity;
   };
 
   end(): void {

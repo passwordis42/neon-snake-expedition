@@ -1,7 +1,7 @@
 import { parseReceipts, type Receipts } from "./rewards";
 import type { WeaponId } from "../config/weapons";
 import { eligibleWeapons, parseUnlockedWeapons } from "../gameplay/arsenal";
-import { CHIP_IDS, type ChipId } from "../config/chips";
+import { CHIP_IDS, minChipGrade, type ChipId } from "../config/chips";
 import { setStack, validStack, type ChipStacks } from "../gameplay/chipFusion";
 import { socketsAt, type ChipBag, type Grade } from "../gameplay/chipKit";
 import { SUPPORT_IDS, type SupportId } from "../gameplay/support";
@@ -221,8 +221,8 @@ export function parseV3(raw: unknown): SaveData {
       continue;
     }
     const tier = num(vaultRaw[id], -1);
-    if (Number.isInteger(tier) && tier >= 0 && tier <= 3) chipVault[id] = tier as Grade;
-    else if (chipsRaw[id] === true) chipVault[id] = 0; // 旧版图鉴未保存品质
+    if (Number.isInteger(tier) && tier >= minChipGrade(id) && tier <= 3) chipVault[id] = tier as Grade;
+    else if (chipsRaw[id] === true && !minChipGrade(id)) chipVault[id] = 0; // 旧版图鉴未保存品质
     if (chipVault[id] !== undefined) chipsOwned[id] = true;
   }
   const validList = (v: unknown): ChipId[] => Array.isArray(v)

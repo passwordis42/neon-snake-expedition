@@ -5,11 +5,11 @@ import { migrateV2, parseV3 } from "../src/save/migrate";
 import { crateReport, noteCrate } from "../src/gameplay/runFeedback";
 
 describe("远征天赋", () => {
-  it("五路天赋各有六项，芯片槽仍在背包管理，旧档保留已购智慧和蛇魂", () => {
+  it("装甲有九项天赋，其他四组各有六项，芯片槽仍在背包管理，旧档保留已购智慧和蛇魂", () => {
     expect(new Set(META_IDS).size).toBe(META.length);
     expect(META_GROUPS).toHaveLength(5);
     for (const {id} of META_GROUPS) {
-      expect(META.filter(m=>m.group===id && !["bag","sockets"].includes(m.id))).toHaveLength(6);
+      expect(META.filter(m=>m.group===id && !["bag","sockets"].includes(m.id))).toHaveLength(id==='armor'?9:6);
     }
     for (const read of [parseV3,migrateV2]) {
       const old=read({version:3, souls:400, meta:{xp:3,hp:2,armory:6,bag:1,sockets:3}});

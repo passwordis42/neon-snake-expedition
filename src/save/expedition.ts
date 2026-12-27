@@ -72,6 +72,7 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
     if (data.stage === "trait" && (!r.reward?.boss || (r.reward.pocketReturn && r.reward.pocketReturn !== "rest"))) return null;
     // 旧版鹞式允许额外挂载 8 枚。仅折算当时合法的整数，保留其余改装和远征进度。
     if (Array.isArray(r.segs)) for (const s of r.segs) {
+      if (s.support !== "medic" || s.medicTwin !== true) delete s.medicTwin;
       if (s.weaponId !== "harrier" || !s.mods) continue;
       const load = s.mods.bombLoad;
       if (load !== undefined && Number.isInteger(load) && load > BOMBER.extra && load <= 8) s.mods.bombLoad = BOMBER.extra;
@@ -86,6 +87,9 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
       && r.segs.every((s,i) =>
         (i === 0 ? s.kind === "head" : ["normal","heavy","weapon","ultimate","support"].includes(s.kind))
         && [s.id,s.hp,s.maxHp,s.shield,s.shieldMax,s.radius,s.cd,s.weaponLv].every(Number.isFinite)
+        && (s.bodyDefense === undefined || (i > 0 && s.bodyDefense &&
+            [s.bodyDefense.hp,s.bodyDefense.shield,s.bodyDefense.armor].every(n=>Number.isSafeInteger(n) && n >= 0)
+            && s.bodyDefense.hp < s.maxHp && s.bodyDefense.shield < s.shieldMax!))
         && (s.kind !== "support" || (s.support && SUPPORT_IDS.includes(s.support)))
         && (s.kind !== "weapon" && s.kind !== "ultimate" || s.weaponId)
         && (!s.weaponId || Object.hasOwn(WEAPONS, s.weaponId))
@@ -128,7 +132,7 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
     // 旧版已购武器保留到本局结束。过期试装还原为普通节，过期货架按当前进度重建。
     for (const s of r.segs) {
       if (!s.trial) continue;
-      const hp = normalMaxHp(r.wave);
+      const hp = normalMaxHp(r.wave) + (s.bodyDefense?.hp ?? 0);
       Object.assign(s, { kind: "normal", trial: false, weaponId: null, weaponLv: 1, hp, maxHp: hp, hpLag: hp,
         grade: undefined, copies: undefined, twin: false, bladePose: undefined,
         radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });

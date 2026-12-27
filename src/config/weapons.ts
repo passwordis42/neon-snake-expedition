@@ -1,4 +1,4 @@
-import { CLUSTER, VALKYRIE } from "./ultimate";
+import { CARRIER_BOMB, CLUSTER, DRAGON_VOLLEY, PLAGUE_BOSS_HIT, VALKYRIE } from "./ultimate";
 import { attackInterval, BASE_ATTACK_RATE } from "./attackSpeed";
 /** 20 种基础武器，12 组三件同协与超级武器。站位和邻接独立结算。 */
 
@@ -92,21 +92,21 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   swift: { id: "swift", name: "燕刃突击机", tag: "melee", school: "melee", fx: "orbit", dmg: 13, cd: attackInterval(0.67), range: 360, desc: "双翼刃掠过敌阵，沿冲撞路径切割", color: "#4cffe1", airborne: true, melee: true },
   sawwing: { id: "sawwing", name: "轮锯猎机", tag: "melee", school: "melee", fx: "orbit", dmg: 5, cd: attackInterval(0.24), range: 310, desc: "双轮锯贴身环绕，持续切割近敌", color: "#ffb738", airborne: true, melee: true },
   maul: { id: "maul", name: "破城锤机", tag: "melee", school: "melee", fx: "shock", dmg: 31, cd: attackInterval(1.42), range: 340, desc: "双翼重甲冲撞，震击周围敌人", color: "#b49aff", airborne: true, melee: true },
-  valkyrie: { id: "valkyrie", name: "御刃天枢", tag: "melee", school: "melee", fx: "orbit", dmg: 215, cd: attackInterval(0.72), range: 450, desc: "贴敌复制尾武，追加三段裂空连斩，末击横扫周围敌人。甩尾时同步追击", color: "#ffdc60", airborne: true, evo: true, melee: true },
+  valkyrie: { id: "valkyrie", name: "御刃天枢", tag: "melee", school: "melee", fx: "orbit", dmg: 210, cd: attackInterval(0.72), range: 450, desc: "贴敌复制尾武，追加三段裂空连斩，末击横扫周围敌人。甩尾时同步追击", color: "#ffdc60", airborne: true, evo: true, melee: true },
   kestrel: { id: "kestrel", name: "隼翼截击机", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 7, cd: attackInterval(0.58), range: 390, desc: "自主追敌免伤 · 双管机炮平行齐射", color: "#55f5ce", airborne: true },
   harrier: { id: "harrier", name: "鹞式轰炸机", tag: "blast", school: "blast", fx: "blast", dmg: 34, cd: attackInterval(1.4), range: 420, desc: "追击敌群 · 飞到目标上空投弹，返航后装填", color: "#ffc359", airborne: true },
   kite: { id: "kite", name: "风筝电磁机", tag: "element", school: "element", fx: "lightning", dmg: 12, cd: attackInterval(1), range: 335, desc: "优先密集敌群 · 电磁脉冲连跳两次", color: "#9bafff", airborne: true },
-  carrier: { id: "carrier", name: "天穹母舰", tag: "blast", school: "blast", fx: "blast", dmg: 64, cd: attackInterval(1), range: 510, desc: "自主追敌免伤 · 贯穿双炮、电网与重型空袭协同打击", color: "#fff086", airborne: true, evo: true },
-  stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 36, cd: attackInterval(0.12), range: 480, desc: "双管高速齐射，穿透弹命中后连锁电击 2 个目标", color: "#c8fbff", evo: true },
+  carrier: { id: "carrier", name: "天穹母舰", tag: "blast", school: "blast", fx: "blast", dmg: 128, cd: attackInterval(1), range: 510, desc: "自主追敌免伤 · 贯穿双炮、电网与重型空袭协同打击", color: "#fff086", airborne: true, evo: true },
+  stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 49, cd: attackInterval(0.12), range: 480, desc: "双管高速齐射，穿透弹命中后连锁电击 2 个目标", color: "#c8fbff", evo: true },
   dragon: { id: "dragon", name: "龙息炮", tag: "melee", school: "melee", fx: "fire", dmg: 136.8, cd: attackInterval(1.36), range: 330, desc: "扇形喷出 6 枚爆裂火球，落点留下燃烧带", color: "#ff8a2a", evo: true, melee: true },
-  zero: { id: "zero", name: "绝对零度", tag: "element", school: "element", fx: "frost", dmg: 320, cd: attackInterval(0.94), range: 600, desc: "三道冰晶光束贯穿，每轮叠 2 层寒霜。满 4 层冻结 1.5 秒，解冻后免控 3 秒", color: "#d8fbff", evo: true },
-  cluster: { id: "cluster", name: "天罚集束", tag: "blast", school: "blast", fx: "blast", dmg: 285, cd: attackInterval(1.2), range: 600, desc: `追踪弹爆炸半径 ${CLUSTER.blast}，再向周围撒出 5 枚延时子弹药`, color: "#ffe14a", evo: true, rear: true },
+  zero: { id: "zero", name: "绝对零度", tag: "element", school: "element", fx: "frost", dmg: 255, cd: attackInterval(0.94), range: 600, desc: "三道冰晶光束贯穿，每轮叠 2 层寒霜。满 4 层冻结 1.5 秒，解冻后免控 3 秒", color: "#d8fbff", evo: true },
+  cluster: { id: "cluster", name: "天罚集束", tag: "blast", school: "blast", fx: "blast", dmg: 325, cd: attackInterval(1.2), range: 600, desc: `追踪弹爆炸半径 ${CLUSTER.blast}，再向周围撒出 5 枚延时子弹药`, color: "#ffe14a", evo: true, rear: true },
   thousand: { id: "thousand", name: "千刃风暴", tag: "melee", school: "melee", fx: "orbit", dmg: 122, cd: attackInterval(0.86), range: 270, orbitRadius: 132, desc: "6 把巨刃护身，向四周发射 6 枚可折返飞刃", color: "#e4c4ff", evo: true, melee: true },
-  starbreaker: { id: "starbreaker", name: "歼星炮", tag: "pierce", school: "pierce", fx: "sniper", dmg: 790, cd: attackInterval(1.95), range: 1800, desc: "贯穿全场的光柱引发目标点爆破", color: "#ffffff", evo: true, rear: true },
-  sunwheel: { id: "sunwheel", name: "焚日双轮", tag: "melee", school: "melee", fx: "fire", dmg: 172, cd: attackInterval(0.78), range: 410, desc: "两枚炽热锯轮交叉贯穿敌阵，点燃目标 2 秒", color: "#ff7438", evo: true, melee: true },
-  arcrail: { id: "arcrail", name: "雷隼轨炮", tag: "pierce", school: "pierce", fx: "lightning", dmg: 435, cd: attackInterval(1.04), range: 810, desc: "电磁轨道贯穿敌列，首个命中点放电，连锁 3 个目标", color: "#78baff", evo: true, rear: true },
+  starbreaker: { id: "starbreaker", name: "歼星炮", tag: "pierce", school: "pierce", fx: "sniper", dmg: 860, cd: attackInterval(1.95), range: 1800, desc: "贯穿全场的光柱引发目标点爆破", color: "#ffffff", evo: true, rear: true },
+  sunwheel: { id: "sunwheel", name: "焚日双轮", tag: "melee", school: "melee", fx: "fire", dmg: 204, cd: attackInterval(0.78), range: 410, desc: "两枚炽热锯轮交叉贯穿敌阵，点燃目标 2 秒", color: "#ff7438", evo: true, melee: true },
+  arcrail: { id: "arcrail", name: "雷隼轨炮", tag: "pierce", school: "pierce", fx: "lightning", dmg: 680, cd: attackInterval(1.04), range: 810, desc: "电磁轨道贯穿敌列，首个命中点放电，连锁 3 个目标", color: "#78baff", evo: true, rear: true },
   acidrain: { id: "acidrain", name: "蚀骨弹幕", tag: "blast", school: "blast", fx: "poison", dmg: 320, cd: attackInterval(1.26), range: 545, desc: "横向排布三枚腐蚀弹，依次引爆并留下 2 秒酸池", color: "#9af54b", evo: true, rear: true },
-  plague: { id: "plague", name: "瘟疫新星", tag: "element", school: "element", fx: "poison", dmg: 275, cd: attackInterval(0.86), range: 255, desc: "毒环击退并侵蚀敌人，受感染者死亡时留下毒雾", color: "#b6ff62", evo: true },
+  plague: { id: "plague", name: "瘟疫新星", tag: "element", school: "element", fx: "poison", dmg: 275, cd: attackInterval(0.86), range: 255, desc: "毒环侵蚀敌人，直接命中首领时伤害 +45%，感染者死亡时留下毒雾", color: "#b6ff62", evo: true },
 };
 
 export function isAirborne(id?: WeaponId | null): id is AircraftId {
@@ -227,15 +227,18 @@ export function weaponDps(id: WeaponId, lv = 1): number {
     case "valkyrie": return dmg * VALKYRIE.cuts.reduce((sum, cut) => sum + cut.damage, 1.65) / cd;
     case "maul": return dmg * 1.4 / cd;
     case "carrier":
-      return (dmg * 6) / cd;
+      // 单体估算按双主炮、电网直击和一枚主航弹计，不含对其他目标的连锁。
+      return (dmg * (2 + 1 + CARRIER_BOMB)) / cd;
     case "kestrel":
     case "kite":
     case "stormgun":
       return (dmg * 2) / cd;
     case "dragon":
-      return (dmg * 4.15) / cd;
+      // 大型近距目标六发全中的直击估计，不预支目标在地火中的停留时间。
+      return (dmg * DRAGON_VOLLEY) / cd;
     case "zero":
-      return (dmg * 1.35) / cd;
+      // 与近距首领靶相同，按三道冰束全部命中估算。
+      return (dmg * 3) / cd;
     case "cluster":
       return (dmg * 2.05) / cd;
     case "thousand":
@@ -243,10 +246,10 @@ export function weaponDps(id: WeaponId, lv = 1): number {
     case "starbreaker":
       return (dmg * 1.35) / cd;
     case "sunwheel": return dmg * 2.5 / cd;
-    case "arcrail": return dmg * 1.45 / cd;
+    case "arcrail": return dmg / cd; // 电弧只跳向其他目标。
     case "acidrain": return dmg * 1.9 / cd;
     case "plague":
-      return (dmg * 1.45) / cd;
+      return dmg * PLAGUE_BOSS_HIT / cd + dmg * 0.5; // 首领直击与持续感染。
     default:
       return dmg / cd;
   }

@@ -7,6 +7,24 @@ import { defaultSave, parseV3 } from "../src/save/migrate";
 import type { Run } from "../src/engine/Game";
 
 describe("芯片三合一", () => {
+  it("自动攻击只保留合法传奇，重复掉落入库，三合一不能合出或消耗", () => {
+    const d=parseV3({version:3,meta:{bag:1},chipVault:{auto_attack:0,ram_shock:0},chipLoadout:["auto_attack"]});
+    expect(d.chipVault).toEqual({ram_shock:0});
+    expect(d.chipLoadout).toEqual([]);
+    storeChip(d,"auto_attack",2);
+    expect(d.chipVault.auto_attack).toBeUndefined();
+    storeChip(d,"auto_attack",3);
+    storeChip(d,"auto_attack",3);
+    d.chipLoadout=["auto_attack"];
+    const saved=parseV3(JSON.parse(JSON.stringify(d)));
+    expect(saved.chipLoadout).toEqual(["auto_attack"]);
+    expect(saved.chipsOwned.auto_attack).toBe(true);
+    expect(saved.chipStacks.auto_attack).toEqual([0,0,0,2]);
+    expect(chipMaterials(saved,"auto_attack")).toEqual([]);
+    expect(fuseChips(saved,"ram_shock",0,["auto_attack","auto_attack"])).toBeNull();
+    expect(fuseChips(saved,"auto_attack",2,["ram_shock","ram_shock"])).toBeNull();
+  });
+
   it("装配中的主芯片原位升级，三档都只消耗三枚同品质，不改变其他槽位", () => {
     let d = defaultSave();
     d.meta.bag = d.meta.sockets = 1;

@@ -11,6 +11,7 @@ export interface FillInput {
 }
 
 export interface StrokeInput extends FillInput {
+  cap?: CanvasLineCap;
   width: number;
 }
 
@@ -25,6 +26,21 @@ export interface Pen {
   closePath(): Pen;
   fill(style: FillInput): Pen;
   stroke(style: StrokeInput): Pen;
+}
+
+/** 半透明武器与常规笔画共用同一绘图层，Canvas 与顶点渲染均按每笔原始透明度衰减。 */
+export function fadedPen(pen: Pen, opacity: number): Pen {
+  return {
+    clear() { pen.clear(); },
+    circle(x, y, r) { pen.circle(x, y, r); return this; },
+    rect(x, y, w, h) { pen.rect(x, y, w, h); return this; },
+    moveTo(x, y) { pen.moveTo(x, y); return this; },
+    lineTo(x, y) { pen.lineTo(x, y); return this; },
+    arc(x, y, r, a, b) { pen.arc(x, y, r, a, b); return this; },
+    closePath() { pen.closePath(); return this; },
+    fill(style) { pen.fill({ color: style.color, alpha: (style.alpha ?? 1) * opacity }); return this; },
+    stroke(style) { pen.stroke({ ...style, alpha: (style.alpha ?? 1) * opacity }); return this; },
+  };
 }
 
 const FLOATS = 7;

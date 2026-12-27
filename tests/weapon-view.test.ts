@@ -33,6 +33,6 @@ describe("挂载位置和拾取物显示", () => {
   });
 
   it("只放大武器箱，芯片和普通拾取物保留原尺寸", () => {
-    expect(["crate", "relic", "apple", "coin", "gem"].map(pickupDisplayWidth)).toEqual([46, 38, 26, 19, 19]);
+    expect(["crate", "relic", "apple", "coin", "gem"].map(pickupDisplayWidth)).toEqual([46, 38, 42, 19, 19]);
   });
 });

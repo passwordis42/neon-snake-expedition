@@ -1,3 +1,4 @@
+import { MOVE_RING_EXTRA, STICK } from "./input";
 import type { Game } from "./Game";
 import type { PracticeStick, LessonStage } from "./touchTutorial";
 import { snakeArt, type SnakeArt } from "./snakeArt";
@@ -16,6 +17,7 @@ export class TutorialArt {
   private y = 0;
   private time = 0;
   radius = 48;
+  get moveRadius() { return this.radius + MOVE_RING_EXTRA; }
 
   constructor(private readonly g: Game, private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d")!;
@@ -118,11 +120,11 @@ export class TutorialArt {
 
   private live(s: PracticeStick, right: boolean) {
     if (s.id === null) return;
-    const r = this.radius, color = right ? cyan : yellow;
+    const r = right ? this.radius : this.moveRadius, color = right ? cyan : yellow;
     const x = s.x + s.dx * r, y = s.y + s.dy * r;
     this.ring(s.x, s.y, r, "#050914c9", 0);
     this.ring(s.x, s.y, r, color, 2);
-    if (!right) this.ring(s.x, s.y, r * .96, yellow + "44", 5);
+    if (!right) this.ring(s.x, s.y, r * STICK.boost, yellow + "44", 5);
     this.ring(s.x, s.y, r / 4, color + "4d", 0);
     this.ring(x, y, 16, color + "a0", 0);
     this.ring(x, y, 16, "#ffffff", 1.5);
@@ -224,7 +226,7 @@ export class TutorialArt {
     const inset = portrait ? w * .235 : w * .195;
     const padY = portrait ? h * .74 : y;
     if (stage !== "charge" && stage !== "launch") {
-      this.demo(inset, padY, r, stage, false, move);
+      this.demo(inset, padY, this.moveRadius, stage, false, move);
       this.live(move, false);
     }
     if (stage === "aim") {

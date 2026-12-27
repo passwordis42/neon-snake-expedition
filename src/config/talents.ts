@@ -11,6 +11,9 @@ function talent(group: MetaGroup, name: string, desc: string, step: number, unit
 export const TALENTS = {
   shieldAmp: talent("armor", "电容阵列", "各节护盾回充速度", 4, "%", 3, 45, 40),
   fastReset: talent("armor", "稳压回路", "各节受击后，护盾回充等待缩短", 0.1, " 秒", 3, 55, 45),
+  bodyArmor: talent("armor", "蛇身护甲", "从第 2 章起，每节蛇身额外获得护甲，抵消每次受击伤害", 1, " 点", 3, 60, 50),
+  bodyShield: talent("armor", "蛇身蓝盾", "从第 2 章起，每章提高每节蛇身的护盾上限，最多叠 3 次", 2, " 点/章", 3, 50, 45),
+  bodyHealth: talent("armor", "蛇身生命", "从第 2 章起，每章提高每节蛇身的生命上限，最多叠 3 次", 4, " 点/章", 3, 45, 40),
   precision: talent("fire", "弱点识别", "非持续伤害的暴击率提高", 1, " 个百分点", 3, 65, 50),
   tailDrive: talent("fire", "尾刃传动", "尾刃接触和尾技伤害", 10, "%", 3, 35, 30),
   ramCore: talent("fire", "撞角锻造", "加速时蛇头的撞击伤害", 10, "%", 3, 35, 30),

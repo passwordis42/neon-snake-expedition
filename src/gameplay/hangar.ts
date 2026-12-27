@@ -1,4 +1,4 @@
-import { CHIP_IDS } from "../config/chips";
+import { CHIP_IDS, minChipGrade } from "../config/chips";
 import type { SnakeId } from "../config/snakes";
 import { EVOS, ingredients, type WeaponId } from "../config/weapons";
 import { weaponProgress } from "./arsenal";
@@ -36,7 +36,7 @@ export function importLegacyChips(d: SaveData, r: Run): boolean {
   let changed = false;
   for (const id of CHIP_IDS) {
     const grade = r.chipBag?.[id] ?? (r.chips.includes(id) ? 0 : undefined);
-    if (d.chipStacks[id] || grade === undefined || (d.chipVault[id] ?? -1) >= grade) continue;
+    if (d.chipStacks[id] || grade === undefined || grade < minChipGrade(id) || (d.chipVault[id] ?? -1) >= grade) continue;
     d.chipVault[id] = grade;
     d.chipsOwned[id] = true;
     changed = true;

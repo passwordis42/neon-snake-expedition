@@ -457,3 +457,104 @@ test("七款辅助装置在货架、编组与底栏各有独立模型，战场�
   }, ids);
   expect(result).toEqual({shop:7, bench:7, hud:7, active:true, offline:true});
 });
+
+async function prepareMedic(page: Page) {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.stats.bestWave = 7;
+    g.startRun();
+    while (g.run!.segs.length < 5 && g.addNormal()) {}
+    g.startWave();
+    const r = g.run!;
+    r.wave = 1;
+    r.gold = 160;
+    window.__NS.skipToShop();
+  });
+  await offerSupport(page,"medic","relay");
+  await page.evaluate(() => window.__NS.game.installUnit("medic"));
+}
+
+test("补给站双机扩编不占第二节，可撤销和续玩，双机分修停机武器与蛇头", async ({page,isMobile}) => {
+  await prepareMedic(page);
+  await offerSupport(page,"medic","relay");
+  const expand = page.locator('[data-act="expandMedic"]');
+  const press = async (act:string) => {
+    await page.waitForFunction(() => performance.now() - window.__NS.game.actionGate.lastAt > 50);
+    const b=page.locator('[data-act="'+act+'"]');
+    if (isMobile) await b.tap();
+    else await b.click();
+  };
+  await expect(expand).toContainText("双机扩编");
+  await expect(page.locator('[data-act="upgradeUnit"][data-arg="medic"]')).toContainText("修复量 +1");
+  const snapshot = () => page.evaluate(() => {
+    const r=window.__NS.game.run!;
+    const medics=r.segs.filter(s=>s.support==="medic");
+    return [r.gold,r.segs.length,medics.length,medics[0].supportLevel,!!medics[0].medicTwin];
+  });
+  expect(await snapshot()).toEqual([134,5,1,1,false]);
+  await press("expandMedic");
+  expect(await snapshot()).toEqual([122,5,1,1,true]);
+  await press("undoShop");
+  expect(await snapshot()).toEqual([134,5,1,1,false]);
+  await press("expandMedic");
+  await page.reload();
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await page.locator(".menu-panel .start-btn").click();
+  expect(await snapshot()).toEqual([122,5,1,1,true]);
+  await offerSupport(page,"medic","relay");
+  await expect(expand).toHaveCount(0);
+  await page.evaluate(() => window.__NS.game.installUnit("medic","expand"));
+  expect(await snapshot()).toEqual([122,5,1,1,true]);
+  await page.evaluate(() => window.__NS.game.installUnit("medic",true));
+  expect(await snapshot()).toEqual([110,5,1,2,true]);
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!;
+    g.app.ticker.stop();
+    g.startWave();
+    const head=r.segs[0],gun=r.segs[1],dock=r.segs.find(s=>s.support==="medic")!;
+    head.hp=head.maxHp-4;
+    gun.hp=gun.maxHp*.3-4;
+    gun.paralyzed=true;
+    const old=gun.hp;
+    g.updateSupport(2);
+    const drawn:string[]=[];
+    const put=g.sprites.put;
+    g.sprites.put=(...args)=>{
+      if(args[1]==="support/medic") drawn.push(args[0]);
+      put(...args);
+    };
+    g.renderWorld();
+    g.sprites.put=put;
+    const gains=[head.maxHp-head.hp,gun.hp-old,gun.paralyzed,new Set(drawn).size];
+    g.updateSupport(2);
+    const once=gun.hp-old;
+    dock.paralyzed=true;
+    g.updateSupport(2);
+    return [gains,once,gun.hp-old];
+  });
+  expect(result).toEqual([[0,4,false,2],8,8]);
+});
+
+test("经验升级可选双机扩编，蛇头满血时两架分别修两个受损蛇节",async({page})=>{
+  await prepareMedic(page);
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.startWave();
+    g.run!.pendingLv=1;
+    g.runRng=()=>.9999;
+    g.openLevelUp();
+  });
+  const card=page.locator('[data-key="utility:medicTwin"]');
+  await expect(card).toContainText("双机扩编");
+  await card.click();
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!;
+    const gun=r.segs[1],hull=r.segs.find(s=>s.kind==="normal")!;
+    gun.hp-=9;
+    hull.hp-=12;
+    g.updateSupport(2);
+    return [r.segs.find(s=>s.support==="medic")!.medicTwin,gun.maxHp-gun.hp,hull.maxHp-hull.hp,
+      g.rollLevelOpts(3).some(c=>c.stat==="medicTwin")];
+  });
+  expect(result).toEqual([true,6,9,false]);
+});

@@ -107,7 +107,7 @@ export function workshopHtml(segs: Seg[], selected: number, chips: readonly Chip
   const slot = segs[selected];
   const lastWeapon = slot?.weaponId && !slot.trial && segs.filter(s => s.weaponId).length === 1;
   const hint = slot ? `已选第 ${selected} 节 · ${segmentName(slot)} · 再点一节交换` : "点击蛇身移动武器，再点另一节交换位置";
-  const info = slot ? [slot.weaponId && !WEAPONS[slot.weaponId].evo ? gradeLabel({...slot,copies:copyCount(segs,slot.weaponId,slot.grade)===2?2:1}) : "", health(slot), slot.support ? supportDescription(slot.support, slot.supportLevel) : modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
+  const info = slot ? [slot.weaponId && !WEAPONS[slot.weaponId].evo ? gradeLabel({...slot,copies:copyCount(segs,slot.weaponId,slot.grade)===2?2:1}) : "", health(slot), slot.support ? supportDescription(slot.support, slot.supportLevel, slot.medicTwin) : modSummary(slot), synergy(segs,selected,chips), lastWeapon && "需保留一把主武器"].filter(Boolean).join(" · ") : "";
   return `<section class="station-formation">
       <div class="bench-hint" role="status">${hint}<small>${slot ? "点原位取消" : "尾刃固定 · 可拖动换位"}</small></div>
       <div class="station-grid" id="shopSegs">

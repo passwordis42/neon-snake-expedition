@@ -129,10 +129,10 @@ export function collectCopy(segs:Seg[], gun:Seg, wave:number) {
       gun.mods=mergeMods(main.mods,extra.mods && scaleBonuses(extra.mods,fraction));
       gun.weaponLv=weaponLevel(main.weaponLv+extra.weaponLv-1);
       gun.twin=gun.twin || peer.twin;
-      const hp=Math.max(gun.maxHp,weaponMaxHp(gun.weaponLv));
+      const hp=Math.max(gun.maxHp,weaponMaxHp(gun.weaponLv) + (gun.bodyDefense?.hp ?? 0));
       if (gun.hp>0) gun.hp+=hp-gun.maxHp;
       gun.maxHp=hp;
-      const normal=normalMaxHp(wave);
+      const normal=normalMaxHp(wave) + (peer.bodyDefense?.hp ?? 0);
       Object.assign(peer,{kind:"normal",weaponId:null,weaponLv:1,grade:undefined,copies:undefined,mods:undefined,
         twin:false,branch3:undefined,branch5:undefined,bladePose:undefined,paralyzed:false,cd:0.4,overclock:0,
         hp:normal,maxHp:normal,hpLag:normal,radius:SEG.normal.radius,armor:SEG.normal.armor});

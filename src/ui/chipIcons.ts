@@ -172,6 +172,11 @@ export const CHIP_ICONS: Record<ChipId, string> = {
     path("#6a47d2", "M46 12L40 7H32L25 14L31 19L36 14H39V33H35L30 28L25 34L32 41H40L46 36Z") +
     path(c, "M46 12L40 7H32L25 14L31 19L36 14H39L46 20ZM24 5L29 19L38 24L29 29L24 43L19 29L10 24L19 19Z") +
     path(light, "M24 14L27 22L32 24L27 26L24 34L21 26L16 24L21 22Z")),
+  auto_attack: chip("auto_attack", c =>
+    path("#f87f26", disc(24,24,19)) + path(ink, disc(24,24,15)) +
+    path(c, "M21 1H27V13H21ZM21 35H27V47H21ZM1 21H13V27H1ZM35 21H47V27H35Z") +
+    path("#ff443f", "M24 13L35 24L24 35L13 24Z") +
+    path(light, disc(24,24,5)) + path(c, "M32 3L39 1L47 9L45 16L40 11L36 12L37 8Z")),
   ult_refund: chip("ult_refund", c =>
     path(steel, "M24 2L39 10V28L24 37L9 28V10Z") +
     path(silver, "M24 2L39 10L24 18L9 10Z") +
@@ -206,6 +211,7 @@ export const CHIP_HINT: Record<ChipId, string> = {
   dash_emp: "冲刺 · 范围清弹",
   apple_surge: "苹果 · 提升射速",
   synergy_boost: "邻接 · 强化共鸣",
+  auto_attack: "火控 · 自动锁敌",
   ult_refund: "大招 · 返还能量",
 };
 

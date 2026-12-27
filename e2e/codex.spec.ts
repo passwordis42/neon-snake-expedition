@@ -72,11 +72,15 @@ test("机体与芯片档案区分已装配、已取得和未取得，隐藏未�
   });
   await page.locator('.menu-actions [data-act="codex"]').click();
   await selectTab(page,"chips");
-  await expect(page.locator(".cx-strip")).toContainText("已取得 2/24");
+  await expect(page.locator(".cx-strip")).toContainText("已取得 2/25");
   await expect(page.locator('.cx-item[data-arg="cryo_core"]')).toContainText("已装配");
   await expect(page.locator('.cx-item[data-arg="kinetic_core"]')).toContainText("已取得");
   await expect(page.locator('.cx-item[data-arg="last_stand"]')).toContainText("未取得");
   await expect(page.locator("#cx-cryo_core")).toContainText("史诗");
+  await page.locator('.cx-item[data-arg="auto_attack"]').click();
+  await expect(page.locator("#cx-auto_attack")).toContainText("传奇");
+  await expect(page.locator("#cx-auto_attack")).toContainText("自动锁定");
+  await expect(page.locator("#cx-auto_attack")).toContainText("无法通过三合一合成");
   await expect(page.locator(".codex-panel")).not.toContainText(/绝对零度|冰霜射线/);
   await selectTab(page,"snakes");
   await expect(page.locator('.cx-item[data-arg="frost"]')).toContainText("未解锁");
@@ -94,7 +98,7 @@ test("六个分类能查到末项，窄屏可收起详情，翻页后返回键�
     d.achievements.armor_break.unlocked=true;
   },MILESTONES.map(m=>m.id));
   await page.locator('.menu-actions [data-act="codex"]').click();
-  for(const [tab,n] of Object.entries({weapons:20,triads:12,chips:24,snakes:5,enemies:24,bosses:5})){
+  for(const [tab,n] of Object.entries({weapons:20,triads:12,chips:25,snakes:5,enemies:24,bosses:5})){
     await selectTab(page,tab);
     const items=page.locator(".cx-item");
     await expect(items).toHaveCount(n);

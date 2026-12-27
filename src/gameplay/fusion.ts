@@ -1,6 +1,7 @@
 import { FUSION, heavyMaxHp, type SegKind } from "../config/segments";
 
 export interface FuseSeg {
+  bodyDefense?: { hp: number };
   kind: SegKind;
   hp: number;
   maxHp: number;
@@ -36,7 +37,7 @@ export function fuseNormals(segs: FuseSeg[], wave: number, force = false, thresh
       const target = heavies[heavies.length - 1];
       if (target) {
         target.overclock += 1;
-        target.maxHp = heavyMaxHp(wave, target.overclock);
+        target.maxHp = heavyMaxHp(wave, target.overclock) + (target.bodyDefense?.hp ?? 0);
         target.hp = Math.min(target.maxHp, target.hp + FUSION.overclockHp);
       }
     } else {
@@ -76,7 +77,7 @@ export function planFusionById<T extends IdentFuseSeg>(
       segs: remain.map((s) => {
         if (!target || s.id !== target.id) return { ...s };
         const overclock = s.overclock + 1;
-        const maxHp = heavyMaxHp(wave, overclock);
+        const maxHp = heavyMaxHp(wave, overclock) + (s.bodyDefense?.hp ?? 0);
         return { ...s, overclock, maxHp, hp: Math.min(maxHp, s.hp + FUSION.overclockHp) };
       }),
       consumedIds,

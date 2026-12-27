@@ -113,3 +113,34 @@ test("武器箱上方提示随拾取消失，减弱动态时静止，重要交�
     expect(result[name], name).toContain(name);
   }
 });
+
+test("回血苹果显示醒目标牌，拾取后回血、移除标记并保留屏外低血量引导",async({page})=>{
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game, h=g.run!.segs[0];
+    h.hp=1;
+    g.settings.reduceMotion=true;
+    g.enemies=[];
+    g.pickups=[{kind:"apple",x:g.cam.x+80/g.zoom,y:g.cam.y,v:1}];
+    const apple=g.pickups[0];
+    const observe=()=>{
+      g.renderWorld();
+      g.syncCrisisHud();
+      const tag=g.fieldMarkers.root.children.find(m=>m.visible && m.label==="apple");
+      return {tag:tag?[tag.x,tag.y]:null,arrow:!!document.querySelector("#appleGuide .apple-arrow")};
+    };
+    const before=observe();
+    g.run!.runT+=.45;
+    const still=observe();
+    apple.x+=2*g.viewW/g.zoom;
+    const outside=observe();
+    apple.x=h.x; apple.y=h.y;
+    g.updatePickups(1/60);
+    return {before,still,outside,after:observe(),hp:h.hp};
+  });
+  expect(result.before.tag).not.toBeNull();
+  expect(result.before.arrow).toBe(false);
+  expect(result.still).toEqual(result.before);
+  expect(result.outside).toEqual({tag:null,arrow:true});
+  expect(result.hp).toBeGreaterThan(1);
+  expect(result.after).toEqual({tag:null,arrow:false});
+});

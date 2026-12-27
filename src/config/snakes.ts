@@ -2,6 +2,9 @@ import type { WeaponId } from "./weapons";
 
 export type SnakeId = "neon" | "ember" | "volt" | "frost" | "midas";
 
+/** 单次命中的基础值。黄金时代按首领生命上限的百分比计算。 */
+export const ULT_HIT = { neon: 400, ember: 130, volt: 145, frost: 80, midas: 15 } as const;
+
 export interface SnakeDef {
   id: SnakeId;
   name: string;
@@ -31,7 +34,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startGold: 0,
     passive: "加速时留下 1.5 秒全息残影，持续伤害并吸引附近部分敌人，加速中和结束后 2.5 秒内全蛇射速 +18%",
     ultName: "霓虹新星",
-    ultDesc: "全屏清弹幕并释放高额冲击波",
+    ultDesc: `全屏清弹，冲击波造成 ${ULT_HIT.neon} 点基础伤害`,
     color: "#3dffd0",
   },
   ember: {
@@ -46,7 +49,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startGold: 0,
     passive: "尾刃留下 1.8 秒熔岩带，每秒造成 36 伤害。蛇头失血时反击，熔岩或燃烧目标受武器伤害 +12%",
     ultName: "熔岩天降",
-    ultDesc: "6 秒陨石暴雨持续轰炸",
+    ultDesc: `陨石轰炸 6 秒，每枚基础伤害 ${ULT_HIT.ember}`,
     color: "#ff6a1a",
   },
   volt: {
@@ -61,7 +64,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startGold: 0,
     passive: "相邻武器节形成导电链路，射速 +10%，链路上偶发击穿电弧",
     ultName: "万雷天牢",
-    ultDesc: "6 秒高频精准落雷",
+    ultDesc: `精准落雷 6 秒，每击基础伤害 ${ULT_HIT.volt}`,
     color: "#8af6ff",
   },
   frost: {
@@ -76,7 +79,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startGold: 0,
     passive: "冲撞普通敌人叠 2 层寒霜，满 4 层冻 1.5 秒，冻结目标受伤 +25%",
     ultName: "绝对冰封",
-    ultDesc: "全屏清弹，0.6 秒叠满寒霜后冻结 5 秒。首领标记 2.5 秒，易伤 40%",
+    ultDesc: `清弹并造成 ${ULT_HIT.frost} 点基础伤害，易伤 40%。0.6 秒后冻结 5 秒，首领标记 2.5 秒`,
     color: "#b8f4ff",
   },
   midas: {
@@ -91,7 +94,7 @@ export const SNAKES: Record<SnakeId, SnakeDef> = {
     startGold: 8,
     passive: "拾取金币 +30%，每持有 50 金币全伤 +4%，上限 +40%",
     ultName: "黄金时代",
-    ultDesc: "普通怪化为金币，首领损失 12% 生命",
+    ultDesc: `普通怪化为金币，对首领造成其生命上限 ${ULT_HIT.midas}% 的基础伤害`,
     color: "#ffd24a",
   },
 };

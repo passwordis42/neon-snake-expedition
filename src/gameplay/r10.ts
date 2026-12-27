@@ -10,7 +10,7 @@ import { modSummary, specialCap, variantRank, variantName, variantDesc, weaponTu
 import { areaLabel, areaSize, bladeOuterRadius, hasRange } from "./weaponArea";
 import { signature } from "./signature";
 import { branchesFor } from "../config/branches";
-import { CHIPS, CHIP_GROUPS, type ChipId } from "../config/chips";
+import { CHIPS, CHIP_GROUPS, minChipGrade, type ChipId } from "../config/chips";
 import { RARITY } from "../config/perks";
 import { chipEffect, type Grade } from "./chipKit";
 import { weaponIcon } from "../ui/icons";
@@ -473,7 +473,7 @@ export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; 
   </div>`;
 }
 
-export function inspectChipHtml(id: ChipId, grade: Grade = 0, extras = ""): string {
+export function inspectChipHtml(id: ChipId, grade: Grade = minChipGrade(id), extras = ""): string {
   const card = inspectChipCard(id);
   return `<div class="inspect-card" data-inspect="chip">
     <div class="inspect-title">${chipIcon(id, 48)}

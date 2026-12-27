@@ -222,3 +222,72 @@ test("六类芯片直接改变实战命中、殉爆、冻结、跳跃和刀刃�
   expect(result.burn).toBe(2);
   expect(result.splash).toBeCloseTo(60 * 1.24 * result.mul);
 });
+
+test("传奇自动攻击芯片从掉落入库到装配，自动锁敌可接管，卸下恢复原设置",async ({page,isMobile})=>{
+  const loot = await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!, h=r.segs[0];
+    g.settings.touchAutoAttack=false;
+    r.wave=1;
+    const enemy=g.spawnEnemy("grunt")!;
+    Object.assign(enemy,{x:h.x,y:h.y,armT:0});
+    const rolls=[0,0,.9999,.9999]; // 掉落、传奇、非武器联动、最后一个候选
+    g.lootRng=()=>rolls.shift() ?? .9999;
+    g.killEnemy(enemy);
+    g.updatePickups(0.01);
+    window.__NS.skipToShop();
+    return [r.chipBag?.auto_attack,g.save.data.chipStacks.auto_attack,g.save.data.chipsOwned.auto_attack,r.chips];
+  });
+  expect(loot).toEqual([3,[0,0,0,1],true,[]]);
+  const equip=async()=>{
+    await page.locator('[data-act="openService"]').click();
+    await page.locator('.chip-kit [data-inspect-c="auto_attack"]').click();
+    await expect(page.locator("#inspectLayer")).toContainText("传奇");
+    await expect(page.locator("#inspectLayer")).toContainText("自动锁定");
+    await expect(page.locator("#inspectLayer .chip-fuse")).toHaveCount(0);
+    await page.locator('[data-act="equipChip"][data-arg="auto_attack"]').click();
+  };
+  await equip();
+  expect(await page.evaluate(()=>window.__NS.game.save.resume()?.run.chips)).toEqual(["auto_attack"]);
+  const wave=async()=>page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!,h=r.segs[0];
+    g.startWave();
+    g.terrain.walls=[]; g.terrain.barrels=[]; g.enemies=[];
+    if (r.segs.length<3) g.addNormal();
+    for (const s of r.segs) Object.assign(s,{x:h.x,y:h.y,cd:0});
+    Object.assign(g.spawnEnemy("grunt")!,{x:h.x-100,y:h.y,armT:0});
+    r.heading=0;
+    g.input.touchAim=0;
+    g.renderHud();
+  });
+  const shoot=async (touch=false)=>page.evaluate(touch=>{
+    const g=window.__NS.game,r=g.run!;
+    g.input.touchAiming=touch;
+    g.bullets=[];
+    for (const s of r.segs) s.cd=0;
+    g.updateWeapons(1/60);
+    return {lock:!!g.autoFocus,setting:g.settings.touchAutoAttack,shots:g.bullets.map(b=>[b.src,Math.sign(b.vx)])};
+  },touch);
+  const auto={lock:true,setting:false,shots:expect.arrayContaining([["blaster",-1],["subgun",-1]])};
+  const manual={lock:false,setting:false,shots:expect.arrayContaining([["blaster",1],["subgun",1]])};
+  const quiet={lock:false,setting:false,shots:[]};
+  await wave();
+  expect(await shoot()).toEqual(auto);
+  if (isMobile) {
+    expect(await shoot(true)).toEqual(manual);
+    expect(await shoot()).toEqual(auto);
+    const toggle=page.locator("#autoAttackBtn");
+    await expect(toggle).toHaveAttribute("aria-pressed","true");
+    await toggle.tap();
+    expect(await shoot()).toEqual(quiet);
+    await toggle.tap();
+  } else {
+    await page.keyboard.down("c");
+    expect(await shoot()).toEqual(manual);
+    await page.keyboard.up("c");
+  }
+  expect(await shoot()).toEqual(auto);
+  await page.evaluate(()=>window.__NS.skipToShop());
+  await equip();
+  await wave();
+  expect(await shoot()).toEqual(isMobile?quiet:manual);
+});

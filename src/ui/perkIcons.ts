@@ -4,6 +4,7 @@ const SVG = (inner: string) =>
 const ICONS: Record<string, string> = {
   reservoir: SVG(`<path d="M12 2l9 4v6l-3 6-6 4-6-4-3-6V6zM7 9h10M7 13h10M10 17h4"/>`),
   recharge: SVG(`<path d="M12 2l9 4v6l-3 6-6 4-6-4-3-6V6zM13 6l-5 6h7l-5 6"/>`),
+  medicTwin: SVG(`<path d="M2 6h3l2 4h3l2-4h3M7 5v4M5 7h4M9 14h3l2 4h4l2-4h2M16 13v4M14 15h4"/>`),
   repairYield: SVG(`<path d="M4 8l4-5h8l4 5v8l-4 5H8l-4-5zM12 7v10M7 12h10"/>`),
   salvage: SVG(`<path d="M4 4l5 5m11-5-5 5M4 20l5-5m11 5-5-5M12 7l5 5-5 5-5-5z"/>`),
   safety: SVG(`<path d="M2 12h6l3-6 3 12 3-6h5M5 5l-2 2v2M19 19l2-2v-2"/>`),

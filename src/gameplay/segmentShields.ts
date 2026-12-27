@@ -18,8 +18,8 @@ export function splitCore(total: number) {
   return { hp: total - shield, maxHp: total - shield, shield, shieldMax: shield, coreCapacity: shield };
 }
 
-export function bodyCell(capacity: number, heavy = false) {
-  const max = Math.round(capacity * (heavy ? 0.5 : 1/3));
+export function bodyCell(capacity: number, heavy = false, bonus = 0) {
+  const max = Math.round(capacity * (heavy ? 0.5 : 1/3)) + bonus;
   return { shield: max, shieldMax: max };
 }
 
