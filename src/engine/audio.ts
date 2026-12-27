@@ -69,6 +69,7 @@ export class AudioBus {
   private last: Record<string, number> = {};
   private bgm: BgmTrack | null = null;
   private music: Music | null = null;
+  private listening = false;
   private recordings?: Recordings;
   private effects?: AudioBuffer;
   private combat?: AudioBuffer;
@@ -151,6 +152,10 @@ export class AudioBus {
   }
 
   unlock(): void {
+    if (this.listening) {
+      this.ac(true);
+      return;
+    }
     const ctx = this.ac();
     if (!ctx) return;
     if (!this.effects || !this.uiEffects || !this.combat) this.loadEffects();
@@ -177,8 +182,8 @@ export class AudioBus {
     void ctx.suspend().catch(() => undefined);
   }
 
-  private ac(): AudioContext | null {
-    if (!this.enabled) return null;
+  private ac(preview = false): AudioContext | null {
+    if (!this.enabled && !preview) return null;
     try {
       const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
         || (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -470,11 +475,44 @@ export class AudioBus {
   playBgm(track: BgmTrack): void {
     if (this.bgm === track && this.music?.playing) return;
     this.bgm = track;
-    if (!this.enabled || !this.bgmOn) return;
+    if (this.listening || !this.enabled || !this.bgmOn) return;
     if (!this.ac() || !this.music) return;
     this.intensity = track.startsWith("B") ? 1 : track.startsWith("S") ? 0.3 : 0.5;
     this.music.intensity = this.intensity;
     this.music.play(track, BGM_FADE);
+  }
+
+  /** 试听期间保留机库的播放位置。用户手势只能唤醒试听，不能同时重启机库曲。 */
+  openOst(audio: HTMLAudioElement) {
+    this.listening = true;
+    const ctx = this.ac(true);
+    this.music?.suspend();
+    // 同一音频上下文和限幅器，独立试听音量。手机上直接写 media.volume 可能无效。
+    let source: MediaElementAudioSourceNode | undefined;
+    try {
+      source = ctx?.createMediaElementSource(audio);
+    } catch { /* 部分 WebView 仅支持直接播放媒体元素。 */ }
+    const gain = source && ctx?.createGain();
+    if (gain && source && this.compressor) source.connect(gain).connect(this.compressor);
+    const level = (this.volume || DEFAULT_SETTINGS.volume) * Music.levelAt(.5);
+    const setVolume = (value: number) => {
+      if (gain && ctx) gain.gain.setTargetAtTime(level * value, ctx.currentTime, .02);
+      else audio.volume = level * value;
+    };
+    if (gain) gain.gain.value = level * this.mix.musicVolume;
+    else setVolume(this.mix.musicVolume);
+    return {
+      volume: this.mix.musicVolume,
+      autoplay: this.enabled && this.bgmOn && this.mix.musicVolume > 0,
+      setVolume,
+      close: () => {
+        audio.pause();
+        source?.disconnect();
+        gain?.disconnect();
+        this.listening = false;
+        this.music?.resume(this.enabled && this.bgmOn ? this.bgm : null, BGM_FADE);
+      },
+    };
   }
 
   stinger(key: Stinger): void {

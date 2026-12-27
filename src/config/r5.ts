@@ -101,7 +101,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   volume: 0.85,
   bgm: true,
   musicVolume: .50,
-  effectsVolume: .30,
+  effectsVolume: .20,
   battleText: true,
   shake: "standard",
   hitstop: true,
