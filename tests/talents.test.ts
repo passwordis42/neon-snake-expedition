@@ -37,6 +37,15 @@ describe("远征天赋", () => {
     expect(talentValue("cruiseDrive",5)).toBe(10);
   });
 
+  it("战地补给的缺件追踪从两倍升到五倍，旧档未购为两倍，等级与费用计入局外存档", () => {
+    const node=TALENTS.tracking;
+    expect(node.group).toBe("tactics");
+    expect([0,1,2].map(node.cost)).toEqual([30,60,90]);
+    expect([0,1,2,3].map(node.display)).toEqual(["2 倍","3 倍","4 倍","5 倍"]);
+    expect([undefined,1,2,3,99].map(tracking=>talentValue("tracking",
+      parseV3({version:3,meta:{tracking}}).meta.tracking))).toEqual([2,3,4,5,5]);
+  });
+
   it("冲刺默认减伤 50%，机动天赋每级提高 10 个百分点，错误或旧存档不能越界", () => {
     const node = TALENTS.dashGuard;
     expect(node.group).toBe("motion");

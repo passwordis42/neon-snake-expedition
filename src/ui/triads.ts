@@ -1,4 +1,4 @@
-import { TRACKED_PART_WEIGHT } from "../gameplay/supply";
+import { skipsAfterRefresh, type ShopSkips } from "../gameplay/supply";
 import { fusionLabel, fusionPoints } from "../gameplay/fusionPower";
 import { fusionParts } from "../gameplay/weaponFusion";
 import type { Game } from "../engine/Game";
@@ -63,24 +63,30 @@ function inspect(g: Game, id: WeaponId, level = 0): string {
     : `data-inspect-seg="${slot}" data-act="inspectSeg" data-arg="${slot}"`;
 }
 
-function blueprint(g: Game, p: TriadProgress) {
+function blueprint(g: Game, p: TriadProgress, after: ShopSkips) {
   const pieces = p.ready ? fusionParts(g.run!.segs,p.ev) : undefined;
   const points = pieces ? fusionPoints([pieces.main,pieces.second,pieces.third]) : g.run!.segs.find(s=>s.weaponId===p.ev.to)?.fusionPoints;
   const { parts, ev, ready, fused, active, count } = p;
   const gun = WEAPONS[ev.to];
   const tracking = g.run!.trackedRecipe === ev.to;
-  const trackNote = g.run!.shopRerollN ? "下站起 · " : "";
-  const tip = `${count ? "" : "装上首件后，"}每站首次付费刷新，缺件权重 ×${TRACKED_PART_WEIGHT}`;
+  const trackNote = g.run!.shopRerollN ? "下波起 · " : "";
+  const missing = parts.filter(part=>!part.lv);
+  const unavailable = missing.filter(part=>(after[part.id]??0)>=3);
+  const tip = unavailable.length && unavailable.length===missing.length ?
+    "本次刷新抽不到缺件，离站重进可恢复" :
+    `${count ? "" : "装上首件后，"}每波首次付费刷新，${unavailable.length?"仅可抽的":""}缺件权重 ×${g.talent("tracking")}`;
   const materials = parts.map(({id, lv}) => {
     const w = WEAPONS[id];
     const full = lv >= FUSION_LEVEL;
-    const label = fused ? "已合体" : lv ? `Lv${lv}` : "未装配";
+    const stopped = !fused && !lv && (after[id]??0)>=3;
+    const label = fused ? "已合体" : lv ? `Lv${lv}` : !stopped ? "未装配" :
+      (g.run!.shopSkips?.[id]??0)>=3 ? "已下架" : "再刷下架";
     const level = Math.min(1, lv/FUSION_LEVEL);
     return `<button type="button" class="fusion-part ${fused ? "used" : full ? "full" : lv ? "owned" : "absent"}"
       style="--tone:${w.color}" ${inspect(g,id,lv)} aria-label="${w.name} · ${label}，查看详情">
       <span class="fusion-glyph">${weaponIcon(id,84)}</span>
       <b>${w.name}</b>
-      <span class="fusion-level">${label}${lv && !full && !fused ? `<small> / ${FUSION_LEVEL}</small>` : ""}</span>
+      <span class="fusion-level${stopped?" stopped":""}">${label}${lv && !full && !fused ? `<small> / ${FUSION_LEVEL}</small>` : ""}</span>
       <span class="fusion-meter"><i style="width:${fused ? 100 : 100*level}%"></i></span>
     </button>`;
   }).join("");
@@ -108,7 +114,7 @@ function blueprint(g: Game, p: TriadProgress) {
     </div>
     <footer>${ready ? `<span>合体基础伤害 ${fusionLabel(points)}</span>
       <button type="button" data-act="fuseEvo" data-arg="${ev.to}">合成${gun.name}</button>`
-      : fused ? "已合为一节 · 基础伤害 " + fusionLabel(points) : active ? next : `<span class="track-rule">${trackNote}${tip}</span>
+      : fused ? "已合为一节 · 基础伤害 " + fusionLabel(points) : active ? next : `<span class="track-rule">${unavailable.length===missing.length?"":trackNote}${tip}</span>
         <button data-act="trackRecipe" data-arg="${ev.to}" aria-pressed="${tracking}">${tracking?"取消追踪":g.run!.trackedRecipe?"改追此配方":"追踪配方"}</button>`}</footer>
   </article>`;
 }
@@ -121,6 +127,7 @@ export function fusionHtml(g: Game): string {
     .sort((a,b) => rank(b)-rank(a));
   if (!rows.length) return '<div class="triad-guide">解锁同组的三件基础武器后，可在此查看超级武器配方。</div>';
   const initial = rows.find(p => p.ready) ?? rows.find(p => p.ev.to===g.run!.trackedRecipe) ?? rows[0];
+  const after = skipsAfterRefresh(g.run!.shopOffers,g.run!.shopSkips);
   const cards = rows.map(p => {
     const { to } = p.ev;
     const progress = p.ready ? "可合体" : p.fused ? "已合体" : p.active ? "同协" : p.count+"/3";
@@ -128,7 +135,7 @@ export function fusionHtml(g: Game): string {
     return `${rows.length > 1 ? `<input class="fusion-switch" type="radio" id="${id}" name="recipe" aria-controls="plan-${to}" ${p===initial ? "checked" : ""}>
       <label for="${id}" class="fusion-choice ${p.ready ? "ready" : ""}">
         ${weaponIcon(to,36)}<span><b>${WEAPONS[to].name}</b>${g.run!.trackedRecipe===to ? "追踪中" : progress}</span>
-      </label>` : ""}${blueprint(g,p)}`;
+      </label>` : ""}${blueprint(g,p,after)}`;
   }).join("");
   return `<section class="fusion-rack ${rows.length === 1 ? "solo" : ""}" aria-label="超级武器配方"
     style="--plans:${rows.length};--compact-plans:${rows.length>5?Math.ceil(rows.length/2):rows.length};--compact-row:${rows.length>5?3:2}">${cards}</section>`;

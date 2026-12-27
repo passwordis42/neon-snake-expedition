@@ -1,3 +1,4 @@
+import { TALENTS } from "../config/talents";
 import { gunStats, type GunCard } from "./armament";
 import { BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { weaponPool } from "./arsenal";
@@ -13,7 +14,7 @@ export type SupplyCard = (
   | { kind:"mod"; id:TailMod }
 ) & { sold?:boolean };
 export type OfferKind = SupplyCard["kind"];
-type Stock = Pick<Run, "wave"|"purchaseWave"|"segs"|"tail"|"arsenal">;
+type Stock = Pick<Run, "shopSkips"|"wave"|"purchaseWave"|"segs"|"tail"|"arsenal">;
 type Progress = Pick<SaveData,"stats"|"supportLevels">;
 
 export function isSupplyCard(value: unknown): value is SupplyCard {
@@ -50,9 +51,37 @@ export function normalizeSupplyOffers(cards:readonly SupplyCard[]):SupplyCard[] 
 
 const key = (c:SupplyCard) => c.kind + "/" + c.id;
 
-export function supplyPool(r:Stock, d:Progress): SupplyCard[] {
+/** 本次进站按型号累计。购买或没出现的轮次不加次数，也不清掉旧记录。 */
+export type ShopSkips = Partial<Record<WeaponId, number>>;
+
+export function skipsAfterRefresh(previous: readonly SupplyCard[], skips:ShopSkips = {}): ShopSkips {
+  const next = {...skips};
+  const skipped = new Set<WeaponId>();
+  for (const c of previous) if (c.kind === "weapon" && !c.sold) skipped.add(c.id);
+  for (const c of previous) if (c.kind === "weapon" && c.sold) skipped.delete(c.id);
+  for (const id of skipped) next[id] = Math.min(3, (next[id] ?? 0) + 1);
+  return next;
+}
+
+export function restoreShopSkips(raw:unknown, unlocked:readonly WeaponId[]): ShopSkips {
+  const clean: ShopSkips = {};
+  if (raw && typeof raw === "object") for (const id of unlocked) {
+    const count = (raw as ShopSkips)[id];
+    if (count === 1 || count === 2 || count === 3) clean[id] = count;
+  }
+  return clean;
+}
+
+export function weaponWeight(id:WeaponId, skips?:ShopSkips):number {
+  const n = skips?.[id] ?? 0;
+  return n >= 3 ? 0 : n === 2 ? .25 : n === 1 ? .5 : 1;
+}
+
+export function supplyPool(r:Stock, d:Progress, skips=r.shopSkips): SupplyCard[] {
   const choices:SupplyCard[]=[];
-  for (const id of weaponPool(r.arsenal || [], r.segs)) choices.push({kind:"weapon",id});
+  for (const id of weaponPool(r.arsenal || [], r.segs)) {
+    if (weaponWeight(id,skips)) choices.push({kind:"weapon",id});
+  }
   for (const id of SUPPORT_IDS) {
     const offer=unitOffer(r.segs,id,d.stats.bestWave,d.supportLevels);
     if (offer && (!offer.full || offer.expandable)) choices.push({kind:"support",id});
@@ -85,8 +114,13 @@ export function hasNewSupply(pool:SupplyCard[], previous:SupplyCard[]) {
   return pool.some(c=>!seen.has(key(c)) || (c.kind==="weapon" && rolled));
 }
 
-/** 每站首次付费刷新时，配方缺件相对其他主武器的抽取权重。 */
-export const TRACKED_PART_WEIGHT = 3;
+interface SupplyOptions {
+  /** 本波首次付费刷新的配方缺件。抽中首件后，本排余下卡位恢复各自原有权重。 */
+  boost?: readonly WeaponId[];
+  trackingWeight?: number;
+  allowExtraGrades?: boolean;
+  skips?: ShopSkips;
+}
 
 /** 追踪只认开局武器库中已公开的配方。可提前标记，但至少持有一件才提高权重。 */
 export function trackedRecipe(r: Pick<Run,"trackedRecipe"|"triads"|"arsenal">, id = r.trackedRecipe) {
@@ -98,43 +132,47 @@ export function trackedMissing(r: Pick<Run,"trackedRecipe"|"triads"|"arsenal">):
   return p?.count ? p.parts.filter(part => !part.lv).map(part => part.id) : [];
 }
 
-/** 保底一张主武器。所有辅助的新装、升级和扩编共用一次抽取机会，尾武改装独立。 */
+/** 逐张按相对权重不放回抽取。先选型号，之后只决定品质和词条，不覆盖已经选中的型号。 */
 export function dealSupply(pool:SupplyCard[], count:number, previous:SupplyCard[], rng:()=>number,
-  boost: readonly WeaponId[] = [], extraGrades=0): SupplyCard[] {
+  {boost=[],trackingWeight=TALENTS.tracking.initial,allowExtraGrades=false,skips}:SupplyOptions={}): SupplyCard[] {
   const seen=unsoldKeys(previous);
-  const deck=pool.filter(c=>c.kind!=="support"), hand:SupplyCard[]=[];
+  const deck=pool.filter(c=>c.kind!=="support" && (c.kind!=="weapon" || weaponWeight(c.id,skips)>0));
+  const guns=deck.filter(c=>c.kind==="weapon");
+  const hand:SupplyCard[]=[];
   const supports=pool.filter(c=>c.kind==="support");
+  const extraGrades=allowExtraGrades ? guns.length : 0;
   const needsSupport=deck.length+extraGrades<count;
-  const take=(list:SupplyCard[])=>{
+
+  function take(list:SupplyCard[]) {
     if (!list.length || hand.length>=count) return;
-    // 抽签时给每个缺件补足权重，不占固定卡位。抽中任一缺件后本排恢复普通权重。
-    const weighted=boost.length ? [...list] : list;
-    if (boost.length) for (const card of list) {
-      if (card.kind!=="weapon" || !boost.includes(card.id)) continue;
-      for (let i=1;i<TRACKED_PART_WEIGHT;i++) weighted.push(card);
-    }
-    const pick=weighted[Math.floor(rng()*weighted.length)];
+    const weight=(c:SupplyCard)=>c.kind==="weapon"
+      ? weaponWeight(c.id,skips) * (boost.includes(c.id) ? trackingWeight : 1) : 1;
+    let roll=rng()*list.reduce((sum,c)=>sum+weight(c),0);
+    const pick=list.find(c=>(roll-=weight(c))<0) ?? list[list.length-1];
     if (pick.kind==="weapon" && boost.includes(pick.id)) boost=[];
-    if (pick.kind!=="support") deck.splice(deck.indexOf(pick),1);
+    const i=deck.indexOf(pick);
+    if (i>=0) deck.splice(i,1);
     hand.push({...pick});
-  };
-  const fresh=(list:SupplyCard[])=>list.filter(c=>!seen.has(key(c)));
-  const preferNew=(list:SupplyCard[])=>{
-    const next=fresh(list);
-    return next.length ? next : list;
-  };
-  take(preferNew(deck.filter(c=>c.kind==="weapon")));
-  // 单独掷一次，避免辅助数量随解锁进度增加而挤占整排。只有其它牌不够时才必补一件。
-  const units=needsSupport ? preferNew(supports) : fresh(supports);
-  if (hand.length<count && units.length && (needsSupport || rng()<.5)) take(units);
+  }
+
+  take(guns);
+  // 所有辅助共用一次机会。其他类别不够时允许用上排未购辅助补位。
+  const units=supports.filter(c=>!seen.has(key(c)));
+  if (needsSupport || (units.length && !guns.length && deck.every(c=>seen.has(key(c))))) take(units.length ? units : supports);
+  else if (units.length && hand.length<count && rng()<.5) take(units);
   while (hand.length<count && deck.length) {
-    const next=fresh(deck);
+    const next=deck.filter(c=>c.kind==="weapon" || !seen.has(key(c)));
     if (next.length) take(next);
-    else {
-      // 换过品质和词条的枪仍可能是新商品，原样重复的改装放在最后。
-      const guns=deck.filter(c=>c.kind==="weapon");
-      if (!guns.length && hand.length+extraGrades>=count) break;
-      take(guns.length ? guns : deck);
+    else if (hand.length+extraGrades<count) take(deck);
+    else break;
+  }
+  // 仅当不同型号和新改装不足时补异品质。每款最多两张，补位仍要服从降权。
+  if (allowExtraGrades && hand.length<count) {
+    const spares=[...guns];
+    while (hand.length<count && spares.length) {
+      take(spares);
+      const id=hand[hand.length-1].id;
+      spares.splice(spares.findIndex(c=>c.id===id),1);
     }
   }
   // 早期池子可能只剩一张不同的牌。不要让原商品留在原位。

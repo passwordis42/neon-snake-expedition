@@ -137,7 +137,7 @@ describe("混合补给卡",()=>{
   } as unknown as Run);
   const key=(card:SupplyCard)=>card.kind+"/"+card.id;
 
-  it("主武器保底，辅助每排可无或一件，池子够时整排换新",()=>{
+  it("主武器按权重抽取，辅助每排可无或一件，池子充足时不重复非武器卡",()=>{
     const r=makeRun(), d=defaultSave();
     r.arsenal=BASE_WEAPON_IDS;
     d.stats.bestWave=20;
@@ -154,7 +154,7 @@ describe("混合补给卡",()=>{
         expect(new Set(next.map(key)).size).toBe(slots);
         expect(next.some(c=>c.kind==="weapon")).toBe(true);
         counts.add(next.filter(c=>c.kind==="support").length);
-        expect(next.every(c=>!hand.map(key).includes(key(c)))).toBe(true);
+        expect(next.every(c=>c.kind==="weapon" || !hand.map(key).includes(key(c)))).toBe(true);
         hand=next;
       }
       expect(counts).toEqual(new Set([0,1]));

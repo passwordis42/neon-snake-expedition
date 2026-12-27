@@ -150,10 +150,13 @@ test("初始补给三张，分页保留整手卡与金币，离线状态可在�
     return { gold: r.gold, offers: r.shopOffers };
   })).toEqual({ gold: 999, offers });
   await page.evaluate(() => {
-    window.__NS.game.run!.gold = 0;
-    window.__NS.game.renderShop();
+    // 满位不再保证首张为已持有型号。单独固定余额不足场景的可升级商品。
+    const g=window.__NS.game;
+    g.run!.gold = 0;
+    g.run!.shopOffers = [{kind:"weapon",id:"blaster",grade:0,stat:"damage"}];
+    g.renderShop();
   });
-  await page.locator(".upgrade-gun").first().click();
+  await page.locator('.shop-offer[data-arg="blaster"] .upgrade-gun').click();
   await expect(page.getByRole("dialog")).toContainText("金币不足");
   await page.locator("[data-act=closeAlert]").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

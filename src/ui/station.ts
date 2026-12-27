@@ -6,7 +6,8 @@ import { tailStats } from "../gameplay/tail";
 import { unitIcon } from "./supportArt";
 import { tailOffer, tailSummary } from "./tailRack";
 import { supplyMount } from "../gameplay/bodyCapacity";
-import { supplyPool, trackedRecipe, trackedMissing, TRACKED_PART_WEIGHT } from "../gameplay/supply";
+import { weaponPool } from "../gameplay/arsenal";
+import { skipsAfterRefresh, weaponWeight, supplyPool, trackedRecipe, trackedMissing } from "../gameplay/supply";
 import { CHAPTERS, chapterOf, isBossWave, POCKETS } from "../config/campaign";
 import { POCKET_GOAL, riftAction } from "../gameplay/pocketFlow";
 import type { Game } from "../engine/Game";
@@ -71,7 +72,35 @@ function installPreview(g: Game, card: GunCard) {
   return {short:`第 ${slot} 节 · ${label}`, details:`加装到第 ${slot} 节 · ${normal ? "占 1 空节" : "替换 1 节重甲"}和 1 个主武器位`};
 }
 
-function stockHtml(g: Game): string {
+/** 用下一次实际刷新后的计数预告。买过同款的另一品质也会解除本排警告。 */
+function refreshPreview(g:Game) {
+  const r=g.run!, cap=g.dailyMods().shopBuyLimit;
+  const after=skipsAfterRefresh(r.shopOffers,r.shopSkips);
+  const ids=weaponPool(r.arsenal || [],r.segs);
+  const noGuns=ids.length>0 && ids.every(id=>!weaponWeight(id,after));
+  const exhausted=noGuns && ids.every(id=>!weaponWeight(id,r.shopSkips));
+  const canRefresh=g.canRerollShop();
+  const stalled=noGuns && !canRefresh && !(cap>0 && r.shopBuys>=cap);
+  const last=new Set(ids.filter(id=>canRefresh && r.shopSkips?.[id]===2 && after[id]===3));
+  const boost=trackedMissing(r).some(id=>ids.includes(id) && weaponWeight(id,after)>0);
+  return {canRefresh, noGuns, exhausted, stalled, last, boost};
+}
+
+function refreshHelp(g:Game, preview: ReturnType<typeof refreshPreview>) {
+  const {last,exhausted,stalled}=preview;
+  const summary=exhausted ? "主武器已下架" : stalled ? "暂无新补给" : last.size ? "再刷将下架" : "刷新规则";
+  const tip=exhausted || stalled ? "离站后重新进入即可恢复抽取" : last.size ? "已跳过 2 次的型号，本次刷新后不再出现" : "同款武器每跳过一次，权重 100% → 50% → 25% → 0";
+  return `<details class="stock-rules">
+    <summary class="stock-help${last.size || stalled || exhausted?" warn":""}" aria-label="${summary}，查看刷新规则">${summary}<span> · ${tip}</span></summary>
+    <div class="stock-guide">
+      <b>同款武器权重　100% → 50% → 25% → 0</b>
+      <span>刷新时没买的型号各算跳过一次，买过任一品质就不算。累计三次后暂停供应，离站重进恢复权重，当前货架不变。编组、切换配方或撤销不会重置。</span>
+      <span>${g.isTouchUi()?"点图标查看详情":"悬停查看属性"} · 同款同品质三合一 · 每排最多 1 件辅助装备</span>
+    </div>
+  </details>`;
+}
+
+function stockHtml(g: Game, preview: ReturnType<typeof refreshPreview>): string {
   const r=g.run!, t=r.tail!;
   const limit=g.dailyMods().shopBuyLimit;
   const limited=limit>0 && r.shopBuys>=limit;
@@ -137,6 +166,8 @@ function stockHtml(g: Game): string {
     }
     const details=kind==="weapon"?`data-inspect-w="${arg}" data-act="inspectW" data-arg="${arg}"`
       :`data-inspect-offer="${i}" data-act="inspectOffer" data-arg="${i}"`;
+    const warning=card.kind==="weapon" && preview.last.has(card.id) && !disabled ?
+      '<small class="stock-skip" title="再刷新将下架，离站重进恢复">已跳过 2 次</small>' : "";
     const unitClass=kind==="weapon"?"shop-offer":kind==="support"?"unit-offer":"tail-offer";
     return `<article class="card supply-card ${unitClass}${disabled?" taken":""}"
       data-kind="${kind}" data-arg="${id}" style="--tone:${tone};--order:${i}">
@@ -146,16 +177,18 @@ function stockHtml(g: Game): string {
         <span class="nm">${name}</span>
       </button>
       <div class="stock-meta">${disabled?"":target}${!disabled && note?`<div class="offer-notes">${note}</div>`:""}</div>
-      <div class="stock-price${r.gold<price?" short":""}">${disabled?"":svgIcon("gold",16)+" "+price}</div>
+      <div class="stock-line"><span class="stock-price${r.gold<price?" short":""}">${disabled?"":svgIcon("gold",16)+" "+price}</span>${warning}</div>
       <div class="stock-actions${upgrade?" gun-actions":""}">${upgrade}
         <button class="buy-btn${full||r.gold<price?" unavailable":""}" data-act="${act}" data-arg="${arg}" ${disabled?"disabled":""}>${disabled||action}</button>
       </div>
     </article>`;
   }).join("");
+  const empty=!preview.exhausted ? "本波没有可抽取的商品" : preview.canRefresh ?
+    "主武器均已下架，可刷新其他补给。离站重进可恢复抽取。" : "所有主武器都已跳过 3 次，暂无其他补给。离站重进可恢复抽取。";
   return `<section class="station-stock" aria-label="随机补给">
     <div class="supply-info"><b>随机补给 <small>${r.shopOffers.length}/${r.supplySize}</small></b>
-      <span class="stock-help">${g.isTouchUi()?"点图标查看详情":"悬停查看属性"} · 同款同品质三合一 · 每排最多 1 件辅助装备</span>${tailSummary(t,r.segs.length-1)}</div>
-    <div class="supply-grid" style="--slots:${r.supplySize}">${cards||'<p>本波没有可抽取的商品</p>'}</div>
+      ${refreshHelp(g,preview)}${tailSummary(t,r.segs.length-1)}</div>
+    <div class="supply-grid" style="--slots:${r.supplySize}">${cards||`<p class="stock-empty">${empty}</p>`}</div>
     ${g.arsenalNotice()}
   </section>`;
 }
@@ -217,7 +250,12 @@ export function offerDetails(g:Game,arg:string) {
       <span>伤害</span><i style="width:${damage}%"></i><span>${c.id==="harrier"?"装填速度":w.cd?"射速":"转速"}</span><i class="rate" style="width:${rate}%"></i></div>`;
     const upgrade=selected && !canUpgradeGun(selected,c) ? "已满级 · 无法继续强化此项" : selected
       ? `升级第 ${r.segs.indexOf(selected)} 节 · ${RARITY[selected.grade??0].name} · 不占新蛇节<br>${stat.name} · ${stat.desc}` : "未装配，不能升级";
-    const note=c.sold?"已购入":upgrade+"<br>"+installPreview(g,c).details;
+    const skips=r.shopSkips?.[c.id]??0;
+    const after=skipsAfterRefresh(r.shopOffers,r.shopSkips);
+    const weight=weaponWeight(c.id,after);
+    const tip=!weight ? "再刷新将下架，离站重进恢复" : (after[c.id]??0)===skips ? "本排已买同款，刷新不计跳过" : "再跳过一次，权重降至 "+weight*100+"%";
+    const note=c.sold?"已购入":upgrade+"<br>"+installPreview(g,c).details+
+      `<br>同款已跳过 ${skips} 次 · ${tip}`;
     return inspectWeaponHtml({id:c.id,grade:c.grade,lv:1},{label,stats,note,previewsSpecial:!!selected && canUpgradeGun(selected,c) && !c.sold && stat.stat==="special"});
   }
   if(c.kind==="support") {
@@ -245,9 +283,11 @@ export function stationHtml(g: Game, view: StationView, transmission = ""): stri
   const reroll = shopRerollButtonParts(quote);
   const balance = r.gold - quote.cost;
   const gap = shopWeaponPrice(r.wave,r.heat,r.shopDiscount) - balance;
-  const budget = balance<0 ? `还差 ${-balance} 金` : `余 ${balance} 金` + (gap>0 ? ` · 买枪差 ${gap} 金` : "");
-  const boosted = !quote.free && r.shopRerollN === 0 && trackedMissing(r).length > 0;
-  const body = home ? stationLinks(g) + stockHtml(g)
+  const preview=home ? refreshPreview(g) : undefined;
+  const budget = preview?.stalled ? "离站重进恢复抽取" : balance<0 ? `还差 ${-balance} 金` : `余 ${balance} 金` +
+    (preview?.noGuns ? " · 无主武器" : gap>0 ? ` · 买枪差 ${gap} 金` : "");
+  const boosted = !quote.free && r.shopRerollN === 0 && preview?.canRefresh && preview.boost;
+  const body = preview ? stationLinks(g) + stockHtml(g,preview)
     : view === "service" ? serviceHtml(g)
     : view === "fusion" ? fusionHtml(g)
     : workshopHtml(r.segs, g.shopSel, r.chips);
@@ -262,7 +302,7 @@ export function stationHtml(g: Game, view: StationView, transmission = ""): stri
     </div>
     <div class="shop-body">${transmission}${body}</div>
     <div class="shop-footer">
-      ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.showGold?"整排刷新":reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span>${boosted?" · 追踪 ×"+TRACKED_PART_WEIGHT:""}<small class="reroll-budget">${budget}</small></button>` : ""}
+      ${preview ? `<button class="alt" data-act="rerollShop" ${preview.canRefresh && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${preview.stalled?"暂无新补给":reroll.showGold?"整排刷新":reroll.text}${!preview.stalled && reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span>${boosted?" · 追踪 ×"+g.talent("tracking"):""}<small class="reroll-budget">${budget}</small></button>` : ""}
       ${sale}
       <button class="alt" data-act="undoShop" ${r.shopUndo ? "" : "disabled"}>撤销上一步</button>
       ${home ? `<button class="alt" data-act="leaveShop">返回地图</button>

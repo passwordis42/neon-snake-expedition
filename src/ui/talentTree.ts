@@ -17,7 +17,7 @@ const symbols: Record<string,string> = {
   medicPower:"wp-kestrel", killCharge:"evo-sunwheel",
   tailRate:"wp-sawwing", tailHaste:"evo-stormblade",
   ult:"ult", cruiseDrive:"dash", dashGuard:"armor-shield", dynamo:"wp-tesla", rudder:"wp-boomerang", breach:"wp-missile", battery:"score-crystal",
-  gold:"gold", supply:"fusion-3to1", reroll:"coil", cache:"wp-harrier", fieldRepair:"repair", appleShield:"repair-apple",
+  gold:"gold", supply:"fusion-3to1", reroll:"coil", tracking:"ctrl-radar", cache:"wp-harrier", fieldRepair:"repair", appleShield:"repair-apple",
   greed:"gold", xp:"score-crystal", magnet:"res-superconduct", luck:"ult", soul:"soul", tractor:"wp-plasma",
 };
 
