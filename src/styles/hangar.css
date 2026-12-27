@@ -17,7 +17,10 @@
   .lab-panel .lab-tabs { margin-top: 3px; }
 }
 
-/* 机库只展示研发和试读。装备仍从战场补给中获得。 */
+/* 主菜单展示新局的尾武。长型号和小屏使用上下两行。 */
+.bay-nav .tail-entry { display:grid; grid-template-columns:auto 1fr; gap:0 7px; align-content:center; }
+.bay-nav .tail-entry .bay-icon { grid-row:span 2; }
+.tail-entry small { font-size:11px; line-height:1.15; color:var(--cyan-soft); font-weight:500; }
 .lab-panel[data-tab=tails] .evo-sticky { grid-template-columns: 1fr auto auto; }
 .lab-panel[data-tab=tails] .evo-sticky .sub { grid-area: 1 / 2; color: var(--cyan-soft); font-weight: 700; }
 .tail-lab {
@@ -38,6 +41,7 @@
 .tail-model.gated svg { filter:saturate(.45); opacity:.7; }
 .tail-model small { display:block; margin-top:3px; color: var(--text-2); font-size:12px; font-weight:500; }
 .tail-model.known small { color:var(--cyan-soft); }
+.tail-model.equipped small { color:var(--ink-1); background:var(--cyan-soft); padding:1px 4px; font-weight:700; }
 .tail-model.ready small { color:var(--acid); }
 .tail-model[aria-pressed=true], .tail-models .tail-model:hover:not(:disabled) {
   box-shadow: inset 0 0 0 2px var(--tone); color:var(--text); border-color:var(--tone);

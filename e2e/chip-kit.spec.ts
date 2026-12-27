@@ -243,6 +243,7 @@ test("传奇自动攻击芯片从掉落入库到装配，自动锁敌可接管�
     await page.locator('.chip-kit [data-inspect-c="auto_attack"]').click();
     await expect(page.locator("#inspectLayer")).toContainText("传奇");
     await expect(page.locator("#inspectLayer")).toContainText("自动锁定");
+    await expect(page.locator("#inspectLayer")).not.toContainText("全局伤害");
     await expect(page.locator("#inspectLayer .chip-fuse")).toHaveCount(0);
     await page.locator('[data-act="equipChip"][data-arg="auto_attack"]').click();
   };
@@ -270,8 +271,14 @@ test("传奇自动攻击芯片从掉落入库到装配，自动锁敌可接管�
   const auto={lock:true,setting:false,shots:expect.arrayContaining([["blaster",-1],["subgun",-1]])};
   const manual={lock:false,setting:false,shots:expect.arrayContaining([["blaster",1],["subgun",1]])};
   const quiet={lock:false,setting:false,shots:[]};
+  const projectileDamage=()=>page.evaluate(()=>{
+    const g=window.__NS.game;
+    return ["blaster","subgun"].map(id=>g.bullets.find(b=>b.src===id)!.dmg);
+  });
   await wave();
   expect(await shoot()).toEqual(auto);
+  const assistedDamage=await projectileDamage();
+  expect(assistedDamage.every(n=>n>0)).toBe(true);
   if (isMobile) {
     expect(await shoot(true)).toEqual(manual);
     expect(await shoot()).toEqual(auto);
@@ -290,4 +297,6 @@ test("传奇自动攻击芯片从掉落入库到装配，自动锁敌可接管�
   await equip();
   await wave();
   expect(await shoot()).toEqual(isMobile?quiet:manual);
+  if (isMobile) expect(await shoot(true)).toEqual(manual);
+  expect(await projectileDamage()).toEqual(assistedDamage);
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVOS, type WeaponId } from "../src/config/weapons";
 import { mulberry32 } from "../src/gameplay/r8";
-import { applyReward, drawTraits, rollRewards, type BonusCard } from "../src/gameplay/rewards";
+import { applyReward, drawTraits, rewardItems, rollRewards, type BonusCard } from "../src/gameplay/rewards";
 import { superTraits } from "../src/gameplay/superTraits";
 import { cardOdds } from "../src/gameplay/weaponMods";
 import { inspectWeaponCard } from "../src/gameplay/r10";
@@ -56,10 +56,10 @@ describe("自动分配升级与清场奖励", () => {
         if (["range","area","allRange","allArea"].includes(card.stat)) size++;
       }
       const units=1.75*Math.sqrt(count);
-      // 单件有伤害、攻速、专属和两个尺寸词条，全体无专属，另有 13 张功能卡。
-      const total=4.2*units+3.2+13;
+      // 单件有伤害、攻速、专属和两个尺寸词条，全体无专属，另有 14 张功能卡。
+      const total=4.2*units+3.2+14;
       expect(weapon/n).toBeCloseTo(4.2*units/total,2);
-      expect(utility/n).toBeCloseTo(13/total,2);
+      expect(utility/n).toBeCloseTo(14/total,2);
       expect(size/n).toBeCloseTo(1.2*(units+1)/total,2);
     }
   });
@@ -96,7 +96,7 @@ describe("自动分配升级与清场奖励", () => {
 
   it("只有终极或满级武器时仍给足有效卡，满级属性退出池子", () => {
     const capped = {luck:5, magnet:4, armor:5, scholar:5, agile:2, cruise:9, hull:36, reservoir:30,
-      nanoflow:80, repairYield:60, recharge:60, salvage:8, safety:30};
+      nanoflow:80, repairYield:60, recharge:60, salvage:8, safety:30, ultpower:2};
     const picks = [0,0,0,0,0,0,.99,0];
     const cards = rollRewards([gun("carrier")], capped, 5, 4, false, () => picks.shift()!);
     expect(cards.map(c => c.stat)).toEqual(["allDamage","allRate","allRange","gold"]);
@@ -110,6 +110,20 @@ describe("自动分配升级与清场奖励", () => {
     expect(+after.range).toBeGreaterThan(+before.range);
     expect(r).toMatchObject({ gold:8, goldEarned:8, perks:{allDamage:6,allRate:1.6,allRange:4} });
     expect(r.segs[0]).toEqual(gun("carrier"));
+  });
+
+  it("超载核心从升级与清场进入同一计数，满两级不再抽到，也不能重复领",()=>{
+    const r={segs:[gun("blaster")],gold:0,goldEarned:0,perks:{} as Record<string,number>};
+    const first=bonus(r,"ultpower",0);
+    expect(applyReward(r,first)).toBe(true);
+    const second=bonus(r,"ultpower",.99,true);
+    expect(applyReward(r,second)).toBe(true);
+    expect(applyReward(r,second)).toBe(false);
+    expect(r.perks.ultpower).toBe(2);
+    expect(rewardItems(r.perks)).toMatchObject([{id:"ultpower",badge:"+100%",description:"大招伤害 +100%，每颗苹果额外充能 +3%"}]);
+    for(const clear of [false,true]) for (let seed=0; seed<100; seed++) {
+      expect(rollRewards(r.segs,r.perks,0,4,clear,mulberry32(seed)).some(c=>c.stat==="ultpower")).toBe(false);
+    }
   });
 
   it("同步齐射四档按实际百分点叠加，小数在卡面和射速计算中均保留",()=>{

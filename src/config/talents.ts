@@ -1,3 +1,4 @@
+import { ULT_CHARGE } from "./ultCharge";
 import { CAMPAIGN, WAVES_PER_CH } from "./campaign";
 import type { MetaDef, MetaGroup } from "./meta";
 
@@ -21,7 +22,7 @@ export const TALENTS = {
   dynamo: talent("motion", "动能回收", "停止加速后的能量恢复速度", 3, "%", 4, 35, 30),
   rudder: talent("motion", "矢量转向", "自由移动时的转向速度", 2, "%", 3, 30, 30),
   breach: talent("motion", "破障锥", "加速撞碎一面护墙时，能量消耗减少", 1, " 点", 2, 35, 45),
-  battery: talent("motion", "能量萃取", "每个苹果额外补充大招能量", 1, "%", 2, 50, 55),
+  battery: talent("motion", "能量萃取", "每个苹果额外补充大招能量", ULT_CHARGE.appleBonus, "%", 2, 50, 55),
   cache: talent("tactics", "武器空投", "每级多覆盖一章。从第 1 章起，每章第 2 波加投一个武器箱", 1, " 箱", 4, 70, 35),
   fieldRepair: talent("tactics", "高效补给", "苹果的生命与蛇身修复量", 5, "%", 3, 30, 35),
   appleShield: talent("tactics", "护盾萃取", "每个苹果额外回复蛇头护盾", 1, " 点", 2, 45, 50),

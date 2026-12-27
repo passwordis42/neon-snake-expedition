@@ -1,3 +1,4 @@
+import { ULT_CHARGE } from "./ultCharge";
 /** R14 RC2：黄金前 3 分钟、Boss 演出、边缘用例与战报 */
 
 import type { SnakeId } from "./snakes";
@@ -23,7 +24,7 @@ export const PROTOCOL_BRIEF: Record<ProtocolId, string> = {
   standard: "全属性无修正 · 无负面词条",
   rush: "撞击伤+60% 加速能量回复+15% · 射速-10%",
   firepower: "全伤+15% 暴击+5% · 蛇头生命-15% 加速能量回复-10%",
-  tactical: "盘踞盾回复+15% 刷新费-20% 擦弹上限30% · 全伤-10%",
+  tactical: `盘踞盾回复+15% 刷新费-20% 擦弹上限${ULT_CHARGE.tacticalCap}% · 全伤-10%`,
 };
 
 export const FIRST_TOAST_COPY = {

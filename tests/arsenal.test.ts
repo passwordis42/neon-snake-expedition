@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, triadProgress, type WeaponId } from "../src/config/weapons";
 import { arsenalFor, eligibleWeapons, researchWeapon, MILESTONES, STARTERS, startingWeapons, weaponPool } from "../src/gameplay/arsenal";
 import { dealSupply, hasNewSupply, supplyPool, onSale, isSupplyCard, type SupplyCard } from "../src/gameplay/supply";
-import { newTail } from "../src/gameplay/tail";
+import { newTail, TAIL_IDS, TAIL_MODS } from "../src/gameplay/tail";
 import type { Run } from "../src/engine/Game";
 import { mulberry32 } from "../src/gameplay/r8";
 import { SaveManager } from "../src/save/SaveManager";
@@ -137,12 +137,13 @@ describe("混合补给卡",()=>{
   } as unknown as Run);
   const key=(card:SupplyCard)=>card.kind+"/"+card.id;
 
-  it("先发主武器与非主武器，池子够时整排换新，不重复同一件，不会被同名辅助混淆",()=>{
+  it("先发主武器与非主武器，池子够时整排换新，辅助、改装不受尾武研发数量影响",()=>{
     const r=makeRun(), d=defaultSave();
     r.arsenal=BASE_WEAPON_IDS;
     d.stats.bestWave=20;
     const pool=supplyPool(r,d);
-    expect(pool.map(key)).toEqual(expect.arrayContaining(["support/aegis","tail/aegis","mod/speed"]));
+    expect(pool.map(key)).toEqual(expect.arrayContaining(["support/aegis","mod/speed"]));
+    expect(pool.map(key).some(k=>k.startsWith("tail/"))).toBe(false);
     expect(pool.map(key)).not.toContain("mod/wave");
     for (const slots of [3,4,5]) {
       const rng=mulberry32(slots);
@@ -158,19 +159,36 @@ describe("混合补给卡",()=>{
     }
   });
 
-  it("未研发、未抽中、售罄、等级满或上波的牌均不可交易",()=>{
+  it("九种尾武分别出击，旧档已研发全部型号也只抽取当前装备的未满级改装",()=>{
     const r=makeRun(), d=defaultSave();
     d.stats.bestWave=20;
-    r.shopOffers=[{kind:"tail",id:"saber"},{kind:"support",id:"aegis"},{kind:"mod",id:"power",sold:true},{kind:"tail",id:"hammer"}];
-    expect(onSale(r,d,"tail","saber")).toBeTruthy();
-    expect(onSale(r,d,"tail","hammer")).toBeUndefined();
-    expect(onSale(r,d,"tail","aegis")).toBeUndefined();
+    r.segs.push(...r.segs.slice(-2));
+    for (const id of TAIL_IDS) {
+      r.tail=newTail(TAIL_IDS,{id});
+      r.tail.unlocked=[...TAIL_IDS];
+      expect(supplyPool(r,d).filter(c=>c.kind==="mod").map(c=>c.id)).toEqual(Object.keys(TAIL_MODS));
+      const pool=supplyPool(r,d);
+      r.tail.unlocked=[id];
+      expect(supplyPool(r,d)).toEqual(pool);
+      r.tail.wave=TAIL_MODS.wave.cap;
+      expect(supplyPool(r,d).map(key)).not.toContain("mod/wave");
+      expect(isSupplyCard({kind:"tail",id})).toBe(false);
+    }
+  });
+
+  it("未抽中、售罄、等级满或上波的改装均不可交易",()=>{
+    const r=makeRun(), d=defaultSave();
+    d.stats.bestWave=20;
+    r.shopOffers=[{kind:"mod",id:"speed"},{kind:"support",id:"aegis"},{kind:"mod",id:"power",sold:true}];
+    expect(onSale(r,d,"mod","speed")).toBeTruthy();
+    expect(onSale(r,d,"mod","reach")).toBeUndefined();
+    expect(onSale(r,d,"mod","aegis")).toBeUndefined();
     expect(onSale(r,d,"mod","power")).toBeUndefined();
     expect(onSale(r,d,"weapon","tesla")).toBeUndefined();
     r.tail!.power=4;
     expect(supplyPool(r,d).map(key)).not.toContain("mod/power");
     r.wave++;
-    expect(onSale(r,d,"tail","saber")).toBeUndefined();
+    expect(onSale(r,d,"mod","speed")).toBeUndefined();
     for (const c of [null,{}, {kind:"tail",id:"unknown"}, {kind:"mod",id:"constructor"}, {kind:"weapon",id:"carrier"}]) expect(isSupplyCard(c)).toBe(false);
   });
 

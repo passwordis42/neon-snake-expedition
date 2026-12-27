@@ -3,7 +3,7 @@ import { ACHIEVEMENTS } from "../src/config/achievements";
 import { PERF_CAPS, PORTRAIT_BY_SNAKE, V5_KEYS } from "../src/config/r5";
 import { bumpAchievement, claimAchievement, claimAllAchievements, defaultAchievements, parseAchievements } from "../src/gameplay/achievements";
 import { ParticlePool, mergeFloats } from "../src/gameplay/particles";
-import { parseSettings } from "../src/gameplay/settings";
+import { loadSettings, parseSettings, persistSettings } from "../src/gameplay/settings";
 import { endlessBossMode, endlessShopPrice, overflowCompensation } from "../src/gameplay/r5";
 import { REQUIRED_HANDDRAWN } from "../src/assets/LayeredSpriteRegistry";
 
@@ -30,12 +30,20 @@ describe("R5 成就、设置、粒子池与 V5 资源键", () => {
     expect(parseSettings({}).hitstop).toBe(true);
   });
 
-  it("战场描边与武器透明度独立选择，旧设置或损坏字段保持原画面", () => {
-    const off = { enemyOutline: false, translucentWeapons: false };
-    expect(parseSettings({})).toMatchObject(off);
-    expect(parseSettings({ enemyOutline: "yes", translucentWeapons: 1 })).toMatchObject(off);
-    expect(parseSettings({ enemyOutline: true })).toMatchObject({ ...off, enemyOutline: true });
-    expect(parseSettings({ translucentWeapons: true })).toMatchObject({ ...off, translucentWeapons: true });
+  it("默认开启描边和武器半透明，旧版只迁移一次，保留音量和之后的独立选择", () => {
+    const on = { enemyOutline: true, translucentWeapons: true };
+    expect(parseSettings({})).toMatchObject(on);
+    expect(parseSettings({ enemyOutline: "yes", translucentWeapons: 1 })).toMatchObject(on);
+    let raw: string | null = null;
+    const storage = { getItem: () => raw, setItem: (_key:string, value:string) => { raw = value; } };
+    expect(loadSettings(storage)).toMatchObject(on);
+    raw = JSON.stringify({volume: .3, touchAutoAttack:false, enemyOutline:false, translucentWeapons:false});
+    const updated = loadSettings(storage);
+    expect(updated).toMatchObject({...on, volume:.3, touchAutoAttack:false});
+    persistSettings({...updated, enemyOutline:false}, storage);
+    expect(loadSettings(storage)).toEqual({...updated, enemyOutline:false});
+    persistSettings({...updated, translucentWeapons:false}, storage);
+    expect(loadSettings(storage)).toEqual({...updated, translucentWeapons:false});
   });
 
   it("旧设置默认开启手机自动攻击，明确关闭后保留手动选择", () => {

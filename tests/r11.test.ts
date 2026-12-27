@@ -140,11 +140,11 @@ describe("R11 精英突变、赏金合约、擦弹与平衡", () => {
     expect(shouldStartBounty({ wave: 3, chapterDone: true, eventTriggered: false, eventTried: true, alreadyActive: false, bossWave: false })).toBe(false);
   });
 
-  it("擦弹冷却、单弹一次、无敌帧屏蔽与单波大招 25% 上限", () => {
+  it("擦弹冷却、单弹一次、无敌帧屏蔽与单波大招 37.5% 上限", () => {
     expect(GRAZE.cooldown).toBe(0.6);
     expect(GRAZE.dashCdCut).toBe(0.35);
-    expect(GRAZE.ultGain).toBe(6);
-    expect(GRAZE.waveUltCap).toBe(25);
+    expect(GRAZE.ultGain).toBe(9);
+    expect(GRAZE.waveUltCap).toBe(37.5);
     expect(grazeDashEnergy()).toBeCloseTo(MOVE.dashRegen * 0.35);
 
     const bullet = { enemy: true, grazed: false, x: 30, y: 0, r: 6 };
@@ -154,7 +154,7 @@ describe("R11 精英突变、赏金合约、擦弹与平衡", () => {
       threats,
     );
     expect(first.triggered).toBe(true);
-    expect(first.ultGain).toBe(6);
+    expect(first.ultGain).toBe(9);
     expect(first.cooldown).toBe(0.6);
     expect(bullet.grazed).toBe(true);
 
@@ -186,14 +186,14 @@ describe("R11 精英突变、赏金合约、擦弹与平衡", () => {
       expect(r.triggered).toBe(true);
       waveUlt = r.waveUlt;
     }
-    expect(waveUlt).toBe(25);
+    expect(waveUlt).toBe(37.5);
     const cap = tryGraze(
       { headX: 0, headY: 0, headR: 12, invuln: 0, cooldown: 0, waveUlt, dashing: false },
       collectGrazeThreats(0, 0, 12, [{ enemy: true, x: 30, y: 0, r: 6 }], []),
     );
     expect(cap.triggered).toBe(true);
     expect(cap.ultGain).toBe(0);
-    expect(cap.waveUlt).toBe(25);
+    expect(cap.waveUlt).toBe(37.5);
   });
 
   it("5 蛇 20 波在突变压力下通关强度差保持 <= 1.25 倍", () => {

@@ -55,7 +55,7 @@ test("第五波真实首领 · 十二套材料、普通合体、传奇合体、�
           g.startWave();
           g.skipBossCutin();
           g.lootRng = () => .99;
-          // 只固定瞄准方式，不装配有额外伤害的自动攻击芯片。
+          // 固定瞄准方式，所有对照组均不装配芯片。
           g.settings.touchAutoAttack = true;
           if (typeof g.autoAttackEnabled === "function") g.autoAttackEnabled = () => true;
           else g.touchAutoAttack = () => true; // 对照 v9.37 的火控入口

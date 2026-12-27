@@ -30,8 +30,8 @@ export function parseSettings(raw: unknown): GameSettings {
     shake: asShake(s.shake),
     hitstop: s.hitstop !== false,
     dmgNumbers: s.dmgNumbers !== false,
-    enemyOutline: s.enemyOutline === true,
-    translucentWeapons: s.translucentWeapons === true,
+    enemyOutline: s.enemyOutline !== false,
+    translucentWeapons: s.translucentWeapons !== false,
     turnFeel: s.turnFeel === "agile" ? "agile" : "standard",
     reduceMotion: s.reduceMotion === true,
     touchAutoAttack: s.touchAutoAttack !== false,
@@ -42,7 +42,15 @@ export function loadSettings(storage: StorageLike = localStorage): GameSettings 
   try {
     const raw = storage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return parseSettings(JSON.parse(raw));
+    const saved = JSON.parse(raw);
+    const settings = parseSettings(saved);
+    // v9.38 会把两个默认关闭项一并写入。迁移一次，之后保留玩家各自的开关。
+    if (!saved?.visibilityVersion) {
+      settings.enemyOutline = DEFAULT_SETTINGS.enemyOutline;
+      settings.translucentWeapons = DEFAULT_SETTINGS.translucentWeapons;
+      persistSettings(settings, storage);
+    }
+    return settings;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -50,7 +58,7 @@ export function loadSettings(storage: StorageLike = localStorage): GameSettings 
 
 export function persistSettings(settings: GameSettings, storage: StorageLike = localStorage): void {
   try {
-    storage.setItem(SETTINGS_KEY, JSON.stringify(parseSettings(settings)));
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ ...parseSettings(settings), visibilityVersion: 1 }));
   } catch {
     /* ignore quota */
   }

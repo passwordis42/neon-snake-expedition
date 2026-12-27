@@ -215,6 +215,15 @@ export function airPose(g: Game, s: Seg): Seg {
   return f?.id === s.weaponId ? { ...s, x: f.x, y: f.y } : { ...s, y: dockY(g, s) };
 }
 
+export function drawFlightDeck(g: Game, base: Seg, air: Seg): void {
+  // 甲板上的机型色航标指向离架的飞机，无需跨屏连线。
+  const heading = Math.atan2(air.y - base.y, air.x - base.x);
+  if (base.id>=0 && Math.hypot(air.x-base.x,air.y-base.y)>18) {
+    g.fxs.draw("wbDeck","body",base.x,base.y,heading,27,27,0xffffff);
+    g.fxs.draw("wbCompass","over",base.x,base.y,heading,17,16,feelOf(air.weaponId!).color);
+  }
+}
+
 export function flightShadow(g: Game, base: Seg, air: Seg): void {
   const r = air.weaponId === "carrier" ? 23 : 16;
   g.fx.moveTo(air.x + r, air.y + 19);
@@ -224,12 +233,6 @@ export function flightShadow(g: Game, base: Seg, air: Seg): void {
   }
   g.fx.closePath().fill({ color: 0x020714, alpha: 0.4 });
   const f = flights.get(base);
-  // 甲板上的机型色航标指向离架的飞机，无需跨屏连线。
-  const heading = Math.atan2(air.y - base.y, air.x - base.x);
-  if (base.id>=0 && Math.hypot(air.x-base.x,air.y-base.y)>18) {
-    g.fxs.draw("wbDeck","body",base.x,base.y,heading,27,27,0xffffff);
-    g.fxs.draw("wbCompass","over",base.x,base.y,heading,17,16,feelOf(air.weaponId!).color);
-  }
   if (air.weaponId==="harrier") return drawBomber(g,base,air);
   if (!f || g.settings.reduceMotion) return;
   const speed = Math.hypot(f.vx, f.vy);

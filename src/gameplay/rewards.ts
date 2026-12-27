@@ -1,3 +1,4 @@
+import { OVERCHARGE, ultPowerText } from "../config/ultCharge";
 import { canExpandMedic, type RepairMount } from "./support";
 import { ratePoints } from "../config/attackSpeed";
 import { luckStep } from "./rewardOdds";
@@ -8,7 +9,7 @@ import { superTraits, type SuperTrait } from "./superTraits";
 import { hasRange } from "./weaponArea";
 
 const globalBuffs = ["allDamage", "allRate", "allRange", "allArea"] as const;
-const utilities = ["luck", "gold", "armor", "magnet", "scholar", "cruise", "hull", "reservoir", "nanoflow", "repairYield", "recharge", "salvage", "safety"] as const;
+const utilities = ["luck", "gold", "armor", "magnet", "scholar", "cruise", "hull", "reservoir", "nanoflow", "repairYield", "recharge", "salvage", "safety", "ultpower"] as const;
 type Boost = typeof globalBuffs[number] | typeof utilities[number] | "medicTwin";
 const effects: Record<Boost, { name: string; icon: string; values: number[]; cap?: number; text: (v: number) => string }> = {
   allDamage: { name: "火力联动", icon: "thunder", values: [6,10,15,22], text: n => `全体伤害 +${n}%` },
@@ -24,6 +25,7 @@ const effects: Record<Boost, { name: string; icon: string; values: number[]; cap
   hull: { name:"核心加固", icon:"tough", values:[4,6,9,13], cap:36, text:n=>`蛇头生命与上限 +${n}` },
   reservoir: { name:"护盾扩容", icon:"reservoir", values:[3,5,8,12], cap:30, text:n=>`蛇头护盾与上限 +${n}` },
   nanoflow: { name:"纳米再生", icon:"regen", values:[10,16,24,35], cap:80, text:n=>`战斗中蛇头每秒回复 ${n/100} 生命` },
+  ultpower: { name:"超载核心", icon:"ultpower", values:[1,1,1,1], cap:OVERCHARGE.max, text:ultPowerText },
   medicTwin: { name:"双机扩编", icon:"medicTwin", values:[1,1,1,1], text:()=>"增加 1 架修复无人机。同时修复两处，不占新蛇节。" },
   repairYield: { name:"精密修复", icon:"repairYield", values:[10,15,25,35], cap:60, text:n=>`苹果、修复无人机与纳米芯片回复量 +${n}%` },
   recharge: { name:"快速回充", icon:"recharge", values:[8,12,18,26], cap:60, text:n=>`全身分段护盾回充速度 +${n}%` },
@@ -95,6 +97,7 @@ export function applyReward(r: { segs: (DraftSeg & RepairMount & { hp: number; m
     const gun = r.segs.find(s => String(s.id) === card.id);
     return !!gun && applyUpgrade(gun, card);
   }
+  if (card.stat === "ultpower" && (card.amount !== 1 || (r.perks.ultpower || 0) >= OVERCHARGE.max)) return false;
   if (card.stat === "medicTwin") {
     const unit = r.segs.find(canExpandMedic);
     if (!unit) return false;
@@ -124,7 +127,8 @@ export function rewardItems(perks: Perks) {
   return [...globalBuffs, ...utilities].filter(id => perks[id] > 0).map(id => {
     const { name, icon, text } = effects[id];
     const value = perks[id];
-    const badge = id === "nanoflow" ? "+" + value/100 + "/s"
+    const badge = id === "ultpower" ? "+" + value * OVERCHARGE.damage + "%"
+      : id === "nanoflow" ? "+" + value/100 + "/s"
       : id === "magnet" ? "+" + value*36 : id === "scholar" ? "+" + value*15 + "%"
       : "+" + value + (["allDamage", "allRange", "allArea", "allRate", "cruise", "repairYield", "recharge", "safety"].includes(id) ? "%" : "");
     return { id, name, icon, badge, description: text(value) };

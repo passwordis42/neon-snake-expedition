@@ -1,22 +1,14 @@
 import { tailIcon } from "./tailIcon";
 import { TAIL_MODS, TAILS, tailCost, tailStats, type TailRig } from "../gameplay/tail";
-import { tailPrice, type SupplyCard } from "../gameplay/supply";
+import type { SupplyCard } from "../gameplay/supply";
 import "../styles/tailRack.css";
-
-function color(tone:number) { return "#"+tone.toString(16).padStart(6,"0"); }
-function speed(t:number) { return +(1/t).toFixed(2)+" 次/秒"; }
 
 export function tailSummary(t:TailRig, count:number) {
   const s=tailStats(t,count);
   return `<button class="tail-summary" data-inspect-offer="tail" data-act="inspectOffer" data-arg="tail" aria-label="当前尾武 ${s.name} 详情">${tailIcon(t.id)}<b>${s.name}</b></button>`;
 }
 
-export function tailOffer(card:Extract<SupplyCard,{kind:"tail"|"mod"}>, t:TailRig, count:number) {
-  if (card.kind === "tail") {
-    const id=card.id, w=tailStats({...t,id},count);
-    return {type:"近战武器",name:w.name,tone:color(w.color),art:tailIcon(id),price:tailPrice(id),act:"fitTail",action:"换装",
-      desc:`${w.skill} · ${w.skillDesc}`, note:`尾技冷却 ${+w.cooldown.toFixed(1)} 秒 · 保留改装`};
-  }
+export function tailOffer(card:Extract<SupplyCard,{kind:"mod"}>, t:TailRig, count:number) {
   const id=card.id, rule=TAIL_MODS[id], lv=t[id], old=tailStats(t,count);
   const upgraded=tailStats({...t,[id]:Math.min(lv+1,rule.cap)},count);
   const note=id==="speed"?`尾技冷却 ${+old.cooldown.toFixed(1)} → ${+upgraded.cooldown.toFixed(1)} 秒`
@@ -25,6 +17,6 @@ export function tailOffer(card:Extract<SupplyCard,{kind:"tail"|"mod"}>, t:TailRi
     :id==="arc"?`宽度 +${lv*15}% → +${(lv+1)*15}%`
     :"尾技收招释放 · 8 节可蓄能";
   const desc=id==="wave" ? (lv?`剑气倍率 ${100+(lv-1)*50}% → ${100+lv*50}%`:TAILS[t.id].effect) : rule.desc;
-  return {type:"尾武改装",name:rule.name,tone:"#ffce57",art:tailIcon(t.id),price:tailCost(t,id),act:"modTail",
+  return {type:"尾武改装",tailName:old.name,name:rule.name,tone:"#ffce57",art:tailIcon(t.id),price:tailCost(t,id),act:"modTail",
     action:`升至 ${Math.min(rule.cap,lv+1)} 级`, desc,note};
 }

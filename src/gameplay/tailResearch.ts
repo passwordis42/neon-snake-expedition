@@ -7,7 +7,7 @@ export const RESEARCH_COST: Record<TailId, number> = {
   disc: 65, saw: 75, hammer: 85, aegis: 95,
 };
 
-/** 旧版的通关纪录仅开放研发资格，不能据此把武器直接加入补给池。 */
+/** 旧版通关记录只开放研发资格，未研发的尾武无法装配。 */
 export function parseTailResearch(raw: unknown, best: number): TailId[] {
   if (!Array.isArray(raw)) return [];
   return RESEARCH_ORDER.filter(id => id !== "blade" && best >= TAILS[id].wave && raw.includes(id));
@@ -15,6 +15,13 @@ export function parseTailResearch(raw: unknown, best: number): TailId[] {
 
 export function researchedTails(d: SaveData): TailId[] {
   return ["blade", ...parseTailResearch(d.tailResearch, d.stats.bestWave)];
+}
+
+export function equipTail(d: SaveData, key: string): boolean {
+  const id = researchedTails(d).find(id => id === key);
+  if (!id || d.equippedTail === id) return false;
+  d.equippedTail = id;
+  return true;
 }
 
 export function researchTail(d: SaveData, key: string): boolean {

@@ -44,13 +44,14 @@ export const TAIL_MODS = {
 export type TailMod = keyof typeof TAIL_MODS;
 export type TailRig = { id: TailId; unlocked: TailId[] } & Record<TailMod, number>;
 
-/** 续档取出发时清单与已购清单的交集。未携带清单的旧远征仍须通过局外解锁检查。 */
+/** 本局只带一把尾武。旧档的多型号清单只用来验证当时的装配，保留原型号与改装。 */
 export function newTail(unlocked: readonly TailId[] = [], stored?: Partial<TailRig>): TailRig {
-  const snapshot = TAIL_IDS.filter(id => id === "blade" || unlocked.includes(id) &&
-    (stored?.unlocked === undefined || Array.isArray(stored.unlocked) && stored.unlocked.includes(id)));
-  const id = stored?.id && snapshot.includes(stored.id) ? stored.id : "blade";
+  const selected = stored?.id;
+  const snapshot = stored?.unlocked;
+  const id = selected && TAIL_IDS.includes(selected) && unlocked.includes(selected) &&
+    (snapshot === undefined || Array.isArray(snapshot) && snapshot.includes(selected)) ? selected : "blade";
   const level = (k: TailMod) => Number.isInteger(stored?.[k]) ? Math.max(0,Math.min(TAIL_MODS[k].cap, stored![k]!)) : 0;
-  return { id, unlocked:snapshot, power:level("power"), speed:level("speed"), reach:level("reach"), arc:level("arc"), wave:level("wave") };
+  return { id, unlocked:[id], power:level("power"), speed:level("speed"), reach:level("reach"), arc:level("arc"), wave:level("wave") };
 }
 export function tailCost(rig: TailRig, mod: TailMod) {
   return TAIL_MODS[mod].price + TAIL_MODS[mod].step * rig[mod];

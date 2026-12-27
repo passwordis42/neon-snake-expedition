@@ -172,6 +172,12 @@ function trails(g:Game, id:TailId, stats:Stats, st:Strike, u:number, color:numbe
   }
 }
 
+export function drawStrikeTrail(g:Game,id:TailId,stats:Stats,st:Strike) {
+  if (g.run!.runT>=st.start+st.period) return;
+  const u=unit((g.run!.runT-st.start)/st.period);
+  trails(g,id,stats,st,u,st.charged && st.last ? 0xffef6e : stats.color);
+}
+
 export function drawEcho(g:Game,id:TailId,stats:Stats,st:Strike) {
   const u=unit((g.run!.runT-st.start)/st.period);
   const color=st.charged?0xffef6e:stats.color;
@@ -191,7 +197,6 @@ export function drawTailMotion(g:Game, s:Seg, id:TailId, color:number, stats:Sta
   }
   const u=unit((g.run!.runT-st.start)/st.period);
   const glow=st.charged && st.last?0xffef6e:stats.color;
-  trails(g,id,stats,st,u,glow);
   if (g.settings.reduceMotion) {
     drawEdge(g,id,s.x,s.y,facing,stats.reach,stats.radius,color);
     return;

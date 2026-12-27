@@ -1,9 +1,16 @@
+import { OVERCHARGE } from "./ultCharge";
 import type { WeaponId } from "./weapons";
 
 export type SnakeId = "neon" | "ember" | "volt" | "frost" | "midas";
 
 /** 单次命中的基础值。黄金时代按首领生命上限的百分比计算。 */
-export const ULT_HIT = { neon: 400, ember: 130, volt: 145, frost: 80, midas: 15 } as const;
+export const ULT_HIT = { neon: 1800, ember: 480, volt: 220, frost: 800, midas: 20 } as const;
+
+/** 升级卡展示与伤害结算共用。黄金时代返回首领生命上限的百分比。 */
+export function ultPower(id: SnakeId, rank = 0): number {
+  const level = Math.max(0, Math.min(OVERCHARGE.max, rank));
+  return ULT_HIT[id] * (1 + level * OVERCHARGE.damage / 100);
+}
 
 export interface SnakeDef {
   id: SnakeId;

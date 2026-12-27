@@ -1,3 +1,4 @@
+import { ULT_CHARGE } from "../config/ultCharge";
 import { CLUSTER, STORM_BURST_CHANCE } from "../config/ultimate";
 import type { WeaponId } from "../config/weapons";
 
@@ -75,7 +76,7 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
   ],
   plague: [
     { id: "plague_stack", name: "二次感染", purpose: "持续侵蚀", desc: "命中仍在感染中的敌人时，本次施加的侵蚀每秒伤害翻倍。" },
-    { id: "plague_charge", name: "回收孢子", purpose: "大招回能", desc: "一次毒环命中至少 3 名敌人，大招能量恢复 6 点。" },
+    { id: "plague_charge", name: "回收孢子", purpose: "大招回能", desc: `一次毒环命中至少 3 名敌人，大招能量恢复 ${ULT_CHARGE.spore} 点。` },
     { id: "plague_cloud", name: "毒雾巢穴", purpose: "原地封路", desc: "释放毒环时原地留下 2 秒毒雾，每秒造成 35% 伤害。" },
     { id: "plague_slow", name: "黏性菌丝", purpose: "减速增伤", desc: "减速普通敌人 45%，持续 2 秒。期间毒伤增加 35%，对首领也能增伤。" },
     { id: "plague_shield", name: "寄生供能", purpose: "群战回盾", desc: "每命中 1 名敌人恢复蛇头 2% 护盾，每轮最多恢复 8%。" },

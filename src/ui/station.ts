@@ -133,8 +133,7 @@ function stockHtml(g: Game): string {
         }
       } else if (owned && r.segs[offer!.index].medicTwin) note+=" · 双机";
     } else {
-      ({type,name,tone,art,price,act,action}=tailOffer(card,t,r.segs.length-1));
-      note=card.kind==="mod"?tailStats(t,r.segs.length-1).name:"尾武专位";
+      ({type,name,tone,art,price,act,action,tailName:note}=tailOffer(card,t,r.segs.length-1));
     }
     const details=kind==="weapon"?`data-inspect-w="${arg}" data-act="inspectW" data-arg="${arg}"`
       :`data-inspect-offer="${i}" data-act="inspectOffer" data-arg="${i}"`;
@@ -201,7 +200,7 @@ export function offerDetails(g:Game,arg:string) {
   const melee=(s:ReturnType<typeof tailStats>)=>`<div class="inspect-metrics"><span>接触伤害<strong>${+s.damage.toFixed(1)}</strong></span><span>攻速<strong>${+(1/s.period).toFixed(2)} 次/秒</strong></span></div>${s.skill} · 冷却 ${+s.cooldown.toFixed(2)} 秒`;
   if(arg==="tail") {
     const s=tailStats(t,n);
-    return info(s.name,tailIcon(t.id),"当前尾武",melee(s),s.skillDesc);
+    return info(s.name,tailIcon(t.id),"当前尾武 · 本局锁定",melee(s),s.skillDesc);
   }
   const c=r.shopOffers[Number(arg)];
   if(!c) return "";
@@ -233,7 +232,7 @@ export function offerDetails(g:Game,arg:string) {
     return info(SUPPORT[c.id].name,unitIcon(c.id,48),title,supportDescription(c.id,next,twin || (expand && unit.full)),note);
   }
   const offer=tailOffer(c,t,n);
-  return info(offer.name,offer.art,offer.type,c.kind==="tail"?melee(tailStats({...t,id:c.id},n))+"<br>"+offer.desc:offer.desc,offer.note);
+  return info(offer.name,offer.art,offer.type+" · "+offer.tailName,offer.desc,c.sold?"已购入":offer.note);
 }
 
 export function stationHtml(g: Game, view: StationView, transmission = ""): string {

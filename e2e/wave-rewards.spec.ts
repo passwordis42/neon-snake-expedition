@@ -65,7 +65,7 @@ test("首章没有特性站，先攒点后合体，紫钻和引导仅在可用�
     const g = window.__NS.game, r = g.run!;
     const early = [g.traitPad, r.traitPoints];
     // 即使有可升级的武器，首领清场也能给三张补给。
-    r.openingDraft = 41;
+    r.openingDraft = 199; // 当前强化池中包含磁力回收的三张补给。
     r.wave = 4;
     g.phase = "cleanup";
     g.endWave(true);

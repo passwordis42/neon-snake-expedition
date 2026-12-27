@@ -6,7 +6,7 @@ import { dist, segDist } from "../gameplay/math";
 import { tailPower } from "../gameplay/support";
 import { TAILS, newSwing, newTail, swingTurn, tailStats, type Swing, type TailId } from "../gameplay/tail";
 import { striking } from "./coilControl";
-import { drawAftercut, type Aftercut, drawTailMotion, drawTailWave, drawEcho, type Strike } from "./tailMotion";
+import { drawAftercut, type Aftercut, drawStrikeTrail, drawTailMotion, drawTailWave, drawEcho, type Strike } from "./tailMotion";
 import { COMBOS, SWEEP, castDisc, inSweep, reel, reflect } from "./tailSkills";
 import { echoStrike } from "./airWing";
 
@@ -309,10 +309,8 @@ export function drawTail(g:Game, hue:number):void {
   const color=rt && r.runT-rt.hit<.13 ? 0xffffff : hasChip(r.chips,"tail_blade")?0xf475ff:rig.id==="blade"?hue:stats.color;
   const a=s.ang+Math.PI;
   const strike=rt?.kind===rig.id && s===rt.last && rt.scene===g.terrain ? rt.strike : undefined;
-  if(rt?.aftercut && rt.kind===rig.id && s===rt.last && rt.scene===g.terrain) drawAftercut(g,rt.aftercut);
   drawTailMotion(g,s,rig.id,color,stats,strike);
   if(!rt || rt.scene!==g.terrain) return;
-  if(rt.echo && r.runT>=rt.echo.start) drawEcho(g,rig.id,stats,rt.echo);
   if(stats.wave && stats.canReverse && rt.swing.first && rt.swing.until>=r.runT) {
     // 长蛇尾尖常在手机视野外，反向提示随之移到蛇头后侧。
     const end=bladeTip(r.segs,stats.reach);
@@ -324,6 +322,18 @@ export function drawTail(g:Game, hue:number):void {
         .lineTo(x-Math.cos(a)*6,y-Math.sin(a)*6).stroke({width:3,color:0xefff65});
     }
   }
+}
+
+/** 脱离尾座的斩光、回响和剑气随攻击效果淡化，实体尾刃与蓄能指示保持原亮度。 */
+export function drawTailAttacks(g:Game):void {
+  const r=g.run!, rt=runtime.get(r);
+  if(!rt || rt.scene!==g.terrain) return;
+  const s=r.segs[r.segs.length-1], rig=r.tail??starter;
+  if(rt.kind===rig.id && s===rt.last) {
+    if(rt.aftercut) drawAftercut(g,rt.aftercut);
+    if(rt.strike) drawStrikeTrail(g,rig.id,tailStats(rig,r.segs.length-1),rt.strike);
+  }
+  if(rt.echo && r.runT>=rt.echo.start) drawEcho(g,rig.id,tailStats(rig,r.segs.length-1),rt.echo);
   for (const w of rt.waves) {
     if(w.kind==="hook") g.fx.moveTo(s.x,s.y).lineTo(w.x,w.y).stroke({width:2,color:w.color,alpha:.75});
     drawTailWave(g,w);

@@ -20,11 +20,11 @@ test("战场设置可独立保存，暂停时也能修改，返回战斗保留�
     await expect(page.locator(weapons)).toHaveAttribute("aria-pressed", String(b));
   };
   await press('.menu-panel [data-act="settings"]');
-  await check(false,false);
-  await press(outline);
-  await check(true,false);
-  await press(weapons);
   await check(true,true);
+  await press(outline);
+  await check(false,true);
+  await press(weapons);
+  await check(false,false);
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   await page.evaluate(() => {
@@ -36,15 +36,15 @@ test("战场设置可独立保存，暂停时也能修改，返回战斗保留�
     g.togglePause();
   });
   await press('.pause-panel [data-act="settings"]');
-  await check(true,true);
+  await check(false,false);
   await press(outline);
-  await check(false,true);
+  await check(true,false);
   await press('[data-act="settingsBack"]');
   await press('[data-act="resume"]');
   expect(await page.evaluate(() => [window.__NS.game.state, window.__NS.game.run?.gold])).toEqual(["play",63]);
 });
 
-test("低画质与减弱动态下保留红色轮廓，半透明仅影响己方武器，关闭还原原图", async ({ page }) => {
+test("低画质与减弱动态下保留红色轮廓，半透明只影响离架攻击，关闭还原原图", async ({ page }) => {
   const frames = await page.evaluate(() => {
     const g = window.__NS.game;
     g.app.ticker.stop();
@@ -63,12 +63,22 @@ test("低画质与减弱动态下保留红色轮廓，半透明仅影响己方�
     const boss=g.enemies.find(e => e.boss)!;
     Object.assign(mount,{weaponId:"blade", mods:{variant:4}, cd:0});
     r.segs.push({...mount, weaponId:"carrier", kind:"ultimate", mods:undefined, id:r.uid++, x:head.x-78});
+    r.segs.push({...mount,weaponId:"blaster",id:r.uid++,x:head.x-116});
+    r.segs.push({...mount,weaponId:"harrier",id:r.uid++,x:head.x-155,cd:9});
     g.tickWeaponTraits(1/60);
     g.updateWeapons(1/60);
     g.spawnBullet(head.x+20,head.y,0,{spd:200,r:6,dmg:30,life:2,src:"missile",color:"#fff",homing:true,alpha:1});
     g.spawnBullet(head.x+80,head.y-40,0,{spd:200,r:6,dmg:30,life:2,enemy:true,color:"#fff",alpha:1});
+    r.segs.push({...mount,weaponId:"stormgun",kind:"ultimate",superTrait:"storm_triple",id:r.uid++,x:head.x-188});
+    r.segs.push({...mount,weaponId:"dragon",kind:"ultimate",superTrait:"dragon_fan",id:r.uid++,x:head.x-220});
+    const draw=g.fxs.draw.bind(g.fxs), fixtures:boolean[]=[];
+    g.fxs.draw=(...args)=>{
+      if (args[0]==="coilBarrel" || args[0]==="drakeWing") fixtures.push(g.fxs.weaponPass);
+      draw(...args);
+    };
     const before = JSON.stringify([g.bullets,foe.hp,r.segs.map(s=>s.hp)]);
     function frame(outline:boolean, fade:boolean) {
+      fixtures.length=0;
       g.settings.enemyOutline=outline;
       g.settings.translucentWeapons=fade;
       g.renderWorld();
@@ -86,7 +96,9 @@ test("低画质与减弱动态下保留红色轮廓，半透明仅影响己方�
         return {key,red,alpha:alpha(key)};
       });
       const headKey=[...g.registry.textures.keys()].find(k=>k.startsWith("skin/heads/"+r.char+"|"))!;
-      return {colors, head:alpha(headKey), blade:alpha(g.registry.turret("blade",mount.grade).key),
+      return {colors, fixtures:[...fixtures], head:alpha(headKey), blade:alpha(g.registry.turret("blade",mount.grade).key),
+        blaster:alpha(g.registry.turret("blaster",mount.grade).key),
+        docked:alpha(g.registry.turret("harrier",mount.grade).key),
         carrier:alpha(g.registry.turret("carrier").key), missile:alpha("projectiles/proj_missile"),
         tail:alpha("melee/"+r.tail!.id+"0"), pass:g.fxs.weaponPass,
         unchanged:before===JSON.stringify([g.bullets,foe.hp,r.segs.map(s=>s.hp)])};
@@ -104,9 +116,17 @@ test("低画质与减弱动态下保留红色轮廓，半透明仅影响己方�
   for (const result of frames) {
     expect(result).toMatchObject({head:[1], pass:false, unchanged:true});
     expect(result.blade.length).toBeGreaterThan(2);
-    for (const sprites of [result.blade,result.carrier,result.missile,result.tail]) {
+    const opacity = result===both || result===faded ? .5 : 1;
+    expect(result.fixtures).toEqual([false,false,false,false]);
+    expect(result.tail).toEqual([1]);
+    expect(result.blaster).toEqual([1]);
+    expect(result.docked).toEqual([1]);
+    // 环刃固定底座与外放刀刃共用贴图，外放时仅底座保持不透明。
+    expect(result.blade.filter(v=>v===opacity)).toHaveLength(result.blade.length-(opacity===1 ? 0 : 1));
+    expect(result.blade).toContain(1);
+    for (const sprites of [result.carrier,result.missile]) {
       expect(sprites.length).toBeGreaterThan(0);
-      expect(sprites.every(a=>a===(result===both || result===faded ? .5 : 1))).toBe(true);
+      expect(sprites.every(a=>a===opacity)).toBe(true);
     }
   }
 });

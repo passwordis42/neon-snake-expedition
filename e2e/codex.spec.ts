@@ -80,6 +80,7 @@ test("机体与芯片档案区分已装配、已取得和未取得，隐藏未�
   await page.locator('.cx-item[data-arg="auto_attack"]').click();
   await expect(page.locator("#cx-auto_attack")).toContainText("传奇");
   await expect(page.locator("#cx-auto_attack")).toContainText("自动锁定");
+  await expect(page.locator("#cx-auto_attack")).not.toContainText("全局伤害");
   await expect(page.locator("#cx-auto_attack")).toContainText("无法通过三合一合成");
   await expect(page.locator(".codex-panel")).not.toContainText(/绝对零度|冰霜射线/);
   await selectTab(page,"snakes");
