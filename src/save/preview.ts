@@ -4,6 +4,7 @@ import { CHIP_IDS } from "../config/chips";
 import { META } from "../config/meta";
 import { SNAKE_IDS } from "../config/snakes";
 import { EVOS } from "../config/weapons";
+import { MILESTONES } from "../gameplay/arsenal";
 import { MAX_SUPPORT_LEVEL, SUPPORT_IDS } from "../gameplay/support";
 import { TAIL_IDS } from "../gameplay/tail";
 import { defaultSave, loadAndMigrate, type SaveData, type StorageLike } from "./migrate";
@@ -22,6 +23,7 @@ class SessionProgress implements Storage {
 
 export function unlockedProfile(): SaveData {
   const d=defaultSave();
+  d.unlockedWeapons=MILESTONES.map(row=>row.id);
   for (const node of META) d.meta[node.id]=node.max;
   for (const id of SNAKE_IDS) d.chars[id]=true;
   for (const {to} of EVOS) d.evos[to]=true;
@@ -52,7 +54,7 @@ export function createRangeSave(developer:boolean, source?:Pick<StorageLike,"get
     getItem:key=>(source ?? localStorage).getItem(key),
     setItem:()=>{},
   });
-  const {stats,achievements,evos,tailResearch,meta,sound}=profile;
-  Object.assign(save.data,{stats,achievements,evos,tailResearch,meta,sound});
+  const {stats,achievements,evos,tailResearch,meta,sound,unlockedWeapons}=profile;
+  Object.assign(save.data,{stats,achievements,evos,tailResearch,meta,sound,unlockedWeapons});
   return save;
 }

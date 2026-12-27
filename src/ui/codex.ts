@@ -78,7 +78,8 @@ function weaponIndex(g:Game, available:WeaponId[], recipes:TriadProgress[]): Ind
   const left = BASE_WEAPON_IDS.length - entries.length;
   const progress = left > 0 ? `<aside class="cx-unseen">
     <b>未解锁 · ${left} 件</b><progress value="${entries.length}" max="${BASE_WEAPON_IDS.length}" aria-label="基础武器收集进度"></progress>
-    <p>结算后解锁的新型号，从下一局开始才会出现在补给站和武器箱里。</p>
+    <p>击败首领获得武器点。回机库选择型号，解锁后加入新远征的补给站和武器箱。</p>
+    ${g.run ? "" : '<button data-act="labTab" data-arg="weapons">前往武器研发</button>'}
   </aside>` : "";
   return { summary, entries, progress };
 }

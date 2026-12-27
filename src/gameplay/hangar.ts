@@ -22,9 +22,10 @@ export function signatureGoal(d: SaveData, id: WeaponId): string {
   const ev = EVOS.find(row => row.to === id);
   if (!ev) return "";
   const ids = ingredients(ev);
-  const missing = weaponProgress(d).filter(row => ids.includes(row.id) && row.value < row.goal);
+  const missing = weaponProgress(d).filter(row => ids.includes(row.id) && !d.unlockedWeapons.includes(row.id));
   const next = missing[0];
   if (!next) return "材料 3/3 · 同局将三件升至 Lv.10 合成";
+  if (missing.some(row => row.value >= row.goal)) return `材料 ${3-missing.length}/3 · 前往武器研发解锁配方材料`;
   const hint = next.hint?.replace("同时满足 · ", "");
   return `材料 ${3-missing.length}/3 · ${next.label}${hint ? "，" + hint : ""}`;
 }

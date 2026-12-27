@@ -54,7 +54,8 @@ export function underShield(g: Game, x: number, y: number, pad = 6): boolean {
   return dist(x, y, h.x, h.y) < g.coil.r + pad;
 }
 
-export function weaponsSilent(g: Game): boolean {
+/** 收身和撑盾期间锁住定向火力、准星与大招。破盾后的破绽期额外停止自主武器。 */
+export function aimLocked(g: Game): boolean {
   const p = g.coil.s.phase;
   return p === "gather" || p === "hold" || p === "broken";
 }

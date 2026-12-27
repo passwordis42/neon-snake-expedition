@@ -1,0 +1,72 @@
+.bay-nav .research-entry { color:var(--acid); background:linear-gradient(90deg,#fcee0a10,#fcee0a03); box-shadow:inset 2px 0 #fcee0a80; }
+.bay-nav .research-entry .bay-icon { color:inherit; }
+.research-entry span { font-size:.86em; letter-spacing:0; white-space:nowrap; }
+.settle-panel .settle-research { display:block; width:100%; margin:6px 0; font-size:16px; padding:10px; }
+.weapon-credit { color:var(--cyan-soft); font-size:14px; margin:3px 0; }
+.cx-unseen button { padding:6px 12px; margin:8px 0 0; font-size:14px; }
+.lab-panel[data-tab="weapons"] { --pad:22px; padding:0 var(--pad) 18px; width:min(900px,96vw); text-align:left; }
+.lab-panel[data-tab="weapons"] .evo-sticky {
+  top:0; margin:0 calc(0px - var(--pad)) 12px; padding:14px var(--pad) 10px;
+  grid-template-columns:1fr auto auto; gap:8px 14px;
+  background:linear-gradient(120deg,#111a2e,#0b0d16 70%); border-bottom:1px solid #445067;
+}
+.lab-panel[data-tab="weapons"] .evo-sticky h2 { font-size:32px; line-height:1; }
+.lab-panel[data-tab="weapons"] .evo-sticky .sub { grid-area:1/2; color:var(--acid); font-size:16px; font-weight:700; }
+.lab-panel[data-tab="weapons"] .evo-back { grid-area:1/3; font-size:13px; padding:9px 15px; margin-right:6px; }
+.lab-panel[data-tab="weapons"] .lab-tabs {margin:0}
+.weapon-lab {display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:12px 22px; font-size:14px; line-height:1.55;}
+.weapon-lab p,.weapon-lab h3 { margin:0; }
+.wl-intro {grid-column:1/-1; color:var(--text-2)}
+.wl-intro b {color:var(--acid)}
+.wl-choices h3 { display:flex; justify-content:space-between; align-items:center; font-size:16px; margin-bottom:8px; }
+.wl-choices h3 b {font-family:monospace; color:var(--cyan-soft); font-size:15px}
+.wl-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin-bottom:16px}
+.wl-grid button {
+  font-size:13px; letter-spacing:0; display:flex; flex-direction:column; align-items:center;
+  gap:4px; padding:7px 0; color:var(--text); background:var(--ink-2); border:1px solid #343e55;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);
+}
+.wl-grid button:hover,.wl-grid button[aria-pressed=true] {border-color:var(--tone);color:white; background:linear-gradient(150deg,#20364a,#101c29);box-shadow:inset 0 -3px var(--tone)}
+.wl-grid .shop-ico {width:44px;height:44px}
+.wl-grid span {line-height:1.2}
+.weapon-lab .wl-next { margin-bottom:15px; padding:14px 12px; background:var(--ink-2); border-left:2px solid #62758e; color:var(--text-2); }
+.wl-preview {
+  padding:16px; align-self:start; position:sticky; top:144px; background:linear-gradient(145deg,#18263b,#101420);
+  border-top:3px solid var(--tone); display:grid; gap:12px; scroll-margin-top:145px;
+}
+.wl-art { display:flex; align-items:center; gap:12px; }
+.wl-art .shop-ico {width:82px;height:82px;flex-shrink:0}
+.wl-art h3 { font-size:23px; line-height:1.3; color:white; }
+.wl-art span { color:var(--tone); font-weight:bold; }
+.wl-preview small { display:block; font-size:13px; line-height:1.45; color:var(--text-2); }
+.wl-tip { color:var(--cyan-soft); padding:10px; background:#040c1866; border-left:2px solid var(--tone); }
+.wl-preview button {width:100%;font-size:16px; padding:12px 2px}
+.wl-preview button:disabled { background:#303a50; color:#b6bdd7; opacity:1 }
+@media(max-width:740px) {
+  .lab-panel[data-tab="weapons"] {--pad:13px}
+  .wl-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wl-art .shop-ico {width:60px;height:60px}
+  .wl-art h3 {font-size:20px}
+  .weapon-lab {column-gap:10px}
+}
+@media(max-width:610px){
+  .lab-panel[data-tab="weapons"] .evo-sticky {padding-top:10px; gap:8px; margin-bottom:8px}
+  .lab-panel[data-tab="weapons"] .evo-sticky h2 { font-size:24px }
+  .lab-panel[data-tab="weapons"] .evo-sticky .sub { font-size:14px }
+  .lab-panel[data-tab="weapons"] .evo-back { padding:8px 10px }
+  .lab-panel .lab-tabs { gap:4px }
+  .lab-panel .lab-tabs button { font-size:13px; padding:8px 0; min-width:0; white-space:nowrap; letter-spacing:0 }
+  .weapon-lab {grid-template-columns:1fr; font-size:13px;gap:9px}
+  .wl-preview {grid-row:2;position:static;gap:7px;padding:10px 12px;scroll-margin-top:115px}
+  .wl-art {gap:10px}
+  .wl-art .shop-ico {width:56px;height:56px}
+  .wl-tip {padding:6px 9px}
+  .wl-preview button {padding:10px 0}
+  .wl-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:10px}
+  .wl-grid button {font-size:12px}
+  .wl-grid .shop-ico {width:38px;height:38px}
+  .wl-preview small { font-size:12px }
+  .wl-choices h3 {font-size:14px; margin-bottom:5px}
+}
+@media(max-width:375px){.wl-grid {grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-height:510px){.wl-preview{position:static;scroll-margin-top:110px}.weapon-credit {font-size:12px}}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { researchWeapon } from "../src/gameplay/arsenal";
 import { CHIP_IDS } from "../src/config/chips";
 import type { Run } from "../src/engine/Game";
 import { defaultSave } from "../src/save/migrate";
@@ -46,12 +47,16 @@ describe("战报与永久成长", () => {
     expect(chipPower(run,"blast_core")).toBe(3);
     expect(pendingChips(run)).toEqual([]);
   });
-  it("角色条件不透露锁定型号，达成里程碑后提示下一个条件", () => {
+  it("角色材料按已研发武器计数，达标未购买时引导前往武器研发", () => {
     const d=defaultSave();
     expect(signatureGoal(d,"dragon")).toBe("材料 1/3 · 通过第 7 波，累计击杀 250 只");
-    d.stats.bestWave=7;d.stats.kills=250;
+    d.stats.bestWave=7;d.stats.kills=250;d.weaponPoints=1;
+    expect(signatureGoal(d,"dragon")).toContain("材料 1/3 · 前往武器研发");
+    expect(researchWeapon(d,"flamer")).toBe(true);
     expect(signatureGoal(d,"dragon")).toContain("击败第 2 章首领");
-    d.stats.bestWave=10;
+    d.stats.bestWave=10;d.weaponPoints=1;
+    expect(signatureGoal(d,"dragon")).toContain("材料 2/3 · 前往武器研发");
+    expect(researchWeapon(d,"missile")).toBe(true);
     expect(signatureGoal(d,"dragon")).toContain("材料 3/3");
   });
 });

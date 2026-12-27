@@ -7,6 +7,7 @@ test.beforeEach(async ({ page }) => {
     const g = window.__NS.game;
     g.app.ticker.stop();
     Object.assign(g.save.data.stats, { bestWave: 20, wins: 1, kills: 1200 });
+    g.save.data.unlockedWeapons = ["kestrel", "harrier", "kite", "mine", "swift"];
     g.startRun();
     g.startWave();
     g.lootRng = () => 0.9; // 排除随机暴击对增伤断言的影响。

@@ -61,7 +61,7 @@ import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supp
 import { HullFx } from "./hullFx";
 import { cardOdds, tierOf, weaponTuning, variantName, type WeaponMods } from "../gameplay/weaponMods";
 import { LEGACY_RATE, PERKS, RARITY } from "../config/perks";
-import { isAirborne, MINE_FIELD } from "../config/weapons";
+import { isAirborne, isAutonomous, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, flightShadow, recallWing, tickWing } from "./airWing";
 import { tailIcon } from "../ui/tailIcon";
@@ -109,9 +109,10 @@ import { mulberry32 } from "../gameplay/r8";
 import { arsenalFor, KILL_MILESTONES, startingWeapons } from "../gameplay/arsenal";
 import { codexPage, selectCodexEntry, type CodexTab } from "../ui/codex";
 import { arsenalNoticeHtml } from "../ui/arsenal";
+import { weaponLab } from "../ui/weaponLab";
 import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
-import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, weaponsSilent } from "./coilControl";
+import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, aimLocked } from "./coilControl";
 import { aimedTarget, drawSight, gunAngle, impactPoint, sightFor, type Sight } from "./fireControl";
 import { fireSuper, scatterCluster, toxicRing } from "./superWeapons";
 import type { WeaponRange } from "./weaponRange";
@@ -875,8 +876,6 @@ export class Game {
   registry = new LayeredSpriteRegistry();
   readonly range: WeaponRange | null;
   save: SaveManager;
-  private knownWeapons: WeaponId[];
-  private newWeapons: WeaponId[] = [];
   audio = new AudioBus();
   private dispatch = new Dispatch(mulberry32(Date.now()));
   private arrival?: Call;
@@ -1127,7 +1126,6 @@ export class Game {
     this.range = range;
     this.trial = trial && !range && developerModeEnabled();
     this.save = range ? createRangeSave(developerModeEnabled()) : this.trial ? createTrialSave() : new SaveManager();
-    this.knownWeapons = arsenalFor(this.save.data);
   }
 
   async boot(): Promise<void> {
@@ -1738,7 +1736,7 @@ export class Game {
     this.updateGizmos(dt);
     this.updateSupport(dt);
     this.tickWeaponTraits(dt);
-    if (!weaponsSilent(this) && this.phase !== "return" && this.phase !== "rest" && this.pickupT === undefined) this.updateWeapons(dt);
+    if (this.coil.s.phase !== "broken" && this.phase !== "return" && this.phase !== "rest" && this.pickupT === undefined) this.updateWeapons(dt);
     else {
       this.input.touchFireTap = false;
       this.autoFocus = null;
@@ -1928,7 +1926,7 @@ export class Game {
     }
   }
 
-  // 飞行追击、近防雷达与散热按战斗时间运转，独立于武器攻速和盘踞停火。
+  // 飞行追击、近防雷达与散热按战斗时间运转，独立于武器攻速和瞄准。
   tickWeaponTraits(dt: number): void {
     for (const s of this.run!.segs) {
       tickWing(this, s, dt);
@@ -1938,15 +1936,17 @@ export class Game {
   }
 
   updateWeapons(dt: number): void {
-    this.pulseBurst.update(this, dt);
+    // 收身和撑盾时，输入只控制出击方向。副炮与脉冲枪待发的连射一并停下。
+    const autonomousOnly = aimLocked(this);
+    if (!autonomousOnly) this.pulseBurst.update(this, dt);
     const R = this.run!;
-    const sight = sightFor(this);
+    const sight = autonomousOnly ? null : sightFor(this);
     // 关闭自动攻击时，松手保留射向但停火，武器冷却照常计时。飞行、环刃等独立武器保留自身机制。
     const trigger = this.settings.touchAutoAttack || !!this.range || !this.isTouchUi() ||
       this.input.touchAiming || this.input.touchFireTap || this.input.mouseAim;
     this.input.touchFireTap = false;
     this.autoFocus = null;
-    const auxiliary = !this.range && R.segs.some(s => s.weaponId && !s.paralyzed) ? this.fireSubguns(dt, sight, trigger) : null;
+    const auxiliary = !autonomousOnly && !this.range && R.segs.some(s => s.weaponId && !s.paralyzed) ? this.fireSubguns(dt, sight, trigger) : null;
     for (let i = 1; i < R.segs.length; i++) {
       const s = R.segs[i];
       if ((s.kind !== "weapon" && s.kind !== "ultimate") || !s.weaponId) continue;
@@ -1972,10 +1972,12 @@ export class Game {
         const speed = rate / br.cd;
         s.bladeClockT = (s.bladeClockT ?? 0) + dt * speed;
         this.tickBlades(s, i, syn.dmgMul * rearWeaponMul(i) * amplifierPower(R.segs, i), speed);
+        if (s.weaponId === "blade") continue;
       }
+      // 千刃风暴的护身刃已独立结算，向外投掷的折返刃仍需瞄准。
+      const directed = !isAutonomous(s.weaponId);
+      if (autonomousOnly && directed) continue;
       if (sight && !isAirborne(s.weaponId)) s.aim = gunAngle(s, sight);
-      const directed = !isAirborne(s.weaponId) && s.weaponId !== "blade" && s.weaponId !== "shockwave" &&
-        s.weaponId !== "mine" && s.weaponId !== "plague";
       if (directed && !sight && !this.range && !this.autoFocus) {
         // 仅对准星所在炮台逐帧跟踪。其余炮台在发射时独立索敌，长蛇也不会因瞄点在背后而空转。
         this.autoFocus = this.gunTarget(s, this.gunReach(s.weaponId, syn.rangeMul, br.rangeMul * this.globalRange()), true);
@@ -2866,8 +2868,13 @@ export class Game {
       salvageShield(this.run);
       if (firstDefeat) {
         const kills = ++this.save.data.stats.kills;
-        if (e.boss) {
+        // 与首领芯片共用首杀凭据，未捡芯片就读档或双子逆序重打也不会重复发点。
+        if (e.boss && !e.clone && !e.part && !e.splitChild && !e.noLoot) {
           this.save.data.stats.bosses++;
+          if (!this.trial) {
+            this.save.data.weaponPoints++;
+            this.showBanner(`武器点 +1 · 已存 ${this.save.data.weaponPoints} 点`);
+          }
           if (!this.save.persist()) this.showBanner("本机空间不足，首领奖励待保存");
         } else if (KILL_MILESTONES.has(kills)) this.save.persist();
       }
@@ -4705,7 +4712,7 @@ export class Game {
     }
     this.flight.play(this, { id: pk.type, returning: true, destination: pocketDestination(pk) });
     if (pk.type === "cursed" && pk.won) {
-      // 异界首领仅给经验奖励，不推进主世界波次，也不发特性点。
+      // 武器点在击破时入账。异界回程给经验，不推进主线，也不发特性点。
       this.run!.reward = { seed: Math.floor(this.runRng() * 0x100000000), boss: true,
         hyper: false, luck: this.save.meta("luck"), pocketReturn: plan.phase };
       this.addWeaponXp(xpToLevel(this.run!.level));
@@ -4787,7 +4794,7 @@ export class Game {
 
   private savePoint(stage: Stage): void {
     if (!this.run || this.run.daily || this.pocket) return;
-    if (!this.save.persist() || !this.save.checkpoint({ run: this.run, stage, discoveries: this.newWeapons })) {
+    if (!this.save.persist() || !this.save.checkpoint({ run: this.run, stage })) {
       this.showBanner("本机空间不足，未能保存本局进度");
     }
   }
@@ -4959,20 +4966,19 @@ export class Game {
       gizmosTriggered: 0,
     };
     this.hullFx.reset();
-    this.knownWeapons = point?.run.arsenal ?? arsenalFor(this.save.data);
-    this.run.arsenal = [...this.knownWeapons];
-    this.newWeapons = [];
+    const knownWeapons = point?.run.arsenal ?? arsenalFor(this.save.data);
+    this.run.arsenal = [...knownWeapons];
     if (point) {
       this.run = point.run;
       for (const s of this.run.segs) if (s.support) s.supportLevel = supportLevel(s.supportLevel, this.save.data.supportLevels[s.support]);
-      this.run.arsenal = [...this.knownWeapons];
+      this.run.arsenal = [...knownWeapons];
       Object.assign(this.run.segs[0], this.station);
       this.run.triads = triadProgress(this.equippedWeapons());
       if (!trackedRecipe(this.run)) delete this.run.trackedRecipe;
       this.run.shopUndo = null;
     } else {
       this.addNormal();
-      for (const id of startingWeapons(def.startWeapons, this.knownWeapons)) this.giveWeapon(id, 1);
+      for (const id of startingWeapons(def.startWeapons, knownWeapons)) this.giveWeapon(id, 1);
     }
     this.run.tail = newTail(researchedTails(this.save.data), point?.run.tail);
     const maxCards=supplySlots(this.save.meta("supply"));
@@ -5093,12 +5099,12 @@ export class Game {
   }
 
   unlockedWeapons(): WeaponId[] {
-    return this.run?.arsenal ?? this.save.resume()?.run.arsenal ?? arsenalFor(this.save.data);
+    return this.run?.arsenal ?? arsenalFor(this.save.data);
   }
 
   arsenalNotice(): string {
-    if (this.run?.arsenal) return `<div class="sub arsenal-notice"><b>本局武器库 ${this.run.arsenal.length}/${BASE_WEAPON_IDS.length}</b><span>结算解锁新型号 · 下局可用</span></div>`;
-    return arsenalNoticeHtml(this.save.data, [], this.unlockedWeapons());
+    if (this.run?.arsenal) return `<div class="sub arsenal-notice"><b>本局武器库 ${this.run.arsenal.length}/${BASE_WEAPON_IDS.length}</b><span>武器点 ${this.save.data.weaponPoints} · 回机库研发</span></div>`;
+    return arsenalNoticeHtml(this.save.data);
   }
 
   /** 波次已结算。抽牌、合体结束后进入补给站或结算，特性点留给场内特性站。 */
@@ -5119,7 +5125,8 @@ export class Game {
     $("overlay").innerHTML = `<div class="panel lv-panel forge-panel wave-reward">
       <h2>第 ${r.wave} 波 · 清场奖励</h2>
       ${outcome}
-      ${reward.boss && r.wave < CAMPAIGN && r.traitPoints ? `<div class="trait-credit">◆ 特性点 +1 · 已存 ${r.traitPoints} 点 · 合体后前往地图紫钻处升级</div>` : ""}
+      ${reward.boss && !this.trial ? `<div class="weapon-credit">武器点余额 ${this.save.data.weaponPoints} · 回机库研发新武器</div>` : ""}
+      ${reward.boss && !reward.pocketReturn && r.wave < CAMPAIGN && r.traitPoints ? `<div class="trait-credit">◆ 特性点 +1 · 已存 ${r.traitPoints} 点 · 合体后前往地图紫钻处升级</div>` : ""}
       <div class="sub">${recap ? '<b class="route-recap">'+recap+'</b>' : '免费强化 · 三选一'} · 单卡史诗及以上 ${highChance(odds)}%<span class="desk-key"> · 按 1 至 3 选择</span></div>
       <div class="cards">${this.waveOpts.map((o, i) => this.levelCardHtml(o, i, "waveReward")).join("")}</div>
     </div>`;
@@ -5336,7 +5343,6 @@ export class Game {
     } else {
       this.showBanner(routeLesson[w] || "波次 " + waveLabel(w));
     }
-    this.newWeapons = [];
     this.audio.wave();
     this.syncBgm();
     this.clearDispatch();
@@ -5357,7 +5363,7 @@ export class Game {
   /** 大招只响应本次主动输入。允许提前清弹，未就绪或非战斗阶段不会缓存按键。 */
   private canUseUlt(): boolean {
     return !!this.run && this.run.ult >= 100 && !this.range && !this.touchTutorial.active &&
-      !this.bossCutin && !this.cutin && !this.ultFx && !this.inspectHtml && !weaponsSilent(this) &&
+      !this.bossCutin && !this.cutin && !this.ultFx && !this.inspectHtml && !aimLocked(this) &&
       this.canResolveField() && this.pocket?.returnT === undefined &&
       (this.phase === "fight" || this.phase === "pocket" ||
         (this.phase === "cleanup" && this.pickupT === undefined && this.enemies.some(e => !e.dead)));
@@ -5716,6 +5722,7 @@ export class Game {
         <div class="launch-options">${this.heatCapsuleHtml()}<span class="launch-pilot"></span></div>
         <nav class="bay-nav" aria-label="远征整备">
           <button class="range-entry" data-act="range">${svgIcon("ctrl-radar")}武器测试场</button>
+          <button class="research-entry" data-act="labTab" data-arg="weapons">${bayIcon("weapons")}武器研发<span>${this.save.data.weaponPoints} 点</span></button>
           ${developerModeEnabled() && !this.trial ? '<button class="trial-entry" data-act="trial">'+svgIcon("fuse",18)+'全解锁远征</button>' : ""}
           ${endlessOpen ? `<button class="endless-btn" data-act="endlessHome">${svgIcon("portal")}${endless ? "继续无尽 · " + (endless.run.wave - CAMPAIGN + 1) : "无尽远征"}</button>` : ""}
           <button data-act="meta">${bayIcon("meta")}进化树</button>
@@ -5749,7 +5756,7 @@ export class Game {
     this.syncAssetBar();
   }
 
-  showMeta(tab: LabTab = "tree", tailId?: string): void {
+  showMeta(tab: LabTab = "tree", selected?: string, unlockedNow = false): void {
     if (this.inspectHtml) this.hideInspect();
     const prev = document.querySelector<HTMLElement>(".lab-panel");
     const scroll = prev?.dataset.tab === tab ? prev.scrollTop : 0;
@@ -5759,14 +5766,28 @@ export class Game {
     this.audio.playBgm("S01");
     const d = this.save.data;
     const body = tab === "chips" ? hangarChips(d, this.chipTarget)
-      : tab === "tails" ? hangarTails(d, tailId)
+      : tab === "tails" ? hangarTails(d, selected)
+      : tab === "weapons" ? weaponLab(d, selected, unlockedNow)
       : treeMarkup(d);
     $("overlay").innerHTML = `<div class="panel evo-panel lab-panel" data-tab="${tab}"><div class="evo-sticky">
       <h2>${LAB_TABS[tab]}</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button>
       ${labNav(tab,d)}${tab === "tree" ? treeNav() : ""}</div>${body}</div>`;
     const panel = document.querySelector<HTMLElement>(".lab-panel")!;
     if (tab === "tree") wireTree(panel, prev?.dataset.talentBranch);
+    if (tab === "weapons") this.paintShopIcons();
     panel.scrollTop = this.chipTarget ? 0 : scroll;
+    if (tab === "weapons" && selected) {
+      // 窄屏的详情排在清单上方，选择靠下的型号后把详情带回可视区。
+      const preview = panel.querySelector<HTMLElement>(".wl-preview")!;
+      const header = panel.querySelector<HTMLElement>(".evo-sticky")!;
+      if (preview.getBoundingClientRect().top < header.getBoundingClientRect().bottom) panel.scrollTop = 0;
+      // 双击解锁时，第二击不能意外跳转到刚替换上的测试场按钮。
+      const test = preview.querySelector<HTMLButtonElement>('[data-act="testWeapon"]');
+      if (unlockedNow && test) {
+        test.disabled = true;
+        window.setTimeout(() => { test.disabled = false; }, 400);
+      }
+    }
   }
 
   showCodex(selected?: string): void {
@@ -6112,7 +6133,6 @@ export class Game {
     this.save.data.souls += souls;
     this.save.data.stats.endless = Math.max(this.save.data.stats.endless, this.run.endlessCleared);
     this.tickAchievements(win);
-    this.newWeapons = arsenalFor(this.save.data).filter(id => !this.knownWeapons.includes(id));
     this.save.persist();
     this.state = "ui";
     this.showPlayChrome(false);
@@ -6125,7 +6145,7 @@ export class Game {
           <div class="settle-hero"><img class="settle-banner" alt="${win ? "凯旋" : "失联"}" src="${assetUrl(win ? "bg/victory_banner.webp" : "bg/defeat_banner.webp")}" /></div>
           ${this.rankBannerHtml()}
           ${lost && this.settings.battleText ? this.logLines([this.dispatch.pick(`defeat_${this.run.char}`), this.dispatch.pick("lost")]) : ""}
-          ${this.newWeapons.length ? `<div class="arsenal-notice"><b>下局可用</b>${this.newWeapons.map(id=>WEAPONS[id].name).join("、")}</div>` : ""}
+          ${!this.trial && this.save.data.weaponPoints ? `<button class="settle-research" data-act="labTab" data-arg="weapons">武器研发 · ${this.save.data.weaponPoints} 武器点 ›</button>` : ""}
           ${this.run.daily ? `<div class="daily-settle"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><span class="daily-badge">今日挑战</span>${this.dailyRefresh ? `<span class="daily-best">刷新今日最佳</span>` : ""}${this.dailyFirstClear ? `<span class="daily-best">每日首波奖励 +${DAILY_RULES.firstClearSouls} 蛇魂</span>` : ""}</div>` : ""}
           <div class="souls" style="font-size:32px">+${souls} 蛇魂</div>
           <div class="stats"><span>波次 ${this.run.wavesCleared}</span><span>击杀 ${this.run.kills}</span><span>金币 ${this.run.goldEarned}</span><span>赏金 ${this.run.bountyWins}</span><span>擦弹 ${this.run.grazeCount}</span><span>无尽最高 ${this.save.data.stats.endlessBest}</span><span>最高有效 DPS ${Math.round(this.save.data.stats.bestEffectiveDps ?? 0)}</span><span>通关Heat ${this.save.data.stats.bestHeatClear}</span></div>
@@ -6345,8 +6365,29 @@ export class Game {
     else if (act === "inspectSeg") this.showInspect("seg", arg);
     else if (act === "inspectClose") this.hideInspect(true);
     else if (act === "meta" && document.querySelector(".menu-panel,.settle-panel")) this.showMeta();
-    else if (act === "labTab" && this.state === "menu" && document.querySelector(".menu-panel,.lab-panel") && Object.hasOwn(LAB_TABS, arg)) {
+    else if (act === "labTab" && Object.hasOwn(LAB_TABS, arg) && !this.range &&
+      ((this.state === "menu" && document.querySelector(".menu-panel,.lab-panel,.codex-panel")) ||
+       (arg === "weapons" && this.run?.settled && document.querySelector(".settle-panel")))) {
       this.showMeta(arg as LabTab);
+    } else if (["viewWeapon","researchWeapon","testWeapon"].includes(act) && this.state === "menu" &&
+      !this.range && (!this.run || this.run.settled) && document.querySelector(".lab-panel .weapon-lab")) {
+      const id = arg as WeaponId;
+      if (act === "viewWeapon") return this.showMeta("weapons", id);
+      const current = document.querySelector<HTMLButtonElement>(".wl-preview button");
+      if (current?.dataset.act !== act || current.dataset.arg !== id || current.disabled) return;
+      if (act === "testWeapon") {
+        if (arsenalFor(this.save.data).includes(id)) location.assign(rangeUrl(true,id));
+        return;
+      }
+      const result = this.save.unlockWeapon(id);
+      if (result === "unsaved") {
+        current.textContent = "保存失败，未扣点 · 重试";
+        return;
+      }
+      if (result === "unlocked") {
+        this.audio.confirm();
+        this.showMeta("weapons", id, true);
+      }
     } else if ((act === "viewTail" || act === "researchTail") && this.state === "menu" && !this.range && document.querySelector(".lab-panel .tail-lab")) {
       if (act === "researchTail") {
         const current = document.querySelector<HTMLElement>('.tail-lab [data-act="researchTail"]');
@@ -6854,7 +6895,7 @@ export class Game {
     this.fieldMarkers.sync(this);
     for (const b of this.bullets) if (b.enemy) this.drawEnemyBullet(b);
     this.drawHeadMark();
-    if (!weaponsSilent(this)) drawSight(this);
+    if (!aimLocked(this)) drawSight(this);
     this.dashWake.draw(this);
     drawCoil(this);
     this.drawBossReticle();

@@ -1,41 +1,90 @@
 import { describe, expect, it } from "vitest";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, triadProgress, type WeaponId } from "../src/config/weapons";
-import { arsenalFor, MILESTONES, STARTERS, startingWeapons, weaponPool } from "../src/gameplay/arsenal";
+import { arsenalFor, eligibleWeapons, researchWeapon, MILESTONES, STARTERS, startingWeapons, weaponPool } from "../src/gameplay/arsenal";
 import { dealSupply, hasNewSupply, supplyPool, onSale, isSupplyCard, type SupplyCard } from "../src/gameplay/supply";
 import { newTail } from "../src/gameplay/tail";
 import type { Run } from "../src/engine/Game";
 import { mulberry32 } from "../src/gameplay/r8";
+import { SaveManager } from "../src/save/SaveManager";
 import { defaultSave, migrateV2, parseV3 } from "../src/save/migrate";
 import { arsenalGoalsHtml, arsenalNoticeHtml } from "../src/ui/arsenal";
 import { triadPanel } from "../src/ui/triads";
 
 describe("武器永久解锁", () => {
-  it("新档只有三件，击杀、清场、章节首领和成就独立判定，老档能直接沿用", () => {
+  it("新档只带三件。首领、击杀、波次和成就只决定候选，不会自动解锁或送点", () => {
     const save = defaultSave();
     expect(arsenalFor(save)).toEqual(["blaster", "shotgun", "tesla"]);
-    expect([...STARTERS, ...MILESTONES.map((m) => m.id)].sort()).toEqual([...BASE_WEAPON_IDS].sort());
+    expect([...STARTERS, ...MILESTONES.map(m=>m.id)].sort()).toEqual([...BASE_WEAPON_IDS].sort());
     Object.assign(save.stats, { bestWave: 4, kills: 2000, bosses: 12 });
     save.achievements.flawless_wave.unlocked = true;
-    expect(arsenalFor(save)).toEqual(STARTERS);
+    expect(eligibleWeapons(save)).toEqual([]);
     save.stats.bestWave = 5;
-    expect(arsenalFor(save)).toEqual([...STARTERS, "frost", "kestrel"]);
+    expect(eligibleWeapons(save)).toEqual(["frost", "kestrel"]);
     save.stats.bestWave = 7;
-    expect(arsenalFor(save)).toEqual([...STARTERS, "frost", "mine", "flamer", "kestrel"]);
+    expect(eligibleWeapons(save)).toEqual(["frost","mine","flamer","kestrel"]);
     save.stats.bestWave = 8;
-    expect(arsenalFor(save)).toContain("blade");
-    expect(arsenalFor(save)).not.toContain("laser");
+    expect(eligibleWeapons(save)).toContain("blade");
+    expect(eligibleWeapons(save)).not.toContain("laser");
     save.stats.bestWave = 9;
-    expect(arsenalFor(save)).toContain("laser");
-    expect(arsenalFor(save)).not.toContain("missile");
+    expect(eligibleWeapons(save)).toContain("laser");
+    expect(eligibleWeapons(save)).not.toContain("missile");
     save.stats.bestWave = 19;
-    expect(arsenalFor(save)).toHaveLength(18);
+    expect(eligibleWeapons(save)).toHaveLength(15);
     save.achievements.armor_break.unlocked = true;
     save.stats.bestWave++;
-    expect(arsenalFor(parseV3(save)).sort()).toEqual([...BASE_WEAPON_IDS].sort());
-    const old = migrateV2({ stats: { bestWave: 10, kills: 249 } });
-    expect(arsenalFor(old)).toEqual(expect.arrayContaining(["missile", "laser", "mine"]));
+    const loaded = parseV3(save);
+    expect(eligibleWeapons(loaded)).toHaveLength(17);
+    expect(arsenalFor(loaded)).toEqual(STARTERS);
+    expect(loaded.weaponPoints).toBe(0);
+  });
+
+  it("每点只研发一个达标型号，不得重复、透支、跳进度或直接买超级武器",()=>{
+    const d=defaultSave();
+    d.stats.bestWave=5;
+    d.weaponPoints=2;
+    for (const id of [...STARTERS, ...EVOS.map(ev=>ev.to), "laser" as const]) expect(researchWeapon(d,id)).toBe(false);
+    expect(d.weaponPoints).toBe(2);
+    expect(researchWeapon(d,"kestrel")).toBe(true);
+    const next=parseV3(JSON.parse(JSON.stringify(d)));
+    expect(arsenalFor(next)).toEqual([...STARTERS, "kestrel"]);
+    expect(researchWeapon(next,"kestrel")).toBe(false);
+    expect(next.weaponPoints).toBe(1);
+    expect(researchWeapon(next,"frost")).toBe(true);
+    next.stats.bestWave=20;
+    expect(researchWeapon(next,"laser")).toBe(false);
+    expect(next.weaponPoints).toBe(0);
+    expect(arsenalFor(next)).toEqual([...STARTERS,"frost","kestrel"]);
+  });
+
+  it("旧版清单继承一次，按旧成就恢复。新纪录不放行额外型号",()=>{
+    const old = migrateV2({stats:{bestWave:10,kills:249}});
+    expect(arsenalFor(old)).toEqual(expect.arrayContaining(["missile","laser","mine"]));
     expect(arsenalFor(old)).not.toContain("flamer");
-    for (const ev of EVOS) expect(arsenalFor(save)).not.toContain(ev.to);
+    const v3=parseV3({version:3,stats:{bestWave:8,bosses:8},achievements:{flawless_wave:{unlocked:true,progress:1}}});
+    expect(arsenalFor(v3)).toContain("blade");
+    expect(v3.weaponPoints).toBe(0);
+    v3.stats.bestWave=14;
+    expect(arsenalFor(parseV3(v3))).not.toContain("laser");
+    expect(parseV3({...v3,unlockedWeapons:["frost","frost","zero","blaster",null,"xx"]}).unlockedWeapons).toEqual(["frost"]);
+    expect(parseV3({...v3,weaponPoints:-2}).weaponPoints).toBe(0);
+    expect(parseV3({...v3,weaponPoints:1.5}).weaponPoints).toBe(0);
+  });
+
+  it("写入失败不扣点也不开放武器，重试成功后可读回",()=>{
+    const map=new Map<string,string>();
+    let full=true;
+    const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{
+      if(full)throw new Error("QuotaExceededError");
+      map.set(k,v);
+    }} as Storage;
+    const save=new SaveManager(storage);
+    save.data.stats.bestWave=5;
+    save.data.weaponPoints=1;
+    expect(save.unlockWeapon("frost")).toBe("unsaved");
+    expect(save.data).toMatchObject({weaponPoints:1,unlockedWeapons:[]});
+    full=false;
+    expect(save.unlockWeapon("frost")).toBe("unlocked");
+    expect(new SaveManager(storage).data).toMatchObject({weaponPoints:0,unlockedWeapons:["frost"]});
   });
 
   it("不提前公开目标武器和未开放的配方，不让角色初始武器绕过进度", () => {
@@ -44,7 +93,7 @@ describe("武器永久解锁", () => {
     expect(startingWeapons(["frost", "blade"], [...STARTERS, "blade"])).toEqual(["blade"]);
     expect(startingWeapons(["flamer"], [...STARTERS, "flamer"])).toEqual(["flamer"]);
     const progress = triadProgress([{ id: "blaster", lv: 1 }, { id: "tesla", lv: 1 }]);
-    const html = arsenalNoticeHtml(save, []) + arsenalGoalsHtml(save) + triadPanel(progress, STARTERS);
+    const html = arsenalNoticeHtml(save) + arsenalGoalsHtml(save) + triadPanel(progress, STARTERS);
     expect(html).toContain("3/20");
     expect(html).toContain("击败第 1 章首领");
     expect(html).toContain("破甲专家");
@@ -62,6 +111,7 @@ describe("武器永久解锁", () => {
     const save = defaultSave();
     for (let i = 0; i <= 20; i++) {
       Object.assign(save.stats, { bestWave: i, kills: i * 80 });
+      save.unlockedWeapons = eligibleWeapons(save);
       const unlocked = arsenalFor(save);
       const pool = weaponPool(unlocked, segs);
       expect(pool).not.toContain("blade");

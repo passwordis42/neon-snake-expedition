@@ -7,6 +7,7 @@ test("暂停背包能查阅主炮、辅助、尾武、羁绊和背包，查看�
     const g=window.__NS.game;
     g.app.ticker.stop();
     Object.assign(g.save.data.stats,{bestWave:20,wins:1,kills:1200});
+    g.save.data.unlockedWeapons=["plasma"];
     g.save.data.meta.armory=3;
     g.startRun();g.startWave();
     const r=g.run!;

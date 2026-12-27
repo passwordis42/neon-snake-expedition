@@ -71,7 +71,8 @@ export class WeaponRange {
     const panel = document.createElement("div");
     panel.id = "weaponRange";
     this.access = rangeAccess(g.save.data, developerModeEnabled());
-    this.currentWeapon = this.access.developer ? "stormgun" : this.access.base[0];
+    const preview = new URLSearchParams(location.search).get("previewWeapon");
+    this.currentWeapon = this.access.base.find(id=>id===preview) ?? (this.access.developer ? "stormgun" : this.access.base[0]);
     this.tails = new TailPreview(this.access.tails);
     panel.innerHTML = rangeHtml(RANGE_TARGETS, this.access);
     document.getElementById("app")!.append(panel);

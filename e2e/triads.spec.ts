@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { EVOS, WEAPONS } from "../src/config/weapons";
+import { MILESTONES } from "../src/gameplay/arsenal";
 import type { Game } from "../src/engine/Game";
 
 declare global {
@@ -11,18 +12,19 @@ declare global {
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => !!window.__NS?.game.engineReady);
-  await page.evaluate(() => {
+  await page.evaluate(ids => {
     const g = window.__NS.game;
     g.app.ticker.stop();
-    // 全配方的战斗回归使用已完成武器目标的存档。
+    // 全配方的战斗回归使用已完成全部武器研发的存档。
     Object.assign(g.save.data.stats, { bestWave: 20, wins: 1, kills: 1200 });
+    g.save.data.unlockedWeapons = ids;
     g.save.data.achievements.flawless_wave.unlocked = true;
     g.save.data.achievements.armor_break.unlocked = true;
     g.save.data.meta.armory = 10;
     g.save.data.meta.slots = 1;
     g.startRun();
     g.startWave();
-  });
+  }, MILESTONES.map(m => m.id));
 });
 
 test("解锁全部基础武器后图鉴展示九套配方与前后效果", async ({ page }) => {

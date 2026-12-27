@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
     const g = window.__NS.game;
     g.app.ticker.stop();
     Object.assign(g.save.data.stats, { bestWave: 20, kills: 1200 });
+    g.save.data.unlockedWeapons = ["plasma"];
     g.startRun();
     g.startWave();
     g.run!.gold = 999;
