@@ -48,7 +48,7 @@ test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘�
       const first=g.useTailSkill(), spam=g.useTailSkill();
       for(let i=0;i<65;i++)step();
       const strikes=n;
-      r.runT=begin+cd/(1+.05*speed)-.001;
+      r.runT=begin+cd/.85/(1+.04*speed)-.001;
       const early=g.useTailSkill();
       r.runT+=.002;
       const ready=g.useTailSkill();
@@ -58,6 +58,28 @@ test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘�
   for(const x of data) expect(x,x.id+" · "+x.speed).toMatchObject({
     idle:0,shots:0,held:false,first:true,spam:false,strikes:2,early:false,ready:true,
   });
+});
+
+test("九种尾武接触命中按各自的新间隔触发，满级攻速也不提前一毫秒",async({page})=>{
+  const rows=await page.evaluate(weapons=>{
+    const g=window.__NS.game,r=g.run!,tail=r.segs.at(-1)!;
+    return [0,4].flatMap(speed=>weapons.map(({id,period,reach})=>{
+      Object.assign(r.tail!,{id,speed});
+      g.enemies=[];
+      const enemy=Object.assign(g.spawnEnemy("grunt")!,{
+        x:tail.x-reach,y:tail.y,r:6,hp:10000,maxHp:10000,armT:0,elite:false,
+      });
+      const hit=(seconds:number)=>{
+        r.runT+=seconds;
+        const before=enemy.hp;
+        g.updatePassives(1/60);
+        return enemy.hp<before;
+      };
+      const gap=period/.85/(1+.08*speed);
+      return {id,speed,hits:[hit(1),hit(gap-.001),hit(.001)]};
+    }));
+  },TAIL_IDS.map(id=>({id,period:TAILS[id].period,reach:TAILS[id].reach})));
+  for(const row of rows) expect(row.hits,row.id+" · "+row.speed).toEqual([true,false,true]);
 });
 
 test("单次尾技可以命中侧面、勾回、穿刺、折返和反射敌弹",async({page})=>{
@@ -148,7 +170,7 @@ test("双月次击、刀尖增幅、战斧处决、锯齿过载与锤击溅射�
         return start-target.hp;
       });
     };
-    const blade=series("blade",.35), saw=series("saw",.13);
+    const blade=series("blade",.4), saw=series("saw",.15);
     const tip=strike("saber",83,0)/strike("saber",34,0);
     const execute=strike("axe",58,0,2900)/strike("axe",58,0);
     g.enemies=[];
@@ -258,7 +280,7 @@ test("待机刀尖静止，主动出招后收刀归位，减弱动态时保持�
     for(const reduced of [false,true]) {
       g.settings.reduceMotion=reduced;
       if (!g.useTailSkill()) throw Error("unavailable");
-      step(.055);step(.16);step(3);
+      step(.055);step(.16);step(3.2);
     }
     g.sprites.put=put;
     return result;
@@ -291,7 +313,7 @@ test("长蛇的收招延迟回响只向前释放一次，S 形蓄能强化主动
       const early=start-front.hp;
       for(let i=0;i<15;i++)step(0);
       const late=start-front.hp;
-      for(let i=0;i<144;i++)step(0);
+      for(let i=0;i<170;i++)step(0);
       return [early,late,start-front.hp];
     };
     const uncharged=cast();
@@ -311,7 +333,7 @@ test("长蛇的收招延迟回响只向前释放一次，S 形蓄能强化主动
   expect(data.stored).toBeCloseTo(1e5-data.uncharged[1]);
   expect(data.charged[1]).toBeCloseTo(1.5*data.uncharged[1]);
   expect(data.charged[2]).toBe(data.charged[1]);
-  expect(data.plasma[1]).toBeGreaterThan(data.uncharged[1]);
+  expect(data.plasma[1]).toBeCloseTo((22*1.32+28*.34)*2.4*.5);
   expect(data.faster[1]).toBeCloseTo(data.plasma[1]);
 });
 

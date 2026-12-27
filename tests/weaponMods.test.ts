@@ -81,7 +81,7 @@ describe("武器改装", () => {
 
   it("四档单件攻速增幅与卡面一致，轰炸机只缩短装填，飞速与伤害不变", () => {
     for (const tier of [0,1,2,3] as const) {
-      const rate = [5,8,12,18][tier];
+      const rate = [4,6.4,9.6,14.4][tier];
       for (const id of BASE_WEAPON_IDS) {
         const s=gun(id);
         const card=makeCard(s,"rate",tier);

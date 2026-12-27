@@ -5,7 +5,7 @@ import { openSockets, SOCKET_COUNT } from "../gameplay/chipKit";
 import { permanentKit } from "../gameplay/hangar";
 import type { SaveData } from "../save/migrate";
 import { chipPack } from "./chipPack";
-import { TAILS, type TailId } from "../gameplay/tail";
+import { TAILS, tailTiming, type TailId } from "../gameplay/tail";
 import { RESEARCH_COST, RESEARCH_ORDER, researchedTails } from "../gameplay/tailResearch";
 import { tailIcon } from "./tailIcon";
 import "../styles/hangar.css";
@@ -57,6 +57,7 @@ export function hangarTails(d: SaveData, focus?: string): string {
       ${tailIcon(id)}<span>${w.name}<small>${label}</small></span></button>`;
   }).join("");
   const w = TAILS[selected];
+  const timing = tailTiming(selected);
   const move = COMBOS[selected][0];
   const control = `点尾技或按右键 / E 出招一次，造成接触伤害的 ${+(move.power*100).toFixed(1)}%`;
   const cost = RESEARCH_COST[selected], learned = researched.includes(selected);
@@ -70,9 +71,9 @@ export function hangarTails(d: SaveData, focus?: string): string {
     <div class="tail-models" role="group" aria-label="查看尾武技能">${tiles}</div>
     <section class="tail-design" style="--tone:${tailTone(selected)}" aria-live="polite">
       <div class="tail-design-hero">${tailIcon(selected)}
-        <div><h3>${w.name}</h3><small>伤害 ${w.damage}　间隔 ${w.period} 秒　长度 ${w.reach}</small></div>
+        <div><h3>${w.name}</h3><small>伤害 ${w.damage}　间隔 ${+timing.period.toFixed(3)} 秒　长度 ${w.reach}</small></div>
       </div>
-      <p><b>${w.skill} · ${w.cooldown} 秒</b>${w.skillDesc}<small>${control}</small></p>
+      <p><b>${w.skill} · ${+timing.cooldown.toFixed(2)} 秒</b>${w.skillDesc}<small>${control}</small></p>
       <p><b>剑气</b>${w.effect}<small>6 节可改装剑气。8 节时蛇头向前追加 ${+(move.echoPower*100).toFixed(1)}% 接触伤害。装有剑气时，S 形蓄能可使下次尾技、剑气和回响增伤 50%</small></p>
       <button data-act="researchTail" data-arg="${selected}" class="${learned ? "known" : ""}"
         ${learned || gated || d.souls < cost ? "disabled" : ""}>${action}</button>

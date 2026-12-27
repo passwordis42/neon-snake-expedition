@@ -1,3 +1,4 @@
+import { ORBIT_RADIANS } from "../config/attackSpeed";
 /** R15：评审落地的纯函数。流程、报价、首领计划和结算都从这里读同一份规则。 */
 
 import { branchesFor, type BranchSlot } from "../config/branches";
@@ -177,7 +178,7 @@ export function bladeArray(opts: {
 }): { x: number; y: number; ang: number }[] {
   const n = Math.max(1, opts.count);
   return Array.from({ length: n }, (_, k) => {
-    const ang = opts.time * 5 + k * ((Math.PI * 2) / n);
+    const ang = opts.time * ORBIT_RADIANS + k * ((Math.PI * 2) / n);
     return { x: opts.x + Math.cos(ang) * opts.radius, y: opts.y + Math.sin(ang) * opts.radius, ang };
   });
 }

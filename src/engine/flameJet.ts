@@ -1,7 +1,10 @@
+import { WEAPONS } from "../config/weapons";
 import type { Game, Seg } from "./Game";
 import { clamp } from "../gameplay/math";
 import { JET_FRAMES } from "./statusArt";
 
+// 正常攻击间隔内保持喷口连贯。松手时留 60 ms 淡出，不改变火流命中寿命。
+const JET_LINK = WEAPONS.flamer.cd + .06;
 type Shot=Game["bullets"][number];
 export interface Jet {
   duration:number; range:number; radius:number;
@@ -37,17 +40,17 @@ export function drawJet(g:Game,b:Shot,next?:Shot) {
   const reach=Math.min(56,age*320);
   let x=b.x-ux*reach,y=b.y-uy*reach;
   let tipX=b.x,tipY=b.y;
-  if(next && (age-(next.jet!.duration-next.life))<.24 && b.vx*next.vx+b.vy*next.vy>61000 &&
+  if(next && (age-(next.jet!.duration-next.life))<JET_LINK+.03 && b.vx*next.vx+b.vy*next.vy>61000 &&
      Math.hypot(b.x-next.x,b.y-next.y)<112) {
     // 发射判定从装甲中心出发，画面从炮口出发，避免火焰周期性回跳到炮身。
     const fresh=Math.max(0,(jet.barrel?13:19)-(next.jet!.duration-next.life)*320);
     x=next.x+next.vx*(fresh/320);y=next.y+next.vy*(fresh/320);
-  }else if(!next && age<.21) {
+  }else if(!next && age<JET_LINK) {
     const s=g.run!.segs.find(seg=>seg.id===jet.mount);
     if(s && !s.paralyzed && s.weaponId==="flamer" && Math.hypot(s.x-b.x,s.y-b.y)<107) {
       const c=Math.cos(s.aim), d=Math.sin(s.aim);
       const f=jet.barrel?13:19, h=jet.barrel*10;
-      const k=clamp((.21-age)/.055,0,1);
+      const k=clamp((JET_LINK-age)/.055,0,1);
       x+=(s.x+c*f-d*h-x)*k;
       y+=(s.y+d*f+c*h-y)*k;
       if(age*320<f && (tipX-x)*c+(tipY-y)*d<0){tipX=x;tipY=y;}

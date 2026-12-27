@@ -274,7 +274,7 @@ test("鹞式空场待命，扩编后追击并按载弹量投放，返航再装�
   });
   expect(sortie).toMatchObject({idle:0,instant:0,total:4,targets:true,radius:true});
   expect(sortie.idleCd).toBeLessThan(.2);
-  expect(sortie.cd).toBeCloseTo(1.4);
+  expect(sortie.cd).toBeCloseTo(1.4 / .85);
   expect(sortie.frames).toBeGreaterThan(20);
   expect(sortie.after).toBeLessThan(sortie.cd);
   expect(sortie.after).toBeGreaterThan(sortie.cd-.05);

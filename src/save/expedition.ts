@@ -1,3 +1,4 @@
+import { ratePoints } from "../config/attackSpeed";
 import { readLedger } from "../gameplay/damageLedger";
 import { restoreBounty } from "./rewards";
 import { restoreTraitBank } from "../gameplay/traitStation";
@@ -15,14 +16,14 @@ import { WEAPONS, BASE_WEAPON_IDS, MAX_WEAPON_LEVEL, type WeaponId } from "../co
 import { SUPPORT_IDS } from "../gameplay/support";
 import { arsenalFor, STARTERS } from "../gameplay/arsenal";
 import { superTraits } from "../gameplay/superTraits";
-import { hasRange } from "../gameplay/weaponArea";
+import { hasRange, ORBIT_CAP } from "../gameplay/weaponArea";
 import { normalizeGunLevel } from "../gameplay/weaponMods";
 import { normalizeBody } from "../gameplay/bodyCapacity";
 import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
 export const ENDLESS_KEY = "neonSnakeEndless_v1";
-const CHECKPOINT_VERSION = 6;
+const CHECKPOINT_VERSION = 7;
 export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "补给站", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
 export interface Checkpoint {
@@ -91,6 +92,7 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
         && (s.grade === undefined || [0,1,2,3].includes(s.grade))
         && (s.copies === undefined || [1,2].includes(s.copies))
         && (s.mods === undefined || ([s.mods.damage, s.mods.rate, s.mods.range].every(x => Number.isFinite(x) && x >= 0)
+          && (s.mods.orbit === undefined || (Number.isFinite(s.mods.orbit) && s.mods.orbit >= 0 && s.mods.orbit <= ORBIT_CAP))
           && (s.mods.area === undefined || (Number.isFinite(s.mods.area) && s.mods.area >= 0))
           && (s.mods.bombLoad === undefined || (Number.isInteger(s.mods.bombLoad) && s.mods.bombLoad>=0 && s.mods.bombLoad<=BOMBER.extra))
           && (s.mods.flightSpeed === undefined || (Number.isFinite(s.mods.flightSpeed) && s.mods.flightSpeed >= 0))
@@ -155,6 +157,11 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
       if (r.perks.allRate !== undefined) r.perks.allRate /= 2;
       for (const s of r.segs) if (s.mods) s.mods.rate /= 2;
     }
+    // v7 只换算已累计的攻速百分点。品质、辅助和尾武均按当前配置读取，不能重复打折。
+    if (data.version < 7) {
+      if (r.perks.allRate !== undefined) r.perks.allRate = ratePoints(r.perks.allRate * 0.8);
+      for (const s of r.segs) if (s.mods) s.mods.rate = ratePoints(s.mods.rate * 0.8);
+    }
     // 同款再合成仍从本局特性表恢复。旧存档没有这个表时，只保留该型号池内的特性。
     const traits: NonNullable<Run["traits"]> = {};
     for (const [key, value] of Object.entries(r.traits ?? {})) {
@@ -180,6 +187,8 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
     } else {
       const seen = new Set<string>();
       r.shopOffers = r.shopOffers.filter(c => {
+        // 保留旧版货架上的回旋刃射程卡，按新的外圈直径规则预览与结算。
+        if (c?.kind === "weapon" && c.id === "blade" && c.stat === "range") c.stat = "orbit";
         if (!isSupplyCard(c) || c.kind==="weapon" && !unlocked.includes(c.id)) return false;
         const key = c.kind + "/" + c.id + (c.kind === "weapon" ? "/" + (c.grade ?? 0) + "/" + (c.stat ?? "damage") : "");
         if (seen.has(key)) return false;

@@ -1,3 +1,4 @@
+import { attackInterval } from "../config/attackSpeed";
 import { angDiff } from "./math";
 
 export const TAILS = {
@@ -22,7 +23,17 @@ export const TAILS = {
 } as const;
 export type TailId = keyof typeof TAILS;
 export const TAIL_IDS = Object.keys(TAILS) as TailId[];
-export const TAIL_RATE = { contact: 10, skill: 5 } as const;
+export const TAIL_RATE = { contact: 8, skill: 4 } as const;
+
+/** 机库预览与实战共用。保留原始 period 作为等离子尾刃单次技能的伤害基准。 */
+export function tailTiming(id: TailId, speed = 0) {
+  const w = TAILS[id];
+  return {
+    period: attackInterval(w.period) / (1 + speed * TAIL_RATE.contact / 100),
+    cooldown: attackInterval(w.cooldown) / (1 + speed * TAIL_RATE.skill / 100),
+  };
+}
+
 export const TAIL_MODS = {
   power: { name:"重铸", cap:4, price:14, step:8, min:4, desc:"尾武伤害 +25%" },
   speed: { name:"近战攻速", cap:4, price:14, step:8, min:4, desc:`接触攻速 +${TAIL_RATE.contact}%，技能冷却速率 +${TAIL_RATE.skill}%` },
@@ -51,10 +62,10 @@ export function tailStats(rig: TailRig, count: number) {
   const area = 1 + (rig.arc || 0) * .15;
   const extra = Math.min(16,Math.max(0,count - 4));
   return {
-    ...w, period:w.period / (1 + (rig.speed || 0) * TAIL_RATE.contact / 100),
+    ...w, ...tailTiming(rig.id, rig.speed),
     reach:Math.round(w.reach * (1 + extra * .04 + rig.reach * .15)),
     radius:w.radius * area, area, arcBonus:(rig.arc || 0) * 8 * Math.PI / 180,
-    cooldown:w.cooldown / (1 + rig.speed * TAIL_RATE.skill / 100), echo:count >= 8,
+    echo:count >= 8,
     damage:w.damage * (1 + extra * .08) * (1 + rig.power * .25),
     angle:Math.max(26, 50 - Math.max(0,count-8) * 2), wave:count >= 6 ? rig.wave : 0, canReverse:count >= 8,
     distance:(155 + 13 * extra) * (rig.id === "saber" ? 1.5 : 1),

@@ -27,7 +27,7 @@ describe("武器与合体", () => {
   it("每级基础伤害 +5%，攻速由抽牌强化", () => {
     expect(weaponDamage("blaster", 1)).toBe(14);
     expect(weaponDamage("blaster", 2)).toBeCloseTo(14 * 1.05, 5);
-    expect(weaponCooldown("blaster", 2)).toBeCloseTo(0.52, 5);
+    expect(weaponCooldown("blaster", 2)).toBeCloseTo(0.52 / 0.85, 5);
   });
 
   it("每套只认三种固定武器，齐套立即生效，三把都达到10级才允许合体", () => {
@@ -94,7 +94,7 @@ describe("武器与合体", () => {
   });
 
   it("前期武器 DPS 与关键数值按平衡修正落地", () => {
-    expect(WEAPONS.flamer.cd).toBe(0.15);
+    expect(WEAPONS.flamer.cd).toBeCloseTo(0.15 / 0.8, 6);
     expect(WEAPONS.shotgun.dmg).toBe(6.5);
     expect(WEAPONS.laser.dmg).toBe(36);
     expect(WEAPONS.frost.dmg).toBe(17);

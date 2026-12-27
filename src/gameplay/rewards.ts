@@ -1,3 +1,4 @@
+import { ratePoints } from "../config/attackSpeed";
 import { luckStep } from "./rewardOdds";
 import { cruiseBonus, CRUISE_CAP } from "./survival";
 import type { WeaponId } from "../config/weapons";
@@ -10,7 +11,7 @@ const utilities = ["luck", "gold", "armor", "magnet", "scholar", "cruise", "hull
 type Boost = typeof globalBuffs[number] | typeof utilities[number];
 const effects: Record<Boost, { name: string; icon: string; values: number[]; cap?: number; text: (v: number) => string }> = {
   allDamage: { name: "火力联动", icon: "thunder", values: [6,10,15,22], text: n => `全体伤害 +${n}%` },
-  allRate: { name: "同步齐射", icon: "rapid", values: [2,3.5,5.5,8], text: n => `全体攻速 +${n}%` },
+  allRate: { name: "同步齐射", icon: "rapid", values: [1.6,2.8,4.4,6.4], text: n => `全体攻速 +${n}%` },
   allRange: { name: "远距瞄准", icon: "eagle", values: [4,6,10,14], text: n => `全体射程 +${n}%` },
   allArea: { name: "广域覆盖", icon: "blast", values: [6,10,15,22], text: n => `全体攻击范围 +${n}%` },
   luck: { name: "幸运校准", icon: "midas", values: [1,2,3,4], cap: 5, text: n => `幸运 +${n}` },
@@ -104,7 +105,8 @@ export function applyReward(r: { segs: (DraftSeg & { hp: number; maxHp: number; 
       head.shieldMax=(head.shieldMax||0)+card.amount;
       head.shield=(head.shield||0)+card.amount;
     }
-    r.perks[card.stat] = (r.perks[card.stat] || 0) + card.amount;
+    const total = (r.perks[card.stat] || 0) + card.amount;
+    r.perks[card.stat] = card.stat === "allRate" ? ratePoints(total) : total;
   }
   return true;
 }

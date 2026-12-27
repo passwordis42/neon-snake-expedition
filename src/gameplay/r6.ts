@@ -1,3 +1,4 @@
+import { BASE_ATTACK_RATE } from "../config/attackSpeed";
 import { SNAKES, SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { weaponDps, type WeaponId } from "../config/weapons";
 import { FUSION } from "../config/segments";
@@ -57,7 +58,7 @@ export function snakeStartDps(id: SnakeId): number {
   const def = SNAKES[id];
   let dps = 8;
   for (const w of def.startWeapons) dps += weaponDps(w, 1) * 0.78;
-  dps += def.startNormals * 3.6;
+  dps += def.startNormals * 3.6 * BASE_ATTACK_RATE;
   if (id === "neon") dps *= 1.03;
   if (id === "ember") dps *= 1.06;
   if (id === "volt") dps *= 1.05;

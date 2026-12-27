@@ -1,3 +1,4 @@
+import { BASE_ATTACK_RATE, turnsPerSecond } from "../config/attackSpeed";
 import { fusionLabel } from "./fusionPower";
 import { BOMBER, bombRadiusScale } from "../config/bomber";
 import { superTraits } from "./superTraits";
@@ -6,7 +7,7 @@ import { superTraits } from "./superTraits";
 import { ARENA } from "../config/movement";
 import { GRADES, gradeLabel, type Grade as GunGrade } from "./armament";
 import { modSummary, specialCap, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
-import { areaLabel, areaSize, hasRange } from "./weaponArea";
+import { areaLabel, areaSize, bladeOuterRadius, hasRange } from "./weaponArea";
 import { signature } from "./signature";
 import { branchesFor } from "../config/branches";
 import { CHIPS, CHIP_GROUPS, type ChipId } from "../config/chips";
@@ -420,9 +421,9 @@ export function inspectWeaponCard(input: WeaponDetail) {
     name: w.name,
     damage: +(weaponDamage(id,lv)*tuning.dmg).toFixed(1),
     interval: weaponCooldown(id,lv)*tuning.cd,
-    rotation: +(1/tuning.cd).toFixed(2),
+    rotation: +turnsPerSecond(BASE_ATTACK_RATE/tuning.cd).toFixed(2),
     dps: (weaponDps(id, lv) * tuning.dmg / tuning.cd).toFixed(1),
-    range: hasRange(id) ? String(Math.round(w.range * tuning.rangeMul)) : "0",
+    range: id==="blade" ? String(Math.round(2 * bladeOuterRadius(tuning.rangeMul, mods?.orbit))) : hasRange(id) ? String(Math.round(w.range * tuning.rangeMul)) : "0",
     area: areaSize(id, tuning.aoeMul * (id==="harrier" ? bombRadiusScale(mods?.variant) : 1)),
     school: SCHOOL_NAME[weaponSchool(id)],
     variant: variantName(id),
@@ -444,7 +445,7 @@ export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; 
   const spec=signature(input.id,rank || 1);
   const special=rank ? spec.name+" "+rank+"/"+cap : spec.name+" · 未学习";
   const bomber=input.id==="harrier", def=WEAPONS[input.id];
-  const rate=bomber?card.interval.toFixed(2)+" 秒":card.interval?(1/card.interval).toFixed(2)+"/秒":"×"+card.rotation;
+  const rate=bomber?card.interval.toFixed(2)+" 秒":card.interval?(1/card.interval).toFixed(2)+"/秒":card.rotation+" 圈/秒";
   const metric=(name:string,value:string|number)=>`<span>${name}<strong>${value}</strong></span>`;
   const line=(name:string,value:string)=>`<div class="inspect-line"><strong>${name}</strong>${value}</div>`;
   const detail = ev ? line("合体配方", ingredients(ev).map(id=>WEAPONS[id].name).join(" + "))
@@ -458,7 +459,7 @@ export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; 
     ${def.desc}
     <div class="inspect-metrics">
       ${metric("伤害",card.damage)}${metric(bomber?"装填":card.interval?"射速":"转速",rate)}
-      ${bomber?metric("出击半径",card.range):hasRange(input.id)?metric("射程",card.range):metric("部署",input.id==="mine"?"尾部":"原地")}
+      ${bomber?metric("出击半径",card.range):hasRange(input.id)?metric(input.id==="blade"?"外圈直径":"射程",card.range):metric("部署",input.id==="mine"?"尾部":"原地")}
       ${metric(areaLabel(input.id),card.area)}
       ${bomber?metric("每架载弹",BOMBER.load+(input.mods?.bombLoad??0)):metric("预估 DPS",card.dps)}
       ${metric("等级","Lv."+(input.lv??1)+(!ev && input.lv===MAX_WEAPON_LEVEL?" · 已满级":""))}

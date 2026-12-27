@@ -1,3 +1,4 @@
+import { turnsPerSecond } from "../config/attackSpeed";
 import "../styles/codex.css";
 import { assetUrl } from "../assets/assetUrl";
 import { BOSSES, CHAPTERS, WAVES_PER_CH } from "../config/campaign";
@@ -59,7 +60,7 @@ function weaponIndex(g:Game, available:WeaponId[], recipes:TriadProgress[]): Ind
     const links = recipes.filter(p => p.parts.some(part => part.id === id)).map(p =>
       jump("triads",p.ev.to,WEAPONS[p.ev.to].name + (g.run?.trackedRecipe===p.ev.to ? " · 追踪中" : "")));
     const parts = [
-      stats([["基础伤害",w.dmg],["攻击间隔",w.cd ? w.cd+" 秒" : "持续切割"],[w.fx==="orbit" ? "回旋半径" : "射程",w.range || "原地布雷"]]),
+      stats([["基础伤害",w.dmg],[w.cd ? (id==="harrier" ? "装填间隔" : "攻击间隔") : "转速",w.cd ? w.cd.toFixed(2)+" 秒" : turnsPerSecond().toFixed(2)+" 圈/秒"],[id==="blade" ? "外圈直径" : "射程",id==="blade" ? 2 * w.range : w.range || "原地布雷"]]),
       `<section class="cx-variants"><h4>变种 · ${variantName(id)}</h4>
         <p><b>史诗</b>${variantDesc(id)}</p><p><b>传奇</b>${variantDesc(id,4)}</p></section>`,
       links.length ? info("可合成",`<span class="cx-links">${links.join("")}</span>`) : "",

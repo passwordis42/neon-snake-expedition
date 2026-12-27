@@ -1,3 +1,4 @@
+import { attackInterval } from "./attackSpeed";
 /** 策划案 v1.0：开放竞技场、移动与冲刺撞击 */
 
 export const ARENA = {
@@ -47,7 +48,7 @@ export const RAM = {
 
 export const SUBGUN = {
   damage: 6,
-  cooldown: 1.3,
+  cooldown: attackInterval(1.3),
   range: 260,
   staggerMs: 60,
   bulletSpeed: 520,

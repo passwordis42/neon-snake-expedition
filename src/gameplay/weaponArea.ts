@@ -1,6 +1,12 @@
 import { BOMBER } from "../config/bomber";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 
+/** 「外环扩径」独立于刀刃宽度，只扩外圈。旧档射程与全体射程仍缩放内外两圈。 */
+export const ORBIT_CAP = 100;
+export function bladeOuterRadius(rangeMul = 1, orbit = 0) {
+  return WEAPONS.blade.range * rangeMul * (1 + Math.min(ORBIT_CAP, orbit) / 100);
+}
+
 /** 原地布雷与环形脉冲没有独立的投射距离，避免出现无效射程卡。 */
 export function hasRange(id: WeaponId): boolean {
   return id !== "mine" && id !== "shockwave" && id !== "plague";

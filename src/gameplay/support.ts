@@ -1,7 +1,7 @@
 import type { SegKind } from "../config/segments";
 import type { WeaponId } from "../config/weapons";
 
-const RELAY_BASE = 15;
+const RELAY_BASE = 12;
 export const SUPPORT = {
   medic: { name: "修复无人机", color: "#66ffb4", price: 26, wave: 1, info: "环绕蛇头飞行，受伤时每 2 秒修复 3 点生命。" },
   relay: { name: "火控加速器", color: "#ffcb55", price: 34, wave: 2, info: `紧邻的前、后各一把武器攻速 +${RELAY_BASE}%，对超级武器也生效。` },
@@ -22,7 +22,7 @@ const rank = (s: Mounted) => Math.max(0, Math.min(4, (s.supportLevel ?? 1) - 1))
 const active = (segs: readonly Slot[], id: SupportId) => segs.find(s => s.support === id && !s.paralyzed);
 export function fieldRadius(unit: Mounted) { return FIELD_RADIUS + rank(unit) * 15; }
 
-export function relayBonus(unit: Mounted) { return RELAY_BASE + 2.5 * rank(unit); }
+export function relayBonus(unit: Mounted) { return RELAY_BASE + 2 * rank(unit); }
 
 export function supportDescription(id: SupportId, level = 1) {
   const k = rank({supportLevel: level});

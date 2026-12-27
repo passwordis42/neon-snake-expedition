@@ -1,3 +1,4 @@
+import { turnsPerSecond } from "../config/attackSpeed";
 import { showGameDialog } from "./gameDialog";
 import { inspectWeaponHtml } from "../gameplay/r10";
 import { tailIcon } from "./tailIcon";
@@ -198,11 +199,12 @@ export function offerDetails(g:Game,arg:string) {
   if(c.kind==="weapon") {
     const guns=r.shopOffers.flatMap(o=>o.kind==="weapon"?[o]:[]);
     const maxDamage=Math.max(1,...guns.map(o=>WEAPONS[o.id].dmg*GRADES[o.grade??0].damage));
-    const maxRate=Math.max(1,...guns.map(o=>GRADES[o.grade??0].rate/(WEAPONS[o.id].cd||1)));
+    const frequency=(cd:number) => cd ? 1/cd : turnsPerSecond();
+    const maxRate=Math.max(...guns.map(o=>GRADES[o.grade??0].rate*frequency(WEAPONS[o.id].cd)));
     const w=WEAPONS[c.id], grade=GRADES[c.grade??0], {selected}=g.stationTarget(c);
     const stat=cardMod(c,selected);
     const label=RARITY[c.grade??0].name+"主武器";
-    const damage=100*w.dmg*grade.damage/maxDamage, rate=100*grade.rate/(w.cd||1)/maxRate;
+    const damage=100*w.dmg*grade.damage/maxDamage, rate=100*grade.rate*frequency(w.cd)/maxRate;
     const stats=`<div class="stat-bars" aria-label="与本排主武器最高值比较">
       <span>伤害</span><i style="width:${damage}%"></i><span>${c.id==="harrier"?"装填速度":w.cd?"射速":"转速"}</span><i class="rate" style="width:${rate}%"></i></div>`;
     const upgrade=selected && !canUpgradeGun(selected,c) ? "已满级 · 无法继续强化此项" : selected

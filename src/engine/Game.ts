@@ -1,3 +1,4 @@
+import { BASE_ATTACK_RATE } from "../config/attackSpeed";
 import { cruiseBonus, CRUISE_CAP, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
 import { highChance } from "../gameplay/rewardOdds";
 import { DamageSignals, drawShieldBreak, restartLevel } from "./damageSignals";
@@ -59,8 +60,9 @@ import { cacheDue, talentValue, type TalentId } from "../config/talents";
 import { treeMarkup, treeNav, wireTree } from "../ui/talentTree";
 import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supplyTarget, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
+import { bladeOuterRadius } from "../gameplay/weaponArea";
 import { cardOdds, tierOf, weaponTuning, variantName, type WeaponMods } from "../gameplay/weaponMods";
-import { LEGACY_RATE, PERKS, RARITY } from "../config/perks";
+import { LEGACY_INTERVAL, LEGACY_RATE, PERKS, RARITY } from "../config/perks";
 import { isAirborne, isAutonomous, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, flightShadow, recallWing, tickWing } from "./airWing";
@@ -1969,7 +1971,7 @@ export class Game {
       if (!isAirborne(s.weaponId) && (s.slowFireT || 0) > 0) rate *= FOE.jammer.rate;
       rate *= relayRate(R.segs, i);
       if (s.weaponId === "blade" || s.weaponId === "thousand") {
-        const speed = rate / br.cd;
+        const speed = BASE_ATTACK_RATE * rate / br.cd;
         s.bladeClockT = (s.bladeClockT ?? 0) + dt * speed;
         this.tickBlades(s, i, syn.dmgMul * rearWeaponMul(i) * amplifierPower(R.segs, i), speed);
         if (s.weaponId === "blade") continue;
@@ -2006,11 +2008,11 @@ export class Game {
         const h = R.segs[0];
         const t = this.nearest(h.x, h.y, 280, true);
         if (t) this.spawnBullet(h.x, h.y, Math.atan2(t.y - h.y, t.x - h.x), { spd: 540, dmg: 12 * this.dmgMul(), r: 4, color: "#7dff9a", alpha: 0.8, life: 0.6 });
-        (R as Run & { droneT?: number }).droneT = 0.35;
+        (R as Run & { droneT?: number }).droneT = LEGACY_INTERVAL.drone;
       }
     }
     if (R.perks.thunder) {
-      (R as Run & { thT?: number }).thT = ((R as Run & { thT?: number }).thT || 2) - dt;
+      (R as Run & { thT?: number }).thT = ((R as Run & { thT?: number }).thT ?? LEGACY_INTERVAL.thunder) - dt;
       if (((R as Run & { thT?: number }).thT || 0) <= 0) {
         const t = this.nearest(R.segs[0].x, R.segs[0].y, 320);
         if (t) {
@@ -2018,24 +2020,26 @@ export class Game {
           this.fxs.flash(t.x, t.y, 0x8af6ff, 120, 0.16);
           this.hurtEnemy(t, 50 * this.dmgMul(), { src: "thunder" });
         }
-        (R as Run & { thT?: number }).thT = 2;
+        (R as Run & { thT?: number }).thT = LEGACY_INTERVAL.thunder;
       }
     }
   }
 
-  tickBlades(s: Seg, index: number, dmgMul: number, speed = relayRate(this.run!.segs, index) * GRADES[s.grade ?? 0].rate / weaponTuning(s).cd): void {
+  tickBlades(s: Seg, index: number, dmgMul: number, speed = BASE_ATTACK_RATE * relayRate(this.run!.segs, index) * GRADES[s.grade ?? 0].rate / weaponTuning(s).cd): void {
     const br = weaponTuning(s);
     const copies = s.twin ? 2 : 1;
     const expanded = s.weaponId === "thousand" && s.superTrait === "blade_extra";
     const n = expanded ? 8 : copies * bladeCount(s.weaponId || "blade", Math.min(s.weaponLv, FUSION_LEVEL), br.blades);
     const def = WEAPONS[s.weaponId!];
-    const rad = (expanded ? 168 : def.orbitRadius ?? def.range) * br.rangeMul * this.globalRange();
+    const reach = br.rangeMul * this.globalRange();
+    const rad = s.weaponId === "blade" ? bladeOuterRadius(reach, s.mods?.orbit)
+      : (expanded ? 168 : def.orbitRadius ?? def.range) * reach;
     const bladeRadius = 10 * br.aoeMul * this.globalArea();
     const dmg = weaponDamage(s.weaponId!, s.weaponLv) * GRADES[s.grade ?? 0].damage * protocolDmgMul(this.dmgMul(), this.protocolMods()) * dmgMul * br.dmg;
     const time = s.bladeClockT ?? this.time;
     const blades = bladeArray({ x: s.x, y: s.y, time, count: n, radius: rad });
     if (s.weaponId === "blade" && s.mods?.variant) {
-      blades.push(...bladeArray({ x: s.x, y: s.y, time: -time, count: copies * (s.mods.variant - 2) * 2, radius: rad * 0.55 }));
+      blades.push(...bladeArray({ x: s.x, y: s.y, time: -time, count: copies * (s.mods.variant - 2) * 2, radius: WEAPONS.blade.range * reach * 0.55 }));
     }
     s.bladePose = blades;
     if (s.weaponId === "blade" && s.mods?.special) bladeIntercept(this, s, bladeRadius);
@@ -5835,7 +5839,7 @@ export class Game {
     if (o.k !== "wup") return bonusHtml(o, i, action);
     const tier = RARITY[o.tier];
     const weapon = WEAPONS[o.weaponId];
-    const symbol = { bombLoad: "ammo", flightSpeed: "dashInv", chillRate: "chill", damage: "thunder", rate: "rapid", range: "eagle", area: "blast", special: "ultpower", variant: "multi", focus: "crit" }[o.stat];
+    const symbol = { orbit: "orbit", bombLoad: "ammo", flightSpeed: "dashInv", chillRate: "chill", damage: "thunder", rate: "rapid", range: "eagle", area: "blast", special: "ultpower", variant: "multi", focus: "crit" }[o.stat];
     const next = weaponLevel(o.lv + 1);
     const targets = this.run?.segs.filter(s=>s.weaponId===o.weaponId && !s.trial) ?? [];
     const match = targets.find(s=>String(s.id)===o.id && (targets.length>1 || s.grade===3));

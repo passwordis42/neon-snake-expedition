@@ -33,7 +33,7 @@ export interface BranchDef {
 }
 
 // 旧版冷却 ×0.8 相当于每秒多攻击 25%。折半的是额外攻击次数。
-const rapid = { desc: "攻速 +12.5%", cdMul: 1 / 1.125 };
+const rapid = { desc: "攻速 +10%", cdMul: 1 / 1.1 };
 
 export const BRANCHES: BranchDef[] = [
   { id: "blaster_pierce", weaponId: "blaster", slot: 3, name: "穿甲脉冲", school: "贯穿", desc: "弹体穿透 +2", mods: { pierce: 2 } },

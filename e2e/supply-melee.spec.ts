@@ -118,10 +118,10 @@ test("只允许换装已抽到的尾武，攻速随换装保留，可撤销换�
     await expect(page.locator("#inspectLayer .inspect-card")).toContainText(speed);
     if (isMobile) await press(".inspect-close");
   };
-  await checkSpeed("3.24 次/秒");
+  await checkSpeed("2.7 次/秒");
   await press('[data-act="fitTail"]');
   expect(await read()).toEqual([168,"lance",1,true,true]);
-  await checkSpeed("2.39 次/秒");
+  await checkSpeed("2 次/秒");
   await expect(page.locator(".supply-card .buy-btn:disabled")).toHaveCount(2);
   await press('[data-act="undoShop"]');
   expect(await read()).toEqual([186,"blade",1,true,false]);
@@ -166,7 +166,7 @@ test("右键或 E 仅按下时出招，长按与冷却期输入不会连发，�
   expect(active.speed / normal.speed).toBeCloseTo(1);
   await tick(50);
   await expect(button).toHaveAccessibleName(/折返飞轮.*秒/);
-  await tick(145);
+  await tick(165);
   await expect(button).toBeEnabled();
   await page.mouse.up({button:"right"});
   await page.keyboard.press("KeyE");
