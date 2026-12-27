@@ -141,7 +141,7 @@ test("旧存档曾合成的武器仍受图鉴规则约束，陨石伤害不能�
   expect(report).toContain("技能与机关");
 });
 
-test("仅三款主炮时，三至五卡货架不缺货、不重牌，满装始终可强化", async({page})=>{
+test("仅三款主炮时，每站首排三至五卡不缺货、不重牌，满装可强化", async({page})=>{
   const bad=await page.evaluate(()=>{
     const g=window.__NS.game;
     g.startRun();
@@ -152,7 +152,8 @@ test("仅三款主炮时，三至五卡货架不缺货、不重牌，满装始�
     for (const n of [3,4,5]) {
       r.supplySize=n;
       for(let i=0;i<250;i++) {
-        g.ensureShopOffers(true);
+        r.shopWave=-1;
+        g.ensureShopOffers();
         const goods=r.shopOffers;
         const seen=new Set<string>();
         if(goods.length!==n || !goods.some(c=>c.kind==="weapon" && c.id==="blaster" && c.grade===0)) return goods;

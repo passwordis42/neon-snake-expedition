@@ -2,7 +2,7 @@ import { ratePoints } from "../config/attackSpeed";
 import { readLedger } from "../gameplay/damageLedger";
 import { restoreBounty } from "./rewards";
 import { restoreTraitBank } from "../gameplay/traitStation";
-import { normalizeSupplyOffers } from "../gameplay/supply";
+import { normalizeSupplyOffers, restoreShopSkips } from "../gameplay/supply";
 import type { Run } from "../engine/Game";
 import { SEG, normalMaxHp, weaponMaxHp } from "../config/segments";
 import { ENDLESS_SHOP } from "../config/r5";
@@ -65,6 +65,8 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
     const unlocked = Array.isArray(r.arsenal)
       ? permanent.filter(id => STARTERS.includes(id) || r.arsenal!.includes(id)) : permanent;
     r.arsenal = unlocked;
+    if (r.shopWave === r.wave && r.shopSkips) r.shopSkips = restoreShopSkips(r.shopSkips, unlocked);
+    else delete r.shopSkips;
     // 早期远征可能没有装配数组，旧图鉴及合法背包由 SaveManager 合并到本地仓库。
     if (data.version === 1 && r.chips === undefined) r.chips = [];
     if ((data.stage === "waveReward" || data.stage === "trait") && (!r.reward || !Number.isInteger(r.reward.seed)

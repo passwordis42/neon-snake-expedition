@@ -36,6 +36,7 @@ export const TALENTS = {
   rudder: talent("motion", "矢量转向", "自由移动时的转向速度", 2, "%", 3, 30, 30),
   breach: talent("motion", "破障锥", "加速撞碎一面护墙时，能量消耗减少", 1, " 点", 2, 35, 45),
   battery: talent("motion", "能量萃取", "每个苹果额外补充大招能量", ULT_CHARGE.appleBonus, "%", 2, 50, 55),
+  tracking: talent("tactics", "缺件追踪", "追踪配方并装上至少一件材料后，每波首次付费刷新提高缺件权重", 1, " 倍", 3, 40, 40, 2),
   cache: talent("tactics", "武器空投", "每级多覆盖一章。从第 1 章起，每章第 2 波加投一个武器箱", 1, " 箱", 4, 70, 35),
   fieldRepair: talent("tactics", "高效补给", "苹果的生命与蛇身修复量", 10, "%", 3, 30, 35),
   medicPower: talent("tactics", "无人机精修", "修复无人机每次修复量提高，双机分别生效", 10, "%", 3, 20, 15),

@@ -77,7 +77,7 @@ import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, drawFlightDeck, flightShadow, recallWing, tickWing } from "./airWing";
 import { tailIcon } from "../ui/tailIcon";
 import { newTail, tailCost, TAILS, type TailRig } from "../gameplay/tail";
-import { dealSupply, trackedMissing, trackedRecipe, supplyPool, onSale, hasNewSupply, normalizeSupplyOffers, type SupplyCard } from "../gameplay/supply";
+import { dealSupply, skipsAfterRefresh, type ShopSkips, trackedMissing, trackedRecipe, supplyPool, onSale, hasNewSupply, normalizeSupplyOffers, type SupplyCard } from "../gameplay/supply";
 import { castTail, drawTail, drawTailAttacks, resetTail, tailSkillState, tickTail } from "./tailBlade";
 import { CHIP_RULES, CHIPS, hasChip, type ChipId } from "../config/chips";
 import { loadKit, missingSignature, permanentKit, saveKit } from "../gameplay/hangar";
@@ -768,6 +768,8 @@ export interface Run {
   traitSeed?: number;
   arsenal?: WeaponId[];
   shopOffers: SupplyCard[];
+  shopSkips?: ShopSkips;
+  leftShop?: boolean;
   supplySize: number;
   shopFreeRefresh: number;
   shopRerollN: number;
@@ -6798,7 +6800,10 @@ export class Game {
     else if (act === "fuseEvo" && arg) this.assembly.offer(this, [arg as WeaponId]);
     else if (act === "repairRule") this.showRepairRule();
     else if (act === "leaveShop") {
-      if (this.run) this.run.shopUndo = null;
+      if (!this.run || this.state!=="ui" || this.phase!=="rest" || !document.querySelector(".station-home")) return;
+      this.run.shopUndo = null;
+      this.run.leftShop = true;
+      this.savePoint("shop");
       this.stationDismissed = true;
       this.prepareTraitStation();
       this.state = "play";
@@ -8653,6 +8658,11 @@ export class Game {
   ensureShopOffers(reroll = false, boost: readonly WeaponId[] = []): void {
     const r=this.run!;
     const arrival=r.shopWave!==r.wave;
+    // 真正重新进站时恢复权重。同一波回来保留原货架、已购标记和刷新费用。
+    if (arrival || r.leftShop) {
+      delete r.shopSkips;
+      delete r.leftShop;
+    }
     // 每波仅在第一次进站发牌。已买的牌留在原位，编组、撤销、续局都不能免费补牌。
     if (!reroll && !arrival && r.shopModSeed!==undefined) {
       // 移除旧版换装卡和多出的辅助装备，不重抽其他商品。
@@ -8665,34 +8675,18 @@ export class Game {
       r.chapterRefreshWave=chapter.grantedWave;
       r.shopRerollN=0;
     }
+    if (reroll && !arrival) r.shopSkips=skipsAfterRefresh(r.shopOffers,r.shopSkips);
     const pool=supplyPool(r,this.save.data);
-    // 每个型号还可用另一种品质补一张，少量型号也不需要保底辅助。
-    const extraGrades=pool.filter(c=>c.kind==="weapon").length;
-    const hand=dealSupply(pool,r.supplySize,r.shopOffers,this.shopRng,boost,extraGrades);
+    const hand=dealSupply(pool,r.supplySize,r.shopOffers,this.shopRng,{
+      boost, trackingWeight:this.talent("tracking"), allowExtraGrades:true, skips:r.shopSkips,
+    });
     const guns=hand.filter((c):c is GunCard=>c.kind==="weapon");
-    const owned=pool.filter(c=>c.kind==="weapon" && supplyTarget(r.segs,c.id));
-    // 型号池扩大后仍留出追同款的机会。没有空位时首张主炮必定可用。
     const full=this.armoryFull() || !hasFreeMount(this);
-    if (guns.length && owned.length && (full || this.shopRng()<.42)) {
-      const preferred=owned[Math.floor(this.shopRng()*owned.length)].id as WeaponId;
-      // 已经抽到目标型号时调换顺序，避免保底逻辑把一手改成三张同型号。
-      const existing=guns.find(c=>c.id===preferred);
-      if (existing) existing.id=guns[0].id;
-      guns[0].id=preferred;
-    }
-    if (guns.length>1 && this.shopRng()<.18) guns[1].id=guns[0].id;
-    // 型号少于已解锁的卡位时，用同型号的另一品质补位。每款最多两张。
-    while (hand.length < r.supplySize) {
-      const spare=pool.filter((c):c is GunCard=>c.kind==="weapon" && guns.filter(x=>x.id===c.id).length<2);
-      if (!spare.length) break;
-      const extra={...spare[Math.floor(this.shopRng()*spare.length)]};
-      hand.push(extra);
-      guns.push(extra);
-    }
     for (const [i,c] of guns.entries()) {
       const other=guns.slice(0,i).find(x=>x.id===c.id);
-      // 先确定保底卡品质，再抽词条，避免重写品质后出现非法的低阶变种。
-      const fixed=full && !i && owned.length ? supplyTarget(r.segs,c.id)?.grade??0 : undefined;
+      // 满位时自然抽到已装型号，首张对齐可升级目标的品质，不再改写其他型号。
+      const target=full && !other ? supplyTarget(r.segs,c.id) : undefined;
+      const fixed=target ? target.grade??0 : undefined;
       const rolled=rollGun(c.id,r.segs,this.save.meta("luck"),r.perks.luck??0,this.shopRng,other,fixed,r.wave);
       Object.assign(c,rolled);
     }
@@ -8705,7 +8699,7 @@ export class Game {
     const r=this.run;
     const cap=this.dailyMods().shopBuyLimit;
     return !!r && this.shopView==="home" && this.phase==="rest" && this.state==="ui"
-      && !(cap>0 && r.shopBuys>=cap) && hasNewSupply(supplyPool(r,this.save.data),r.shopOffers);
+      && !(cap>0 && r.shopBuys>=cap) && hasNewSupply(supplyPool(r,this.save.data,skipsAfterRefresh(r.shopOffers,r.shopSkips)),r.shopOffers);
   }
 
   rerollShop(): void {
@@ -8724,7 +8718,7 @@ export class Game {
     this.run.shopFreeRefresh = next.free;
     this.run.shopRerollN = next.paidCount;
     this.run.shopUndo = null;
-    // 每次进站只有首次实际付费生效。免费刷新、换配方、撤销与读档都不能重置付费次数。
+    // 每波仅首次实际付费生效。免费刷新、重进、换配方、撤销与读档都不能重置付费次数。
     const boost = !quote.free && next.paidCount === 1 ? trackedMissing(this.run) : [];
     this.ensureShopOffers(true, boost);
     this.renderShop();

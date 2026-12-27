@@ -48,20 +48,16 @@ it("配方须公开，首件必须正式装配，合成、锁定和无关配方�
   expect(trackedMissing({...inventory,triads:triadProgress([{id:ev.to,lv:1},{id:ev.a,lv:1}])})).toEqual([]);
 });
 
-it("单个和多个缺件的抽取权重均为三倍，不锁定卡位，抽中第一件后本轮立即恢复普通权重", () => {
+it.each([2,3,4,5])("缺件权重 ×%i 分别作用于每个缺件，不锁定卡位", trackingWeight => {
   const deck:SupplyCard[]=[ev.a,ev.b,ev.c,"laser" as const].map(id=>({kind:"weapon",id}));
-  const odds=(boost: WeaponId[]) => Array.from({length:120}, (_,i) =>
-    dealSupply(deck,1,[],()=>(i+.5)/120,boost)[0].id);
-  const rated=odds([ev.b,ev.c]);
-  expect(rated.filter(id => id===ev.b)).toHaveLength(45);
-  expect(rated.filter(id => id===ev.c)).toHaveLength(45);
-  expect(rated.filter(id => id===ev.a)).toHaveLength(15);
-  const single=odds([ev.b]);
-  expect(single.filter(id => id===ev.b)).toHaveLength(60);
-  expect(single.filter(id => id===ev.c)).toHaveLength(20);
-  expect(odds([]).filter(id => id===ev.b)).toHaveLength(30);
-  const hand=dealSupply(deck,2,[],()=>.99,[ev.b,ev.c]);
-  expect(hand.map(c=>c.id)).toEqual([ev.c,"laser"]);
+  for (const boost of [[],[ev.b],[ev.b,ev.c]] as WeaponId[][]) {
+    const total = deck.length + boost.length*(trackingWeight-1);
+    const draws = Array.from({length:total*10}, (_,i) =>
+      dealSupply(deck,1,[],()=>(i+.5)/(total*10),{boost,trackingWeight})[0].id);
+    for (const id of [ev.a,ev.b,ev.c]) {
+      expect(draws.filter(found=>found===id)).toHaveLength(10*(boost.includes(id)?trackingWeight:1));
+    }
+  }
 });
 
 it("已损毁的正式材料按原位置合体，保留相邻重复武器，预览不修复原节", () => {

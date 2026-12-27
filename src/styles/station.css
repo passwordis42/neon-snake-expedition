@@ -132,11 +132,26 @@
 .station-home .station-links button:after {content:"";width:7px;height:7px;transform:rotate(45deg);border-top:2px solid;border-right:2px solid;opacity:.55;margin-left:auto}
 .station-home .station-links .bench-open .shop-ico {height:42px;width:42px}
 .station-home .station-links button:hover:not(:disabled) {background:#1b3c50;color:white;border-color:#63dccc}
-.supply-info {display:flex;gap:14px;align-items:center;margin:0 0 9px}
+.supply-info {display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:14px;align-items:center;margin:0 0 9px}
 .supply-info>b {color:#e2f5ff;font-size:16px}
 .supply-info small {font-family:var(--font-num);color:#67eada;margin-left:4px}
-.stock-help {color:#94abc3;font-size:12px}
-.supply-info .tail-summary {margin:0 0 0 auto;display:flex;align-items:center;background:transparent;gap:6px;color:#b1c4db;
+.stock-rules {display:contents}
+.stock-help {cursor:pointer;justify-self:start;color:#9bb8d2;font:600 12px/1.5 var(--font-num)}
+.stock-help:hover, .stock-rules[open] .stock-help {color:var(--cyan-soft)}
+.stock-help.warn, .fusion-part .fusion-level.stopped {color:#ffc067}
+.stock-help span {font-weight:500}
+.stock-rules::details-content {grid-column:1/-1;grid-row:2}
+.stock-guide {grid-area:2/1/3/-1;margin:6px 0;padding:7px 10px;background:#112436;color:#b8cde5;font-size:12px;line-height:1.55}
+.stock-guide b {color:var(--cyan-soft)}
+.stock-guide span {display:block}
+.stock-empty {background:#102031;color:var(--text-2);text-align:center;line-height:1.5}
+.stock-line {display:flex;justify-content:center;align-items:center;gap:5px}
+.stock-skip {font:600 11px/1.3 var(--font-num);white-space:nowrap;color:#ffc067;background:#442c1e;padding:1px 4px;border-radius:2px}
+@media(max-width:730px) {
+  .stock-help span {display:none}
+  .stock-skip {font-size:10px;padding-inline:2px}
+}
+.supply-info .tail-summary {grid-row:1;grid-column:3;margin:0 0 0 auto;display:flex;align-items:center;background:transparent;gap:6px;color:#b1c4db;
   padding:1px 4px;clip-path:none;font-size:12px;letter-spacing:0}
 .supply-info .tail-summary:hover {color:white;background:#192c40}
 .supply-info .tail-summary svg {width:24px;height:24px}
@@ -219,11 +234,10 @@
   .station-home .station-links button {padding:7px 2px;font-size:16px;gap:3px}
   .station-home .station-links small {font-size:10px}
   .station-home .station-links .bench-open .shop-ico,.station-home .station-links svg {width:28px;height:28px}
-  .supply-info {display:flex;gap:6px}
+  .supply-info {column-gap:6px}
   .supply-info>b {font-size:14px}
   .supply-info small {margin-left:0}
-  .stock-help {font-size:0}
-  .stock-help:before {content:"点图标看详情";font-size:11px}
+  .stock-help {font-size:11px;justify-self:center}
   .supply-info .tail-summary {gap:2px;font-size:11px;padding:0}
   .supply-info .tail-summary svg {width:19px;height:19px}
   .supply-grid {grid-template-columns:1fr 1fr}
@@ -245,7 +259,8 @@
   .stock-meta .gun-target,.stock-meta .offer-notes,.stock-meta .triad-hint {font-size:11px}
   .stock-meta .gold-badge {padding:1px 3px;font-size:10px}
   .stock-meta .gun-target:has(+.offer-notes .shop-preview):not(button) {display:none}
-  .stock-price {grid-column:1;grid-row:2;align-self:end;margin-left:calc(var(--icon) + 8px);justify-content:flex-start;pointer-events:none;font-size:15px}
+  .stock-line {grid-column:1;grid-row:2;align-self:end;margin-left:calc(var(--icon) + 8px);justify-content:flex-start;pointer-events:none}
+  .stock-price {font-size:15px}
   .stock-face .nm {padding-bottom:16px}
   .stock-actions {grid-column:2;grid-row:1/4;flex-direction:column;gap:5px}
   .stock-actions button {min-height:42px;font-size:13px}
@@ -273,7 +288,10 @@
   .station-home .station-links button {font-size:15px;padding:4px}
   .station-home .station-links .bench-open .shop-ico,.station-home .station-links svg {width:28px;height:28px}
   .supply-info {margin-bottom:4px}
-  .supply-card.card {padding:6px;gap:3px}
+  .supply-card.card {padding:6px;gap:3px;min-height:0}
+  /* 矮横屏先显示价格与跳过提醒，详情和按钮仍在原卡内滚动。 */
+  .supply-card .stock-meta {order:1}
+  .supply-card .stock-actions {order:2}
   .stock-face .shop-art {height:46px;margin:1px 0}
   .stock-face .nm {font-size:16px}
   .stock-actions button {font-size:12px;min-height:35px}

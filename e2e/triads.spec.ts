@@ -293,8 +293,8 @@ test("追踪仅限一套公开配方，付费首刷加权，切换不改变当�
   const initial=await getState();
   await press("[data-act=openFusion]");
   const plan = "#plan-stormgun [data-act=trackRecipe]";
-  await expect(page.locator("#plan-stormgun .track-rule")).toContainText("缺件权重 ×3");
-  await expect(page.locator("#plan-zero .track-rule")).toContainText("缺件权重 ×3");
+  await expect(page.locator("#plan-stormgun .track-rule")).toContainText("缺件权重 ×2");
+  await expect(page.locator("#plan-zero .track-rule")).toContainText("缺件权重 ×2");
   await press('label[for="recipe-stormgun"]');
   await press(plan);
   await expect(page.locator(plan)).toHaveAttribute("aria-pressed","true");
@@ -314,12 +314,12 @@ test("追踪仅限一套公开配方，付费首刷加权，切换不改变当�
   await expect(page.locator(".shop-offer[data-arg=shotgun] .tracked-part")).toBeVisible();
   await expect(page.locator(".shop-offer[data-arg=tesla] .buy-btn")).toBeInViewport({ratio:.99});
   await expect(refresh).toContainText("免费刷新");
-  await expect(refresh).not.toContainText("追踪 ×3");
+  await expect(refresh).not.toContainText("追踪 ×2");
   await press("[data-act=rerollShop]");
-  await expect(refresh).toContainText("追踪 ×3");
+  await expect(refresh).toContainText("追踪 ×2");
   await expect(refresh).toContainText("余 27 金 · 买枪差 4 金");
   await press("[data-act=rerollShop]");
-  await expect(refresh).not.toContainText("追踪 ×3");
+  await expect(refresh).not.toContainText("追踪 ×2");
   expect(await getState()).toMatchObject({gold:27,count:1,tracked:"stormgun",saved:"stormgun"});
 });
 
