@@ -34,7 +34,7 @@ test("竖屏补给首屏可选三件，滚到第五件购买时底栏保持可�
     window.__NS.skipToShop();
     const g=window.__NS.game;
     g.run!.shopOffers=[
-      {kind:"weapon",id:"shotgun"}, {kind:"tail",id:"lance"}, {kind:"mod",id:"speed"},
+      {kind:"weapon",id:"shotgun"}, {kind:"mod",id:"reach"}, {kind:"mod",id:"speed"},
       {kind:"support",id:"medic"}, {kind:"mod",id:"power"},
     ];
     g.renderShop();
@@ -94,37 +94,36 @@ test("补给扩容五张，整排付费刷新，编组返回和续局不重发",
   await expect(page.locator(".supply-card")).toHaveCount(5);
 });
 
-test("只允许换装已抽到的尾武，攻速随换装保留，可撤销换装，购后不补牌", async ({page,isMobile}) => {
+test("已研发多把尾武时，货架只升级出击装备，买后保留原位，撤销还原等级与金币", async ({page,isMobile}) => {
   await page.evaluate(() => {
     window.__NS.skipToShop();
     const g=window.__NS.game;
-    g.run!.shopOffers=[{kind:"mod",id:"speed"},{kind:"tail",id:"lance"}];
+    g.run!.shopOffers=[{kind:"mod",id:"speed"},{kind:"mod",id:"power"}];
     g.renderShop();
     g.dispatchAct("fitTail","saber");
+    g.dispatchAct("modTail","lance");
   });
   const read = () => page.evaluate(() => {
     const r=window.__NS.game.run!;
-    return [r.gold,r.tail!.id,r.tail!.speed,...r.shopOffers.map(c=>!!c.sold)];
+    return [r.gold,r.tail!.id,r.tail!.speed,r.tail!.power,...r.shopOffers.map(c=>!!c.sold)];
   });
   const press = (selector:string) => isMobile ? page.locator(selector).tap() : page.locator(selector).click();
-  expect(await read()).toEqual([200,"blade",0,false,false]);
-  await press('[data-act="modTail"]');
-  expect(await read()).toEqual([186,"blade",1,true,false]);
-  const checkSpeed = async (speed:string) => {
-    const summary=page.locator(".tail-summary");
-    await expect(summary).not.toContainText("次/秒");
-    if (isMobile) await summary.tap();
-    else await summary.hover();
-    await expect(page.locator("#inspectLayer .inspect-card")).toContainText(speed);
-    if (isMobile) await press(".inspect-close");
-  };
-  await checkSpeed("2.7 次/秒");
-  await press('[data-act="fitTail"]');
-  expect(await read()).toEqual([168,"lance",1,true,true]);
-  await checkSpeed("2 次/秒");
+  expect(await read()).toEqual([200,"blade",0,0,false,false]);
+  await expect(page.locator(".tail-offer .offer-notes")).toHaveText(["双月尾刃","双月尾刃"]);
+  await expect(page.locator('[data-act="fitTail"]')).toHaveCount(0);
+  await press('[data-act="modTail"][data-arg="speed"]');
+  expect(await read()).toEqual([186,"blade",1,0,true,false]);
+  const summary=page.locator(".tail-summary");
+  await expect(summary).not.toContainText("次/秒");
+  if (isMobile) await summary.tap();
+  else await summary.hover();
+  await expect(page.locator("#inspectLayer .inspect-card")).toContainText("2.7 次/秒");
+  if (isMobile) await press(".inspect-close");
+  await press('[data-act="modTail"][data-arg="power"]');
+  expect(await read()).toEqual([172,"blade",1,1,true,true]);
   await expect(page.locator(".supply-card .buy-btn:disabled")).toHaveCount(2);
   await press('[data-act="undoShop"]');
-  expect(await read()).toEqual([186,"blade",1,true,false]);
+  expect(await read()).toEqual([186,"blade",1,0,true,false]);
 });
 
 test("右键或 E 仅按下时出招，长按与冷却期输入不会连发，移速和瞄准不受影响", async ({page,isMobile}) => {

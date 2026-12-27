@@ -149,7 +149,7 @@ test("十二种终极武器的 60 项特性分别改变弹道、命中、场地�
           shoot();
           return firstDps > 0 && target.infection?.dps === firstDps * 2;
         }
-        case "plague_charge": return r.ult === 6;
+        case "plague_charge": return r.ult === 9;
         case "plague_cloud": return g.zones.some(z => z.kind === "plague" && z.dps > 0);
         case "plague_slow": return second.slowT === 2 && second.plagueSlowT === 2;
         case "plague_shield": return head.shield === 18;

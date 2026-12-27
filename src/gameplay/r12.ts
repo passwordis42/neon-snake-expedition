@@ -328,7 +328,7 @@ export function protocolPower(protocol: ProtocolMods): { dps: number; surv: numb
     (1 + protocol.dashRegenAdd * 0.45) *
     (1 + protocol.coilRegenAdd * 0.35) *
     (1 - protocol.shopRerollAdd * 0.15) *
-    (1 + (protocol.grazeUltCap - 25) * 0.008);
+    (1 + (protocol.grazeUltCap - GRAZE.waveUltCap) * 0.008);
   return { dps, surv, power: dps * surv };
 }
 

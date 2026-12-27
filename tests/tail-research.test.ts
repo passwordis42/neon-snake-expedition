@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { META, supplySlots } from "../src/config/meta";
 import { newTail, TAIL_IDS, TAILS } from "../src/gameplay/tail";
-import { RESEARCH_COST, RESEARCH_ORDER, researchedTails, researchTail } from "../src/gameplay/tailResearch";
+import { equipTail, RESEARCH_COST, RESEARCH_ORDER, researchedTails, researchTail } from "../src/gameplay/tailResearch";
 import { defaultSave, migrateV2, parseV3 } from "../src/save/migrate";
 import { SaveManager } from "../src/save/SaveManager";
 
@@ -14,6 +14,7 @@ describe("局外近战研发", () => {
       expect(researchTail(d, "constructor")).toBe(false);
       expect(researchTail(d, "not-a-tail")).toBe(false);
       expect(d.tailResearch).toEqual([]);
+      expect(d.equippedTail).toBe("blade");
     }
   });
 
@@ -47,8 +48,36 @@ describe("局外近战研发", () => {
     const old = newTail(researchedTails(d));
     expect(researchTail(d,"lance")).toBe(true);
     expect(newTail(researchedTails(d), old).unlocked).toEqual(old.unlocked);
-    expect(newTail(researchedTails(d)).unlocked).toContain("lance");
+    expect(d.equippedTail).toBe("blade");
+    expect(equipTail(d,"lance")).toBe(true);
+    expect(newTail(researchedTails(d),{id:d.equippedTail})).toMatchObject({id:"lance",unlocked:["lance"],power:0});
+    expect(newTail(researchedTails(d),old)).toEqual(old);
     expect(researchedTails(parseV3({...d,tailResearch:"saber"}))).toEqual(["blade"]);
+  });
+
+  it("只有已研发尾武可以装配，非法装配回到双月尾刃；旧局收敛到当时装备并保留强化", () => {
+    const d = parseV3({version:3, stats:{bestWave:9}, tailResearch:["saber","hook","aegis"],equippedTail:"hook"});
+    for (const key of ["hook","lance","aegis","constructor", "bad"]) expect(equipTail(d,key)).toBe(false);
+    expect(d.equippedTail).toBe("hook");
+    expect(equipTail(d,"blade")).toBe(true);
+    for (const equippedTail of [null, "aegis", "lance", "__proto__", ["saber"]]) {
+      expect(parseV3({...d,equippedTail}).equippedTail).toBe("blade");
+    }
+    expect(newTail(researchedTails(d),{id:"saber",unlocked:["blade","hook","saber"],power:2,wave:1}))
+      .toMatchObject({id:"saber",unlocked:["saber"],power:2,wave:1});
+    expect(newTail(researchedTails(d),{id:"saber",unlocked:["blade","hook"]}).id).toBe("blade");
+  });
+
+  it("无法保存时研发不扣费，装配保持原样", () => {
+    const save = new SaveManager(null);
+    save.data.souls=100;
+    save.data.stats.bestWave=16;
+    expect(save.changeTail("researchTail","hammer")).toBe("unsaved");
+    expect(save.data.souls).toBe(100);
+    expect(save.changeTail("equipTail","hammer")).toBe("invalid");
+    save.data.tailResearch=["hammer"];
+    expect(save.changeTail("equipTail","hammer")).toBe("unsaved");
+    expect(save.data.equippedTail).toBe("blade");
   });
 
   it("武器资料、蛇魂和补给扩容一起落盘，新游戏一起重置", () => {
@@ -63,14 +92,16 @@ describe("局外近战研发", () => {
     save.data.stats.bestWave = 20;
     save.data.meta.supply = 2;
     for (const id of TAIL_IDS) researchTail(save.data,id);
-    save.persist();
+    expect(save.changeTail("equipTail","aegis")).toBe("saved");
     const next = new SaveManager(storage);
     expect(next.data.souls).toBe(75);
+    expect(next.data.equippedTail).toBe("aegis");
     expect(researchedTails(next.data)).toEqual(RESEARCH_ORDER);
     expect(supplySlots(next.meta("supply"))).toBe(5);
     expect(next.resetProgress()).toBe(true);
     const fresh = new SaveManager(storage);
     expect(fresh.hasProgress).toBe(false);
+    expect(fresh.data.equippedTail).toBe("blade");
     expect(researchedTails(fresh.data)).toEqual(["blade"]);
     expect(supplySlots(fresh.meta("supply"))).toBe(3);
   });

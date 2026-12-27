@@ -84,7 +84,7 @@ test("空档试玩满天赋和全装备，断点只在同页保留，刷新清�
     g.beginWaveIntro();
     g.showMenu();
     return [available, g.save.resume()?.run.gold];
-  })).toEqual([TAIL_IDS,73]);
+  })).toEqual([["blade"],73]);
   await expect(page.locator(".start-btn")).toContainText("继续试玩");
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();

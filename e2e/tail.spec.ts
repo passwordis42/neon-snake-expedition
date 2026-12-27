@@ -24,40 +24,45 @@ test.beforeEach(async ({page})=>{
   });
 });
 
-test("尾武换装只有一个专位，升级、撤销、重进和新档限制生效",async({page})=>{
-  await page.evaluate(()=>{
+test("旧补给站续玩保留当前尾武，移除旧换装卡，旧操作和撤销都不能切换型号",async({page,isMobile})=>{
+  const before=await page.evaluate(()=>{
     const g=window.__NS.game;
     g.run!.gold=120;
     window.__NS.skipToShop();
-    g.run!.shopOffers=[{kind:"tail",id:"saber"},{kind:"tail",id:"hammer"},{kind:"mod",id:"wave"}];
-    g.renderShop();
-  });
-  const press=(act:string,id="")=>page.locator('[data-act="'+act+'"]'+(id?'[data-arg="'+id+'"]':"")).click();
-  await expect(page.locator(".tail-offer")).toHaveCount(3);
-  await press("fitTail","saber");
-  await press("modTail","wave");
-  await press("fitTail","hammer");
-  await expect(page.locator(".tail-summary")).toContainText("震地重锤");
-  await press("undoShop");
-  const check=await page.evaluate(()=>{
-    const g=window.__NS.game;
-    const res=g.save.resume();
-    const live={...g.run!.tail};
-    const gold=g.run!.gold;
-    g.showMenu();
-    g.save.data.stats.bestWave=0;
-    g.save.data.stats.wins=0;
-    g.startRun();
-    window.__NS.skipToShop();
-    g.save.data.tailResearch=[];
+    const point=g.save.resume()!;
+    Object.assign(point.run.tail!,{id:"saber",unlocked:["blade","saber","hammer"],power:1});
+    Object.assign(point.run,{shopOffers:[
+      {kind:"tail",id:"hammer"},{kind:"mod",id:"power",sold:true},{kind:"mod",id:"wave"}
+    ]});
+    g.save.checkpoint(point);
+    const old=g.save.resume()!;
+    const offers=old.run.shopOffers;
+    g.startRun(old);
     g.dispatchAct("fitTail","hammer");
-    return {live,gold,restored:res?.run.tail,starter:g.run!.tail?.id};
+    return {offers,id:g.run!.tail!.id,gold:g.run!.gold};
   });
-  expect(check.live).toMatchObject({id:"saber",wave:1});
-  expect(check.restored).toEqual(check.live);
-  expect(check.gold).toBe(80);
-  expect(check.starter).toBe("blade");
-  await expect(page.locator('[data-act="fitTail"][data-arg="hammer"]')).toHaveCount(0);
+  expect(before).toEqual({id:"saber",gold:120,offers:[{kind:"mod",id:"power",sold:true},{kind:"mod",id:"wave"}]});
+  await expect(page.locator(".tail-summary")).toContainText("流光长刀");
+  await expect(page.locator(".tail-offer")).toHaveCount(2);
+  await expect(page.locator(".tail-offer .offer-notes")).toHaveText(["流光长刀"]);
+  await expect(page.locator('[data-act="fitTail"]')).toHaveCount(0);
+  await expect(page.locator('[data-act="modTail"][data-arg="power"]')).toBeDisabled();
+  const press=(selector:string)=>isMobile ? page.locator(selector).tap() : page.locator(selector).click();
+  await press('[data-act="modTail"][data-arg="wave"]');
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    const snapshot=g.save.resume()!;
+    Object.assign(g.run!.shopUndo!,{offers:[...g.run!.shopUndo!.offers,{kind:"tail",id:"hammer"}]});
+    return {rig:snapshot.run.tail,gold:snapshot.run.gold};
+  })).toMatchObject({rig:{id:"saber",wave:1,power:1},gold:98});
+  await press('[data-act="undoShop"]');
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.dispatchAct("fitTail","hammer");
+    const r=g.save.resume()!.run;
+    return {rig:r.tail,gold:r.gold,offers:r.shopOffers};
+  })).toMatchObject({rig:{id:"saber",wave:0,power:1},gold:120,offers:before.offers});
+  await expect(page.locator(".tail-offer")).toHaveCount(2);
 });
 
 test("真身转向只蓄能，末节损毁仍可主动甩尾，御刃天枢同步追斩",async({page})=>{

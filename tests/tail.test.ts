@@ -18,7 +18,7 @@ describe("后期近战", () => {
     expect(newTail([],{id:"hammer"}).id).toBe("blade");
     expect(newTail(["saber"],{id:"saber"}).id).toBe("saber");
     expect(newTail(["saber"], {unlocked:["blade","hammer"],id:"hammer"}).unlocked).toEqual(["blade"]);
-    expect(newTail(["hook"], {id:"hook",unlocked:["hook","hook"]}).unlocked).toEqual(["blade","hook"]);
+    expect(newTail(["hook"], {id:"hook",unlocked:["hook","hook"]}).unlocked).toEqual(["hook"]);
   });
   it("九件尾武初始频率降低 15%，满级接触攻速 +32%、技能冷却速率 +16%，动作不变", () => {
     expect(new Set(TAIL_IDS.map(id=>TAILS[id].period)).size).toBe(TAIL_IDS.length);

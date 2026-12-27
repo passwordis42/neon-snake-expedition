@@ -1,3 +1,4 @@
+import { ULT_CHARGE } from "../config/ultCharge";
 import { acidSalvo, launchSaws, railVolley } from "./triadWeapons";
 import { CLUSTER, DRAGON_VOLLEY, PLAGUE_BOSS_HIT } from "../config/ultimate";
 import { gunCredit } from "../gameplay/damageLedger";
@@ -62,7 +63,7 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
     g.zones.push({ kind: "plague", credit, superTrait: trait, x: s.x, y: s.y, t: 2, r: radius * 0.55, dps: dmg * 0.35, color: "#b6ff62" });
   }
   if (g.run && trait === "plague_charge" && hits >= 3) {
-    g.run.ult = Math.min(100, g.run.ult + 6);
+    g.run.ult = Math.min(100, g.run.ult + ULT_CHARGE.spore);
     g.fxs.ring(s.x, s.y, 0xffd460, radius, 10, 0.45);
   }
   if (g.run && trait === "plague_shield" && hits) {

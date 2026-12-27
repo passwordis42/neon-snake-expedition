@@ -81,13 +81,13 @@ export class SkinShop {
         g.fillRect(0, 0, out.width, out.height);
         g.globalCompositeOperation = "source-over";
       };
-      rim(pad * (spec.outline ? .73 : .62), spec.rim);
+      rim(pad * (spec.outline ? .55 : .62), spec.rim);
       if (spec.outline) {
         // 红色外缘加一道暗衬，让亮色地表上的小敌人也能辨认。只在首次使用时烘焙。
         const [inside, ctx] = layer(out.width, out.height);
         ctx.drawImage(out, 0, 0);
         g.clearRect(0, 0, out.width, out.height);
-        rim(pad * .97, 0x350618);
+        rim(pad * .73, 0x350618);
         g.drawImage(inside, 0, 0);
       }
     }

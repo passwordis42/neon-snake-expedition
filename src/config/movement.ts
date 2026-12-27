@@ -59,5 +59,4 @@ export const SUBGUN = {
 export const APPLE = {
   baseHeal: 35,
   chapterBonus: 4,
-  ultCharge: 0.04,
 } as const;

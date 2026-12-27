@@ -1,6 +1,5 @@
 import { test, expect } from "@playwright/test";
 import { BASE_WEAPON_IDS } from "../src/config/weapons";
-import { TAIL_IDS } from "../src/gameplay/tail";
 
 declare const process: { env: { NS_RECIPE_SAMPLE?: string } };
 
@@ -10,14 +9,13 @@ test("开局脉冲枪追踪风暴加特林的首次付费刷新对照", async ({
   test.setTimeout(180000);
   await page.goto("/");
   await page.waitForFunction(()=>window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
-  const rows = await page.evaluate(({guns,tails})=>{
+  const rows = await page.evaluate(guns=>{
     const g=window.__NS.game;
     g.app.ticker.stop();
     g.startRun();
     g.addNormal();
     const r=g.run!;
     r.arsenal=guns;
-    r.tail!.unlocked=tails;
     g.save.data.stats.bestWave=20;
     if (r.segs.length!==3 || r.segs[1].weaponId!=="blaster" || r.segs[2].kind!=="normal") throw Error("装备基准不符");
     const hit = () => r.shopOffers.some(c=>c.kind==="weapon" && (c.id==="shotgun" || c.id==="tesla"));
@@ -60,7 +58,7 @@ test("开局脉冲枪追踪风暴加特林的首次付费刷新对照", async ({
       rows.push({size,samples,missed,seen,byFourth});
     }
     return rows;
-  }, {guns:BASE_WEAPON_IDS,tails:TAIL_IDS});
+  }, BASE_WEAPON_IDS);
   console.log(JSON.stringify(rows));
   for (const row of rows) {
     expect(row.seen[1]).toBeGreaterThan(row.seen[0]);

@@ -116,7 +116,7 @@ test("补给和成长天赋实际改变苹果、牵引与零件经验，武器�
     g.startWave();
     return {apple,gap,first,count,repeated:reserve(),log:r.crateLog?.reserve};
   });
-  expect(result.apple).toEqual([41.25,4,6,2.8,2]);
+  expect(result.apple).toEqual([41.25,4,9,2.8,2]);
   expect(result.gap).toBeCloseTo(54.8);
   expect(result).toMatchObject({first:0,count:1,repeated:1,log:{spawned:1,picked:0}});
 });

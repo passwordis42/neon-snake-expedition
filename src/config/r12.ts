@@ -1,3 +1,4 @@
+import { ULT_CHARGE } from "./ultCharge";
 /** R12：核心协议、四章天气、转向手感与战场反馈 */
 
 export type ProtocolId = "standard" | "rush" | "firepower" | "tactical";
@@ -38,7 +39,7 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     dashRegenAdd: 0,
     coilRegenAdd: 0,
     shopRerollAdd: 0,
-    grazeUltCap: 25,
+    grazeUltCap: ULT_CHARGE.grazeCap,
   },
   rush: {
     id: "rush",
@@ -53,7 +54,7 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     dashRegenAdd: 0.15,
     coilRegenAdd: 0,
     shopRerollAdd: 0,
-    grazeUltCap: 25,
+    grazeUltCap: ULT_CHARGE.grazeCap,
   },
   firepower: {
     id: "firepower",
@@ -68,12 +69,12 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     dashRegenAdd: -0.1,
     coilRegenAdd: 0,
     shopRerollAdd: 0,
-    grazeUltCap: 25,
+    grazeUltCap: ULT_CHARGE.grazeCap,
   },
   tactical: {
     id: "tactical",
     name: "战术",
-    plus: "盘踞盾回复速度 +15% · 刷新费 -20% · 擦弹上限 30%",
+    plus: `盘踞盾回复速度 +15% · 刷新费 -20% · 擦弹上限 ${ULT_CHARGE.tacticalCap}%`,
     minus: "全武器基础伤害 -10%",
     dmgAdd: -0.1,
     rateAdd: 0,
@@ -83,7 +84,7 @@ export const PROTOCOLS: Record<ProtocolId, ProtocolDef> = {
     dashRegenAdd: 0,
     coilRegenAdd: 0.15,
     shopRerollAdd: -0.2,
-    grazeUltCap: 30,
+    grazeUltCap: ULT_CHARGE.tacticalCap,
   },
 };
 

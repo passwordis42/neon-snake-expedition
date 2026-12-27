@@ -1,3 +1,4 @@
+import { ULT_CHARGE } from "./ultCharge";
 /** R11：精英突变、高危赏金、擦弹极限闪避与战斗演出 */
 
 import type { EliteAffix } from "./r3";
@@ -84,8 +85,8 @@ export const GRAZE = {
   edgeDist: 28,
   cooldown: 0.6,
   dashCdCut: 0.35,
-  ultGain: 6,
-  waveUltCap: 25,
+  ultGain: ULT_CHARGE.graze,
+  waveUltCap: ULT_CHARGE.grazeCap,
 } as const;
 
 export const FUSION_SHOW = {

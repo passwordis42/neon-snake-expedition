@@ -44,16 +44,15 @@ function tailTone(id: TailId): string {
 export function hangarTails(d: SaveData, focus?: string): string {
   const researched = researchedTails(d);
   const best = d.stats.bestWave;
-  const selected = RESEARCH_ORDER.find(id => id === focus)
-    ?? RESEARCH_ORDER.find(id => !researched.includes(id) && TAILS[id].wave <= best)
-    ?? "blade";
+  const equipped = d.equippedTail;
+  const selected = RESEARCH_ORDER.find(id => id === focus) ?? equipped;
   const tiles = RESEARCH_ORDER.map(id => {
     const w = TAILS[id];
     const learned = researched.includes(id), gated = best < w.wave;
     const state = learned ? "known" : gated ? "gated" : "ready";
-    const label = learned ? id === "blade" ? "初始" : "已研发" : gated ? `第 ${w.wave} 波` : `${RESEARCH_COST[id]} 蛇魂`;
+    const label = id === equipped ? "已装配" : learned ? "可装配" : gated ? `第 ${w.wave} 波` : `${RESEARCH_COST[id]} 蛇魂`;
     return `<button data-act="viewTail" data-arg="${id}" aria-pressed="${id === selected}"
-      class="tail-model ${state}" style="--tone:${tailTone(id)}">
+      class="tail-model ${state}${id === equipped ? " equipped" : ""}" style="--tone:${tailTone(id)}">
       ${tailIcon(id)}<span>${w.name}<small>${label}</small></span></button>`;
   }).join("");
   const w = TAILS[selected];
@@ -62,12 +61,12 @@ export function hangarTails(d: SaveData, focus?: string): string {
   const control = `点尾技或按右键 / E 出招一次，造成接触伤害的 ${+(move.power*100).toFixed(1)}%`;
   const cost = RESEARCH_COST[selected], learned = researched.includes(selected);
   const gated = best < w.wave;
-  const action = learned ? selected === "blade" ? "初始尾武 · 每局自带" : "已研发 · 下局可抽取"
+  const action = learned ? selected === equipped ? "已装配 · 新局生效" : "装配 " + w.name
     : gated ? `需通过第 ${w.wave} 波 · ${cost} 蛇魂`
     : d.souls < cost ? `还差 ${cost - d.souls} 蛇魂` : `研发 · ${cost} 蛇魂`;
   return `<section class="tail-lab">
     <div class="tail-lab-intro"><b>已解锁 ${researched.length}/${RESEARCH_ORDER.length}</b>
-      <span>通过指定波次，花蛇魂研发。新尾武从下一局起加入中央补给站卡池。</span></div>
+      <span>研发后选一把装配。新局只抽这把的改装卡，续玩保留原装备。</span></div>
     <div class="tail-models" role="group" aria-label="查看尾武技能">${tiles}</div>
     <section class="tail-design" style="--tone:${tailTone(selected)}" aria-live="polite">
       <div class="tail-design-hero">${tailIcon(selected)}
@@ -75,8 +74,8 @@ export function hangarTails(d: SaveData, focus?: string): string {
       </div>
       <p><b>${w.skill} · ${+timing.cooldown.toFixed(2)} 秒</b>${w.skillDesc}<small>${control}</small></p>
       <p><b>剑气</b>${w.effect}<small>6 节可改装剑气。8 节时蛇头向前追加 ${+(move.echoPower*100).toFixed(1)}% 接触伤害。装有剑气时，S 形蓄能可使下次尾技、剑气和回响增伤 50%</small></p>
-      <button data-act="researchTail" data-arg="${selected}" class="${learned ? "known" : ""}"
-        ${learned || gated || d.souls < cost ? "disabled" : ""}>${action}</button>
+      <button data-act="${learned ? "equipTail" : "researchTail"}" data-arg="${selected}" class="${selected === equipped ? "known" : ""}"
+        ${(learned ? selected === equipped : gated || d.souls < cost) ? "disabled" : ""}>${action}</button>
     </section>
   </section>`;
 }

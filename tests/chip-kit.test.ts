@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHIP_IDS, type ChipId } from "../src/config/chips";
+import { CHIP_IDS, minChipGrade, type ChipId } from "../src/config/chips";
 import type { Run } from "../src/engine/Game";
 import { chooseDrop, chipEffect, chipPower, equipChip, restoreKit, rollGrade, socketsAt, utilityDamageMul } from "../src/gameplay/chipKit";
 import { dailyModsOf } from "../src/gameplay/r10";
@@ -57,7 +57,8 @@ describe("机甲芯片背包", () => {
   it("日常词条只提升掉率，各品质的数值和说明都有变化", () => {
     expect(dailyModsOf(["chip_start"]).chipDropMul).toBe(2);
     for (const id of CHIP_IDS) {
-      expect(new Set(([0,1,2,3] as const).map(grade => chipEffect(id, grade))).size).toBe(4);
+      const grades = ([0,1,2,3] as const).filter(grade => grade >= minChipGrade(id));
+      expect(new Set(grades.map(grade => chipEffect(id, grade))).size).toBe(grades.length);
     }
     expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(true,v,15))).toEqual([3,3,2,1,0]);
     expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(false,v,15))).toEqual([3,2,1,0,0]);
@@ -73,11 +74,24 @@ describe("机甲芯片背包", () => {
     r.chipBag!.auto_attack=3;
     expect(equipChip(r,"auto_attack",null)).toBe("applied");
     expect(chooseDrop(r,[],true,()=>0).id).not.toBe("auto_attack");
-    expect(utilityDamageMul(r)).toBe(1.1);
+    expect(utilityDamageMul(r)).toBe(1);
     r.manualChipAim=true;
     expect(equipChip(r,"auto_attack",null)).toBe("applied");
     expect(r.manualChipAim).toBeUndefined();
     expect(utilityDamageMul(r)).toBe(1);
+  });
+  it("自动攻击不提供全局伤害，续玩或与其他传奇功能芯片同装时只计算其他芯片", () => {
+    const r = kit();
+    r.socketUpgrades=1;
+    r.chipBag={auto_attack:3, heavy_shield:3};
+    r.chips=["auto_attack","heavy_shield"];
+    restoreKit(r);
+    expect(chipEffect("auto_attack")).toContain("自动锁定");
+    expect(chipEffect("auto_attack")).not.toContain("全局伤害");
+    expect(chipEffect("heavy_shield",3)).toContain("全局伤害 +10%");
+    expect(utilityDamageMul(r)).toBe(1.1);
+    expect(equipChip(r,"auto_attack",null)).toBe("applied");
+    expect(utilityDamageMul(r)).toBe(1.1);
   });
   it("优先匹配在用武器，地上未拾取的也不重复，全图鉴后已装配芯片也能升品", () => {
     const r = kit();

@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { TAIL_IDS } from "../src/gameplay/tail";
+import { defaultSave, SAVE_KEY_V3 } from "../src/save/migrate";
 import { unlockFromMenu } from "./developer-session";
 import type { Game } from "../src/engine/Game";
 
@@ -108,4 +110,20 @@ test("尾武测试手动释放，九件武器独立计伤，退出还原原装�
   await expect(page.locator("#rangeTail")).toBeHidden();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(saved);
   expect(errors).toEqual([]);
+});
+
+test("普通测试场仍开放全部已研发型号，轮流试用不更换新局装配", async ({page}) => {
+  const save = defaultSave();
+  save.stats.bestWave = 16;
+  save.tailResearch = TAIL_IDS.filter(id => id !== "blade");
+  save.equippedTail = "hammer";
+  await page.addInitScript(([key,raw])=>localStorage.setItem(key,raw), [SAVE_KEY_V3, JSON.stringify(save)]);
+  await page.goto("/?range=1");
+  await page.locator("#rangeTailMode").click();
+  await expect(page.locator("#rangePicks button")).toHaveCount(TAIL_IDS.length);
+  for (const id of TAIL_IDS) {
+    await page.selectOption("#rangeTail",id);
+    expect(await page.evaluate(()=>window.__NS.game.run!.tail?.id)).toBe(id);
+  }
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).equippedTail,SAVE_KEY_V3)).toBe("hammer");
 });

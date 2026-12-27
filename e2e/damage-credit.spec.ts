@@ -133,6 +133,7 @@ test("五种机甲大招分别增伤，超载核心只对大招生效，持续�
           if(duration!==6) throw Error("大招持续时间变化");
           g.updateUltFx(1/60);
         }
+        if(g.fxs.weaponPass) throw Error("大招结束后必须恢复敌方和机体的正常绘制状态");
         hits.push(e.maxHp-e.hp);
       }
       rows.push(hits);
@@ -140,5 +141,62 @@ test("五种机甲大招分别增伤，超载核心只对大招生效，持续�
     return rows;
   });
   // 极寒刃影首击享受自身 40% 易伤。黄金领主的靶子有 10000 点耐久。
-  expect(rows).toEqual([400,130,145,112,1500].map(n=>[n,n*1.5,n*2]));
+  expect(rows).toEqual([1800,480,220,1120,2000].map(n=>[n,n*1.5,n*2]));
+});
+
+test("实战大招充能提高一半，满格保留，释放返还和开局预充不重复加速", async ({page})=>{
+  const values=await page.evaluate(()=>{
+    const g=window.__NS.game,r=g.run!,h=r.segs[0];
+    const apple=()=>g.collect({kind:"apple",v:1,x:h.x,y:h.y});
+    r.ult=0;
+    apple();
+    const one=r.ult;
+    for(let i=1;i<16;i++)apple();
+    const almost=r.ult;
+    apple(); apple();
+    const full=r.ult;
+    r.chips=["ult_refund"];
+    g.tryUlt();
+    const refund=r.ult;
+    g.cutin=null; g.state="play"; r.ult=0;
+    g.runRng=()=>.6;
+    g.useAltar();
+    const shrine=r.ult;
+    r.ult=0;
+    g.stageR11Graze();
+    const graze=r.ult;
+    g.save.data.meta.ult=3;
+    g.startRun();
+    return {one,almost,full,refund,shrine,graze,initial:g.run!.ult};
+  });
+  expect(values).toEqual({one:6,almost:96,full:100,refund:20,shrine:37.5,graze:9,initial:60});
+});
+
+test("超载核心可在升级时两次选择，预览与实战单击一致，点满后退出卡池", async ({page,isMobile})=>{
+  const pick=async()=>page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.run!.pendingLv=1;
+    g.runRng=()=>.9999;
+    g.openLevelUp();
+  });
+  for(const [before,after] of [[1800,2700],[2700,3600]]) {
+    await pick();
+    const card=page.locator('.xp-reward [data-key="utility:ultpower"]');
+    await expect(card).toContainText("霓虹新星");
+    await expect(card).toContainText("大招伤害 +50%");
+    await expect(card).toContainText(before+" → "+after);
+    if(isMobile)await card.tap();else await card.click();
+    const hit=await page.evaluate(()=>{
+      const g=window.__NS.game,r=g.run!;
+      g.enemies=[];
+      const e=Object.assign(g.spawnEnemy("grunt")!,g.cam,{armT:0,hp:10000,maxHp:10000});
+      r.ult=100;
+      g.tryUlt();
+      g.state="play";g.cutin=null;
+      return e.maxHp-e.hp;
+    });
+    expect(hit).toBe(after);
+  }
+  await pick();
+  await expect(page.locator('.xp-reward [data-key="utility:ultpower"]')).toHaveCount(0);
 });

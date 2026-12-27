@@ -55,6 +55,7 @@ export interface SaveData {
   chipUnread: ChipId[];
   supportLevels: Partial<Record<SupportId, number>>;
   tailResearch: TailId[];
+  equippedTail: TailId;
   eventsDone: number;
   partsBroken: number;
   gloryHeat10: boolean;
@@ -104,6 +105,7 @@ export function defaultSave(): SaveData {
     chipUnread: [],
     supportLevels: {},
     tailResearch: [],
+    equippedTail: "blade",
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -187,6 +189,7 @@ export function migrateV2(raw: unknown): SaveData {
     chipUnread: [],
     supportLevels: {},
     tailResearch: [],
+    equippedTail: "blade",
     eventsDone: 0,
     partsBroken: 0,
     gloryHeat10: false,
@@ -238,6 +241,7 @@ export function parseV3(raw: unknown): SaveData {
   }
   const stats = safeStats(statsRaw, base.stats);
   const achievements = parseAchievements(s.achievements);
+  const tailResearch = parseTailResearch(s.tailResearch, stats.bestWave);
   // 旧版按战绩自动开放。只在两个新字段都不存在时继承，空清单表示尚未花点。
   const legacy = !Object.hasOwn(s, "unlockedWeapons") && !Object.hasOwn(s, "weaponPoints");
   return {
@@ -258,7 +262,8 @@ export function parseV3(raw: unknown): SaveData {
     chipLoadout,
     chipUnread,
     supportLevels,
-    tailResearch: parseTailResearch(s.tailResearch, base.stats.bestWave),
+    tailResearch,
+    equippedTail: tailResearch.find(id => id === s.equippedTail) ?? "blade",
     // 旧工坊未使用的零件按 1:1 折成蛇魂。新存档不再写零件，重复读档不叠加。
     souls: base.souls + Math.floor(nonNeg(s.scrap)),
     eventsDone: Math.max(0, Math.floor(num(s.eventsDone, 0))),

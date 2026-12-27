@@ -1,3 +1,4 @@
+import { OVERCHARGE, ULT_CHARGE, ultPowerText } from "./ultCharge";
 import { attackInterval } from "./attackSpeed";
 
 export interface PerkDef {
@@ -29,7 +30,7 @@ export const PERKS: Record<string, PerkDef> = {
   crit: { r: 0, name: "致命", desc: "暴击率 +8%", max: 5 },
   scholar: { r: 0, name: "学者", desc: "经验获取 +15%" },
   greedy: { r: 0, name: "贪财", desc: "拾取金币 +15%" },
-  harvest: { r: 0, name: "果农", desc: "苹果额外 +1% 大招能量，地图苹果更多", max: 3 },
+  harvest: { r: 0, name: "果农", desc: `苹果额外 +${ULT_CHARGE.appleBonus}% 大招能量，地图苹果更多`, max: 3 },
   pierce: { r: 1, name: "穿甲弹", desc: "所有子弹穿透 +1", max: 3 },
   blast: { r: 1, name: "爆破专家", desc: "爆炸与毒雾范围 +25%", max: 3 },
   vamp: { r: 1, name: "吸血", desc: "击杀时 4% 几率回复蛇头 3 生命", max: 3 },
@@ -42,7 +43,7 @@ export const PERKS: Record<string, PerkDef> = {
   slot: { r: 2, name: "扩展挂架", desc: "立即获得 1 节普通节", max: 2 },
   dashInv: { r: 2, name: "疾风", desc: "加速时蛇头无敌", max: 1 },
   overheat: { r: 2, name: "过载", desc: "蛇头生命低于 40% 时伤害 +50%", max: 1 },
-  ultpower: { r: 2, name: "超载核心", desc: "大招伤害 +50%，吃苹果额外 +1% 能量", max: 2 },
+  ultpower: { r: 2, name: "超载核心", desc: ultPowerText(1), max: OVERCHARGE.max },
   phoenix: { r: 3, name: "凤凰之羽", desc: "死亡时满血复活", max: 1 },
   overlord: { r: 3, name: "霸主", desc: "全部伤害 +40%", max: 1 },
   ammo: { r: 3, name: "无尽弹匣", desc: `射速 +${LEGACY_RATE.ammo}%`, max: 1 },

@@ -2,6 +2,7 @@ import type { ChipId } from "../config/chips";
 import type { Grade } from "../gameplay/chipKit";
 import { fuseChips } from "../gameplay/chipFusion";
 import { importLegacyChips } from "../gameplay/hangar";
+import { equipTail, researchTail } from "../gameplay/tailResearch";
 import { researchWeapon } from "../gameplay/arsenal";
 import type { WeaponId } from "../config/weapons";
 import { ENDLESS_KEY, RESUME_KEY, readCheckpoint, writeCheckpoint, type Checkpoint } from "./expedition";
@@ -107,6 +108,17 @@ export class SaveManager {
     this.data.weaponPoints = next.weaponPoints;
     this.data.unlockedWeapons = next.unlockedWeapons;
     return "unlocked";
+  }
+
+  changeTail(action: "researchTail" | "equipTail", key: string): "saved" | "invalid" | "unsaved" {
+    const next = { ...this.data, tailResearch:[...this.data.tailResearch] };
+    const change = action === "researchTail" ? researchTail : equipTail;
+    if (!change(next,key)) return "invalid";
+    if (!this.storage || !persistSave(this.storage,next)) return "unsaved";
+    this.data.souls = next.souls;
+    this.data.tailResearch = next.tailResearch;
+    this.data.equippedTail = next.equippedTail;
+    return "saved";
   }
 
   upgradeChip(id: ChipId, grade: Grade, materials: ChipId[]): "upgraded" | "invalid" | "unsaved" {

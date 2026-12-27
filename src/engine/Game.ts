@@ -1,3 +1,4 @@
+import { OVERCHARGE, ULT_CHARGE } from "../config/ultCharge";
 import { BASE_ATTACK_RATE } from "../config/attackSpeed";
 import { cruiseBonus, CRUISE_CAP, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
 import { highChance } from "../gameplay/rewardOdds";
@@ -41,7 +42,7 @@ import { sniperTarget, lobVials, drawVial, tickVial, type Lob } from "./groundPa
 import { bladeIntercept, calibrateRound, clearPulse, hookEnemy, mineFragments } from "./groundSpecials";
 import { MapFlight } from "./flight";
 import { clearReward, coinDropChance, cratePace, creditCoin, saleRefund, startingGold } from "../gameplay/economy";
-import { APPLE, ARENA, MOVE, RAM, SUBGUN } from "../config/movement";
+import { ARENA, MOVE, RAM, SUBGUN } from "../config/movement";
 import {
   BOSSES,
   CAMPAIGN,
@@ -69,15 +70,15 @@ import { cardOdds, tierOf, weaponTuning, variantName, variantRank, type WeaponMo
 import { LEGACY_INTERVAL, LEGACY_RATE, PERKS, RARITY } from "../config/perks";
 import { isAirborne, isAutonomous, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
-import { wingmates, airPose, drawAirStrike, drawMines, fireWing, flightShadow, recallWing, tickWing } from "./airWing";
+import { wingmates, airPose, drawAirStrike, drawMines, fireWing, drawFlightDeck, flightShadow, recallWing, tickWing } from "./airWing";
 import { tailIcon } from "../ui/tailIcon";
 import { newTail, tailCost, TAILS, type TailRig } from "../gameplay/tail";
-import { dealSupply, trackedMissing, trackedRecipe, supplyPool, onSale, hasNewSupply, tailPrice, type SupplyCard } from "../gameplay/supply";
-import { castTail, drawTail, resetTail, tailSkillState, tickTail } from "./tailBlade";
+import { dealSupply, trackedMissing, trackedRecipe, supplyPool, onSale, hasNewSupply, isSupplyCard, type SupplyCard } from "../gameplay/supply";
+import { castTail, drawTail, drawTailAttacks, resetTail, tailSkillState, tickTail } from "./tailBlade";
 import { CHIP_RULES, CHIPS, hasChip, type ChipId } from "../config/chips";
 import { loadKit, missingSignature, permanentKit, saveKit } from "../gameplay/hangar";
 import { hangarChips, hangarTails, labNav, LAB_TABS, type LabTab } from "../ui/hangar";
-import { researchTail, researchedTails } from "../gameplay/tailResearch";
+import { researchedTails } from "../gameplay/tailResearch";
 import { BUILD, chipEffect, chipPower, equippedGrade, pendingChips, confirmChipGrades, equipChip, linksWeapon, switchChip, utilityDamageMul, type ChipBag, type ChipDrop } from "../gameplay/chipKit";
 import { collectChip, dropChip, recoverBossChips } from "./chipLoot";
 import { applyBounty, waveReceipt, type BossSeat } from "../save/rewards";
@@ -91,7 +92,7 @@ import {
   weaponMaxHp,
   type SegKind,
 } from "../config/segments";
-import { SNAKES, SNAKE_IDS, ULT_HIT, type SnakeId } from "../config/snakes";
+import { SNAKES, SNAKE_IDS, ultPower, type SnakeId } from "../config/snakes";
 import {
   BASE_WEAPON_IDS,
   EVOS,
@@ -3614,7 +3615,8 @@ export class Game {
       applyAppleHeal(R.segs, appleHealAmount(chapterOf(R.wave), R.heat) * (repairMultiplier(R.perks) + this.talent("fieldRepair") / 100) * this.dailyMods().appleHealMul * (this.hasPact("blood") ? 0.3 : 1));
       const head = R.segs[0], shield = this.talent("appleShield");
       if (head.shieldMax && shield) head.shield = Math.min(head.shieldMax, (head.shield || 0) + shield);
-      R.ult = Math.min(100, R.ult + this.talent("battery") + (APPLE.ultCharge + 0.01 * (R.perks.harvest || 0) + 0.01 * (R.perks.ultpower || 0)) * 100);
+      const bonuses = (R.perks.harvest || 0) + (R.perks.ultpower || 0);
+      R.ult = Math.min(100, R.ult + ULT_CHARGE.apple + this.talent("battery") + bonuses * ULT_CHARGE.appleBonus);
       if (hasChip(R.chips, "apple_surge")) {
         R.appleSurgeT = CHIP_RULES.appleSurgeDur;
         this.pulseChip("apple_surge");
@@ -3976,7 +3978,6 @@ export class Game {
     }
     this.fxs.weaponPass = true;
     tickTail(this, dt);
-    this.fxs.weaponPass = false;
     if (R.char === "volt") {
       for (let i = 1; i < R.segs.length - 1; i++) {
         const a = R.segs[i];
@@ -3991,6 +3992,7 @@ export class Game {
         }
       }
     }
+    this.fxs.weaponPass = false;
   }
 
   // ---- 可交互地形 ----
@@ -4610,7 +4612,7 @@ export class Game {
       this.showBanner("祭坛祝福 · " + PERKS[id].name);
     } else if (r < 0.75) {
       repairAll(this.run!.segs);
-      this.run!.ult = Math.min(100, this.run!.ult + 25);
+      this.run!.ult = Math.min(100, this.run!.ult + ULT_CHARGE.altar);
       this.showBanner("祭坛治愈");
     } else {
       for (let i = 0; i < 3; i++) this.spawnEnemy(this.rollEnemy(this.run!.wave), true);
@@ -5043,12 +5045,12 @@ export class Game {
       this.addNormal();
       for (const id of startingWeapons(def.startWeapons, knownWeapons)) this.giveWeapon(id, 1);
     }
-    this.run.tail = newTail(researchedTails(this.save.data), point?.run.tail);
+    this.run.tail = newTail(researchedTails(this.save.data), point ? point.run.tail : { id:this.save.data.equippedTail });
     const maxCards=supplySlots(this.save.meta("supply"));
     const r=this.run;
     r.supplySize=point && Number.isInteger(r.supplySize) ? Math.min(maxCards, Math.max(3,r.supplySize)) : maxCards;
     if (point) {
-      r.shopOffers=r.shopOffers.filter(c=>c.kind!=="tail" || r.tail!.unlocked.includes(c.id)).slice(0,r.supplySize);
+      r.shopOffers=r.shopOffers.filter(isSupplyCard).slice(0,r.supplySize);
     }
     if (!point) {
       this.run.openingDraft = Math.floor(this.runRng() * 0x100000000);
@@ -5435,8 +5437,7 @@ export class Game {
 
   // 超载核心只放大机甲大招。百分比大招沿用独立结算，避免全体火力再次放大。
   private ultHit(id: SnakeId): number {
-    const overcharge = 1 + .5 * (this.run!.perks.ultpower || 0);
-    return ULT_HIT[id] * overcharge * (id === "midas" ? .01 : this.dmgMul());
+    return ultPower(id, this.run!.perks.ultpower) * (id === "midas" ? .01 : this.dmgMul());
   }
 
   tryUlt(): void {
@@ -5453,20 +5454,24 @@ export class Game {
       const damage = this.ultHit("neon");
       this.bullets = this.bullets.filter((b) => !b.enemy);
       const h = R.segs[0];
+      this.fxs.weaponPass = true;
       this.fxs.ring(h.x, h.y, 0x3dffd0, 30, 760, 0.6, 1, true);
       this.fxs.ring(h.x, h.y, 0xffffff, 20, 560, 0.5, 0.8);
       this.fxs.flash(h.x, h.y, 0x3dffd0, 900, 0.4);
+      this.fxs.weaponPass = false;
       for (const e of this.enemies) this.hurtEnemy(e, damage, { fromX: h.x, fromY: h.y, src: "shockwave" });
     } else if (R.char === "ember") this.ultFx = { type: "meteor", t: 6, tick: 0 };
     else if (R.char === "volt") this.ultFx = { type: "storm", t: 6, tick: 0 };
     else if (R.char === "frost") {
       const damage = this.ultHit("frost");
+      this.fxs.weaponPass = true;
       for (const e of this.enemies) {
         blizzard(e);
         e.vulnT = 5;
         this.hurtEnemy(e, damage, { src: "frost", chill: 0 });
         this.fxs.emit("crystal", "over", e.x, e.y, { w0: 20, w1: 90, color: 0xb8f4ff, life: 0.5 });
       }
+      this.fxs.weaponPass = false;
       this.bullets = this.bullets.filter((b) => !b.enemy);
     } else {
       for (const e of [...this.enemies]) {
@@ -5485,6 +5490,7 @@ export class Game {
     this.ultFx.t -= dt;
     this.ultFx.tick -= dt;
     if (this.ultFx.tick <= 0) {
+      this.fxs.weaponPass = true;
       this.ultFx.tick = this.ultFx.type === "meteor" ? 0.12 : 0.22;
       if (this.ultFx.type === "meteor") {
         const x = this.cam.x + rnd(-this.viewW / 2, this.viewW / 2);
@@ -5499,6 +5505,7 @@ export class Game {
           this.hurtEnemy(t, this.ultHit("volt"), { src: "tesla", ang: Math.PI / 2 });
         }
       }
+      this.fxs.weaponPass = false;
     }
     if (this.ultFx.t <= 0) this.ultFx = null;
   }
@@ -5798,7 +5805,7 @@ export class Game {
           ${developerModeEnabled() && !this.trial ? '<button class="trial-entry" data-act="trial">'+svgIcon("fuse",18)+'全解锁远征</button>' : ""}
           ${endlessOpen ? `<button class="endless-btn" data-act="endlessHome">${svgIcon("portal")}${endless ? "继续无尽 · " + (endless.run.wave - CAMPAIGN + 1) : "无尽远征"}</button>` : ""}
           <button data-act="meta">${bayIcon("meta")}进化树</button>
-          <button data-act="labTab" data-arg="tails">${bayIcon("tails")}近战研发</button>
+          <button class="tail-entry" data-act="labTab" data-arg="tails">${bayIcon("tails")}近战研发<small>${point ? "下局 " : ""}${TAILS[this.save.data.equippedTail].name}</small></button>
           <button data-act="labTab" data-arg="chips">${bayIcon("chips")}芯片背包${this.save.data.chipUnread.length ? " · " + this.save.data.chipUnread.length : ""}</button>
           <button class="daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
           <button data-act="codex">${bayIcon("codex")}进化图鉴<span class="arsenal-count" aria-hidden="true">${this.unlockedWeapons().length}/${BASE_WEAPON_IDS.length} + ${EVOS.filter(e => this.save.data.evos[e.to]).length}/${EVOS.length}</span></button>
@@ -5848,6 +5855,14 @@ export class Game {
     if (tab === "tree") wireTree(panel, prev?.dataset.talentBranch);
     if (tab === "weapons") this.paintShopIcons();
     panel.scrollTop = this.chipTarget ? 0 : scroll;
+    if (tab === "tails" && unlockedNow) {
+      // 双击研发不能顺带替换出战中的尾武。
+      const equip = panel.querySelector<HTMLButtonElement>('[data-act="equipTail"]');
+      if (equip) {
+        equip.disabled = true;
+        window.setTimeout(() => { equip.disabled = false; }, 400);
+      }
+    }
     if (tab === "weapons" && selected) {
       // 窄屏的详情排在清单上方，选择靠下的型号后把详情带回可视区。
       const preview = panel.querySelector<HTMLElement>(".wl-preview")!;
@@ -5904,7 +5919,15 @@ export class Game {
   }
 
   levelCardHtml(o: RewardCard, i: number, action = "lv"): string {
-    if (o.k !== "wup") return bonusHtml(o, i, action);
+    if (o.k !== "wup") {
+      if (o.stat !== "ultpower" || !this.run) return bonusHtml(o, i, action);
+      const { char, perks } = this.run, rank = perks.ultpower || 0;
+      const next = Math.min(OVERCHARGE.max, rank + o.amount);
+      const unit = char === "midas" ? "%" : "";
+      const label = char === "midas" ? "首领伤害" : char === "ember" || char === "volt" ? "每击伤害" : "基础伤害";
+      const step = `${label} ${ultPower(char, rank)}${unit} → ${ultPower(char, next)}${unit}`;
+      return bonusHtml(o, i, action, { name:SNAKES[char].ultName, step });
+    }
     const tier = RARITY[o.tier];
     const weapon = WEAPONS[o.weaponId];
     const symbol = { orbit: "orbit", bombLoad: "ammo", flightSpeed: "dashInv", chillRate: "chill", damage: "thunder", rate: "rapid", range: "eagle", area: "blast", special: "ultpower", variant: "multi", focus: "crit" }[o.stat];
@@ -5946,6 +5969,7 @@ export class Game {
 
   addPerk(id: string): void {
     if (!this.run) return;
+    if (id === "ultpower" && this.run.perks[id] >= OVERCHARGE.max) return;
     this.run.perks[id] = (this.run.perks[id] || 0) + 1;
     if (id === "tough") {
       this.run.segs[0].maxHp += 10;
@@ -6467,14 +6491,20 @@ export class Game {
         this.audio.confirm();
         this.showMeta("weapons", id, true);
       }
-    } else if ((act === "viewTail" || act === "researchTail") && this.state === "menu" && !this.range && document.querySelector(".lab-panel .tail-lab")) {
-      if (act === "researchTail") {
-        const current = document.querySelector<HTMLElement>('.tail-lab [data-act="researchTail"]');
-        if (current?.dataset.arg !== arg || !researchTail(this.save.data, arg)) return;
-        this.save.persist();
+    } else if ((act === "viewTail" || act === "researchTail" || act === "equipTail") && this.state === "menu" &&
+      !this.range && (!this.run || this.run.settled) && document.querySelector(".lab-panel .tail-lab")) {
+      if (act !== "viewTail") {
+        const current = document.querySelector<HTMLButtonElement>(".tail-design button");
+        if (current?.dataset.act !== act || current.dataset.arg !== arg || current.disabled) return;
+        const result = this.save.changeTail(act, arg);
+        if (result === "unsaved") {
+          current.textContent = "保存失败 · 重试";
+          return;
+        }
+        if (result !== "saved") return;
         this.audio.confirm();
       }
-      this.showMeta("tails", arg);
+      this.showMeta("tails", arg, act === "researchTail");
     } else if ((act === "equipChip" || act === "cancelSwap") && this.state === "menu" && document.querySelector(".lab-panel .chip-kit")) {
       if (act === "cancelSwap") this.chipTarget = null;
       else {
@@ -6640,8 +6670,8 @@ export class Game {
       this.renderShop();
       const selected=document.getElementById("recipe-"+plan.ev.to) as HTMLInputElement | null;
       if (selected) selected.checked=true;
-    } else if (act === "fitTail" || act === "modTail") {
-      this.buyTail(act==="fitTail"?"tail":"mod",arg);
+    } else if (act === "modTail") {
+      this.buyTailMod(arg);
     } else if (act === "expandMedic") {
       this.installUnit(arg, "expand");
     } else if (act === "installUnit" || act === "upgradeUnit") {
@@ -6866,7 +6896,7 @@ export class Game {
     mergeFloats(this.floats, x, y, value ?? (Number(text) || 0), color, scale);
   }
 
-  /** 仅在己方武器的绘制段切换笔、图集及精灵透明度。敌弹、危险预警、拾取物和机体独立绘制。 */
+  /** 只淡化离架设备和向外释放的攻击，固定炮台、挂架、实体尾武和敌方预警使用原透明度。 */
   private weaponArt(active: boolean): void {
     const dim = active && this.settings.translucentWeapons;
     this.fx = dim ? this.weaponPen : this.scenePen;
@@ -6952,7 +6982,7 @@ export class Game {
       if (e.clone) this.fx.circle(e.x, e.y, e.r + 6).stroke({ width: 2, color: 0xc084fc, alpha: 0.7 });
       if (e.segs) for (const s of e.segs) {
         this.fx.circle(s.x, s.y, e.r * 0.62).fill({ color: 0x14554c, alpha: 0.9 });
-        if (this.settings.enemyOutline) this.fx.stroke({ color: 0xff193d, width: 2.5 });
+        if (this.settings.enemyOutline) this.fx.stroke({ color: 0xff193d, width: 1.9 });
       }
       if (e.boss) {
         const ratio = Math.max(0, e.hp / e.maxHp);
@@ -6967,8 +6997,8 @@ export class Game {
     drawIceCluster(this);
     drawStarPlague(this);
     drawWingBlade(this);
-    drawStormDragon(this);
     this.weaponArt(false);
+    drawStormDragon(this);
     drawFoeTells(this);
     this.weaponArt(true);
     drawJets(this);
@@ -6981,7 +7011,11 @@ export class Game {
     }
     this.drawP2Shock();
     this.drawR4World();
-    if (this.run?.char === "ember") drawLava(this);
+    if (this.run?.char === "ember") {
+      this.weaponArt(true);
+      drawLava(this);
+      this.weaponArt(false);
+    }
     this.drawR11World();
     if (this.fuseRing) {
       const k = 1 - this.fuseRing.t / 0.55;
@@ -7220,16 +7254,23 @@ export class Game {
             d.circle(s.x,s.y,11).fill({color:0x090e1c,alpha:.92}).stroke({color:0xff9c52,width:1.5});
             for(const x of [-3,3])d.moveTo(s.x+x,s.y-5).lineTo(s.x+x,s.y+5).stroke({width:3,color:0xffbc73,alpha:1});
           } else if (!s.support && s.weaponId) {
-            this.weaponArt(true);
             const gun = airPose(this, s);
-            if (gun !== s) flightShadow(this, s, gun);
-            drawMount(this, gun, s.weaponId);
-            for (const mate of wingmates(s)) {
-              const fighter = airPose(this, mate);
-              flightShadow(this, mate, fighter);
-              drawMount(this, fighter, s.weaponId, s);
+            if (gun === s) {
+              drawMount(this, s, s.weaponId);
+            } else {
+              drawFlightDeck(this, s, gun);
+              // 轰炸机返航装填时已停回蛇身。僚机各自判断是否在空中。
+              this.weaponArt(gun.x !== s.x || gun.y !== s.y);
+              flightShadow(this, s, gun);
+              drawMount(this, gun, s.weaponId);
+              for (const mate of wingmates(s)) {
+                const fighter = airPose(this, mate);
+                this.weaponArt(fighter.x !== mate.x || fighter.y !== mate.y);
+                flightShadow(this, mate, fighter);
+                drawMount(this, fighter, s.weaponId, s);
+              }
+              this.weaponArt(false);
             }
-            this.weaponArt(false);
           }
           if (s.hp < s.maxHp * 0.55) put("d" + s.id, "overlays/damage", s.x, s.y, s.ang, hs, 0.55 + 0.35 * Math.abs(Math.sin(this.time * 14)), true);
           if (s.paralyzed) put("p" + s.id, "overlays/paralyzed", s.x, s.y, s.ang, hs + 4, 0.92, true);
@@ -7273,8 +7314,9 @@ export class Game {
       }
       const tail = this.run.segs[this.run.segs.length - 1];
       this.weaponArt(true);
-      drawTail(this, hue);
+      drawTailAttacks(this);
       this.weaponArt(false);
+      drawTail(this, hue);
       const tailKey = ({ neon: "segments/tail_neon", ember: "segments/tail_lava", volt: "segments/tail_thunder", frost: "segments/tail_frost", midas: "segments/tail_gold" } as Record<string, string>)[this.run.char] || "segments/tail_thruster";
       const flame = this.settings.reduceMotion ? 1 : 1 + this.dashVis * (JUICE.dashTailStretch - 1) + 0.06 * Math.sin(this.time * 8);
       if (this.registry.hasFile(tailKey) || this.registry.hasFile("segments/tail_thruster")) {
@@ -8540,20 +8582,17 @@ export class Game {
       && !!document.querySelector(".station-home .supply-grid") && !document.querySelector(".station-alert[open]") && !this.inspectHtml;
   }
 
-  private buyTail(kind:"tail"|"mod",key:string):void {
+  private buyTailMod(key:string):void {
     const r=this.run;
     if (!r?.tail || !this.inSupply()) return;
-    const card=onSale(r,this.save.data,kind,key);
-    if (!card || (card.kind!=="tail" && card.kind!=="mod")) return;
+    const card=onSale(r,this.save.data,"mod",key);
+    if (card?.kind!=="mod") return;
     const limit=this.dailyMods().shopBuyLimit;
     if (limit>0 && r.shopBuys>=limit) return stationAlert("已达购买上限",`本次挑战最多可购买 ${limit} 件装备。`);
-    const cost=card.kind==="tail"?tailPrice(card.id):tailCost(r.tail,card.id);
+    const cost=tailCost(r.tail,card.id);
     if (r.gold<cost) return stationAlert("金币不足",`还差 ${cost-r.gold} 金币。`);
     this.snapshotShop();
-    if (card.kind==="tail") {
-      r.tail.id=card.id;
-      resetTail(r);
-    } else r.tail[card.id]++;
+    r.tail[card.id]++;
     r.gold-=cost;
     r.shopBuys++;
     card.sold=true;
@@ -8565,7 +8604,11 @@ export class Game {
     const r=this.run!;
     const arrival=r.shopWave!==r.wave;
     // 每波仅在第一次进站发牌。已买的牌留在原位，编组、撤销、续局都不能免费补牌。
-    if (!reroll && !arrival && r.shopModSeed!==undefined) return;
+    if (!reroll && !arrival && r.shopModSeed!==undefined) {
+      // 移除旧版换装卡，不重抽其他商品，也不改变已购状态。
+      r.shopOffers=r.shopOffers.filter(isSupplyCard);
+      return;
+    }
     if (arrival) {
       const chapter=grantChapterFreeRefresh(r.wave,r.blackMarket?1:0,r.chapterRefreshWave);
       r.shopFreeRefresh=chapter.free+this.save.meta("reroll");
@@ -8893,7 +8936,7 @@ export class Game {
       <div class="set-row"><span>顿帧 Hitstop</span><button class="${this.settings.hitstop ? "set-on" : "set-off"}" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>敌人红色描边</span><button aria-label="敌人红色描边" aria-pressed="${this.settings.enemyOutline}" class="${this.settings.enemyOutline ? "set-on" : "set-off"}" data-act="setEnemyOutline">${this.settings.enemyOutline ? "开启" : "关闭"}</button></div>
-      <div class="set-row"><span>己方武器半透明</span><button aria-label="己方武器半透明" aria-pressed="${this.settings.translucentWeapons}" class="${this.settings.translucentWeapons ? "set-on" : "set-off"}" data-act="setWeaponOpacity">${this.settings.translucentWeapons ? "开启" : "关闭"}</button></div>
+      <div class="set-row"><span>己方攻击半透明</span><button aria-label="己方攻击半透明" aria-pressed="${this.settings.translucentWeapons}" class="${this.settings.translucentWeapons ? "set-on" : "set-off"}" data-act="setWeaponOpacity">${this.settings.translucentWeapons ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>转向手感</span><button class="${this.settings.turnFeel !== "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="standard">标准平滑</button><button class="${this.settings.turnFeel === "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="agile">敏捷响应</button></div>
       <div class="sub turn-feel-hint">${TURN_FEEL_HINT}</div>
       <div class="set-row"><span>减弱动态效果</span><button class="${this.settings.reduceMotion ? "set-on" : "set-off"}" data-act="setMotion">${this.settings.reduceMotion ? "开启" : "关闭"}</button></div>
@@ -10004,7 +10047,7 @@ export class Game {
     if (!this.run?.shopUndo) return;
     this.hullFx.undo(this.run.shopUndo.segs);
     this.run.segs = this.run.shopUndo.segs.map((s) => ({ ...s }));
-    if (this.run.shopUndo.tail) this.run.tail = this.run.shopUndo.tail;
+    if (this.run.shopUndo.tail?.id === this.run.tail?.id) this.run.tail = this.run.shopUndo.tail;
     this.run.gold = this.run.shopUndo.gold;
     this.run.purchaseWave = this.run.shopUndo.purchaseWave;
     this.run.shopBuys = this.run.shopUndo.buys;

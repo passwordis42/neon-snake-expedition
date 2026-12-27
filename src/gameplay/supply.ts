@@ -2,14 +2,13 @@ import { gunStats, type GunCard } from "./armament";
 import { BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import { weaponPool } from "./arsenal";
 import { SUPPORT_IDS, unitOffer, type SupportId } from "./support";
-import { TAIL_IDS, TAIL_MODS, type TailMod, type TailId } from "./tail";
+import { TAIL_MODS, type TailMod } from "./tail";
 import type { Run } from "../engine/Game";
 import type { SaveData } from "../save/migrate";
 
 export type SupplyCard = (
   | GunCard
   | { kind:"support"; id:SupportId }
-  | { kind:"tail"; id:TailId }
   | { kind:"mod"; id:TailMod }
 ) & { sold?:boolean };
 export type OfferKind = SupplyCard["kind"];
@@ -25,15 +24,12 @@ export function isSupplyCard(value: unknown): value is SupplyCard {
       && (c.grade===undefined || [0,1,2,3].includes(c.grade))
       && (c.stat===undefined || gunStats(c.id,c.grade??0).includes(c.stat));
     case "support": return SUPPORT_IDS.includes(c.id);
-    case "tail": return TAIL_IDS.includes(c.id);
     case "mod": return typeof c.id === "string" && Object.hasOwn(TAIL_MODS,c.id);
     default: return false;
   }
 }
 
-// 同名的主武器、尾武和辅助件使用不同的牌面标识，例如 blade 和 aegis。
 const key = (c:SupplyCard) => c.kind + "/" + c.id;
-export const tailPrice = (id:TailId) => id === "blade" ? 8 : 18;
 
 export function supplyPool(r:Stock, d:Progress): SupplyCard[] {
   const choices:SupplyCard[]=[];
@@ -44,7 +40,7 @@ export function supplyPool(r:Stock, d:Progress): SupplyCard[] {
   }
   const t=r.tail;
   if (t) {
-    for (const id of t.unlocked) if (id!==t.id) choices.push({kind:"tail",id});
+    // 尾武型号在出击前选定。旧远征即使带有完整的研发清单，也只抽当前装备的改装。
     for (const id of Object.keys(TAIL_MODS) as TailMod[]) {
       const rule=TAIL_MODS[id];
       if (r.segs.length-1>=rule.min && t[id]<rule.cap) choices.push({kind:"mod",id});
@@ -76,7 +72,7 @@ export function trackedMissing(r: Pick<Run,"trackedRecipe"|"triads"|"arsenal">):
 }
 
 /** 新一手优先抽不同的牌。池子太小时才复用上手，单手无重复。
- * 保底一个主武器与一个非主武器，避免 20 种主武器把辅助和尾武挤出牌池。
+ * 保底一个主武器与一个非主武器，避免 20 种主武器把辅助和尾武改装挤出牌池。
  */
 export function dealSupply(pool:SupplyCard[], count:number, previous:SupplyCard[], rng:()=>number, boost: readonly WeaponId[] = []): SupplyCard[] {
   const seen=new Set(previous.map(key));
@@ -97,7 +93,7 @@ export function dealSupply(pool:SupplyCard[], count:number, previous:SupplyCard[
   };
   take(choices(c=>c.kind==="weapon"));
   const extra=choices(c=>c.kind!=="weapon");
-  // 三种非主武器类别分开抽，研发更多武器不会稀释尾座改装。
+  // 辅助装备和尾武改装先抽类别，再抽具体商品。
   const kinds=[...new Set(extra.map(c=>c.kind))];
   const kind=kinds[Math.floor(rng()*kinds.length)];
   take(extra.filter(c=>c.kind===kind));

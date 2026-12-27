@@ -144,7 +144,7 @@ describe("九号线 · 界面通讯", () => {
     expect(saved).toEqual(cfg);
     saved.battleText = false;
     persistSettings(saved,storage);
-    expect(JSON.parse(raw)).toEqual({...cfg, battleText:false});
+    expect(JSON.parse(raw)).toEqual({...cfg, battleText:false, visibilityVersion:1});
     expect(loadSettings(storage).battleText).toBe(false);
     resetMix(saved);
     expect(saved).toEqual({...cfg,battleText:false,musicVolume:.50,effectsVolume:.20});

@@ -54,7 +54,7 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(PROTOCOLS.firepower.dashRegenAdd).toBe(-0.1);
     expect(PROTOCOLS.tactical.coilRegenAdd).toBe(0.15);
     expect(PROTOCOLS.tactical.shopRerollAdd).toBe(-0.2);
-    expect(PROTOCOLS.tactical.grazeUltCap).toBe(30);
+    expect(PROTOCOLS.tactical.grazeUltCap).toBe(45);
     expect(PROTOCOLS.tactical.dmgAdd).toBe(-0.1);
 
     expect(headHpWithProtocol(180, protocolOf("firepower"))).toBe(153);
@@ -65,8 +65,8 @@ describe("R12 核心协议、天气、战报与手感", () => {
     tickCoil(tactical, false, 1, 8, false, 1 + protocolOf("tactical").coilRegenAdd);
     expect(tactical.hp).toBeCloseTo(coil.hp * 1.15);
     expect(shopRerollWithProtocol(40, protocolOf("tactical"))).toBe(32);
-    expect(grazeUltCapOf(protocolOf("tactical"))).toBe(30);
-    expect(grazeUltCapOf(protocolOf("standard"))).toBe(25);
+    expect(grazeUltCapOf(protocolOf("tactical"))).toBe(45);
+    expect(grazeUltCapOf(protocolOf("standard"))).toBe(37.5);
 
     expect(activeProtocol("rush", true).id).toBe("standard");
     expect(activeProtocol("firepower", false).id).toBe("firepower");
@@ -152,16 +152,16 @@ describe("R12 核心协议、天气、战报与手感", () => {
     expect(bossReticleTargets([{ x: 100, y: 100, broken: true, part: "turret" }], 100, 100, 1280, 720, 1)).toHaveLength(0);
   });
 
-  it("战术协议擦弹上限 30%，4 协议收益差 <= 1.15 且 5 蛇组合 <= 1.25", () => {
+  it("战术协议擦弹上限 45%，4 协议收益差 <= 1.15 且 5 蛇组合 <= 1.25", () => {
     const threats = [{ gap: 10, grazed: false, mark: () => undefined }];
     const cap = tryGraze(
-      { headX: 0, headY: 0, headR: 12, invuln: 0, cooldown: 0, waveUlt: 25, dashing: false },
+      { headX: 0, headY: 0, headR: 12, invuln: 0, cooldown: 0, waveUlt: 37.5, dashing: false },
       threats,
-      30,
+      grazeUltCapOf(protocolOf("tactical")),
     );
     expect(cap.triggered).toBe(true);
-    expect(cap.ultGain).toBe(5);
-    expect(cap.waveUlt).toBe(30);
+    expect(cap.ultGain).toBe(7.5);
+    expect(cap.waveUlt).toBe(45);
 
     const proto = protocolBalanceReport();
     expect(proto.rows).toHaveLength(4);

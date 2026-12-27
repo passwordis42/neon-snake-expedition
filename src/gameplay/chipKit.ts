@@ -115,9 +115,13 @@ export function chipPower(r: Kit | null, id: ChipId): number {
 }
 
 const damageBonus = [0, 3, 6, 10];
+// 战斗与芯片说明共用同一规则。自动攻击只改变瞄准方式。
+function utilityBonus(id: ChipId, grade: Grade): number {
+  return CHIPS[id].group === "build" || id === "auto_attack" ? 0 : damageBonus[grade];
+}
 export function utilityDamageMul(r: Kit): number {
   let bonus = 0;
-  for (const id of r.chips) if (CHIPS[id].group !== "build") bonus += damageBonus[equippedGrade(r,id)];
+  for (const id of r.chips) bonus += utilityBonus(id, equippedGrade(r,id));
   return 1 + bonus / 100;
 }
 
@@ -135,7 +139,10 @@ export function chipEffect(id: ChipId, grade: Grade = minChipGrade(id)): string 
     case "arc_core": return `尾刃命中释放电弧，闪电额外跳跃 ${n} 次，跳跃伤害 +${n * BUILD.jumpDamage}%。`;
     case "kinetic_core": return `动能弹直接命中时，暴击率 +${n * BUILD.crit}%。`;
     case "edge_core": return `尾刃和其他刀刃伤害 +${n * BUILD.edgeDamage}%，命中时减速 0.6 秒。`;
-    default: return CHIPS[id].desc + (grade ? `，全局伤害 +${damageBonus[grade]}%` : "");
+    default: {
+      const bonus = utilityBonus(id, grade);
+      return CHIPS[id].desc + (bonus ? `，全局伤害 +${bonus}%` : "");
+    }
   }
 }
 
