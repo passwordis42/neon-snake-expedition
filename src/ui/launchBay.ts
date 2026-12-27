@@ -44,6 +44,7 @@ export function launchLogo(): string {
 }
 
 const paths = {
+  ost: "M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4",
   settings: "M4 6h6m4 0h6M4 12h11m4 0h1M4 18h2m4 0h10 M10 4h4v4h-4zM15 10h4v4h-4zM6 16h4v4H6z",
   meta: "M8 5l4-3 4 3-4 4zM12 9v3H5v3m7-3h7v3M2 15h6v6H2zM16 15h6v6h-6z",
   weapons: "M2 10h4l7-7h7v7l-7 7v4H7v-5H2zM8 12l4 4M15 6h2v2h-2z",

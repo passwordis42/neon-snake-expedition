@@ -5,6 +5,7 @@ import { DamageSignals, drawShieldBreak, restartLevel } from "./damageSignals";
 import { OpeningRoute, openingGems } from "./openingRoute";
 import { crateReport, noteCrate, upgradeEffect, type CrateLog, type CrateSource } from "../gameplay/runFeedback";
 import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
+import { showOst } from "../ui/ostPlayer";
 import { closeGameDialog } from "../ui/gameDialog";
 import { gunCredit } from "../gameplay/damageLedger";
 import { pauseDamage } from "../ui/pauseDamage";
@@ -5708,6 +5709,7 @@ export class Game {
       ${launchStage()}
       <div class="hangar-tools">
         <div class="bay-funds" title="蛇魂">${svgIcon("soul",21)}<span></span></div>
+        <button data-act="ost" type="button" aria-haspopup="dialog" aria-label="OST 原声带">${bayIcon("ost")}OST</button>
         <button data-act="settings" type="button">${bayIcon("settings")}设置</button>
       </div>
       ${launchLogo()}
@@ -6303,6 +6305,10 @@ export class Game {
   }
 
   dispatchAct(act: string, arg: string): void {
+    if (act === "ost") {
+      if (this.state === "menu" && document.querySelector(".menu-panel")) showOst(this.audio);
+      return;
+    }
     if (act==="damageStats" || act==="damageBack") {
       this.setDamageView(act==="damageStats");
       return;

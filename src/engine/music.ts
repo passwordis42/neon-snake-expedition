@@ -21,7 +21,7 @@ export function battleTrack(wave: number, route: RouteId | null, pocket?: Pocket
 }
 
 type Sample = "hardware" | "interface" | "combat" | Stinger;
-function audioUrl(key: Sample | BgmTrack): string {
+export function audioUrl(key: Sample | BgmTrack): string {
   const path = key === "hardware" ? "hardware.mp3?v=96" : key === "interface" || key === "combat" ? key + ".mp3" : "ost/" + key + ".mp3";
   return new URL("audio/" + path, document.baseURI).href;
 }
@@ -73,8 +73,10 @@ export class Music {
 
   get playing(): boolean { return !!this.wanted; }
 
+  static levelAt(intensity: number): number { return 0.38 + 0.17 * intensity; }
+
   set intensity(value: number) {
-    this.volume.gain.setTargetAtTime(0.38 + 0.17 * value, this.ctx.currentTime, 0.22);
+    this.volume.gain.setTargetAtTime(Music.levelAt(value), this.ctx.currentTime, 0.22);
   }
 
   private newDeck(): Deck {
@@ -142,13 +144,13 @@ export class Music {
     for (const d of this.decks) d.audio.pause();
   }
 
-  resume(track: BgmTrack, fade: number): void {
+  resume(track: BgmTrack | null, fade: number): void {
     if (document.hidden) return;
     if (this.hidden) {
       this.hidden = false;
       this.wanted = undefined;
     }
-    if (!this.wanted) this.play(track, fade);
+    if (track && !this.wanted) this.play(track, fade);
   }
 
   private clearCue(): void {
