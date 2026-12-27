@@ -1,6 +1,6 @@
 # 赛博蛇 · 武装远征
 
-[在线试玩](https://passwordis42.github.io/neon-snake-expedition/) · [v9.35.0 更新记录](CHANGELOG.md) · [武器点、研发界面与盘踞火力](docs/weapon-points-934.md) · [逐件伤害与天赋筛选](docs/damage-933.md) · [暂停背包、品质合体与天赋表](docs/progression-932.md) · [装备图、战术补给与每章概率](docs/build-931.md) · [P2 体验改动与实测](docs/review-930.md) · [P0 / P1 修复记录](docs/review-929.md) · [九种近战武器与补给](docs/melee.md) · [武器专属改装](docs/weapon-specials.md) · [终极武器特性](#终极武器特性)
+[在线试玩](https://passwordis42.github.io/neon-snake-expedition/) · [v9.35.1 更新记录](CHANGELOG.md) · [武器点、研发界面与盘踞火力](docs/weapon-points-934.md) · [逐件伤害与天赋筛选](docs/damage-933.md) · [暂停背包、品质合体与天赋表](docs/progression-932.md) · [装备图、战术补给与每章概率](docs/build-931.md) · [P2 体验改动与实测](docs/review-930.md) · [P0 / P1 修复记录](docs/review-929.md) · [九种近战武器与补给](docs/melee.md) · [武器专属改装](docs/weapon-specials.md) · [终极武器特性](#终极武器特性)
 
 驾驶机甲蛇穿过四章、20 波机械敌群。普通节发射副炮，武器节提供主力火力。要躲过一排子弹，可以轻点盘踞把尾巴收起来，也可以蓄力冲出包围。
 
