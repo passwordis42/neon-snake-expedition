@@ -1,8 +1,11 @@
 import { OVERCHARGE, ULT_CHARGE } from "../config/ultCharge";
 import { BASE_ATTACK_RATE } from "../config/attackSpeed";
 import { cruiseBonus, CRUISE_CAP, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
-import { highChance } from "../gameplay/rewardOdds";
+import { highChance, luckBonus } from "../gameplay/rewardOdds";
 import { DamageSignals, drawShieldBreak, restartLevel } from "./damageSignals";
+import { ALTAR, type AltarResult } from "../gameplay/altar";
+import { resolveAltar, drawAltar, altarHud, markAltar, altarBurst } from "./altar";
+import { CoinMagnet } from "./coinMagnet";
 import { OpeningRoute, openingGems } from "./openingRoute";
 import { crateReport, noteCrate, upgradeEffect, type CrateLog, type CrateSource } from "../gameplay/runFeedback";
 import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
@@ -21,10 +24,11 @@ import { ChapterEncounter, damageTower, enterGate, gateCue, layoutChapterRoute, 
 import { BAY, repairBay, type RepairPad } from "../gameplay/repairBay";
 import { drawLava, drawSystems, leaveLava } from "./combatReadout";
 import { loadSupportArt } from "../ui/supportArt";
-import { canFitEquipment, supplyMount, syncBodyHp } from "../gameplay/bodyCapacity";
-import { splitCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY } from "../gameplay/segmentShields";
+import { canFitEquipment, supplyMount, syncLoadout } from "../gameplay/bodyCapacity";
+import { HEAD_HP_STEP } from "../config/meta";
+import { openingCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY } from "../gameplay/segmentShields";
 import { amplifierPower, magnetReach, shieldRate, supportLevel, SUPPORT_IDS, unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT, type SupportId } from "../gameplay/support";
-import { drawSupport, showRepairs, supportArt, supportKey, supportSize } from "./supportView";
+import { drawSupport, drawRepairDrones, showRepairs, supportArt, supportKey, supportSize } from "./supportView";
 import { paintFormation, segmentName, unitIcon } from "../ui/workbench";
 import { stationAlert, stationHtml, offerDetails, type StationView } from "../ui/station";
 import { Application, Container, RendererType, Sprite, Texture } from "pixi.js";
@@ -36,7 +40,7 @@ import { addChill, blizzard, chillSpeed, controlImmune, tickChill, type ChillSta
 import { PulseBurst, frostRing, refractLaser, reignite, splitWarhead } from "./primarySpecial";
 import { RIFT, pocketDeadline, pocketDestination, riftAction, riftHold, tickPocketClock, tickPocketReturn, type PocketRun, type RiftPortal } from "../gameplay/pocketFlow";
 import { Assembly } from "./assembly";
-import { fusionParts } from "../gameplay/weaponFusion";
+import { fusionParts, fusionSnapshot, type FusionSnapshot } from "../gameplay/weaponFusion";
 import { drawJet, drawJets, fireLane, type Jet } from "./flameJet";
 import { sniperTarget, lobVials, drawVial, tickVial, type Lob } from "./groundPatterns";
 import { bladeIntercept, calibrateRound, clearPulse, hookEnemy, mineFragments } from "./groundSpecials";
@@ -66,14 +70,14 @@ import { treeMarkup, treeNav, wireTree } from "../ui/talentTree";
 import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supplyTarget, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
 import { bladeOuterRadius } from "../gameplay/weaponArea";
-import { cardOdds, tierOf, weaponTuning, variantName, variantRank, type WeaponMods } from "../gameplay/weaponMods";
-import { LEGACY_INTERVAL, LEGACY_RATE, PERKS, RARITY } from "../config/perks";
+import { cardOdds, weaponTuning, variantName, variantRank, type WeaponMods } from "../gameplay/weaponMods";
+import { GALE_DRAIN_DISCOUNT, LEGACY_INTERVAL, LEGACY_RATE, RARITY } from "../config/perks";
 import { isAirborne, isAutonomous, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, drawFlightDeck, flightShadow, recallWing, tickWing } from "./airWing";
 import { tailIcon } from "../ui/tailIcon";
 import { newTail, tailCost, TAILS, type TailRig } from "../gameplay/tail";
-import { dealSupply, trackedMissing, trackedRecipe, supplyPool, onSale, hasNewSupply, isSupplyCard, type SupplyCard } from "../gameplay/supply";
+import { dealSupply, trackedMissing, trackedRecipe, supplyPool, onSale, hasNewSupply, normalizeSupplyOffers, type SupplyCard } from "../gameplay/supply";
 import { castTail, drawTail, drawTailAttacks, resetTail, tailSkillState, tickTail } from "./tailBlade";
 import { CHIP_RULES, CHIPS, hasChip, type ChipId } from "../config/chips";
 import { loadKit, missingSignature, permanentKit, saveKit } from "../gameplay/hangar";
@@ -125,7 +129,7 @@ import { drawSaw, landAcid } from "./triadWeapons";
 import { fireSuper, scatterCluster, toxicRing } from "./superWeapons";
 import type { WeaponRange } from "./weaponRange";
 import { createTrialSave, createRangeSave } from "../save/preview";
-import { fusionPoints } from "../gameplay/fusionPower";
+import { fusionSummary } from "../ui/fusionShow";
 import { developerModeEnabled, rangeUrl, trialUrl } from "../gameplay/developerMode";
 import { developerSetting, toggleDeveloperMode } from "../ui/developerMode";
 import { RANGE_TARGET_CAP } from "./rangeTargets";
@@ -144,6 +148,8 @@ import { TerrainMap } from "./terrainMap";
 import { TerrainView, type TerrainActor } from "./terrainView";
 import { ArenaView } from "./arenaView";
 import { FieldMarkers } from "./fieldMarkers";
+import { HeadVitals } from "./headVitals";
+import { VITALS } from "../gameplay/headVitals";
 import { drawMount, drawOrbitBlades, MOUNTS } from "./weaponView";
 import { HintLayer } from "./hintLayer";
 import { SkinShop, type SkinSpec } from "./skins";
@@ -302,6 +308,7 @@ import {
   canSplitCore,
   collectGrazeThreats,
   createBounty,
+  fusionShowcaseEnabled,
   inMagneticField,
   magneticSlowMul,
   mirrorShieldMul,
@@ -462,6 +469,7 @@ export interface Seg {
   coreCapacity?: number;
   legacyGrowth?: boolean;
   bodyHp?: number;
+  weaponShield?: number;
   shieldFlash?: number;
   shieldDelay?: number;
   counterCd?: number;
@@ -646,7 +654,7 @@ interface Pickup {
   crateSource?: CrateSource;
   x: number;
   y: number;
-  kind: "gem" | "coin" | "apple" | "crate" | "relic";
+  kind: "gem" | "coin" | "apple" | "crate" | "relic" | "magnet";
   v: number;
   chip?: ChipDrop & { seat?: BossSeat };
   pull?: boolean;
@@ -696,6 +704,7 @@ interface Zone {
 export interface Run {
   crateLog?: CrateLog;
   cacheWave?: number;
+  magnetWave?: number;
   routeGold?: number;
   runId?: number;
   tail?: TailRig;
@@ -716,6 +725,7 @@ export interface Run {
   ult: number;
   perks: Record<string, number>;
   salvageKills?: number;
+  chargeKills?: number;
   revive: boolean;
   wavesCleared: number;
   bosses: number;
@@ -969,6 +979,7 @@ export class Game {
   enemies: Enemy[] = [];
   bullets: Bullet[] = [];
   pickups: Pickup[] = [];
+  coinMagnet = new CoinMagnet();
   hazards: Hazard[] = [];
   private readonly chapterEncounter = new ChapterEncounter();
   gizmos: Gizmo[] = [];
@@ -985,6 +996,7 @@ export class Game {
   zones: Zone[] = [];
   portals: RiftPortal[] = [];
   altars: { x: number; y: number; life: number }[] = [];
+  private altarResult?: AltarResult;
   ghosts: { x: number; y: number; t: number; ang?: number }[] = [];
   lava: { x: number; y: number; t: number }[] = [];
   cam = { x: ARENA.width / 2, y: ARENA.height / 2 };
@@ -992,6 +1004,7 @@ export class Game {
   camPadStale = true;
   hints = new HintLayer();
   readonly fieldMarkers = new FieldMarkers();
+  readonly headVitals = new HeadVitals();
   time = 0;
   waveT = 0;
   clearBonus = 0;
@@ -1123,6 +1136,7 @@ export class Game {
   waveEventFired = false;
   grazeCd = 0;
   magFields: { x: number; y: number; r: number; t: number }[] = [];
+  private fusionBannerT = 0;
   fusionShow: { t: number; name: string; x: number; y: number } | null = null;
   dashGhosts: { x: number; y: number; t: number; layer: number }[] = [];
   heatVentLatch = new Set<number>();
@@ -1248,6 +1262,7 @@ export class Game {
     this.world.addChild(this.terrainView.roof);
     this.world.addChild(this.fxs.over);
     this.world.addChild(this.fieldMarkers.root);
+    this.world.addChild(this.headVitals.root);
     this.world.addChild(this.dangerFx);
     this.world.addChild(this.headMark);
     this.app.stage.addChild(this.world);
@@ -1601,6 +1616,10 @@ export class Game {
       this.flight.step(elapsed);
       return;
     }
+    // 合体结果在暂停页和补给站也能读到，不能依赖只在战斗中运行的计时。
+    if (this.fusionBannerT > 0 && !document.hidden && (this.fusionBannerT -= elapsed) <= 0) {
+      document.getElementById("fusionBanner")?.classList.add("hidden");
+    }
     if (this.hitstop.left > 0) {
       this.hitstop.left = Math.max(0, this.hitstop.left - real);
       this.fxs.tick(real * 0.2);
@@ -1822,7 +1841,7 @@ export class Game {
 
   syncBody(): void {
     const R = this.run!;
-    syncBodyHp(R.segs[0], R.segs.length - 1);
+    syncLoadout(R.segs);
     const posed = coilPose(this) || sampleBody(
       this.trail,
       R.segs.map((s) => s.kind),
@@ -1849,6 +1868,11 @@ export class Game {
       }
     }
     return 1;
+  }
+
+  /** 局外供弹和本局全体攻速按百分点相加，主炮与副炮共用。 */
+  private fireRateBonus(): number {
+    return this.talent("rapidFeed") + (this.run?.perks.allRate || 0);
   }
 
   globalRange(): number {
@@ -1930,7 +1954,7 @@ export class Game {
       const chipAdd = overclockRateMul(layers, R.chips) - 1 + (appleSurgeRateOf(R.chips, R.appleSurgeT) - 1);
       let rate = 1 + R.overclockMods * ENDLESS_SHOP.overclock.rate;
       rate = protocolRateMul(rate, this.protocolMods(), snakeAdd, chipAdd) * lastStandRateOf(R.segs[0]);
-      rate *= 1 + (R.perks.allRate || 0) / 100;
+      rate *= 1 + this.fireRateBonus() / 100;
       if (this.hasPact("hotbarrel")) rate *= 1 + HOTBARREL_RATE / 100;
       if ((s.slowFireT || 0) > 0) rate *= FOE.jammer.rate;
       s.cd = SUBGUN.cooldown / Math.max(0.2, rate) + delay;
@@ -1945,8 +1969,12 @@ export class Game {
     if (!this.run || this.state !== "play") return;
     const unit = this.run.segs.find(s => s.support === "medic");
     if (!unit) return;
-    const targets = repairTick(this.run.segs, unit, dt, repairMultiplier(this.run.perks));
-    if (targets.length) showRepairs(this, unit, targets);
+    const targets = repairTick(this.run.segs, unit, dt, repairMultiplier(this.run.perks) + this.talent("medicPower") / 100);
+    if (targets.length) {
+      this.fxs.weaponPass = true;
+      showRepairs(this, unit, targets);
+      this.fxs.weaponPass = false;
+    }
   }
 
   // 飞行追击、近防雷达与散热按战斗时间运转，独立于武器攻速和瞄准。
@@ -1987,7 +2015,7 @@ export class Game {
       const snakeAdd = (R.char === "volt" && ((left && !R.segs[i-1].paralyzed) || (right && !R.segs[i+1].paralyzed)) ? 0.1 : 0) + (R.char === "neon" && R.neonDashT > 0 ? SNAKE_R6.neonDashRate - 1 : 0);
       const chipAdd = appleSurgeRateOf(R.chips, R.appleSurgeT) - 1;
       rate = protocolRateMul(rate, this.protocolMods(), snakeAdd, chipAdd) * lastStandRateOf(R.segs[0]);
-      rate *= 1 + (R.perks.allRate || 0) / 100;
+      rate *= 1 + this.fireRateBonus() / 100;
       if (this.hasPact("hotbarrel")) rate *= 1 + HOTBARREL_RATE / 100;
       if (!isAirborne(s.weaponId) && (s.slowFireT || 0) > 0) rate *= FOE.jammer.rate;
       rate *= relayRate(R.segs, i);
@@ -2493,15 +2521,10 @@ export class Game {
           if (h) {
             dead = true;
             if (!striking(this)) {
-              if (this.dashHeld && h.kind === "head") {
-                this.triggerHighlight("dodge");
-                this.bumpRunCombo(1);
-              } else {
-                this.hurtSeg(h, b.dmg, "敌弹");
-                if (b.split) {
-                  for (let k = 0; k < 3; k++) this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - 1) * (35 * Math.PI) / 180, { spd: Math.hypot(b.vx, b.vy), dmg: b.dmg * 0.55, r: 5, color: "#ffd24a", alpha: 1, life: 1.4, enemy: true });
-                  b.split = 0;
-                }
+              this.hurtSeg(h, b.dmg, "敌弹");
+              if (b.split) {
+                for (let k = 0; k < 3; k++) this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - 1) * (35 * Math.PI) / 180, { spd: Math.hypot(b.vx, b.vy), dmg: b.dmg * 0.55, r: 5, color: "#ffd24a", alpha: 1, life: 1.4, enemy: true });
+                b.split = 0;
               }
             }
           }
@@ -2710,7 +2733,7 @@ export class Game {
     const kineticCrit = !opt?.explosive && linksWeapon("kinetic_core", opt?.src) ? chipPower(this.run, "kinetic_core") * BUILD.crit / 100 : 0;
     const overCrit = e.mutators?.includes("overdrive_frenzy") ? overdriveCritAdd(e.hp, e.maxHp) : 0;
     const critRoll = !opt?.dot && this.lootRng() < 0.08 + this.talent("precision") / 100 + 0.08 * (this.run?.perks.crit || 0) + (opt?.critRate || 0) + overCrit + kineticCrit + this.protocolMods().critAdd + (this.hasPact("hunter") ? 0.2 : 0);
-    if (critRoll) dmg *= 2 + (opt?.critDmg || 0) + (this.hasPact("hunter") ? 0.6 : 0);
+    if (critRoll) dmg *= 2 + this.talent("critBoost") / 100 + (opt?.critDmg || 0) + (this.hasPact("hunter") ? 0.6 : 0);
     if (e.type === "shielder") dmg *= shielderDamageMul(e.ang, opt?.fromX, opt?.fromY, e.x, e.y, opt);
     if (e.mutators?.includes("mirror_shield")) {
       dmg *= mirrorShieldMul({ enemyAng: e.ang, fromX: opt?.fromX, fromY: opt?.fromY, ex: e.x, ey: e.y, ram: !!opt?.ram });
@@ -2904,6 +2927,11 @@ export class Game {
     if (this.run) {
       this.run.kills++;
       salvageShield(this.run);
+      const charge = this.talent("killCharge");
+      if (charge && !e.noLoot && !e.part && !e.clone && !e.splitChild && (e.xp || e.gold)) {
+        this.run.chargeKills = ((this.run.chargeKills ?? 0) + 1) % 10;
+        if (!this.run.chargeKills) this.run.ult = Math.min(100, this.run.ult + charge);
+      }
       if (firstDefeat) {
         const kills = ++this.save.data.stats.kills;
         // 与首领芯片共用首杀凭据，未捡芯片就读档或双子逆序重打也不会重复发点。
@@ -2926,6 +2954,7 @@ export class Game {
     if (!e.noLoot && e.gold && (e.boss || this.lootRng() < coinDropChance(e.gold, this.run?.wave || 0, e.elite))) {
       this.pickups.push({ x: e.x + 8, y: e.y, kind: "coin", v: (e.boss ? 3 : 1) * comboGoldMul(this.run?.combo || 0) });
     }
+    this.coinMagnet.drop(this, e);
     if (e.convoy) this.pickups.push({ x: e.x, y: e.y, kind: "apple", v: 1 });
     if (e.bounty && e.id === this.bountyId && this.liveEvent?.id === "bounty_hunter" && this.run) {
       this.run.gold += EVENT_RULES.bountyGold;
@@ -2986,7 +3015,7 @@ export class Game {
   /** 只累计实际暴露时间，每半秒结算一次，保留小数余量。环境与直接命中各自计时。 */
   private groundDamage(s: Seg, dps: number, dt: number, from: string): void {
     if (s.paralyzed || isAirborne(s.weaponId) || this.range || dt <= 0 || this.phase === "rest" || this.phase === "return" ||
-        this.pickupT !== undefined || this.pocket?.returnT !== undefined || striking(this) || (this.dashHeld && this.run?.perks.dashInv)) return;
+        this.pickupT !== undefined || this.pocket?.returnT !== undefined || striking(this)) return;
     let timers = this.groundTimers.get(s);
     if (!timers) this.groundTimers.set(s, timers = new Map());
     const elapsed = (timers.get(from) ?? 0) + dt;
@@ -2999,12 +3028,13 @@ export class Game {
     if (this.range) return;
     if (this.phase === "return" || this.phase === "rest" || this.pickupT !== undefined || this.pocket?.returnT !== undefined) return;
     if (!this.run || isAirborne(s.weaponId) || s.paralyzed || (!ground && s.invuln > 0) || s.hp <= 0 || !this.run.segs.includes(s)) return;
-    if (this.dashHeld && this.run.perks.dashInv) return;
     if (striking(this) || (from !== GAS && shieldCovers(this, s.x, s.y, dmg, from))) return;
     const head = s.kind === "head";
     const armor = this.save.meta("armor") + (this.run.perks.armor || 0) + s.armor + (s.bodyDefense?.armor ?? 0) + this.run.nanoArmor * ENDLESS_SHOP.nano.armor + (this.hasPact("bulwark") ? 5 : 0);
     let dealt = Math.max(1, dmg - armor);
     if (s.brace) dealt *= BRACE.mul;
+    // 在护甲后、蓝盾吸收前结算，穿盾的部分不会再次减伤。
+    if (this.dashHeld) dealt *= (100 - this.talent("dashGuard")) / 100;
     s.shieldDelay = this.shieldDelay();
     const protectedHit = (s.shield || 0) > 0;
     if (!ground) s.invuln = head ? heatMods(this.run.heat).headInvuln : SEG[s.kind === "support" ? "normal" : s.kind].invuln;
@@ -3206,21 +3236,26 @@ export class Game {
       e.x = clamp(e.x, 20, ARENA.width - 20);
       e.y = clamp(e.y, 20, ARENA.height - 20);
       if (shieldContact(this, e)) continue;
-      if ((this.dashHeld && !e.boss) || e.type === "bomber" || e.mind?.phase === "latched") continue;
-      // 接触只命中一节，避免一只敌人在转弯处同时擦掉多层盾。
-      const hunt = e.type === "headhunter";
-      if (hunt && e.mind?.phase !== "leap") continue;
-      const target = this.run.segs.find(s => (!hunt || s.kind === "head") && !s.paralyzed && !s.cover &&
-        !isAirborne(s.weaponId) && circlesHit(e.x, e.y, e.r, s.x, s.y, s.radius));
-      if (!target) continue;
-      const key = `${e.id}:contact`;
-      if (!contactDue(this.contactClock.get(key) ?? -Infinity, this.time)) continue;
-      this.contactClock.set(key, this.time);
-      this.hurtSeg(target, e.dmg * (target.kind === "head" ? 1 : 0.7), ENEMY[e.type]?.name || "接触");
+      this.enemyContact(e);
     }
     if (frozen>0 && !this.range) this.run.freezeCoverage=(this.run.freezeCoverage??0)+frozen;
     this.enemies = this.enemies.filter((e) => !e.dead);
     this.bossParts = this.bossParts.filter((p) => !p.dead || p.part === "wreck" || p.broken);
+  }
+
+  /** 冲撞和普通接触共用同一敌人的受击间隔。冲撞已做沿途检测，直接命中蛇头。 */
+  private enemyContact(e: Enemy, ramHead?: Seg): void {
+    if (e.dmg <= 0 || e.type === "bomber" || e.mind?.phase === "latched") return;
+    const hunt = e.type === "headhunter";
+    if (hunt && e.mind?.phase !== "leap") return;
+    // 接触只命中一节，避免一只敌人在转弯处同时擦掉多层盾。
+    const target = ramHead ?? this.run!.segs.find(s => (!hunt || s.kind === "head") && !s.paralyzed && !s.cover &&
+      !isAirborne(s.weaponId) && circlesHit(e.x, e.y, e.r, s.x, s.y, s.radius));
+    if (!target || target.cover) return;
+    const key = `${e.id}:contact`;
+    if (!contactDue(this.contactClock.get(key) ?? -Infinity, this.time)) return;
+    this.contactClock.set(key, this.time);
+    this.hurtSeg(target, e.dmg * (target.kind === "head" ? 1 : 0.7), ENEMY[e.type]?.name || "接触");
   }
 
   moveWorm(e: Enemy, dt: number, sp: number, tx: number, ty: number): void {
@@ -3522,8 +3557,10 @@ export class Game {
         }
       }
       if (d < 26) {
-        this.collect(p);
         this.pickups.splice(i, 1);
+        this.collect(p);
+        // 磁铁一次移除全部金币，旧索引已失效，剩余物件留到下一帧。
+        if (p.kind === "magnet") break;
         // 合体或升级弹窗期间暂缓其余掉落，防止已展示的卡牌目标被另一个箱子改变。
         if (this.assembly.active || this.state !== "play") return;
       }
@@ -3548,9 +3585,9 @@ export class Game {
       const a = this.altars[i];
       a.life -= dt;
       if (a.life <= 0) this.altars.splice(i, 1);
-      else if (dist(a.x, a.y, h.x, h.y) < 34) {
+      else if (dist(a.x, a.y, h.x, h.y) < ALTAR.radius) {
         this.altars.splice(i, 1);
-        this.useAltar();
+        this.useAltar(a);
       }
     }
     if (this.repairPad?.bay) {
@@ -3602,6 +3639,8 @@ export class Game {
       this.audio.experience();
       this.tryGrow();
       this.addWeaponXp(gain * (this.hasPact("greed") ? 1.25 : 1));
+    } else if (p.kind === "magnet") {
+      this.coinMagnet.collect(this);
     } else if (p.kind === "coin") {
       const bonus = 0.1 * this.save.meta("greed") + 0.15 * (R.perks.greedy || 0) + (goldMulOf(R.chips) - 1)
         + (R.char === "midas" ? 0.3 : 0) + (R.perks.midas ? 1 : 0) + (this.hasPact("greed") ? 1 : 0);
@@ -3665,7 +3704,7 @@ export class Game {
     const heavy = supplyMount(segs);
     if (heavy?.kind !== "heavy") return heavy;
     const hp = normalMaxHp(wave) + (heavy.bodyDefense?.hp ?? 0);
-    const { shieldMax } = bodyCell(segs[0].coreCapacity!, false, heavy.bodyDefense?.shield);
+    const { shieldMax } = bodyCell(false, heavy.bodyDefense?.shield);
     Object.assign(heavy, {
       kind: "normal", hp, maxHp: hp, armor: SEG.normal.armor, radius: SEG.normal.radius, overclock: 0,
       shieldMax, shield: Math.min(heavy.shield ?? 0, shieldMax),
@@ -3686,7 +3725,7 @@ export class Game {
     R.segs.push({
       id: R.uid++,
       kind: "normal",
-      ...bodyCell(R.segs[0].coreCapacity!),
+      ...bodyCell(),
       hp,
       maxHp: hp,
       radius: SEG.normal.radius,
@@ -3704,7 +3743,7 @@ export class Game {
       recoil: 0,
     });
     this.refreshBodyDefense();
-    syncBodyHp(R.segs[0], R.segs.length - 1);
+    syncLoadout(R.segs);
     return true;
   }
 
@@ -3732,7 +3771,7 @@ export class Game {
           return {
             id: R.uid++,
             kind: "heavy" as const,
-            ...bodyCell(R.segs[0].coreCapacity!, true),
+            ...bodyCell(true),
             hp: maxHp,
             maxHp,
             radius: SEG.heavy.radius,
@@ -3766,8 +3805,7 @@ export class Game {
   }
 
   talent(id: TalentId): number {
-    if (this.range && !this.range.useTalents) return 0;
-    return talentValue(id, this.save.meta(id));
+    return talentValue(id, this.range && !this.range.useTalents ? 0 : this.save.meta(id));
   }
 
   shieldDelay(): number {
@@ -3820,6 +3858,7 @@ export class Game {
   /** 仅在装备变化时刷新。开火、HUD 和补给站都复用这一份进度。 */
   checkEvolve(): WeaponId[] {
     const R = this.run!;
+    syncLoadout(R.segs);
     const prev = R.triads;
     R.triads = triadProgress(this.equippedWeapons());
     const ready = R.triads.filter((p, i) => p.ready && !prev[i]?.ready);
@@ -3837,11 +3876,12 @@ export class Game {
     const parts = fusionParts(R.segs, ev);
     if (!parts) return;
     const { main, second, third } = parts;
+    const snap = fusionSnapshot(parts);
     for (const part of [main, second, third]) recallWing(part);
     if (R.trackedRecipe === ev.to) delete R.trackedRecipe;
     const hp = SEG.ultimate.hp + (main.bodyDefense?.hp ?? 0);
     Object.assign(main, {
-      kind: "ultimate", weaponId: ev.to, mountVersion:(main.mountVersion??0)+1, weaponLv: 1, fusionPoints:fusionPoints([main,second,third]), grade:undefined, copies:undefined, mods: undefined, twin: false, superTrait: undefined, maxHp: hp, hp,
+      kind: "ultimate", weaponId: ev.to, mountVersion:(main.mountVersion??0)+1, weaponLv: 1, fusionPoints:snap.points, grade:undefined, copies:undefined, mods: undefined, twin: false, superTrait: undefined, maxHp: hp, hp,
       radius: SEG.ultimate.radius, armor: SEG.ultimate.armor, branch3: undefined, branch5: undefined,
       paralyzed: false, cd: 0, recoil: 0, hpLag: hp,
     });
@@ -3855,7 +3895,7 @@ export class Game {
     this.save.persist();
     this.syncBody();
     this.hullFx.assemble(main,"merge");
-    this.playFusionShowcase(WEAPONS[ev.to].name, main.x, main.y);
+    this.playFusionShowcase(WEAPONS[ev.to].name, main.x, main.y, snap);
     if (this.settings.battleText && !this.range) {
       const key = craftCall(R.char, ev.to);
       if (document.querySelector(".shop-panel")) {
@@ -3898,7 +3938,10 @@ export class Game {
       if ((e.armT || 0) > 0) continue;
       if (!contactDue(this.ramClock.get(e.id) ?? -Infinity, this.time, RAM.cooldown)) continue;
       this.ramClock.set(e.id, this.time);
+      // 以撞击前的状态判定接触。即使这一撞击杀、击飞或冻结了敌人，也要结算这次受击。
+      const active = !(e.freezeT > 0 && !e.boss) && !(e.stunT && e.stunT > 0);
       this.ramHit(e, dmg, core);
+      if (active) this.enemyContact(e, h);
     }
     if (hasChip(R.chips, "ram_volley") && !this.dashRam.volley && this.dashRam.hits >= RAM.volleyHits) this.ramVolley();
     if (!this.dashRam.called && this.dashRam.hits >= RAM.highlightHits) {
@@ -4152,7 +4195,7 @@ export class Game {
       return;
     }
     const hit = (s: Seg) => !s.paralyzed && !isAirborne(s.weaponId) && dist(s.x, s.y, x, y) < r + s.radius * edge;
-    if (!this.dashHeld && hit(h)) this.hurtSeg(h, dmg, from);
+    if (hit(h)) this.hurtSeg(h, dmg, from);
     const nearby = this.run!.segs.slice(1).filter(hit).sort((a,b) => dist(a.x,a.y,x,y) - dist(b.x,b.y,x,y));
     for (const s of nearby.slice(0, 2)) this.hurtSeg(s, dmg * 0.6, from);
   }
@@ -4591,33 +4634,14 @@ export class Game {
       this.blood = 16;
       this.showBanner("血月降临");
     } else {
-      this.altars.push({ ...this.openSpot(200), life: 30 });
-      this.showBanner("神秘祭坛出现");
+      this.altars.push({ ...this.openSpot(200), life: ALTAR.life });
     }
   }
 
-  useAltar(): void {
+  useAltar(at?: { x: number; y: number }): void {
     if (!this.run) return;
-    const run = this.run;
-    const r = this.runRng();
-    if (r < 0.5) {
-      const ids = Object.keys(PERKS).filter(id =>
-        (run.perks[id] || 0) < (PERKS[id].max ?? Infinity) && (id !== "slot" || run.segs.length - 1 < this.bodySlots()));
-      // 祝福先抽品质再抽对应词条，避免等概率枚举让大量传奇在首章出现。
-      const tier=tierOf(this.runRng(),cardOdds(this.save.meta("luck"),false,run.perks.luck,run.wave));
-      const candidates=ids.filter(id=>PERKS[id].r===tier && (id!=="agile" || cruiseBonus(run.perks)<CRUISE_CAP));
-      const pool=candidates.length ? candidates : ids.filter(id=>PERKS[id].r===0 && id!=="agile");
-      const id=pool[Math.floor(this.runRng()*pool.length)];
-      this.addPerk(id);
-      this.showBanner("祭坛祝福 · " + PERKS[id].name);
-    } else if (r < 0.75) {
-      repairAll(this.run!.segs);
-      this.run!.ult = Math.min(100, this.run!.ult + ULT_CHARGE.altar);
-      this.showBanner("祭坛治愈");
-    } else {
-      for (let i = 0; i < 3; i++) this.spawnEnemy(this.rollEnemy(this.run!.wave), true);
-      this.showBanner("祭坛诅咒");
-    }
+    this.altarResult = resolveAltar(this);
+    altarBurst(this, at ?? this.run.segs[0], this.altarResult);
   }
 
   enterPocket(type: PocketId, source: PocketSource = "combat"): void {
@@ -4895,6 +4919,9 @@ export class Game {
     const char = point?.run.char ?? this.save.data.char;
     const def = SNAKES[char];
     this.runRng = daily ? dailyRng(daily.date) : Math.random;
+    this.coinMagnet = new CoinMagnet(daily?.seed);
+    this.altarResult = undefined;
+    this.altars = [];
     if (daily) {
       const streams = dailyStreams(daily.date);
       this.spawnRng = streams.spawn;
@@ -4910,6 +4937,7 @@ export class Game {
     this.lastDaily = !!daily;
     this.cutinSeen = { ult: false, fusion: false };
     this.fusionShow = null;
+    this.fusionBannerT = 0;
     document.getElementById("fusionBanner")?.classList.add("hidden");
     this.signals = new DamageSignals();
     this.openingRoute = new OpeningRoute();
@@ -4923,12 +4951,13 @@ export class Game {
     this.dailyRefresh = false;
     this.dailyFirstClear = false;
     const protocol = activeProtocol(this.save.data.selectedProtocol, !!daily);
-    const headHp = headHpWithProtocol(def.hp + 7.5 * (this.range && !this.range.useTalents ? 0 : this.save.meta("hp")), protocol);
+    const useTalents = !this.range || this.range.useTalents;
+    const headHp = headHpWithProtocol(def.hp + HEAD_HP_STEP * (useTalents ? this.save.meta("hp") : 0), protocol);
     const segs: Seg[] = [
       {
         id: 1,
         kind: "head",
-        ...splitCore(headHp),
+        ...openingCore(headHp, useTalents ? this.talent("headShield") : 0),
         radius: SEG.head.radius,
         invuln: 1.2,
         armor: 0,
@@ -5050,7 +5079,7 @@ export class Game {
     const r=this.run;
     r.supplySize=point && Number.isInteger(r.supplySize) ? Math.min(maxCards, Math.max(3,r.supplySize)) : maxCards;
     if (point) {
-      r.shopOffers=r.shopOffers.filter(isSupplyCard).slice(0,r.supplySize);
+      r.shopOffers=normalizeSupplyOffers(r.shopOffers).slice(0,r.supplySize);
     }
     if (!point) {
       this.run.openingDraft = Math.floor(this.runRng() * 0x100000000);
@@ -5437,7 +5466,7 @@ export class Game {
 
   // 超载核心只放大机甲大招。百分比大招沿用独立结算，避免全体火力再次放大。
   private ultHit(id: SnakeId): number {
-    return ultPower(id, this.run!.perks.ultpower) * (id === "midas" ? .01 : this.dmgMul());
+    return ultPower(id, this.run!.perks.ultpower, this.talent("ultBoost")) * (id === "midas" ? .01 : this.dmgMul());
   }
 
   tryUlt(): void {
@@ -5757,6 +5786,7 @@ export class Game {
     this.repairPad = null;
     this.flight.skip();
     this.fusionShow = null;
+    this.fusionBannerT = 0;
     document.getElementById("fusionBanner")?.classList.add("hidden");
     this.state = "menu";
     this.run = null;
@@ -5903,8 +5933,9 @@ export class Game {
     const opts = this.lvOpts;
     const cost = this.rerollPrice();
     const reroll = cost ? `重抽 · ${cost} 金币` : `免费重抽 × ${R.rerolls}`;
-    const odds = cardOdds(this.save.meta("luck"),false,R.perks.luck,R.wave);
-    const sub = `幸运 ${this.save.meta("luck") + (R.perks.luck || 0)} · 单卡史诗及以上 ${highChance(odds)}%<span class="desk-key"> · 按 1 至 ${opts.length} 选择</span>`;
+    const luck = this.save.meta("luck");
+    const odds = cardOdds(luck,false,R.perks.luck,R.wave);
+    const sub = `幸运 +${luckBonus(luck,R.perks.luck,R.wave)}% · 单卡史诗及以上 ${highChance(odds)}%<span class="desk-key"> · 按 1 至 ${opts.length} 选择</span>`;
     $("overlay").classList.remove("hidden", "play");
     this.syncTouchChrome();
     $("overlay").innerHTML = `<div class="panel lv-panel forge-panel xp-reward">
@@ -5925,7 +5956,8 @@ export class Game {
       const next = Math.min(OVERCHARGE.max, rank + o.amount);
       const unit = char === "midas" ? "%" : "";
       const label = char === "midas" ? "首领伤害" : char === "ember" || char === "volt" ? "每击伤害" : "基础伤害";
-      const step = `${label} ${ultPower(char, rank)}${unit} → ${ultPower(char, next)}${unit}`;
+      const boost = this.talent("ultBoost");
+      const step = `${label} ${ultPower(char, rank, boost)}${unit} → ${ultPower(char, next, boost)}${unit}`;
       return bonusHtml(o, i, action, { name:SNAKES[char].ultName, step });
     }
     const tier = RARITY[o.tier];
@@ -6020,7 +6052,7 @@ export class Game {
       const s = this.obtainMount();
       if (!s) return;
       const hp = heavyMaxHp(r.wave) + (s.bodyDefense?.hp ?? 0);
-      Object.assign(s, {kind:"heavy", hp, maxHp:hp, armor:SEG.heavy.armor, radius:SEG.heavy.radius, ...bodyCell(r.segs[0].coreCapacity!, true, s.bodyDefense?.shield)});
+      Object.assign(s, {kind:"heavy", hp, maxHp:hp, armor:SEG.heavy.armor, radius:SEG.heavy.radius, ...bodyCell(true, s.bodyDefense?.shield)});
       this.showBanner("空投已装配 · 重甲护卫 + 武器箱与金币");
     }
     this.syncBody();
@@ -6953,10 +6985,7 @@ export class Game {
       this.fx.circle(p.x, p.y, 26).stroke({ width: 3, color: 0xc9a0ff });
       this.fx.circle(p.x, p.y, 16).stroke({ width: 2, color: 0xffffff, alpha: 0.45 });
     }
-    for (const a of this.altars) {
-      this.fx.rect(a.x - 14, a.y - 18, 28, 36).fill({ color: 0x3a2410 });
-      this.fx.rect(a.x - 14, a.y - 18, 28, 36).stroke({ width: 2, color: 0xff9f1c });
-    }
+    for (const a of this.altars) drawAltar(this, a);
     for (const e of this.enemies) {
       if (!e.dead && (e.brandT ?? 0) > 0 && e.poisonT > 0) {
         this.fxs.draw("drakeBrand","body",e.x+e.r*0.68,e.y-e.r*0.68,0,21,23,0xffb851,Math.min(1, e.brandT! * 4));
@@ -7029,7 +7058,8 @@ export class Game {
       this.fxs.draw("core", "over", p.x, p.y, 0, s, s, p.color, Math.max(0.15, p.life / p.max));
     });
     this.syncSprites();
-    this.fieldMarkers.sync(this);
+    this.headVitals.sync(this, this.fieldMarkers.hudBounds);
+    this.fieldMarkers.sync(this, this.headVitals.bounds);
     for (const b of this.bullets) if (b.enemy) this.drawEnemyBullet(b);
     this.drawHeadMark();
     const mouseSight = !aimLocked(this) && drawSight(this) === "mouse";
@@ -7171,7 +7201,12 @@ export class Game {
       const pop = age < 0.09 ? 1.7 - age * 7 : 1;
       const crit = f.color === CRIT_FLOAT.color || f.scale >= CRIT_FLOAT.scale;
       const x = this.world.x + f.x * this.zoom;
-      const y = this.world.y + f.y * this.zoom;
+      let y = this.world.y + f.y * this.zoom;
+      // 伤害数字使用独立的 DOM 层，靠近双条时从其上方飘起。
+      const box = this.headVitals.bounds;
+      const margin = (crit ? 17 : 10) * f.scale * pop;
+      if (box && x > box.left - margin*2 && x < box.right + margin*2 &&
+          y > box.top - margin && y < box.bottom + margin) y = box.top - margin;
       if (el.textContent !== f.text) el.textContent = f.text;
       const cls = crit ? "dmg-num crit" : "dmg-num";
       if (el.className !== cls) el.className = cls;
@@ -7244,7 +7279,14 @@ export class Game {
         else {
           const hull = s.kind === "heavy" ? "heavy" : s.kind === "ultimate" ? "ultimate" : s.kind === "weapon" ? "weapon" : "normal";
           const hs = s.kind === "ultimate" ? 54 : s.kind === "heavy" ? 46 : s.kind === "weapon" ? 42 : 36;
-          if (s.support) drawSupport(this, s, i);
+          if (s.support) {
+            drawSupport(this, s, i);
+            if (s.support==="medic" && !s.paralyzed) {
+              this.weaponArt(true);
+              drawRepairDrones(this, s);
+              this.weaponArt(false);
+            }
+          }
           else {
             const body = this.skinOf(`hulls/${hull}`, plate);
             put("h" + s.id, body.key, s.x, s.y, s.ang, hs * body.grow, s.paralyzed ? 0.42 : 1, true);
@@ -7277,9 +7319,15 @@ export class Game {
         }
       }
       this.hullFx.draw(this);
+      this.coinMagnet.draw(this);
       for (const p of this.pickups) {
         const width = pickupDisplayWidth(p.kind);
         const key = "pk" + this.sprites.idOf(p);
+        if (p.kind === "magnet") {
+          put(key, "pickups/magnet", p.x, p.y, 0, width, 1, true);
+          this.fxs.draw("glow", "under", p.x, p.y, 0, 84, 84, 0xffcb4c, .76);
+          continue;
+        }
         if (p.kind === "apple") {
           // 固定朝向保留叶片和十字。发光与指示牌同步呼吸，不改变实际拾取判定。
           put(key, "pickups/apple", p.x, p.y, 0, width, 1, true);
@@ -7477,7 +7525,7 @@ export class Game {
     this.syncTailButton();
     this.syncAutoAttackButton();
     patchHtml(hud.tl, `<div class="hud-kicker">${snakeIcon(R.char, 38)}</div>
-        <div class="hud-meter hud-hp ${head.hp < head.maxHp * 0.35 ? "low" : ""}">
+        <div class="hud-meter hud-hp ${head.hp < head.maxHp * VITALS.low ? "low" : ""}">
           <div class="hud-label"><b>${Math.ceil(Math.max(0, head.hp))}</b> / ${head.maxHp} <span class="head-shield">盾${Math.ceil(head.shield || 0)}/${head.shieldMax}</span></div>
           <div class="bar core-shield"><i style="width:${barPct(100 * (head.shield || 0) / (head.shieldMax || 1))}%"></i></div>
           <div class="bar"><b style="width:${barPct((Math.max(head.hp, head.hpLag || 0) / head.maxHp) * 100)}%"></b><i style="width:${barPct((head.hp / head.maxHp) * 100)}%"></i></div>
@@ -7518,6 +7566,7 @@ export class Game {
         ${!boss && !objective && !resting ? `<div class="wave-track"><i style="width:${barPct(waveProgress * 100)}%"></i></div>` : ""}
         ${boss ? this.bossHudHtml(boss) : ""}
         ${this.bountyHudHtml()}
+        ${altarHud(this, this.altarResult)}
         ${this.bannerT > 0 && (!objective || this.banner !== "波次完成") ? `<div class="banner-line rest-hint">${this.banner}</div>` : ""}
         ${this.highlightT > 0 ? `<div class="combo-toast">${this.highlight}</div>` : ""}
         ${this.cutin ? `<div class="banner-line">${this.cutin.title} ${this.cutin.sub}</div>` : ""}`, () => this.undockNextBtn());
@@ -7735,11 +7784,11 @@ export class Game {
       ctx.lineWidth = 1;
     }
     for (const p of this.pickups) {
-      if (p.kind !== "crate" && !p.chip) continue;
+      if (p.kind !== "crate" && p.kind !== "magnet" && !p.chip) continue;
       const x = Math.round(p.x * kx), y = Math.round(p.y * ky);
       ctx.fillStyle = "#080e17";
       ctx.fillRect(x - 3, y - 3, 7, 7);
-      ctx.fillStyle = p.chip ? RARITY[p.chip.grade].color : "#ffda36";
+      ctx.fillStyle = p.chip ? RARITY[p.chip.grade].color : p.kind === "magnet" ? "#80edff" : "#ffda36";
       ctx.fillRect(x - 2, y - 2, 5, 5);
     }
     if (this.repairPad) {
@@ -7750,6 +7799,7 @@ export class Game {
       ctx.fillRect(x-4,y-1,9,3);
       ctx.fillRect(x-1,y-4,3,9);
     }
+    for (const a of this.altars) markAltar(ctx, a, kx, ky);
     if (this.traitPad) markTraitPad(ctx, this.traitPad, kx, ky);
     ctx.fillStyle = "#3dffd0";
     for (const s of this.run.segs) ctx.fillRect(s.x * kx, s.y * ky, 2, 2);
@@ -8605,8 +8655,8 @@ export class Game {
     const arrival=r.shopWave!==r.wave;
     // 每波仅在第一次进站发牌。已买的牌留在原位，编组、撤销、续局都不能免费补牌。
     if (!reroll && !arrival && r.shopModSeed!==undefined) {
-      // 移除旧版换装卡，不重抽其他商品，也不改变已购状态。
-      r.shopOffers=r.shopOffers.filter(isSupplyCard);
+      // 移除旧版换装卡和多出的辅助装备，不重抽其他商品。
+      r.shopOffers=normalizeSupplyOffers(r.shopOffers);
       return;
     }
     if (arrival) {
@@ -8616,7 +8666,9 @@ export class Game {
       r.shopRerollN=0;
     }
     const pool=supplyPool(r,this.save.data);
-    const hand=dealSupply(pool,r.supplySize,r.shopOffers,this.shopRng,boost);
+    // 每个型号还可用另一种品质补一张，少量型号也不需要保底辅助。
+    const extraGrades=pool.filter(c=>c.kind==="weapon").length;
+    const hand=dealSupply(pool,r.supplySize,r.shopOffers,this.shopRng,boost,extraGrades);
     const guns=hand.filter((c):c is GunCard=>c.kind==="weapon");
     const owned=pool.filter(c=>c.kind==="weapon" && supplyTarget(r.segs,c.id));
     // 型号池扩大后仍留出追同款的机会。没有空位时首张主炮必定可用。
@@ -9209,7 +9261,10 @@ export class Game {
   applyDashEnergyDaily(energy: number, dashing: boolean, dt: number): number {
     const mul = this.dailyMods().dashCdMul;
     if (dashing && this.hasPact("burnrush")) return energy;
-    if (dashing && energy > 0) return Math.max(0, energy - MOVE.dashCost * mul * dt);
+    if (dashing && energy > 0) {
+      const drain = this.run?.perks.dashInv ? 1 - GALE_DRAIN_DISCOUNT / 100 : 1;
+      return Math.max(0, energy - MOVE.dashCost * mul * drain * dt);
+    }
     if (dashing) return energy;
     const rate = dashRegenWithProtocol(MOVE.dashRegen, this.protocolMods()) * (1 + this.talent("dynamo") / 100);
     return Math.min(MOVE.energyMax, energy + (this.hasPact("hotbarrel") ? 0.5 : 1) * rate / Math.max(0.2, mul) * dt);
@@ -9275,9 +9330,9 @@ export class Game {
             }
           }
           const pd = dist(head.x, head.y, g.x, g.y);
-          if (pd <= GIZMO.heatvent.radius + head.radius) {
+          if (heatVentHurtsPlayer(pd - head.radius)) {
             if (dashing) R.gizmoFireT = GIZMO.heatvent.dashBuff;
-            else if (heatVentHurtsPlayer(false, pd - head.radius)) this.groundDamage(head, GIZMO.heatvent.playerDps, dt, "热能喷口");
+            this.groundDamage(head, GIZMO.heatvent.playerDps, dt, "热能喷口");
           }
         }
       } else if (g.kind === "frostpillar") {
@@ -9398,7 +9453,7 @@ export class Game {
       const s=this.run?.segs[Number(arg)];
       if (!s?.weaponId) return;
       html=inspectWeaponHtml({ id:s.weaponId,lv:s.weaponLv,grade:s.grade,copies:copyCount(this.run!.segs,s.weaponId,s.grade)===2?2:1,
-        perks:this.run?.perks,superTrait:s.superTrait,fusionPoints:s.fusionPoints,mods:s.mods,branch3:s.branch3,branch5:s.branch5 });
+        perks:{...this.run?.perks,allRate:this.fireRateBonus()},superTrait:s.superTrait,fusionPoints:s.fusionPoints,mods:s.mods,branch3:s.branch3,branch5:s.branch5 });
     }
     if (!html) return;
     const layer=$("inspectLayer");
@@ -9464,10 +9519,7 @@ export class Game {
     }
     if (this.fusionShow) {
       this.fusionShow.t -= dt;
-      if (this.fusionShow.t <= 0) {
-        this.fusionShow = null;
-        document.getElementById("fusionBanner")?.classList.add("hidden");
-      }
+      if (this.fusionShow.t <= 0) this.fusionShow = null;
     }
     this.dashGhosts = this.dashGhosts.filter((g) => (g.t -= dt) > 0);
     const ulting = !!this.ultFx;
@@ -9532,6 +9584,10 @@ export class Game {
     this.run.grazeCount += 1;
     this.run.ult = Math.min(100, this.run.ult + result.ultGain);
     this.run.energy = Math.min(MOVE.energyMax, this.run.energy + result.dashEnergy);
+    if (this.dashHeld) {
+      this.triggerHighlight("dodge");
+      this.bumpRunCombo(1);
+    }
     this.audio.graze();
     this.noteFirstToast("graze");
     this.spawnFloat(head.x, head.y - 18, "GRAZE", "#d8fbff", 1.05, 0);
@@ -9562,19 +9618,17 @@ export class Game {
     }
   }
 
-  playFusionShowcase(name: string, x: number, y: number): void {
-    if (this.settings.shake === "off" && !this.settings.hitstop) {
-      this.showBanner("超限融合 · " + name);
-      return;
-    }
-    this.fusionShow = { t: FUSION_SHOW.duration, name, x, y };
-    this.audio.fusionChord();
+  playFusionShowcase(name: string, x: number, y: number, snap: FusionSnapshot): void {
+    const enabled = fusionShowcaseEnabled(this.settings.shake, this.settings.hitstop);
+    this.fusionShow = enabled && !this.settings.reduceMotion ? { t: FUSION_SHOW.duration, name, x, y } : null;
+    if (enabled) this.audio.fusionChord();
+    this.fusionBannerT = 3;
     const el = document.getElementById("fusionBanner");
     if (el) {
-      el.classList.remove("hidden");
       if (!el.querySelector(".fusion-banner-art")) el.insertAdjacentHTML("afterbegin", `<img class="fusion-banner-art" alt="" src="${assetUrl("webp/cutins/evo_overdrive_banner.webp")}" />`);
       const copy = el.querySelector(".fusion-banner-copy");
-      if (copy) copy.textContent = "超限融合 · " + name;
+      if (copy) copy.innerHTML = fusionSummary(name, snap);
+      el.classList.remove("hidden");
     }
   }
 
@@ -10012,7 +10066,8 @@ export class Game {
       }
       const pack = this.enemies.slice(before);
       if (!trained && pack.length) this.report("ramLesson");
-      this.tutorialHint = trained ? "" : this.isTouchUi() ? "左杆推到外圈加速，撞穿敌群" : "按住 Shift 加速，撞穿敌群";
+      const boost = this.isTouchUi() ? "左杆推到外圈加速" : "按住 Shift 加速";
+      this.tutorialHint = trained ? "" : `${boost}，撞穿敌群，减伤 ${this.talent("dashGuard")}%`;
     }
     if (this.tutorialT >= TUTORIAL.coilAt && this.coil.lesson === "idle") {
       this.coil.lesson = "active";
@@ -10051,7 +10106,7 @@ export class Game {
     this.run.gold = this.run.shopUndo.gold;
     this.run.purchaseWave = this.run.shopUndo.purchaseWave;
     this.run.shopBuys = this.run.shopUndo.buys;
-    this.run.shopOffers = this.run.shopUndo.offers;
+    this.run.shopOffers = normalizeSupplyOffers(this.run.shopUndo.offers);
     resetTail(this.run);
     this.run.shopUndo = null;
     this.shopSel = -1;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BASE_WEAPON_IDS, EVOS, WEAPONS, triadProgress, type WeaponId } from "../src/config/weapons";
 import { arsenalFor, eligibleWeapons, researchWeapon, MILESTONES, STARTERS, startingWeapons, weaponPool } from "../src/gameplay/arsenal";
-import { dealSupply, hasNewSupply, supplyPool, onSale, isSupplyCard, type SupplyCard } from "../src/gameplay/supply";
+import { dealSupply, hasNewSupply, supplyPool, onSale, isSupplyCard, limitSupportOffers, type SupplyCard } from "../src/gameplay/supply";
 import { newTail, TAIL_IDS, TAIL_MODS } from "../src/gameplay/tail";
 import type { Run } from "../src/engine/Game";
 import { mulberry32 } from "../src/gameplay/r8";
@@ -137,7 +137,7 @@ describe("混合补给卡",()=>{
   } as unknown as Run);
   const key=(card:SupplyCard)=>card.kind+"/"+card.id;
 
-  it("先发主武器与非主武器，池子够时整排换新，辅助、改装不受尾武研发数量影响",()=>{
+  it("主武器保底，辅助每排可无或一件，池子够时整排换新",()=>{
     const r=makeRun(), d=defaultSave();
     r.arsenal=BASE_WEAPON_IDS;
     d.stats.bestWave=20;
@@ -148,15 +148,49 @@ describe("混合补给卡",()=>{
     for (const slots of [3,4,5]) {
       const rng=mulberry32(slots);
       let hand:SupplyCard[]=[];
+      const counts=new Set<number>();
       for(let i=0;i<120;i++) {
         const next=dealSupply(pool,slots,hand,rng);
         expect(new Set(next.map(key)).size).toBe(slots);
         expect(next.some(c=>c.kind==="weapon")).toBe(true);
-        expect(next.some(c=>c.kind!=="weapon")).toBe(true);
+        counts.add(next.filter(c=>c.kind==="support").length);
         expect(next.every(c=>!hand.map(key).includes(key(c)))).toBe(true);
         hand=next;
       }
+      expect(counts).toEqual(new Set([0,1]));
     }
+  });
+
+  it("没有尾武时也可不出辅助，只有辅助时不重复发牌，换新和已售判定有效",()=>{
+    const guns:SupplyCard[]=STARTERS.map(id=>({kind:"weapon",id}));
+    const units:SupplyCard[]=[{kind:"support",id:"medic"},{kind:"support",id:"relay"},{kind:"support",id:"field"}];
+    const pool=[...guns,...units];
+    expect(dealSupply(pool,3,[],()=>.99).every(c=>c.kind==="weapon")).toBe(true);
+    expect(dealSupply(pool,3,[],()=>0).filter(c=>c.kind==="support")).toHaveLength(1);
+    expect(dealSupply([...guns,units[0]],3,[units[0]],()=>0)).toEqual(guns);
+    expect(dealSupply([guns[0],guns[1],...units],3,[],()=>.99)).toHaveLength(3);
+    const first=dealSupply(units,5,[],()=>0);
+    expect(first).toEqual([units[0]]);
+    expect(hasNewSupply(first,first)).toBe(false);
+    expect(hasNewSupply(units,first)).toBe(true);
+    expect(dealSupply(units,5,first,()=>0)).toEqual([units[1]]);
+    expect(hasNewSupply(first,[{...first[0],sold:true}])).toBe(true);
+    const mods:SupplyCard[]=[{kind:"mod",id:"speed"},{kind:"mod",id:"reach"},{kind:"mod",id:"power"}];
+    expect(dealSupply([guns[0],...units,...mods],5,[],()=>0)).toEqual([guns[0],units[0],...mods]);
+  });
+
+  it("旧货架优先保留售罄辅助，其余装备原序、原状态，不可绕过限额购买",()=>{
+    const r=makeRun(), d=defaultSave();
+    d.stats.bestWave=7;
+    r.shopOffers=[{kind:"support",id:"medic"},{kind:"weapon",id:"tesla",sold:true},
+      {kind:"support",id:"relay",sold:true},{kind:"mod",id:"reach"},{kind:"support",id:"field"}];
+    expect(limitSupportOffers(r.shopOffers)).toEqual(r.shopOffers.slice(1,4));
+    expect(onSale(r,d,"support","medic")).toBeUndefined();
+    expect(onSale(r,d,"support","relay")).toBeUndefined();
+    expect(onSale(r,d,"mod","reach")).toBe(r.shopOffers[3]);
+    delete r.shopOffers[2].sold;
+    expect(onSale(r,d,"support","medic")).toBe(r.shopOffers[0]);
+    expect(onSale(r,d,"support","relay")).toBeUndefined();
   });
 
   it("九种尾武分别出击，旧档已研发全部型号也只抽取当前装备的未满级改装",()=>{

@@ -57,7 +57,8 @@ export function dashVisual(current: number, dashing: boolean, dt: number): numbe
 export function snakeStartDps(id: SnakeId): number {
   const def = SNAKES[id];
   let dps = 8;
-  for (const w of def.startWeapons) dps += weaponDps(w, 1) * 0.78;
+  // 远征出击只取首个已解锁武器。其余候选必须在局内装配。
+  for (const w of def.startWeapons.slice(0,1)) dps += weaponDps(w, 1) * 0.78;
   dps += def.startNormals * 3.6 * BASE_ATTACK_RATE;
   if (id === "neon") dps *= 1.03;
   if (id === "ember") dps *= 1.06;
@@ -70,14 +71,14 @@ export function snakeStartDps(id: SnakeId): number {
 export function snakeWaveDps(id: SnakeId, waveIndex: number): number {
   const grow = 1 + waveIndex * 0.11;
   let dps = snakeStartDps(id) * grow;
-  const weapons = Math.min(6, SNAKES[id].startWeapons.length + Math.floor(waveIndex / 3));
+  const weapons = Math.min(6, 1 + Math.floor(waveIndex / 3));
   const lv = Math.min(5, 1 + Math.floor(waveIndex / 4));
   const roster: WeaponId[] = id === "frost" ? ["frost", "blade", "laser", "sniper", "zero", "plasma"]
     : id === "ember" ? ["flamer", "shotgun", "dragon", "missile", "blaster", "tesla"]
     : id === "volt" ? ["tesla", "blaster", "stormgun", "laser", "plasma", "sniper"]
     : id === "midas" ? ["shotgun", "blaster", "missile", "sniper", "cluster", "starbreaker"]
     : ["blaster", "tesla", "frost", "missile", "flamer", "sniper"];
-  for (let i = SNAKES[id].startWeapons.length; i < weapons; i++) dps += weaponDps(roster[i], lv) * 0.62;
+  for (let i = 1; i < weapons; i++) dps += weaponDps(roster[i], lv) * 0.62;
   if (waveIndex >= 5) dps += 8;
   if (waveIndex >= 9) dps += weaponDps("stormgun", 5) * 0.28;
   if (waveIndex >= 14) dps += 22;

@@ -127,3 +127,25 @@ test("普通测试场仍开放全部已研发型号，轮流试用不更换新�
   }
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).equippedTail,SAVE_KEY_V3)).toBe("hammer");
 });
+
+test("标准与存档天赋可来回切换，接触与尾技按各自速率叠加，切换时不重复加成",async({page})=>{
+  const save=defaultSave();
+  Object.assign(save.meta,{tailRate:5,tailHaste:6});
+  await page.addInitScript(([key,raw])=>localStorage.setItem(key,raw),[SAVE_KEY_V3,JSON.stringify(save)]);
+  await page.goto("/?range=1");
+  await page.locator("#rangeTailMode").click();
+  const timing=async(rate:number,haste:number)=>{
+    const period=+(.4/(1+rate)).toFixed(3);
+    const cooldown=+(2.8/.85/(1+haste)).toFixed(2);
+    await expect(page.locator("#rangeDesc")).toContainText(`接触间隔 ${period} 秒 · 尾技冷却 ${cooldown} 秒`);
+  };
+  await timing(0,0);
+  await page.locator("#rangeTalents").click();
+  await timing(.30,.30);
+  await page.selectOption("#rangeMeleeSpeed","4");
+  await timing(.62,.50);
+  await page.locator("#rangeBaseline").click();
+  await timing(.32,.20);
+  await page.locator("#rangeTalents").click();
+  await timing(.62,.50);
+});

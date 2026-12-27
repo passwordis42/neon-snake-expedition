@@ -1,7 +1,7 @@
 import { fusionPoints } from "./fusionPower";
 import { FUSION_LEVEL, ingredients, type Evolution } from "../config/weapons";
 import type { Seg } from "../engine/Game";
-import { syncBodyHp } from "./bodyCapacity";
+import { syncLoadout } from "./bodyCapacity";
 import { relayRate } from "./support";
 import { newTail, tailStats, type TailRig } from "./tail";
 
@@ -14,11 +14,20 @@ export function fusionParts(segs: readonly Seg[], ev: Evolution) {
   if (main && second && third) return { main, second, third };
 }
 
+/** 主炮塔会被原地改写，提前保留实际选中的三件材料和未舍入的品质点。 */
+export function fusionSnapshot({main, second, third}: NonNullable<ReturnType<typeof fusionParts>>) {
+  const guns = [main, second, third];
+  const materials = guns.map(s => ({ id:s.weaponId!, grade:s.grade ?? 0 }));
+  return { materials, points:fusionPoints(guns) };
+}
+
+export type FusionSnapshot = ReturnType<typeof fusionSnapshot>;
+
 /** 可立即加装量还受身体上限和空挂点约束。主动购入可替换重甲，拾取不可以。 */
 export function loadoutAfter(segs: readonly Seg[], slots: number, capacity: number, rig: TailRig) {
   const length = segs.length - 1;
   const head = { ...segs[0] };
-  syncBodyHp(head, length);
+  syncLoadout(segs, head);
   const used = segs.filter(s => s.weaponId).length;
   const supports = segs.filter(s => s.kind === "support").length;
   const room = Math.max(0, Math.min(slots - used, capacity - used - supports));
@@ -28,7 +37,7 @@ export function loadoutAfter(segs: readonly Seg[], slots: number, capacity: numb
     const rate = relayRate(segs, i);
     return rate > 1 && s.weaponId ? [{ index: i, weapon: s.weaponId, bonus: +(100 * (rate - 1)).toFixed(1) }] : [];
   });
-  return { length, hp: head.maxHp, used, vacant, heavy, install: Math.min(room, vacant + heavy),
+  return { length, hp: head.maxHp, shield: head.shieldMax ?? 0, used, vacant, heavy, install: Math.min(room, vacant + heavy),
     linked, tail: tailStats(rig, length) };
 }
 

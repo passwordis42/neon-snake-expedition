@@ -31,7 +31,7 @@ test("巡航调校从首波进池，实测每帧位移，冲刺不吃巡航增�
     throw Error("首波未找到巡航调校");
   });
   const card=page.locator('[data-key="utility:cruise"]');
-  await expect(card).toContainText("巡航移速 +5%");
+  await expect(card).toContainText("巡航移速 +8%");
   await expect(page.locator(".xp-reward .sub")).toContainText("单卡史诗及以上 4%");
   if(isMobile)await card.tap();
   else await card.click();
@@ -49,7 +49,7 @@ test("巡航调校从首波进池，实测每帧位移，冲刺不吃巡航增�
     g.input.dashPressedAt=performance.now()/1000;
     return {cruise,cap,dash:step()};
   });
-  expect(moves.cruise).toBeCloseTo(226.8,4);
+  expect(moves.cruise).toBeCloseTo(233.28,4);
   expect(moves.cap).toBeCloseTo(248.4,4);
   expect(moves.dash).toBeCloseTo(450,4);
 });
@@ -75,11 +75,11 @@ test("蛇头与蛇身同时回盾，清场保底只生效一次，跨章按刚�
     return {regen,pickup,after,final:h.hp,wave:r.wave};
   });
   expect(result.regen[0]).toBeCloseTo(2+.35/60,5);
-  expect(result.regen[1]).toBeCloseTo(45*1.6/360,5);
-  expect(result.regen[2]).toBeCloseTo(15*1.6/360,5);
+  expect(result.regen[1]).toBeCloseTo(10*1.6/360,5);
+  expect(result.regen[2]).toBeCloseTo(5*1.6/360,5);
   expect(result.pickup).toBe(result.regen[0]);
   // 先补到 25%，再叠加原有首领结算的 30% 维修。重复触发不再治疗。
-  expect(result.after).toBeCloseTo(48*(.25+.30),5);
+  expect(result.after).toBeCloseTo(30*(.25+.30),5);
   expect(result.final).toBe(result.after);
   expect(result.wave).toBe(5);
   await expect(page.locator(".wave-reward .sub")).toContainText("单卡史诗及以上 10%");

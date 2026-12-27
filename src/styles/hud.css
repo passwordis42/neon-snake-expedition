@@ -332,9 +332,6 @@ html.touch-ui #coilBtn[data-mode=drained] {--rim:#99837a; color:#ffbe8d; --face:
 .cutin-title { font: 400 clamp(38px, 6vw, 76px)/1 var(--font-display); letter-spacing: 3px; }
 @keyframes cutin-in { from { opacity: 0; transform: translate(-70%, -50%) rotate(-6deg); } to { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg); } }
 @keyframes cutin-out { from { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg); } to { opacity: 0; transform: translate(-30%, -50%) rotate(-6deg); } }
-#fusionBanner { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); z-index: 18; width: min(560px, 82vw); height: 96px; pointer-events: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.fusion-banner-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.fusion-banner-copy { position: relative; font: 400 52px/1 var(--font-display); letter-spacing: 6px; text-shadow: 0 0 8px #000, 0 2px 0 #000; }
 
 /* 触屏 */
 #touch { z-index: var(--z-touch); pointer-events: none; }
@@ -604,3 +601,35 @@ html.touch-ui #app.coil-focus :is(#tailBtn,#ultBtn,#aimStick) {visibility:hidden
   white-space:nowrap; color:#ffe49c; background:#0b1725e8; font:700 12px/1.2 var(--font-sans);
 }
 #coilBtn[data-held][data-aimed]:not(.directed) .coil-cancel {background:#ffe49c; color:#0b1725}
+
+/* 祭坛在计时器下方展示方向、风险和实际触发结果，保持战斗可操作。 */
+.altar-note {
+  --altar-color: #ffcf54;
+  background: #100f1bef;
+  border-block: 1px solid var(--altar-color);
+  color: #f4f7ff;
+  font: 600 14px/1.35 var(--font-num);
+  display: grid;
+  gap: 2px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(370px, 36vw);
+  text-wrap: balance;
+}
+.altar-note.restore { --altar-color: #58ffac; }
+.altar-note.curse { --altar-color: #ff86a3; }
+.altar-note b { color: var(--altar-color); font-size: 1.12em; }
+.altar-odds { display:flex; gap: 12px; white-space: nowrap; color: #ffe088; }
+.altar-odds span:nth-child(2) { color: #8affc7; }
+.altar-odds span:last-child { color: #ff99ac; }
+@media (max-width: 900px), (max-height: 500px) {
+  .altar-note { padding: 3px 5px; font-size: 12px; max-width: 34vw; gap: 0; }
+  .altar-odds { gap: 5px; }
+}
+@media (max-width: 730px), (orientation: portrait) {
+  .altar-note { max-width: min(100%, 34vw); font-size: 12px; padding-inline: 2px; }
+  .altar-note b { font-size: 1em; }
+  .altar-odds { flex-direction: column; gap: 0; }
+  .altar-note > span .altar-divider, .altar-note.blessing .altar-divider { display: block; font-size: 0; }
+}

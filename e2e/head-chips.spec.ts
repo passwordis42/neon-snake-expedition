@@ -21,9 +21,9 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
     g.renderHud();
     return base;
   });
-  expect(initial).toEqual([48, 48, 45, 45]);
+  expect(initial).toEqual([30, 30, 10, 10]);
   await expect(page.locator(".head-shield")).toBeVisible();
-  await expect(page.locator(".head-shield")).toHaveText("盾75/75");
+  await expect(page.locator(".head-shield")).toHaveText("盾40/40");
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const R = g.run!;
@@ -39,7 +39,7 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
       g.hurtSeg(h, damage);
       return { shield: h.shield, loss: h.maxHp - h.hp, energy: R.energy, enemy: enemy.hp };
     };
-    const blocked = hit(65);
+    const blocked = hit(30);
     const hurt = hit(35);
     g.renderHud();
     R.nanobotT = 0.01;
@@ -48,7 +48,7 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
     hit(9999);
     return { blocked, hurt, repaired, hp: h.hp, saved: h.lastStandUsed, grace: h.invuln, overload: h.overloadT };
   });
-  await expect(page.locator(".head-shield")).toHaveText("盾0/75");
+  await expect(page.locator(".head-shield")).toHaveText("盾0/40");
   expect(result.blocked).toEqual({ shield: 10, loss: 0, energy: 60, enemy: 1000 });
   expect(result.hurt).toMatchObject({ shield: 0, loss: 25, energy: 75 });
   expect(result.hurt.enemy).toBeLessThan(1000);

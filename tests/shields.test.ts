@@ -1,22 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { splitCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY, SHIELD_REFILL } from "../src/gameplay/segmentShields";
+import { openingCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY, SHIELD_REFILL } from "../src/gameplay/segmentShields";
 import { absorbShield, grantHeadShield } from "../src/gameplay/headChips";
 import { applyAppleHeal } from "../src/gameplay/heal";
 import { relayRate } from "../src/gameplay/support";
 
 describe("核心和分段护盾", () => {
-  it("初始耐久对半分，奇数余量留给生命，普通节与重甲节按核心容量分配", () => {
-    expect(splitCore(180)).toEqual({ hp: 90, maxHp: 90, shield: 90, shieldMax: 90, coreCapacity: 90 });
-    const odd = splitCore(195);
-    expect(odd.hp + odd.shield).toBe(195);
-    expect(odd.hp).toBe(98);
-    expect(bodyCell(odd.coreCapacity)).toEqual({ shield: 32, shieldMax: 32 });
-    expect(bodyCell(odd.coreCapacity, true)).toEqual({ shield: 49, shieldMax: 49 });
+  it("出击首节和第一把武器已计入，蛇头扩盾不会连带放大每节身体", () => {
+    expect(openingCore(30)).toMatchObject({ hp:30, maxHp:30, shield:10, shieldMax:10, bodyHp:10, weaponShield:10 });
+    expect(openingCore(55,25)).toMatchObject({ hp:55, maxHp:55, shield:35 });
+    expect(bodyCell()).toEqual({ shield:5, shieldMax:5 });
+    expect(bodyCell(true)).toEqual({ shield:8, shieldMax:8 });
   });
 
   it("每节只吸收自己的伤害，破盾只结算溢出量，核心芯片不叠加也不篡改身体容量", () => {
-    const core = { kind: "head" as const, ...splitCore(180), invuln: 0 };
-    const cell = { kind: "normal" as const, ...bodyCell(core.coreCapacity), hp: 45, maxHp: 45, invuln: 0 };
+    const core = { kind: "head" as const, ...openingCore(90,80), invuln: 0 };
+    const cell = { kind: "normal" as const, ...bodyCell(false,25), hp: 45, maxHp: 45, invuln: 0 };
     expect(absorbShield(cell, 7)).toBe(0);
     expect(cell.shield).toBe(23);
     expect(absorbShield(cell, 33)).toBe(10);
@@ -50,7 +48,7 @@ describe("核心和分段护盾", () => {
   });
 
   it.each(["weapon", "support", "ultimate"] as const)("%s 离线时不回盾，修复达标后才重启", kind => {
-    const core = { kind: "head" as const, ...splitCore(180), paralyzed: false };
+    const core = { kind: "head" as const, ...openingCore(90,80), paralyzed: false };
     const unit = { kind, hp: 0, maxHp: 100, shield: 0, shieldMax: 30, shieldDelay: 4, paralyzed: true };
     core.shield = 10;
     fullyCharge([core, unit]);

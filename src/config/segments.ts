@@ -1,22 +1,22 @@
 import { weaponLevel } from "./weapons";
 
-/** 核心初始耐久拆分为生命与护盾，蛇身分段承伤 */
+/** 开局已含一节起始武器，蛇身分段承伤 */
 
 export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate" | "support";
 
 // 蛇头单独计数。最后一节可装装备，同时携带常驻尾刃。
-export const BODY = { base: 6, max: 20, hpPerSegment: 2.5 } as const;
+export const BODY = { base: 6, max: 20, hpPerSegment: 10, shieldPerWeapon: 10 } as const;
 
 export function bodyCapacity(level: number): number {
   return Math.min(BODY.max, BODY.base + Math.max(0, Math.floor(level)));
 }
 
 export const SEG = {
-  head: { hp: 90, radius: 26, invuln: 0.45, armor: 0 },
-  normal: { hp: 23, hpPerChapter: 12, radius: 16, invuln: 0.2, armor: 0 },
-  heavy: { hp: 83, hpPerChapter: 40, radius: 20, invuln: 0.22, armor: 2 },
-  weapon: { hp: 95, hpPerLevel: 15, radius: 18, invuln: 0.25, armor: 0 },
-  ultimate: { hp: 220, radius: 22, invuln: 0.28, armor: 2 },
+  head: { hp: 30, radius: 26, invuln: 0.45, armor: 0 },
+  normal: { hp: 12, hpPerChapter: 12, radius: 16, invuln: 0.2, armor: 0 },
+  heavy: { hp: 42, hpPerChapter: 40, radius: 20, invuln: 0.22, armor: 2 },
+  weapon: { hp: 48, hpPerLevel: 15, radius: 18, invuln: 0.25, armor: 0 },
+  ultimate: { hp: 110, radius: 22, invuln: 0.28, armor: 2 },
 } as const;
 
 export const RESTART = {

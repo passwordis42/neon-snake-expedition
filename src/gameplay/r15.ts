@@ -196,6 +196,7 @@ export function enemyDisplayWidth(type: string, collisionR: number, boss = false
 
 export function pickupDisplayWidth(kind: string): number {
   if (kind === "apple") return VISUAL.appleWidth;
+  if (kind === "magnet") return VISUAL.magnetWidth;
   if (kind === "crate") return VISUAL.crateWidth;
   if (kind === "relic") return VISUAL.relicWidth;
   return VISUAL.gemWidth;

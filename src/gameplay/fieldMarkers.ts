@@ -1,3 +1,4 @@
+import { ALTAR } from "./altar";
 import { TRAIT_RADIUS, eligibleGuns } from "./traitStation";
 import { bayLabel } from "./repairBay";
 import { CHIPS } from "../config/chips";
@@ -11,6 +12,7 @@ import type { ScreenBox } from "./camera";
 
 const labels = {
   sideCoins: ["侧路金币", "#ffdc66", 18],
+  magnet: ["金币磁铁", "#ffe177", VISUAL.magnetWidth / 2],
   apple: ["回血苹果", "#66ffac", VISUAL.appleWidth / 2],
   crate: ["武器箱", "#ffda36", VISUAL.crateWidth / 2],
   drop: [`装备空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
@@ -19,7 +21,7 @@ const labels = {
   repair: ["修复站", "#7dff9a", 36],
   relic: ["芯片", "#e4b3ff", VISUAL.relicWidth / 2],
   portal: ["异界入口", "#8beaff", RIFT.radius],
-  altar: ["神秘祭坛", "#ffc072", 21],
+  altar: ["神秘祭坛", "#ffcf54", ALTAR.radius],
   capacitor: ["靠近蓄电", "#8af6ff", 42],
   frostpillar: ["靠近清弹", "#c1f3ff", 42],
 } as const;
@@ -61,7 +63,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
   const side = g.run?.wave===0 && g.pickups.find(p=>p.sideCoin && !p.pull);
   if(side)add("sideCoins",side);
   for (const p of g.pickups) {
-    if (p.kind === "apple") add("apple", p);
+    if (p.kind === "apple" || p.kind === "magnet") add(p.kind, p);
     else if (p.kind === "crate" || p.kind === "relic") {
       add(p.kind, p, p.chip ? RARITY[p.chip.grade].name + " · " + CHIPS[p.chip.id].name : undefined, p.chip && RARITY[p.chip.grade].color);
     }
@@ -78,7 +80,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
   for (const m of g.gizmos) {
     if (m.phase === "idle" && m.cd <= 0 && (m.kind === "capacitor" || m.kind === "frostpillar")) add(m.kind, m);
   }
-  const priority = (k: Kind) => k === "crate" ? 0 : k === "drop" || k === "supply" || k === "trait" ? 1 : k === "capacitor" || k === "frostpillar" ? 3 : 2;
+  const priority = (k: Kind) => k === "crate" || k === "altar" ? 0 : k === "magnet" || k === "drop" || k === "supply" || k === "trait" ? 1 : k === "capacitor" || k === "frostpillar" ? 3 : 2;
   return items.sort((a, b) => priority(a.kind) - priority(b.kind) || a.distance - b.distance);
 }
 
@@ -99,7 +101,7 @@ export function planFieldMarkers(g: Scene, hud: readonly ScreenBox[] = []): Fiel
   let full = 0, fullApples = 0;
   nextTarget: for (const p of targets) {
     const apple = p.kind === "apple";
-    const primary = p.kind === "crate" || apple;
+    const primary = p.kind === "crate" || p.kind === "altar" || apple;
     if (apple && apples.some(o => Math.hypot(o.x - p.x, o.y - p.y) * z < 40 * scale)) continue;
     const [, color, radius] = labels[p.kind];
     const x = sx(p), y = sy(p);
@@ -108,7 +110,7 @@ export function planFieldMarkers(g: Scene, hud: readonly ScreenBox[] = []): Fiel
     const canLabel = full < (narrow ? 3 : 6) && (!apple || fullApples < (narrow ? 1 : 2));
     // 密集掉落的远端保留小箭头，优先留字给武器箱与最近的目标。
     for (const compact of canLabel ? [false, true] : [true]) {
-      const width = compact ? 19 : apple ? 92 : primary ? 79 : 18 + p.text.length * 13;
+      const width = compact ? 19 : apple || p.kind === "altar" ? 92 : primary ? 79 : 18 + p.text.length * 13;
       const height = compact ? (apple ? 24 : 13) : primary ? 35 : 30;
       // 竖屏第一只武器箱紧贴右侧。标牌可往内偏，箭头留在箱子上方。
       // 只取左、中、右三个锚点，避免镜头移动时反复烘焙贴图。

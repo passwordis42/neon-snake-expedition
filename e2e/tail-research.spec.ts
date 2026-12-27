@@ -94,7 +94,7 @@ test("补给扩容局外升级两次，卡位 3 → 4 → 5，刷新页面后仍
     const g = window.__NS.game;
     return [g.save.meta("supply"),g.save.data.souls];
   });
-  expect(data).toEqual([2,10]);
+  expect(data).toEqual([2,47]);
 });
 
 test("装配尾武可持久保存，新局只带该型号，选回双月尾刃免费", async ({page})=>{
@@ -160,7 +160,55 @@ test("局外装配和扩容只进入新开远征，继续游戏沿用出发时�
     return [resumed, [g.run!.tail, g.run!.supplySize, g.save.data.souls]];
   });
   expect(result).toMatchObject([
-    [{id:"hammer",unlocked:["hammer"],power:2,speed:1},3,55],
-    [{id:"aegis",unlocked:["aegis"],power:0,speed:0},4,55],
+    [{id:"hammer",unlocked:["hammer"],power:2,speed:1},3,67],
+    [{id:"aegis",unlocked:["aegis"],power:0,speed:0},4,67],
   ]);
+});
+
+test("近战天赋可分别升级，重载后机库、出击改装和暂停详情使用同一套计时",async({page})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.souls=2000;
+    g.showMeta();
+  });
+  await page.locator('[data-branch="fire"]').click();
+  for (const [id,n,step] of [["tailRate",5,6],["tailHaste",6,5]] as const) {
+    const node=page.locator(`[data-meta="${id}"]`);
+    await expect(node).toContainText(`0% → ${step}%`);
+    for(let i=0;i<n;i++)await node.locator('[data-act="buyMeta"]').click();
+    await expect(node).toContainText("30%");
+    await expect(node.locator('[data-act="buyMeta"]')).toBeDisabled();
+  }
+  await page.reload();
+  await ready(page);
+  await page.locator(lab).click();
+  await expect(page.locator(".tail-design")).toContainText("间隔 0.308 秒");
+  await expect(page.locator(".tail-design")).toContainText("双月横斩 · 2.53 秒");
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.startRun(); g.startWave();
+    g.run!.wave=2;
+    for(let i=g.run!.segs.length;i<5;i++)g.addNormal();
+    g.run!.gold=200;
+    window.__NS.skipToShop();
+    g.run!.shopOffers=[{kind:"mod",id:"speed"}];
+    g.renderShop();
+  });
+  await page.locator('[data-inspect-offer="0"]').click();
+  const preview=page.locator("#inspectLayer .inspect-card");
+  await expect(preview).toContainText("接触攻速 +8%，尾技冷却速率 +5%");
+  await expect(preview).toContainText("接触间隔 0.308 → 0.29 秒");
+  await expect(preview).toContainText("尾技冷却 2.53 → 2.44 秒");
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.hideInspect();
+    g.dispatchAct("modTail","speed");
+    g.startRun(g.save.resume());
+    g.dispatchAct("nextWave","");
+    g.flight.skip();
+    g.togglePause();
+  });
+  await page.locator('.pause-grid [data-inspect-offer="tail"]').click();
+  await expect(preview).toContainText("3.45 次/秒");
+  await expect(preview).toContainText("冷却 2.44 秒");
 });

@@ -2,7 +2,7 @@ import { ratePoints } from "../config/attackSpeed";
 import { readLedger } from "../gameplay/damageLedger";
 import { restoreBounty } from "./rewards";
 import { restoreTraitBank } from "../gameplay/traitStation";
-import { isSupplyCard } from "../gameplay/supply";
+import { normalizeSupplyOffers } from "../gameplay/supply";
 import type { Run } from "../engine/Game";
 import { SEG, normalMaxHp, weaponMaxHp } from "../config/segments";
 import { ENDLESS_SHOP } from "../config/r5";
@@ -23,7 +23,7 @@ import type { SaveData } from "./migrate";
 
 export const RESUME_KEY = "neonSnakeExpedition_v1";
 export const ENDLESS_KEY = "neonSnakeEndless_v1";
-const CHECKPOINT_VERSION = 7;
+const CHECKPOINT_VERSION = 8;
 export const STAGES = { wave: "波初", firstClear: "首波奖励", waveReward: "清场奖励", trait: "终极特性", route: "补给站", shop: "补给站", chip: "芯片", hyper: "超维核心", victory: "胜利结算" };
 export type Stage = keyof typeof STAGES;
 export interface Checkpoint {
@@ -82,7 +82,8 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
       && Number.isSafeInteger(r.wave) && r.heat <= 10 && (!r.route || ROUTE_IDS.includes(r.route))
       && (!discoveries || (Array.isArray(discoveries) && discoveries.every(id => BASE_WEAPON_IDS.includes(id))))
       && (!routes || (routes.length === 2 && routes.every(id => ROUTE_IDS.includes(id))))
-      && Array.isArray(r.segs) && r.segs[0].hp > 0 && r.segs[0].coreCapacity
+      && Array.isArray(r.segs) && r.segs[0].hp > 0 && Number.isFinite(r.segs[0].coreCapacity) && r.segs[0].coreCapacity! >= 0
+        && (r.segs[0].weaponShield === undefined || (Number.isSafeInteger(r.segs[0].weaponShield) && r.segs[0].weaponShield >= 0))
       && (r.segs[0].bodyHp === undefined || (Number.isFinite(r.segs[0].bodyHp) && r.segs[0].bodyHp >= 0 && r.segs[0].bodyHp < r.segs[0].maxHp))
       && r.segs.every((s,i) =>
         (i === 0 ? s.kind === "head" : ["normal","heavy","weapon","ultimate","support"].includes(s.kind))
@@ -138,7 +139,7 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
         radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });
     }
     // 已出发的旧远征保留原有核心和长度贡献，新远征使用新数值。
-    if (data.version < 6) r.segs[0].legacyGrowth=true;
+    if (data.version < 8) r.segs[0].legacyGrowth = data.version < 6 || r.segs[0].legacyGrowth === true;
     r.segs = normalizeBody(r.segs);
     // 纳米装甲按每层购买时的耐久取整。只收回超出合法上限的旧武器耐久，不补血或重启离线武器。
     const nano = ENDLESS_SHOP.nano;
@@ -190,10 +191,8 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
       delete (r as {shopLocked?:unknown}).shopLocked;
     } else {
       const seen = new Set<string>();
-      r.shopOffers = r.shopOffers.filter(c => {
-        // 保留旧版货架上的回旋刃射程卡，按新的外圈直径规则预览与结算。
-        if (c?.kind === "weapon" && c.id === "blade" && c.stat === "range") c.stat = "orbit";
-        if (!isSupplyCard(c) || c.kind==="weapon" && !unlocked.includes(c.id)) return false;
+      r.shopOffers = normalizeSupplyOffers(r.shopOffers).filter(c => {
+        if (c.kind==="weapon" && !unlocked.includes(c.id)) return false;
         const key = c.kind + "/" + c.id + (c.kind === "weapon" ? "/" + (c.grade ?? 0) + "/" + (c.stat ?? "damage") : "");
         if (seen.has(key)) return false;
         seen.add(key);

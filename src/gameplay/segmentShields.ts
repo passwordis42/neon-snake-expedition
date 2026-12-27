@@ -1,4 +1,4 @@
-import type { SegKind } from "../config/segments";
+import { BODY, type SegKind } from "../config/segments";
 
 export interface ShieldCell {
   kind: SegKind;
@@ -9,17 +9,19 @@ export interface ShieldCell {
   paralyzed?: boolean;
 }
 
-// 由蛇头的基础护盾决定分段容量，各节独立受击和回充。盘踞的主动屏障另行结算。
+// 各节独立受击和回充。盘踞的主动屏障另行结算。
 export const SHIELD_DELAY = 4;
 export const SHIELD_REFILL = 6;
 
-export function splitCore(total: number) {
-  const shield = Math.floor(total / 2);
-  return { hp: total - shield, maxHp: total - shield, shield, shieldMax: shield, coreCapacity: shield };
+/** 出击时已有一节和一把主武器。记下已计入的贡献，换装只结算差值。 */
+export function openingCore(hp: number, shieldBonus = 0) {
+  const shield = BODY.shieldPerWeapon + shieldBonus;
+  return { hp, maxHp: hp, shield, shieldMax: shield, coreCapacity: shield,
+    bodyHp: Number(BODY.hpPerSegment), weaponShield: Number(BODY.shieldPerWeapon) };
 }
 
-export function bodyCell(capacity: number, heavy = false, bonus = 0) {
-  const max = Math.round(capacity * (heavy ? 0.5 : 1/3)) + bonus;
+export function bodyCell(heavy = false, bonus = 0) {
+  const max = (heavy ? 8 : 5) + bonus;
   return { shield: max, shieldMax: max };
 }
 

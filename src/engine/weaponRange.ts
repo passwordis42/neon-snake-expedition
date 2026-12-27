@@ -14,15 +14,16 @@ import { clamp } from "../gameplay/math";
 import { MAX_FUSION_POINTS, validFusionPoints } from "../gameplay/fusionPower";
 import { rangeAccess, type RangeAccess } from "../gameplay/rangeAccess";
 import { headHpWithProtocol } from "../gameplay/r12";
-import { splitCore, bodyCell } from "../gameplay/segmentShields";
-import { syncBodyHp } from "../gameplay/bodyCapacity";
+import { HEAD_HP_STEP } from "../config/meta";
+import { openingCore, bodyCell } from "../gameplay/segmentShields";
+import { syncLoadout } from "../gameplay/bodyCapacity";
 import { developerModeEnabled, rangeUrl } from "../gameplay/developerMode";
 import { tailIcon } from "../ui/tailIcon";
 import { RangeMeter } from "../gameplay/rangeMeter";
-import { areaLabel, areaSize, bladeOuterRadius, hasRange, ORBIT_CAP } from "../gameplay/weaponArea";
+import { areaLabel, areaSize, bladeOuterRadius, hasAreaUpgrade, hasRange, ORBIT_CAP } from "../gameplay/weaponArea";
 import { signature } from "../gameplay/signature";
-import { newTail, TAILS, tailStats, type TailId } from "../gameplay/tail";
-import { castTail, resetTail, tailSkillState } from "./tailBlade";
+import { newTail, TAILS, type TailId } from "../gameplay/tail";
+import { activeTailStats, castTail, resetTail, tailSkillState } from "./tailBlade";
 import { TailPreview } from "./tailPreview";
 import { rangeChoices, rangeHtml, rangeTails, rangeWeapons } from "../ui/weaponRange";
 import { svgIcon, weaponIcon } from "../ui/icons";
@@ -236,7 +237,7 @@ export class WeaponRange {
     this.equip(g, false);
     const profile = this.access.developer ? "满级天赋" : "存档天赋";
     this.notify(enabled
-      ? `${profile} · 伤害 +${6*g.save.meta("dmg")}% · 盾容 ${g.run!.segs[0].shieldMax}`
+      ? `${profile} · 伤害 +${6*g.save.meta("dmg")}% · 攻速 +${g.talent("rapidFeed")}% · 盾容 ${g.run!.segs[0].shieldMax}`
       : "标准基准 · 不计局外天赋");
   }
 
@@ -284,7 +285,8 @@ export class WeaponRange {
     select("MeleeSpeed").parentElement!.hidden = !preview;
     select("Tail").parentElement!.hidden = !preview && !copy;
     select("Tail").setAttribute("aria-label", preview ? "选择尾武" : "御刃天枢复制尾武");
-    select("Area").parentElement!.hidden = preview;
+    const canWiden = hasAreaUpgrade(this.weapon);
+    select("Area").parentElement!.hidden = preview || !canWiden;
     const flying = isAirborne(this.weapon) && !WEAPONS[this.weapon].evo;
     select("Flight").parentElement!.hidden = preview || !flying;
     select("Load").parentElement!.hidden = preview || this.weapon !== "harrier";
@@ -295,13 +297,13 @@ export class WeaponRange {
     else g.run!.tail = newTail(this.access.tails);
     if (preview) {
       for (const id of ["Reach", "Special"]) select(id).parentElement!.hidden = true;
-      const stats = tailStats(g.run!.tail!, g.run!.segs.length - 1);
-      el("Spec").textContent = `长度 ${stats.reach} · 接触 ${Math.round(stats.damage)} · 冷却 ${+stats.cooldown.toFixed(2)} 秒`;
+      const stats = activeTailStats(g);
+      el("Spec").textContent = `长度 ${stats.reach} · 接触 ${Math.round(stats.damage)}`;
       const short = { blade:"双月", saber:"长刀", axe:"战斧", saw:"链锯", hammer:"重锤", lance:"星枪", hook:"磁钩", disc:"飞轮", aegis:"棱盾" };
       el("Picks").innerHTML = this.access.tails.map((id, n) =>
         `<button data-index="${n}" aria-label="${TAILS[id].name}" aria-pressed="${tail === id}">${tailIcon(id)}<span>${short[id]}</span></button>`
       ).join("");
-      el("Desc").textContent = `${stats.skill} · ${stats.skillDesc}${stats.wave ? "。出招时" + stats.effect : ""}`;
+      el("Desc").textContent = `接触间隔 ${+stats.period.toFixed(3)} 秒 · 尾技冷却 ${+stats.cooldown.toFixed(2)} 秒。${stats.skill} · ${stats.skillDesc}${stats.wave ? "。出招时" + stats.effect : ""}`;
       this.replay(g);
       return;
     }
@@ -328,7 +330,7 @@ export class WeaponRange {
     }
     const orbit = this.weapon === "blade" ? Number(select("Reach").value) : 0;
     const range = ranged && this.weapon !== "blade" ? Number(select("Reach").value) : 0;
-    const area = Number(select("Area").value);
+    const area = canWiden ? Number(select("Area").value) : 0;
     const flightSpeed = flying ? Number(select("Flight").value) : 0;
     const bombLoad = this.weapon === "harrier" ? Number(select("Load").value) : 0;
     const chillRate = this.weapon === "frost" ? Number(select("Chill").value) : 0;
@@ -361,7 +363,7 @@ export class WeaponRange {
     const spec = signature(this.weapon, special);
     el("Desc").textContent = special ? `${spec.name} · ${spec.desc}${i ? "。 " + choice.desc : ""}` : choice.desc;
     if (copy) el("Desc").textContent = `复制${TAILS[tail].name} · ${choice.desc}`;
-    const stats = inspectWeaponCard({ id:this.weapon, grade:s.grade, mods:s.mods, fusionPoints:s.fusionPoints });
+    const stats = inspectWeaponCard({ id:this.weapon, grade:s.grade, mods:s.mods, fusionPoints:s.fusionPoints, perks:{allRate:g.talent("rapidFeed")} });
     const summary = document.createElement("span");
     if (basic) {
       const rate = this.weapon === "harrier" ? `装填 ${stats.interval.toFixed(2)} 秒`
@@ -399,11 +401,11 @@ export class WeaponRange {
     r.overkill = r.partDamage = 0;
     // 尾武试装借用长蛇，切回主武器要按原长度、当前天赋重建生命与盾容。
     const h = r.segs[0];
-    const hp = SNAKES[r.char].hp + (this.useTalents ? 7.5 * g.save.meta("hp") : 0);
-    const core = splitCore(headHpWithProtocol(hp, g.protocolMods()));
-    Object.assign(h, core, { bodyHp:0, shield:0 });
-    syncBodyHp(h, r.segs.length - 1);
-    for (let i=1; i<r.segs.length; i++) Object.assign(r.segs[i], bodyCell(core.shieldMax));
+    const hp = SNAKES[r.char].hp + (this.useTalents ? HEAD_HP_STEP * g.save.meta("hp") : 0);
+    const core = openingCore(headHpWithProtocol(hp, g.protocolMods()), this.useTalents ? g.talent("headShield") : 0);
+    Object.assign(h, core, { shield:0 });
+    syncLoadout(r.segs);
+    for (let i=1; i<r.segs.length; i++) Object.assign(r.segs[i], bodyCell());
     Object.assign(s,{ aim:0, cd:0, slowFireT:0, recoil:0, bladePose:undefined, bladeClockT:0, barrelHeat:0, barrelGrace:0, guardT:0 });
     this.meter = new RangeMeter();
     this.kills = this.refill = this.noticeLeft = 0;

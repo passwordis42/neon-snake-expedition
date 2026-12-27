@@ -33,7 +33,8 @@ test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘�
     const step=()=>{r.runT+=1/60;g.updatePassives(1/60);g.updateFx(1/60);};
     const tail=r.segs.at(-1)!;
     Object.assign(g.spawnEnemy("grunt")!,{x:tail.x-22,y:tail.y,hp:1e7,maxHp:1e7,armT:0});
-    return [0,4].flatMap(speed=>ids.map(([id,cd])=>{
+    return [[0,0],[4,0],[0,6],[4,6]].flatMap(([speed,haste])=>ids.map(([id,cd])=>{
+      g.save.data.meta.tailHaste=haste;
       Object.assign(r.tail!,{id,speed});
       n=0;
       g.bullets=[];
@@ -48,7 +49,7 @@ test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘�
       const first=g.useTailSkill(), spam=g.useTailSkill();
       for(let i=0;i<65;i++)step();
       const strikes=n;
-      r.runT=begin+cd/.85/(1+.04*speed)-.001;
+      r.runT=begin+cd/.85/(1+.05*(speed+haste))-.001;
       const early=g.useTailSkill();
       r.runT+=.002;
       const ready=g.useTailSkill();
@@ -63,7 +64,8 @@ test("九种尾武必须主动施放，按武器和攻速冷却，不缓存盘�
 test("九种尾武接触命中按各自的新间隔触发，满级攻速也不提前一毫秒",async({page})=>{
   const rows=await page.evaluate(weapons=>{
     const g=window.__NS.game,r=g.run!,tail=r.segs.at(-1)!;
-    return [0,4].flatMap(speed=>weapons.map(({id,period,reach})=>{
+    return [[0,0],[4,0],[0,5],[4,5]].flatMap(([speed,rate])=>weapons.map(({id,period,reach})=>{
+      g.save.data.meta.tailRate=rate;
       Object.assign(r.tail!,{id,speed});
       g.enemies=[];
       const enemy=Object.assign(g.spawnEnemy("grunt")!,{
@@ -75,7 +77,7 @@ test("九种尾武接触命中按各自的新间隔触发，满级攻速也不�
         g.updatePassives(1/60);
         return enemy.hp<before;
       };
-      const gap=period/.85/(1+.08*speed);
+      const gap=period/.85/(1+.08*speed+.06*rate);
       return {id,speed,hits:[hit(1),hit(gap-.001),hit(.001)]};
     }));
   },TAIL_IDS.map(id=>({id,period:TAILS[id].period,reach:TAILS[id].reach})));

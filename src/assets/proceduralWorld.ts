@@ -229,10 +229,35 @@ function drawMedic(ctx: CanvasRenderingContext2D): void {
   ctx.fillRect(-10, -3, 20, 6);
 }
 
-export function drawPickup(kind: "gem" | "coin" | "apple" | "crate" | "xp" | "relic" | "portal"): HTMLCanvasElement {
+export function drawPickup(kind: "magnet" | "gem" | "coin" | "apple" | "crate" | "xp" | "relic" | "portal"): HTMLCanvasElement {
   const [c, ctx] = canvas(64, 64);
   ctx.translate(32, 32);
-  if (kind === "apple") {
+  if (kind === "magnet") {
+    // 切角金边与两极之间的金币提示吸附对象。使用整数像素保持小尺寸轮廓。
+    plate(ctx, -30, -30, 60, 60, "#09162d", 11, "#060911", 4);
+    plate(ctx, -28, -28, 56, 56, "#09162d", 10, "#ffdc66", 2.5);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.fillStyle = side < 0 ? "#ff365b" : "#1ca4ff";
+      ctx.fillRect(8, -11, 12, 23);
+      ctx.fillRect(4, 10, 12, 7);
+      ctx.fillRect(0, 12, 11, 9);
+      ctx.fillStyle = side < 0 ? "#ff94a4" : "#78f3ff";
+      ctx.fillRect(8, -11, 3, 21);
+      ctx.fillRect(0, 10, 8, 3);
+      ctx.fillStyle = "#b2d7ff";
+      ctx.fillRect(8, -20, 12, 8);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(8, -20, 9, 5);
+      ctx.restore();
+    }
+    ctx.fillStyle = "#ffb414";
+    ctx.fillRect(-5, -11, 10, 8);
+    ctx.fillRect(-3, -13, 6, 12);
+    ctx.fillStyle = "#fff699";
+    ctx.fillRect(-2, -11, 3, 7);
+  } else if (kind === "apple") {
     poly(ctx, [0, -18, 14, -6, 10, 16, -10, 16, -14, -6], metal(ctx, -10, -16, 10, 16, "#1a4030", "#3ad08a", "#d8ffe8"), "#061410", 2.6);
     core(ctx, 0, 0, 10, "#7dff9a");
     ctx.fillStyle = "#b8ffd0";

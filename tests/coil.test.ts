@@ -283,7 +283,7 @@ describe("蓄力出击", () => {
       const g = {
         coil, terrain, run: { segs: [h, ...Array(8).fill({ kind: "normal", radius: SEG.normal.radius })], wave: 1 },
         enemies: [], bossParts: [], trail: new PathTrail(),
-        fxs: { ring() {} }, dmgMul: () => 1, protocolMods: () => ({ dmgAdd: 0 }),
+        fxs: { ring() {} }, talent: () => 0, dmgMul: () => 1, protocolMods: () => ({ dmgAdd: 0 }),
         explode: (x: number) => bursts.push(x),
         collideHeadWalls: () => {
           const hit = pushOutOfWalls(terrain, h.x, h.y, h.radius);

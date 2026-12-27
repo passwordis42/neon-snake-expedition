@@ -40,8 +40,9 @@ describe("武器品质和回收",()=>{
 
   it("新武器带首条词缀，基础伤害与射速同时提升",()=>{
     const a=gun(3);
-    expect(grantMod(a,{kind:"weapon",id:"blaster",grade:3,stat:"area"},true)).toBe(true);
-    expect(a).toMatchObject({weaponLv:1,mods:{area:60}});
+    expect(grantMod(a,{kind:"weapon",id:"blaster",grade:3,stat:"area"},true)).toBe(false);
+    expect(grantMod(a,{kind:"weapon",id:"blaster",grade:3,stat:"range"},true)).toBe(true);
+    expect(a).toMatchObject({weaponLv:1,mods:{range:32,area:0}});
     expect(GRADES.map(g=>g.rate)).toEqual([1,1.04,1.088,1.144]);
     const dps=(grade:Tier)=>Number(inspectWeaponCard({id:"blaster",grade}).dps);
     for (const i of [1,2,3] as const) {

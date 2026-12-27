@@ -113,6 +113,11 @@ export const DRAFT = {
   rerollStep: 3,
   /** 武器卡概率按普通、优秀、史诗、传奇的次序，每次独立抽取。 */
   rarity: [68, 28, 3, 1],
+  /** 巡航、全体攻速和复合增幅的小额速度百分比，顺序同品质。 */
+  speedBonus: [2, 4, 6, 8],
+  /** 局外和局内幸运各自封顶。局外每级固定增加的史诗及以上概率，单位为百分点。 */
+  luckCap: 5,
+  metaLuckStep: 6,
   variantChance: 0.5,
 } as const;
 

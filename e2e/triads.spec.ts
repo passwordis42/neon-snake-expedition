@@ -293,6 +293,8 @@ test("追踪仅限一套公开配方，付费首刷加权，切换不改变当�
   const initial=await getState();
   await press("[data-act=openFusion]");
   const plan = "#plan-stormgun [data-act=trackRecipe]";
+  await expect(page.locator("#plan-stormgun .track-rule")).toContainText("缺件权重 ×3");
+  await expect(page.locator("#plan-zero .track-rule")).toContainText("缺件权重 ×3");
   await press('label[for="recipe-stormgun"]');
   await press(plan);
   await expect(page.locator(plan)).toHaveAttribute("aria-pressed","true");
@@ -312,12 +314,12 @@ test("追踪仅限一套公开配方，付费首刷加权，切换不改变当�
   await expect(page.locator(".shop-offer[data-arg=shotgun] .tracked-part")).toBeVisible();
   await expect(page.locator(".shop-offer[data-arg=tesla] .buy-btn")).toBeInViewport({ratio:.99});
   await expect(refresh).toContainText("免费刷新");
-  await expect(refresh).not.toContainText("追踪 ×2");
+  await expect(refresh).not.toContainText("追踪 ×3");
   await press("[data-act=rerollShop]");
-  await expect(refresh).toContainText("追踪 ×2");
+  await expect(refresh).toContainText("追踪 ×3");
   await expect(refresh).toContainText("余 27 金 · 买枪差 4 金");
   await press("[data-act=rerollShop]");
-  await expect(refresh).not.toContainText("追踪 ×2");
+  await expect(refresh).not.toContainText("追踪 ×3");
   expect(await getState()).toMatchObject({gold:27,count:1,tracked:"stormgun",saved:"stormgun"});
 });
 
@@ -336,7 +338,8 @@ test("确认合体展示实际结果，暂不合体保留三节，确认后不�
   await fuse.click();
   const modal = page.locator(".assembly");
   await expect(modal).toContainText("3 → 1 节");
-  await expect(modal).toContainText("53 → 48");
+  await expect(modal).toContainText("50 → 30");
+  await expect(modal).toContainText("30 → 10");
   await expect(modal).toContainText("合体后可立即加装 0 把");
   expect(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await modal.locator("button.alt").click();
@@ -347,5 +350,5 @@ test("确认合体展示实际结果，暂不合体保留三节，确认后不�
   expect(await page.evaluate(()=>{
     const g=window.__NS.game;
     return [g.run!.segs.length-1, g.run!.segs[0].maxHp,g.armoryUsed(),g.canMountBody()];
-  })).toEqual([1,48,1,false]);
+  })).toEqual([1,30,1,false]);
 });

@@ -13,7 +13,7 @@
 .assembly-parts i { color: var(--text-2); font: 700 20px var(--font-num); }
 .assembly p { margin-block: 12px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .assembly section p { color: var(--text); }
-.assembling canvas { display: block; margin: auto; width: min(100%, 106dvh); }
+
 @media (orientation: landscape) and (max-height: 430px) {
   .assembly { padding: 8px; }
   .assembly h2 { font-size: 24px; }
@@ -40,4 +40,73 @@
 @media(max-width:360px) {
   .assembly-impact div {flex-direction:column;align-items:center;gap:1px}
   .assembly-parts small {font-size:10px;white-space:nowrap}
+}
+.assembly-parts em { font: 700 13px/1.2 var(--font-num); }
+.assembly.assembling {
+  background: radial-gradient(ellipse at 50% 35%, #13283d, #080f1c 72%);
+  border-color: var(--tone); padding: 16px 10px 12px;
+}
+.assembling canvas { display:block; margin:auto; width:min(100%, max(160px, calc((92dvh - 245px) * 1.926))); }
+.fusion-sources, .fusion-cells {
+  display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
+  gap:8px; text-align:center;
+}
+.assembling :is(.fusion-sources,.fusion-cells) { width:min(100%, 480px); margin:auto; }
+.fusion-sources span { display:block; font-size:clamp(12px, 3.6vw, 16px); line-height:1.5; }
+.fusion-sources b { display:block; font:700 clamp(13px, 4vw, 18px)/1.5 var(--font-num); color:var(--rarity); }
+.fusion-cells > i { display:flex; gap:3px; padding:5px 0 9px; }
+.fusion-cells > i > i { flex:1; height:7px; background:#243248; transform:skew(-18deg); }
+.fusion-cells .lit .charged { background:var(--rarity); box-shadow:0 0 9px color-mix(in srgb, var(--rarity) 50%, transparent); }
+.fusion-readout {
+  display:flex; justify-content:space-evenly; align-items:center; gap:5px;
+  padding:6px 0; margin:4px auto 9px; width:min(100%,480px); background:#070e1acc;
+  font:600 clamp(12px,3.3vw,15px)/1.2 var(--font-num); color:var(--text-2);
+}
+.fusion-readout span { display:flex; align-items:center; gap:6px; }
+.fusion-readout b { color:var(--tone); font-size:1.25em; }
+.fusion-readout strong {
+  display:inline-block; min-width:3.65em; transform-origin:25% center; font-size:clamp(24px,6.4vw,35px);
+  color:var(--acid); text-shadow:0 0 18px #fcee0a4a;
+}
+.fusion-readout small { display:inline-block; vertical-align:middle; color:var(--text-2); font-size:.54em; }
+.assembling button.alt { margin:0 auto; }
+@media(max-height:475px) {
+  .assembly.assembling { padding:6px 10px; }
+  .assembling h2 { margin:0; font-size:24px; }
+  .assembling canvas { width:min(100%, max(128px, calc((92dvh - 174px) * 1.926))); }
+  .assembling .fusion-sources span { font-size:12px; }
+  .assembling .fusion-sources b { font-size:14px; }
+  .fusion-cells > i { padding:2px 0; }
+  .fusion-readout { padding:2px 0; margin:2px auto 4px; font-size:13px; }
+  .fusion-readout strong { font-size:25px; }
+}
+@media(max-width:360px) {
+  .fusion-readout span { gap:5px; }
+  .fusion-sources { gap:3px; }
+}
+#fusionBanner {
+  position:absolute; left:50%; top:calc(var(--safe-top) + 8px); transform:translateX(-50%);
+  z-index:calc(var(--z-modal) + 1); width:min(546px, 96vw); background:#050c19;
+  border-block:1px solid var(--cyan); pointer-events:none; overflow:hidden;
+}
+#app:has(#overlay.hidden) #fusionBanner { top:clamp(75px, 18%, 148px); }
+.fusion-banner-art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.24; }
+.fusion-banner-copy {
+  position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; text-align:center;
+  font:600 14px/1.15 var(--font-num); padding:6px 10px; gap:8px; text-shadow:0 1px 3px #000;
+}
+.fusion-banner-copy strong { font:400 clamp(18px,4.4vw,24px)/1.2 var(--font-display); color:var(--cyan-soft); }
+.fusion-banner-copy .fusion-sources span { font-size:12px; }
+.fusion-banner-copy .fusion-sources b { font-size:13px; line-height:1.3; }
+.fusion-total { border-left:1px solid #9bdcf077; padding-inline:12px; }
+.fusion-total b { display:block; color:var(--acid); font-size:clamp(23px,6.5vw,34px); }
+@media(max-width:485px), (max-height:430px) {
+  .fusion-banner-copy { padding:5px 4px; gap:4px; font-size:12px; }
+  .fusion-banner-copy .fusion-sources { gap:0; }
+  .fusion-banner-copy .fusion-sources span { font-size:11px; }
+  .fusion-banner-copy .fusion-sources b { font-size:12px; }
+  .fusion-total { padding-inline:5px; }
+}
+@media(max-height:430px) {
+  .fusion-banner-copy .fusion-sources span { display:none; }
 }

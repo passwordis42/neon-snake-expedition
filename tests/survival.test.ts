@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SNAKES } from "../src/config/snakes";
 import { CHIP_RULES } from "../src/config/chips";
-import { splitCore } from "../src/gameplay/segmentShields";
+import { openingCore } from "../src/gameplay/segmentShields";
 import { cardOdds, chipOdds, highChance } from "../src/gameplay/rewardOdds";
 import { rollGun } from "../src/gameplay/armament";
 import { rollGrade } from "../src/gameplay/chipKit";
@@ -12,11 +12,11 @@ import { cruiseBonus, recoveryFloor, regenerate, repairMultiplier, salvageShield
 import { rollRewards } from "../src/gameplay/rewards";
 
 describe("战术补给与核心容量",()=>{
-  it("五种机体的基础血盾分别取整，零号机基础各 45",()=>{
+  it("五种机体出击时均为 30 生命和 10 蓝盾",()=>{
     expect(Object.values(SNAKES).map(s=>{
-      const h=splitCore(s.hp);
+      const h=openingCore(s.hp);
       return [h.hp,h.shield];
-    })).toEqual([[45,45],[54,54],[42,41],[38,37],[45,45]]);
+    })).toEqual(Array(5).fill([30,10]));
   });
 
   it("巡航四档小步加速，灵敏与巡航共用上限，满后退出",()=>{
@@ -30,7 +30,7 @@ describe("战术补给与核心容量",()=>{
       if(first.k==="utility" && first.stat==="cruise")effects.add(first.amount);
       expect(rollRewards([],perks,0,3,false,()=>j/100).some(c=>c.stat==="cruise")).toBe(false);
     }
-    expect([...effects]).toEqual([1,2,3,5]);
+    expect([...effects]).toEqual([2,4,6,8]);
   });
 
   it("回充与击杀计数独立，满盾不积存，抢救和被动回复不能复活",()=>{
@@ -59,12 +59,12 @@ describe("战术补给与核心容量",()=>{
   });
 
   it("扩容跨波与重甲芯片叠加一次，修复增效不突破血量上限",()=>{
-    const h={...splitCore(90), kind:"head" as const, invuln:0,hp:1,paralyzed:false};
+    const h={...openingCore(90), kind:"head" as const, invuln:0,hp:1,paralyzed:false};
     const run={segs:[h],perks:{repairYield:50,reservoir:12},energy:100,
       chips:["heavy_shield","auto_nanobot"] as const,nanobotT:0};
     beginHeadChipWave(run);
     beginHeadChipWave(run);
-    expect(h.shieldMax).toBe(45+12+CHIP_RULES.shieldBase);
+    expect(h.shieldMax).toBe(10+12+CHIP_RULES.shieldBase);
     expect(tickHeadChips(run,.02)).toBe(CHIP_RULES.nanobotHeal*1.5);
     const unit={cd:0,supportLevel:1};
     const before = h.hp;
@@ -84,6 +84,20 @@ describe("按章抽取稀有度",()=>{
       const p=chipOdds(boss,wave);
       expect(a.map(n=>n/10)).toEqual(p);
       expect(highChance(p)).toBe((boss?[10,18,26,37]:[3,5,8,11])[Math.min(3,Math.floor(wave/5))]);
+    }
+  });
+  it("满级幸运在武器箱和货架随机定级时各章都额外给 30 个百分点",()=>{
+    for (const [chapter,expected] of [34,37,41,46].entries()){
+      const wave=chapter*5;
+      const r={segs:[{id:1,weaponId:"blaster" as const,weaponLv:1}],perks:{},wave};
+      let crates=0,shop=0;
+      for (let i=0;i<100;i++){
+        const rng=()=>(i+.5)/100;
+        const card=rollWeaponCrate(r,false,5,rng);
+        if(card.k==="wup" && card.tier>=2) crates++;
+        if((rollGun("blaster",[],5,0,rng,undefined,undefined,wave).grade??0)>=2) shop++;
+      }
+      expect([crates,shop]).toEqual([expected,expected]);
     }
   });
   it("同型异品质货架不放大史诗及以上总概率，武器箱同品质冲突不重抽",()=>{

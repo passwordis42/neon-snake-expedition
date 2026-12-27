@@ -48,7 +48,7 @@ describe("独立血量与回血", () => {
 
   it("武器节血量公式", () => {
     expect(weaponMaxHp(1)).toBe(SEG.weapon.hp);
-    expect(weaponMaxHp(5)).toBe(95 + 15 * 4);
+    expect(weaponMaxHp(5)).toBe(48 + 15 * 4);
   });
 });
 

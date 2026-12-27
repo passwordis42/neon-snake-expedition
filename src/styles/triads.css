@@ -23,8 +23,6 @@ button.hud-evo.ready { color: var(--void); background: var(--acid); }
 .segchip.ultimate .lv, .shop-lv.super { color: var(--acid); }
 .triad-guide { grid-column: 1 / -1; color: var(--cyan-soft); font-size: 14px; line-height: 1.6; }
 .codex-card .triad-guide { font-size: 12px; }
-#fusionBanner { z-index: var(--z-cutin); height: clamp(54px, 12vh, 96px); }
-.fusion-banner-copy { font-size: clamp(22px, 5vw, 44px); letter-spacing: 1px; }
 @media (max-width: 660px) {
   .triad-row { flex-wrap: wrap; gap: 5px; padding: 8px; }
   .triad-row > svg { width: 29px; }

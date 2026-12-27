@@ -6,7 +6,7 @@ import { tailStats } from "../gameplay/tail";
 import { unitIcon } from "./supportArt";
 import { tailOffer, tailSummary } from "./tailRack";
 import { supplyMount } from "../gameplay/bodyCapacity";
-import { supplyPool, trackedRecipe, trackedMissing } from "../gameplay/supply";
+import { supplyPool, trackedRecipe, trackedMissing, TRACKED_PART_WEIGHT } from "../gameplay/supply";
 import { CHAPTERS, chapterOf, isBossWave, POCKETS } from "../config/campaign";
 import { POCKET_GOAL, riftAction } from "../gameplay/pocketFlow";
 import type { Game } from "../engine/Game";
@@ -133,7 +133,7 @@ function stockHtml(g: Game): string {
         }
       } else if (owned && r.segs[offer!.index].medicTwin) note+=" · 双机";
     } else {
-      ({type,name,tone,art,price,act,action,tailName:note}=tailOffer(card,t,r.segs.length-1));
+      ({type,name,tone,art,price,act,action,tailName:note}=tailOffer(card,t,r.segs.length-1,g.save.data.meta));
     }
     const details=kind==="weapon"?`data-inspect-w="${arg}" data-act="inspectW" data-arg="${arg}"`
       :`data-inspect-offer="${i}" data-act="inspectOffer" data-arg="${i}"`;
@@ -154,7 +154,7 @@ function stockHtml(g: Game): string {
   }).join("");
   return `<section class="station-stock" aria-label="随机补给">
     <div class="supply-info"><b>随机补给 <small>${r.shopOffers.length}/${r.supplySize}</small></b>
-      <span class="stock-help">${g.isTouchUi()?"点图标查看详情":"悬停查看属性"} · 同款同品质三合一</span>${tailSummary(t,r.segs.length-1)}</div>
+      <span class="stock-help">${g.isTouchUi()?"点图标查看详情":"悬停查看属性"} · 同款同品质三合一 · 每排最多 1 件辅助装备</span>${tailSummary(t,r.segs.length-1)}</div>
     <div class="supply-grid" style="--slots:${r.supplySize}">${cards||'<p>本波没有可抽取的商品</p>'}</div>
     ${g.arsenalNotice()}
   </section>`;
@@ -197,9 +197,9 @@ export function offerDetails(g:Game,arg:string) {
   const r=g.run!, t=r.tail!, n=r.segs.length-1;
   const info=(name:string,icon:string,type:string,body:string,note:string)=>
     `<div class="inspect-card" data-inspect="offer"><div class="inspect-title">${icon}<div><div class="inspect-kicker">${type}</div><b>${name}</b></div></div>${body}<div class="inspect-line">${note}</div></div>`;
-  const melee=(s:ReturnType<typeof tailStats>)=>`<div class="inspect-metrics"><span>接触伤害<strong>${+s.damage.toFixed(1)}</strong></span><span>攻速<strong>${+(1/s.period).toFixed(2)} 次/秒</strong></span></div>${s.skill} · 冷却 ${+s.cooldown.toFixed(2)} 秒`;
+  const melee=(s:ReturnType<typeof tailStats>)=>`<div class="inspect-metrics"><span>接触伤害<strong>${+s.damage.toFixed(1)}</strong></span><span>接触攻速<strong>${+(1/s.period).toFixed(2)} 次/秒</strong></span></div>${s.skill} · 冷却 ${+s.cooldown.toFixed(2)} 秒`;
   if(arg==="tail") {
-    const s=tailStats(t,n);
+    const s=tailStats(t,n,g.save.data.meta);
     return info(s.name,tailIcon(t.id),"当前尾武 · 本局锁定",melee(s),s.skillDesc);
   }
   const c=r.shopOffers[Number(arg)];
@@ -231,7 +231,7 @@ export function offerDetails(g:Game,arg:string) {
     const title=expand && !unit.full ? "升级修复量 · Lv."+next : "辅助装备 · Lv."+next;
     return info(SUPPORT[c.id].name,unitIcon(c.id,48),title,supportDescription(c.id,next,twin || (expand && unit.full)),note);
   }
-  const offer=tailOffer(c,t,n);
+  const offer=tailOffer(c,t,n,g.save.data.meta);
   return info(offer.name,offer.art,offer.type+" · "+offer.tailName,offer.desc,c.sold?"已购入":offer.note);
 }
 
@@ -262,7 +262,7 @@ export function stationHtml(g: Game, view: StationView, transmission = ""): stri
     </div>
     <div class="shop-body">${transmission}${body}</div>
     <div class="shop-footer">
-      ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.showGold?"整排刷新":reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span>${boosted?" · 追踪 ×2":""}<small class="reroll-budget">${budget}</small></button>` : ""}
+      ${view === "home" ? `<button class="alt" data-act="rerollShop" ${g.canRerollShop() && (quote.free || quote.cost <= r.gold) ? "" : "disabled"}>${reroll.showGold?"整排刷新":reroll.text}${reroll.showGold ? " " + svgIcon("gold", 14) + " " + reroll.cost : ""}<span class="hotkey-cap inline">R</span>${boosted?" · 追踪 ×"+TRACKED_PART_WEIGHT:""}<small class="reroll-budget">${budget}</small></button>` : ""}
       ${sale}
       <button class="alt" data-act="undoShop" ${r.shopUndo ? "" : "disabled"}>撤销上一步</button>
       ${home ? `<button class="alt" data-act="leaveShop">返回地图</button>

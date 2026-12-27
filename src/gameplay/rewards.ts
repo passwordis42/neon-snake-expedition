@@ -1,27 +1,28 @@
 import { OVERCHARGE, ultPowerText } from "../config/ultCharge";
 import { canExpandMedic, type RepairMount } from "./support";
 import { ratePoints } from "../config/attackSpeed";
-import { luckStep } from "./rewardOdds";
+import { DRAFT } from "../config/threat";
+import { runLuckStep } from "./rewardOdds";
 import { cruiseBonus, CRUISE_CAP } from "./survival";
 import type { WeaponId } from "../config/weapons";
 import { applyUpgrade, canLevelGun, cappedUpgrade, cardOdds, makeCard, specialCap, statsFor, tierOf, variantName, type Upgrade, type DraftSeg, type LevelDraftCard, type Tier } from "./weaponMods";
 import { superTraits, type SuperTrait } from "./superTraits";
-import { hasRange } from "./weaponArea";
+import { hasAreaUpgrade, hasRange } from "./weaponArea";
 
 const globalBuffs = ["allDamage", "allRate", "allRange", "allArea"] as const;
 const utilities = ["luck", "gold", "armor", "magnet", "scholar", "cruise", "hull", "reservoir", "nanoflow", "repairYield", "recharge", "salvage", "safety", "ultpower"] as const;
 type Boost = typeof globalBuffs[number] | typeof utilities[number] | "medicTwin";
-const effects: Record<Boost, { name: string; icon: string; values: number[]; cap?: number; text: (v: number) => string }> = {
+const effects: Record<Boost, { name: string; icon: string; values: readonly number[]; cap?: number; text: (v: number) => string }> = {
   allDamage: { name: "火力联动", icon: "thunder", values: [6,10,15,22], text: n => `全体伤害 +${n}%` },
-  allRate: { name: "同步齐射", icon: "rapid", values: [1.6,2.8,4.4,6.4], text: n => `全体攻速 +${n}%` },
+  allRate: { name: "同步齐射", icon: "rapid", values: DRAFT.speedBonus, text: n => `全体攻速 +${n}%` },
   allRange: { name: "远距瞄准", icon: "eagle", values: [4,6,10,14], text: n => `全体射程 +${n}%` },
   allArea: { name: "广域覆盖", icon: "blast", values: [6,10,15,22], text: n => `全体攻击范围 +${n}%` },
-  luck: { name: "幸运校准", icon: "midas", values: [1,2,3,4], cap: 5, text: n => `幸运 +${n}` },
+  luck: { name: "幸运校准", icon: "midas", values: [1,2,3,4], cap: DRAFT.luckCap, text: n => `幸运 +${n}` },
   gold: { name: "战地赏金", icon: "greedy", values: [8,12,18,26], text: n => `立即获得 ${n} 金币` },
   armor: { name: "复合装甲", icon: "armor", values: [1,2,3,4], cap: 5, text: n => `蛇头与全身护甲 +${n}` },
   magnet: { name: "磁力回收", icon: "magnet", values: [1,2,3,4], cap: 4, text: n => `拾取半径 +${36*n} 像素` },
   scholar: { name: "经验分析", icon: "scholar", values: [1,2,3,4], cap: 5, text: n => `零件经验 +${15*n}%` },
-  cruise: { name:"巡航调校", icon:"agile", values:[1,2,3,5], cap:CRUISE_CAP, text:n=>`巡航移速 +${n}%` },
+  cruise: { name:"巡航调校", icon:"agile", values:DRAFT.speedBonus, cap:CRUISE_CAP, text:n=>`巡航移速 +${n}%` },
   hull: { name:"核心加固", icon:"tough", values:[4,6,9,13], cap:36, text:n=>`蛇头生命与上限 +${n}` },
   reservoir: { name:"护盾扩容", icon:"reservoir", values:[3,5,8,12], cap:30, text:n=>`蛇头护盾与上限 +${n}` },
   nanoflow: { name:"纳米再生", icon:"regen", values:[10,16,24,35], cap:80, text:n=>`战斗中蛇头每秒回复 ${n/100} 生命` },
@@ -55,7 +56,10 @@ export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Pe
     for (const stat of stats) pool.push({ k:"wup", gun, stat });
   }
   for (const stat of globalBuffs) {
-    if (stat !== "allRange" || segs.some(s => s.weaponId && hasRange(s.weaponId))) pool.push({ k:"global", stat });
+    // 只要有正式装备能受益就保留全体词条，包括满级和终极武器。
+    const applies = stat==="allRange" ? hasRange : stat==="allArea" ? hasAreaUpgrade : undefined;
+    if (applies && !segs.some(s => s.weaponId && !s.trial && applies(s.weaponId))) continue;
+    pool.push({ k:"global", stat });
   }
   for (const stat of utilities) {
     if (current(stat) < (effects[stat].cap ?? Infinity)) pool.push({ k:"utility", stat });
@@ -74,7 +78,7 @@ export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Pe
     const tier = tierOf(rng(), odds);
     const eligible = pool.filter(c => c.k !== "wup" || c.stat !== "variant" ||
       (tier >= 2 && (c.gun.mods?.variant ?? 0) < tier + 1));
-    // 全体伤害、攻速、范围与金币始终可抽，至少四个有效选项。
+    if (!eligible.length) break;
     let at=pick*eligible.reduce((n,c)=>n+weight(c),0);
     const choice=eligible.find(c=>(at-=weight(c))<0) ?? eligible.at(-1)!;
     pool.splice(pool.indexOf(choice), 1);
@@ -85,7 +89,8 @@ export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Pe
     const { k, stat } = choice;
     const rule = effects[stat];
     const amount = Math.min(rule.values[tier], (rule.cap ?? Infinity) - current(stat));
-    const desc=stat==="luck"?`幸运 +${amount} · 本章史诗及以上 +${luckStep(wave)*amount} 个百分点`
+    const desc=stat==="luck"?`幸运 +${amount} · 本章史诗及以上 +${runLuckStep(wave)*amount} 个百分点`
+      :stat==="cruise" && amount<rule.values[tier] ? rule.text(amount)+" · 已达上限"
       :stat==="safety"?`主线清场生命保底 ${current(stat)}% → ${current(stat)+amount}%`:rule.text(amount);
     cards.push({ k, stat, key: k + ":" + stat, tier, name: rule.name, amount, icon: rule.icon, desc });
   }
