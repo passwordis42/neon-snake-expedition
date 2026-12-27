@@ -123,6 +123,15 @@ function stockHtml(g: Game): string {
       note=owned?`第 ${offer!.index} 节 · Lv.${level}`:full?"蛇节已满":heavy?"将替换重甲":"占 1 节";
       act=owned?"upgradeUnit":"installUnit";
       action=owned?`升级至 Lv.${Math.min(5,level+1)}`:"购买";
+      if (offer?.expandable && !disabled) {
+        if (offer.full) {
+          act="expandMedic";
+          action="双机扩编";
+        } else {
+          upgrade=`<button class="upgrade-gun${r.gold<price?" unavailable":""}" data-act="expandMedic" data-arg="medic"><b>双机扩编</b><small>分修两处</small></button>`;
+          action=`<b>升级至 Lv.${level+1}</b><small>修复量 +1</small>`;
+        }
+      } else if (owned && r.segs[offer!.index].medicTwin) note+=" · 双机";
     } else {
       ({type,name,tone,art,price,act,action}=tailOffer(card,t,r.segs.length-1));
       note=card.kind==="mod"?tailStats(t,r.segs.length-1).name:"尾武专位";
@@ -215,7 +224,13 @@ export function offerDetails(g:Game,arg:string) {
   if(c.kind==="support") {
     const unit=unitOffer(r.segs,c.id,g.save.data.stats.bestWave,g.save.data.supportLevels);
     const next=Math.min(5,(unit?.level??1)+Number(!!unit?.owned&&!c.sold));
-    return info(SUPPORT[c.id].name,unitIcon(c.id,48),"辅助装备 · Lv."+next,supportDescription(c.id,next),"占用一节蛇身，保留主武器位");
+    const twin=unit?.owned && r.segs[unit.index].medicTwin;
+    const expand=unit?.expandable && !c.sold;
+    const note=expand
+      ? `双机扩编保持 Lv.${unit.level}，两架各修一处，不占新蛇节。`
+      : c.id==="medic" && !twin ? "装配后可在升级、清场或补给时选择双机扩编。" : "占用一节蛇身，保留主武器位";
+    const title=expand && !unit.full ? "升级修复量 · Lv."+next : "辅助装备 · Lv."+next;
+    return info(SUPPORT[c.id].name,unitIcon(c.id,48),title,supportDescription(c.id,next,twin || (expand && unit.full)),note);
   }
   const offer=tailOffer(c,t,n);
   return info(offer.name,offer.art,offer.type,c.kind==="tail"?melee(tailStats({...t,id:c.id},n))+"<br>"+offer.desc:offer.desc,offer.note);

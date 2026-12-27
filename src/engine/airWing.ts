@@ -1,4 +1,5 @@
 import { gunCredit } from "../gameplay/damageLedger";
+import { CARRIER_BOMB } from "../config/ultimate";
 import { FLIGHT } from "../config/flight";
 import { chipPower, BUILD } from "../gameplay/chipKit";
 import { escortPower } from "../gameplay/signature";
@@ -341,7 +342,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
     const radius = 106 * reach;
     const drop = (offset: number, r: number, blast: number, delay: number) =>
       g.zones.push({ kind: id, credit, color, superTrait: trait, x: t.x - Math.sin(aim) * offset, y: t.y + Math.cos(aim) * offset, r, blast, t: delay, dps: 0, airDrop: { x, y, duration: delay } });
-    drop(0, radius, dmg * 2.5, 0.42);
+    drop(0, radius, dmg * CARRIER_BOMB, 0.42);
     if (trait === "carrier_carpet") {
       // 在投弹轴铺开两道平行的金色导航线，与敌方红色打击预警区分。
       const a = aim + Math.PI / 2;
@@ -349,7 +350,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
         g.fxs.emit("beam", "under", t.x + Math.cos(aim)*side*18, t.y + Math.sin(aim)*side*18,
           { rot: a, w0: radius*0.6, w1: radius*2.1, h0: 7, h1: 3, color: 0xffd55e, life: 0.59, alpha: 0.71 });
       }
-      for (const side of [-1, 1]) drop(side * radius * 0.75, radius * 0.75, dmg * 2.5 * 0.45, 0.56);
+      for (const side of [-1, 1]) drop(side * radius * 0.75, radius * 0.75, dmg * CARRIER_BOMB * 0.45, 0.56);
     }
   }
   if (id === "kite" || carrier) {

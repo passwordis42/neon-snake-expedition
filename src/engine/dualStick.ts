@@ -1,4 +1,4 @@
-import { TOUCH_COIL_DEAD } from "./input";
+import { MOVE_RING_EXTRA, TOUCH_COIL_DEAD } from "./input";
 import type { Game } from "./Game";
 import { COIL } from "../config/coil";
 import { strikeReady } from "../gameplay/coil";
@@ -19,6 +19,7 @@ export function bindDualStick(g: Game): void {
     };
   };
   const move = makeStick("stick");
+  move.ring.style.inset = -MOVE_RING_EXTRA + "px";
   const aim = makeStick("aimStick");
   const input = g.input;
   const coil = document.getElementById("coilBtn")!;
@@ -106,7 +107,7 @@ export function bindDualStick(g: Game): void {
     stick.pointer = e.pointerId;
     stick.x = e.clientX;
     stick.y = e.clientY;
-    stick.radius = stickTravel(box.width, stick === aim);
+    stick.radius = stickTravel(stick.ring.getBoundingClientRect().width, stick === aim);
     const portrait = g.viewH > g.viewW;
     if (portrait) {
       // 窄屏双指接近中线时，两个提示各留在所属半区。

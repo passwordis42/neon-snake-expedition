@@ -30,6 +30,14 @@ describe("R5 成就、设置、粒子池与 V5 资源键", () => {
     expect(parseSettings({}).hitstop).toBe(true);
   });
 
+  it("战场描边与武器透明度独立选择，旧设置或损坏字段保持原画面", () => {
+    const off = { enemyOutline: false, translucentWeapons: false };
+    expect(parseSettings({})).toMatchObject(off);
+    expect(parseSettings({ enemyOutline: "yes", translucentWeapons: 1 })).toMatchObject(off);
+    expect(parseSettings({ enemyOutline: true })).toMatchObject({ ...off, enemyOutline: true });
+    expect(parseSettings({ translucentWeapons: true })).toMatchObject({ ...off, translucentWeapons: true });
+  });
+
   it("旧设置默认开启手机自动攻击，明确关闭后保留手动选择", () => {
     expect(parseSettings({}).touchAutoAttack).toBe(true);
     expect(parseSettings({ touchAutoAttack: "bad" }).touchAutoAttack).toBe(true);

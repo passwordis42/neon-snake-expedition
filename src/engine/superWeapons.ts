@@ -1,5 +1,5 @@
 import { acidSalvo, launchSaws, railVolley } from "./triadWeapons";
-import { CLUSTER } from "../config/ultimate";
+import { CLUSTER, DRAGON_VOLLEY, PLAGUE_BOSS_HIT } from "../config/ultimate";
 import { gunCredit } from "../gameplay/damageLedger";
 import { aimedTarget, impactPoint, type Sight } from "./fireControl";
 import { fireStorm } from "./stormDragon";
@@ -49,7 +49,7 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
       if (reinfected) doubled = true;
       e.infection = { src, credit, t: 3, dps: dmg * (reinfected ? 1 : superRing ? 0.5 : 0.22) };
     }
-    g.hurtEnemy(e, dmg, { src, credit, fromX: s.x, fromY: s.y, slow: trait === "plague_slow" && !e.boss ? 2 : 0 });
+    g.hurtEnemy(e, superRing && e.boss ? dmg * PLAGUE_BOSS_HIT : dmg, { src, credit, fromX: s.x, fromY: s.y, slow: trait === "plague_slow" && !e.boss ? 2 : 0 });
     if (zones !== g.zones) return; // 击杀首领后已换场，旧场的毒雾不可带入新场。
     // 本次施加菌丝以后才放大毒伤，Boss 不受行动限制也能获得易伤。
     if (trait === "plague_slow" && !e.dead) e.plagueSlowT = 2;
@@ -156,7 +156,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
         ...shot, spd: 410, life: range / 410, r: 12, flame: true, aoe: 48 * reach,
         homing: trait === "dragon_seek", burn: trait === "dragon_burn" ? 3 : 0,
       };
-      const n = trait === "dragon_fan" ? 9 : 6;
+      const n = trait === "dragon_fan" ? 9 : DRAGON_VOLLEY;
       for (let i = 0; i < n; i++) g.spawnBullet(x, y, aim + (i - (n - 1) / 2) * 0.125, fireball);
       if (trait === "dragon_back") {
         for (const side of [-1, 0, 1]) g.spawnBullet(x, y, aim + Math.PI + side * 0.18, fireball);

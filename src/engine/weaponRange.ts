@@ -565,11 +565,13 @@ export class WeaponRange {
         if (this.refill >= 0.75) { this.refill = 0; this.spawn(g); }
       } else this.refill = 0;
       for (const s of r.segs) s.slowFireT = Math.max(0, (s.slowFireT || 0) - dt);
+      g.fxs.weaponPass = true;
       if (this.tails.active) this.tails.update(g, this.anchor, dt);
       else {
         g.tickWeaponTraits(dt);
         g.updateWeapons(dt);
       }
+      g.fxs.weaponPass = false;
       g.updateBullets(dt);
       g.tactics.update(g,dt);
       g.updateEnemies(dt);

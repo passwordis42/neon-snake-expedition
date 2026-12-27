@@ -26,7 +26,8 @@ export type ChipId =
   | "heat_core"
   | "arc_core"
   | "kinetic_core"
-  | "edge_core";
+  | "edge_core"
+  | "auto_attack";
 
 export interface ChipDef {
   id: ChipId;
@@ -34,6 +35,7 @@ export interface ChipDef {
   desc: string;
   group: ChipGroup;
   color: string;
+  legendaryOnly?: boolean;
 }
 
 export const CHIP_GROUPS: { id: ChipGroup; name: string }[] = [
@@ -68,6 +70,7 @@ export const CHIPS: Record<ChipId, ChipDef> = {
   dash_emp: { id: "dash_emp", name: "冲刺清弹芯片", desc: "每次按住加速时在起点释放 110 像素半径电磁脉冲，直接消除范围内敌方弹幕", group: "economy", color: "#38bdf8" },
   apple_surge: { id: "apple_surge", name: "能源超频芯片", desc: "吃苹果后全炮台射速 +25%，持续 4 秒，可刷新持续时间", group: "economy", color: "#7dff9a" },
   synergy_boost: { id: "synergy_boost", name: "共鸣增幅芯片", desc: "所有邻接共鸣（超导、爆燃、同频过载）的数值效果提升 50%", group: "economy", color: "#c084fc" },
+  auto_attack: { id: "auto_attack", name: "自动攻击芯片", desc: "主副炮自动锁定射程内的敌人并开火。按住 C 或拖动右摇杆可临时瞄准", group: "economy", color: "#ffd059", legendaryOnly: true },
   ult_refund: { id: "ult_refund", name: "能量回流芯片", desc: "释放大招后立即返还 20% 大招充能", group: "economy", color: "#f59e0b" },
 };
 
@@ -96,7 +99,12 @@ export const CHIP_IDS: ChipId[] = [
   "arc_core",
   "kinetic_core",
   "edge_core",
+  "auto_attack",
 ];
+
+export function minChipGrade(id: ChipId): 0 | 3 {
+  return CHIPS[id].legendaryOnly ? 3 : 0;
+}
 
 export function hasChip(owned: readonly string[] | undefined, id: ChipId): boolean {
   return !!owned && owned.includes(id);

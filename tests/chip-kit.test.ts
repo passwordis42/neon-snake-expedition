@@ -62,14 +62,33 @@ describe("机甲芯片背包", () => {
     expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(true,v,15))).toEqual([3,3,2,1,0]);
     expect([0, 0.07, 0.36, 0.81, 0.99].map(v => rollGrade(false,v,15))).toEqual([3,2,1,0,0]);
   });
+  it("仅自然传奇进入自动攻击候选，重复升品、地面待拾取或已装配不会强行给新传奇", () => {
+    const r = kit();
+    r.chipBag = Object.fromEntries(CHIP_IDS.filter(id=>id!=="auto_attack").map(id=>[id,2]));
+    expect(chooseDrop(r,[],true,()=>0.02)).toEqual({id:"ram_volley",grade:3,boss:true});
+    expect(chooseDrop(r,[],true,()=>0.019)).toEqual({id:"auto_attack",grade:3,boss:true});
+    expect(chooseDrop(r,[],false,()=>0.004)).toEqual({id:"auto_attack",grade:3,boss:false});
+    expect(chooseDrop(r,["auto_attack"],true,()=>0).id).not.toBe("auto_attack");
+    expect(equipChip(r,"auto_attack",null)).toBe("invalid");
+    r.chipBag!.auto_attack=3;
+    expect(equipChip(r,"auto_attack",null)).toBe("applied");
+    expect(chooseDrop(r,[],true,()=>0).id).not.toBe("auto_attack");
+    expect(utilityDamageMul(r)).toBe(1.1);
+    r.manualChipAim=true;
+    expect(equipChip(r,"auto_attack",null)).toBe("applied");
+    expect(r.manualChipAim).toBeUndefined();
+    expect(utilityDamageMul(r)).toBe(1);
+  });
   it("优先匹配在用武器，地上未拾取的也不重复，全图鉴后已装配芯片也能升品", () => {
     const r = kit();
     r.chipBag = {};
     expect(chooseDrop(r,[],true,()=>0)).toEqual({ id:"blast_core",grade:3,boss:true });
     const rng = mulberry32(1991);
     const pending: ChipId[] = [];
-    for (let i = 0; i < CHIP_IDS.length; i++) pending.push(chooseDrop(r,pending,false,rng).id);
-    expect(new Set(pending).size).toBe(CHIP_IDS.length);
+    for (let i = 0; i < CHIP_IDS.length-1; i++) pending.push(chooseDrop(r,pending,false,rng).id);
+    expect(new Set(pending).size).toBe(CHIP_IDS.length-1);
+    expect(pending).not.toContain("auto_attack");
+    expect(chooseDrop(r,pending,true,()=>0)).toEqual({id:"auto_attack",grade:3,boss:true});
     r.chipBag = Object.fromEntries(CHIP_IDS.map(i => [i,3]));
     r.chipBag!.heat_core = 1;
     r.chipBag!.blast_core = 1;

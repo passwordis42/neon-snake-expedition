@@ -30,6 +30,7 @@ export interface WeaponMods {
 }
 
 export interface DraftSeg {
+  bodyDefense?: { hp: number };
   id: number;
   weaponId: WeaponId | null;
   weaponLv: number;
@@ -256,7 +257,7 @@ export function applyUpgrade(s: DraftSeg & { hp: number; maxHp: number }, card: 
   };
   if (s.weaponLv < MAX_WEAPON_LEVEL) {
     s.weaponLv++;
-    const nextHp = Math.max(s.maxHp, weaponMaxHp(s.weaponLv));
+    const nextHp = Math.max(s.maxHp, weaponMaxHp(s.weaponLv) + (s.bodyDefense?.hp ?? 0));
     if (s.hp > 0) s.hp += nextHp - s.maxHp;
     s.maxHp = nextHp;
   }

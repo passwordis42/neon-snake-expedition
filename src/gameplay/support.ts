@@ -1,10 +1,11 @@
 import { controlImmune, type ChillState } from "./chill";
+import { restartIfRepaired, type HealSeg } from "./heal";
 import type { SegKind } from "../config/segments";
 import type { WeaponId } from "../config/weapons";
 
 const RELAY_BASE = 12;
 export const SUPPORT = {
-  medic: { name: "修复无人机", color: "#66ffb4", price: 26, wave: 1, info: "环绕蛇头飞行，受伤时每 2 秒修复 3 点生命。" },
+  medic: { name: "修复无人机", color: "#66ffb4", price: 26, wave: 1, info: "每 2 秒修复 3 点生命，优先蛇头，其次停机装备和受损蛇身。可扩编为双机。" },
   relay: { name: "火控加速器", color: "#ffcb55", price: 34, wave: 2, info: `紧邻的前、后各一把武器攻速 +${RELAY_BASE}%，对超级武器也生效。` },
   field: { name: "迟滞力场", color: "#83dfff", price: 38, wave: 3, info: "以本节为中心，半径 180 内的非首领敌人移速降低 35%。" },
   amplifier: { name: "弹头增幅器", color: "#ff786d", price: 34, wave: 4, info: "相邻主武器伤害 +18%。" },
@@ -16,7 +17,10 @@ export type SupportId = keyof typeof SUPPORT;
 export const SUPPORT_IDS = Object.keys(SUPPORT) as SupportId[];
 export const FIELD_RADIUS = 180;
 
-interface Slot { kind: SegKind; weaponId: WeaponId | null; support?: SupportId; supportLevel?: number; paralyzed?: boolean }
+export interface RepairMount { support?: SupportId; medicTwin?: boolean }
+interface Slot extends RepairMount { kind: SegKind; weaponId: WeaponId | null; supportLevel?: number; paralyzed?: boolean }
+
+export const canExpandMedic = (s: RepairMount) => s.support === "medic" && !s.medicTwin;
 
 type Mounted = { supportLevel?: number };
 const rank = (s: Mounted) => Math.max(0, Math.min(4, (s.supportLevel ?? 1) - 1));
@@ -25,10 +29,10 @@ export function fieldRadius(unit: Mounted) { return FIELD_RADIUS + rank(unit) * 
 
 export function relayBonus(unit: Mounted) { return RELAY_BASE + 2 * rank(unit); }
 
-export function supportDescription(id: SupportId, level = 1) {
+export function supportDescription(id: SupportId, level = 1, medicTwin = false) {
   const k = rank({supportLevel: level});
   switch (id) {
-    case "medic": return `环绕蛇头，每 2 秒修复 ${3+k} 点生命。`;
+    case "medic": return `${medicTwin ? "两架分修两处，每架" : "单机"}每 2 秒修复 ${3+k} 点生命。优先蛇头，其次停机装备和受损蛇身。`;
     case "relay": return `前后紧邻的武器攻速 +${relayBonus({supportLevel:level})}%，包含超级武器。`;
     case "field": return `半径 ${180+15*k} 内的非首领敌人减速 ${35+4*k}%。`;
     case "amplifier": return `前后紧邻的武器伤害 +${18+4*k}%，包含超级武器。`;
@@ -65,17 +69,44 @@ export function magnetReach(segs: readonly Slot[]) {
   return s ? 70 + rank(s)*20 : 0;
 }
 
-export function repairTick(head: {hp: number; maxHp: number}, unit: {cd: number} & Mounted, dt: number, multiplier=1): number {
-  if (head.hp <= 0 || head.hp >= head.maxHp) {
+// 先救蛇头，再按蛇节顺序连续修复停机设备，最后补耐久比例最低的蛇节。
+// 每轮先确定两个不同的目标，避免第一架补满后第二架重复结算或挤掉原目标。
+export function repairTargets<T extends HealSeg>(segs: readonly T[], twin = false): T[] {
+  const head = segs[0];
+  if (!head || head.hp <= 0) return [];
+  const targets: T[] = [];
+  if (head.hp < head.maxHp) targets.push(head);
+  while (targets.length < (twin ? 2 : 1)) {
+    let next: T | undefined;
+    for (let i = 1; i < segs.length; i++) {
+      const s = segs[i];
+      if (s === targets[0] || s.hp >= s.maxHp) continue;
+      if (s.paralyzed) { next = s; break; }
+      if (s.hp > 0 && (!next || s.hp / s.maxHp < next.hp / next.maxHp)) next = s;
+    }
+    if (!next) break;
+    targets.push(next);
+  }
+  return targets;
+}
+
+/** 两架共用一次修复脉冲，待机时不积攒次数。返回本轮实际修复的蛇节供特效使用。 */
+export function repairTick<T extends HealSeg>(segs: readonly T[], unit: Mounted & {cd: number; medicTwin?: boolean; paralyzed?: boolean}, dt: number, multiplier=1): T[] {
+  if (unit.paralyzed) return [];
+  const targets = repairTargets(segs, unit.medicTwin);
+  if (!targets.length) {
     unit.cd = 2;
-    return 0;
+    return [];
   }
   unit.cd -= dt;
-  if (unit.cd > 1e-6) return 0;
+  if (unit.cd > 1e-6) return [];
   unit.cd += 2;
-  const healed = Math.min((3 + rank(unit))*multiplier, head.maxHp - head.hp);
-  head.hp += healed;
-  return healed;
+  const amount = (3 + rank(unit)) * multiplier;
+  for (const target of targets) {
+    target.hp = Math.min(target.maxHp, target.hp + amount);
+    restartIfRepaired(target);
+  }
+  return targets;
 }
 
 export function fieldSpeed(field: {x: number; y: number; supportLevel?: number} | undefined, foe: {x: number; y: number; boss: boolean} & Pick<ChillState, "zeroChill" | "thawT">): number {
@@ -98,6 +129,7 @@ export function unitOffer(segs: readonly Slot[], key: string, best: number, lega
   if (!owned && best < SUPPORT[id].wave) return;
   const level = supportLevel(segs[index]?.supportLevel, legacy[id]);
   const full = owned && level >= MAX_SUPPORT_LEVEL;
-  const price = owned ? 6 * (level + 1) : SUPPORT[id].price;
-  return { id, index, owned, level, full, price };
+  const expandable = owned && canExpandMedic(segs[index]);
+  const price = owned ? 6 * Math.min(level + 1, MAX_SUPPORT_LEVEL) : SUPPORT[id].price;
+  return { id, index, owned, level, full, expandable, price };
 }

@@ -10,9 +10,9 @@ export function bonusHtml(o: BonusCard, i: number, action: string): string {
   return `<div class="card lv-card forge-card bonus-card" data-act="${action}" data-arg="${i}" data-hot="${i + 1}" data-key="${o.key}" style="--tier:${tier.color}">
     <span class="hotkey-cap">${i + 1}</span><span class="lv-cat">${tier.name}</span>
     <div class="lv-ico-frame">${perkIcon(o.icon, 72)}</div>
-    <div class="forge-name">${global ? "全体武器" : o.stat === "gold" ? "即刻补给" : "本局强化"}</div>
+    <div class="forge-name">${global ? "全体武器" : o.stat === "gold" ? "即刻补给" : o.stat === "medicTwin" ? "修复无人机" : "本局强化"}</div>
     <div class="nm">${o.name}</div><div class="ds">${o.desc}</div>
-    <div class="forge-step">${global ? "含终极武器 · 本局有效" : o.stat === "gold" ? "可在补给站消费" : "持续至本局结束"}</div>
+    <div class="forge-step">${global ? "含终极武器 · 本局有效" : o.stat === "gold" ? "可在补给站消费" : o.stat === "medicTwin" ? "拆卸后清除扩编" : "持续至本局结束"}</div>
   </div>`;
 }
 

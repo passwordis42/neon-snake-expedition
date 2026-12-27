@@ -10,11 +10,12 @@ function labelTexture(m: FieldMarker): Texture {
   canvas.height = h * 3;
   const c = canvas.getContext("2d")!;
   c.scale(3, 3);
-  const primary = m.kind === "crate";
+  const medical = m.kind === "apple";
+  const primary = m.kind === "crate" || medical;
   const ink = "#081020";
   const mid = w / 2;
   const arrow = primary ? 10 : 8;
-  const base = text ? h - arrow : 2;
+  const base = text || medical ? h - arrow : 2;
   c.save();
   if (!m.above) {
     c.translate(0, h);
@@ -46,9 +47,22 @@ function labelTexture(m: FieldMarker): Texture {
     c.stroke();
   }
   c.restore();
+  const cy = m.above ? (base + 1) / 2 : h - (base + 1) / 2;
+  if (medical) {
+    const cx = text ? 14 : mid;
+    c.fillStyle = "#06352c";
+    c.beginPath();
+    c.arc(cx, cy, 8, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = color;
+    c.lineWidth = 1.4;
+    c.stroke();
+    c.fillStyle = "#ffffff";
+    c.fillRect(cx - 1.6, cy - 5, 3.2, 10);
+    c.fillRect(cx - 5, cy - 1.6, 10, 3.2);
+  }
   if (text) {
-    const cy = m.above ? (base + 1) / 2 : h - (base + 1) / 2;
-    if (primary) {
+    if (m.kind === "crate") {
       c.fillStyle = ink;
       c.beginPath();
       c.arc(14, cy, 8, 0, Math.PI * 2);

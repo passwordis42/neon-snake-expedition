@@ -40,7 +40,7 @@ export function supplyPool(r:Stock, d:Progress): SupplyCard[] {
   for (const id of weaponPool(r.arsenal || [], r.segs)) choices.push({kind:"weapon",id});
   for (const id of SUPPORT_IDS) {
     const offer=unitOffer(r.segs,id,d.stats.bestWave,d.supportLevels);
-    if (offer && !offer.full) choices.push({kind:"support",id});
+    if (offer && (!offer.full || offer.expandable)) choices.push({kind:"support",id});
   }
   const t=r.tail;
   if (t) {

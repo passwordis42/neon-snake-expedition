@@ -60,7 +60,7 @@ export function pauseDetails(g: Game, arg: string) {
   const s=arg.startsWith("support-") ? g.run.segs[Number(arg.slice(8))] : null;
   const item=s?.support ? {
     name:SUPPORT[s.support].name, art:unitIcon(s.support,48),
-    type:"辅助装备 · Lv."+(s.supportLevel||1), description:supportDescription(s.support,s.supportLevel)
+    type:"辅助装备 · Lv."+(s.supportLevel||1), description:supportDescription(s.support,s.supportLevel,s.medicTwin)
   } : bonuses(g.run).find(i=>i.id===arg);
   if (!item) return "";
   return `<div class="inspect-card" data-inspect="pause"><div class="inspect-title">${item.art}
@@ -78,7 +78,7 @@ const info=(arg:string)=>`data-inspect-pause="${arg}" data-act="inspectPause" da
 
 function gear(r: Run) {
   const slots=r.segs.map((s,i)=>{
-    if (s.support) return slot(unitIcon(s.support,48),SUPPORT[s.support].name,"辅 "+(s.supportLevel||1),
+    if (s.support) return slot(unitIcon(s.support,48),SUPPORT[s.support].name,(s.medicTwin?"双机 ":"辅 ")+(s.supportLevel||1),
       "var(--green)",info("support-"+i),s.paralyzed);
     if (!s.weaponId) return "";
     const w=WEAPONS[s.weaponId], grade=RARITY[s.grade||0];

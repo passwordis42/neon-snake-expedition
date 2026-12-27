@@ -1,5 +1,5 @@
 import { chipOdds } from "./rewardOdds";
-import { availableChips, CHIP_IDS, CHIP_RULES, CHIPS, type ChipId } from "../config/chips";
+import { availableChips, CHIP_IDS, CHIP_RULES, CHIPS, minChipGrade, type ChipId } from "../config/chips";
 import type { WeaponId } from "../config/weapons";
 import type { Run } from "../engine/Game";
 import { grantHeadShield } from "./headChips";
@@ -22,7 +22,7 @@ type Kit = Pick<Run, "chips" | "chipBag" | "chipInUse">;
 
 // 背包拿到最高品质，已装型号先锁定实战中的品质。只有补给站确认或重新装配才切换。
 export function equippedGrade(r: Kit, id: ChipId): Grade {
-  return r.chipInUse?.[id] ?? r.chipBag?.[id] ?? 0;
+  return r.chipInUse?.[id] ?? r.chipBag?.[id] ?? minChipGrade(id);
 }
 
 export function pendingChips(r: Kit): ChipId[] {
@@ -40,6 +40,7 @@ function resetInactiveEffects(r: Run): void {
     head.shieldMax = head.coreCapacity + (r.perks?.reservoir || 0);
     head.shield = Math.min(head.shield ?? 0, head.shieldMax);
   }
+  if (!r.chips.includes("auto_attack")) delete r.manualChipAim;
   if (!r.chips.includes("apple_surge")) r.appleSurgeT = 0;
   if (!r.chips.includes("auto_nanobot")) r.nanobotT = CHIP_RULES.nanobotInterval;
   if (!r.chips.includes("last_stand")) head.overloadT = 0;
@@ -50,9 +51,9 @@ export function restoreKit(r: Run): void {
   const bag: ChipBag = {};
   for (const id of CHIP_IDS) {
     const grade = r.chipBag?.[id];
-    if (grade !== undefined && Number.isInteger(grade) && grade >= 0 && grade <= 3) bag[id] = grade;
+    if (grade !== undefined && Number.isInteger(grade) && grade >= minChipGrade(id) && grade <= 3) bag[id] = grade;
   }
-  const active = [...new Set(r.chips.filter(validId))];
+  const active = [...new Set(r.chips.filter(validId))].filter(id => !minChipGrade(id) || bag[id] !== undefined);
   for (const id of active) bag[id] ??= 0;
   r.chipBag = bag;
   r.chips = active.slice(0, openSockets(r));
@@ -60,7 +61,7 @@ export function restoreKit(r: Run): void {
   const locked: ChipBag = {};
   for (const id of r.chips) {
     const grade = r.chipInUse?.[id];
-    if (grade !== undefined && Number.isInteger(grade) && grade >= 0 && grade < (bag[id] ?? 0)) locked[id] = grade;
+    if (grade !== undefined && Number.isInteger(grade) && grade >= minChipGrade(id) && grade < (bag[id] ?? 0)) locked[id] = grade;
   }
   r.chipInUse = locked;
   resetInactiveEffects(r);
@@ -69,10 +70,10 @@ export function restoreKit(r: Run): void {
 export function switchChip(r: Loadout, id: string, replacing: ChipId | null): "invalid" | "choose" | "applied" {
   if (!openSockets(r) || !validId(id)) return "invalid";
   const active = r.chips.indexOf(id);
-  if (active < 0 && r.chipBag?.[id] === undefined) return "invalid";
+  if (active < 0 && (r.chipBag?.[id] ?? -1) < minChipGrade(id)) return "invalid";
   if (active >= 0) {
-    if (replacing && (r.chipBag?.[replacing] === undefined || r.chips.includes(replacing))) return "invalid";
-    (r.chipBag ??= {})[id] ??= 0;
+    if (replacing && (!validId(replacing) || (r.chipBag?.[replacing] ?? -1) < minChipGrade(replacing) || r.chips.includes(replacing))) return "invalid";
+    (r.chipBag ??= {})[id] ??= minChipGrade(id);
     if (replacing) r.chips[active] = replacing;
     else r.chips.splice(active, 1);
   } else {
@@ -125,7 +126,7 @@ export const BUILD = {
   jumpDamage: 10, crit: 6, edgeDamage: 15,
 } as const;
 
-export function chipEffect(id: ChipId, grade: Grade = 0): string {
+export function chipEffect(id: ChipId, grade: Grade = minChipGrade(id)): string {
   const n = grade + 1;
   switch (id) {
     case "blast_core": return `爆炸范围 +${n * BUILD.blastRadius}%，伤害 +${n * BUILD.blastDamage}%。也强化热能殉爆。`;
@@ -145,13 +146,16 @@ export function rollGrade(boss: boolean, roll: number, wave=0): Grade {
 
 /** 优先给新种类，且有一定概率匹配在用的武器。收齐后允许已装低品质型号升品，待拾取的同型号不重复。 */
 export function chooseDrop(r: Pick<Run, "chipBag" | "chips" | "segs"> & {wave?:number}, pending: ChipId[], boss: boolean, rng: () => number): ChipDrop {
-  const stash = availableChips(r.chips);
+  // 专属芯片仅参与自然掷出的传奇池。重复型号的保底升品不能改变候选资格。
+  const rolled = rollGrade(boss, rng(), r.wave);
+  const eligible = (id: ChipId) => rolled >= minChipGrade(id);
+  const stash = availableChips(r.chips).filter(eligible);
   const fresh = stash.filter(id => r.chipBag?.[id] === undefined && !pending.includes(id));
   const matches = fresh.filter(id => r.segs.some(s => linksWeapon(id, s.weaponId)));
-  const upgrades = CHIP_IDS.filter(id => r.chipBag?.[id] !== undefined && r.chipBag[id]! < 3 && !pending.includes(id));
+  const upgrades = CHIP_IDS.filter(id => eligible(id) && r.chipBag?.[id] !== undefined && r.chipBag[id]! < 3 && !pending.includes(id));
   const spares = stash.filter(id => !pending.includes(id));
   const pool = matches.length && rng() < (boss ? 0.65 : 0.40) ? matches : fresh.length ? fresh : upgrades.length ? upgrades : spares.length ? spares : stash;
   const id = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
-  const grade = Math.max(rollGrade(boss, rng(),r.wave), Math.min(3, (r.chipBag?.[id] ?? -1) + 1)) as Grade;
+  const grade = Math.max(rolled, Math.min(3, (r.chipBag?.[id] ?? -1) + 1)) as Grade;
   return { id, grade, boss };
 }

@@ -1,4 +1,4 @@
-import { CHIP_IDS } from "../config/chips";
+import { CHIP_IDS, minChipGrade } from "../config/chips";
 import type { Run } from "../engine/Game";
 import type { ChipDrop } from "../gameplay/chipKit";
 import type { SaveData } from "./migrate";
@@ -32,7 +32,7 @@ export function parseReceipts(raw: unknown): Receipts {
       if (!boss || typeof boss !== "object") continue;
       const chip = boss.chip;
       const entry: BossReceipt = { collected: boss.collected === true };
-      if (chip && CHIP_IDS.includes(chip.id) && count(chip.grade) && chip.grade <= 3) {
+      if (chip && CHIP_IDS.includes(chip.id) && count(chip.grade) && chip.grade >= minChipGrade(chip.id) && chip.grade <= 3) {
         entry.chip = { id:chip.id, grade:chip.grade, boss:true };
       }
       receipt.bosses[seat] = entry;

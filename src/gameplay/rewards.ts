@@ -1,3 +1,4 @@
+import { canExpandMedic, type RepairMount } from "./support";
 import { ratePoints } from "../config/attackSpeed";
 import { luckStep } from "./rewardOdds";
 import { cruiseBonus, CRUISE_CAP } from "./survival";
@@ -8,7 +9,7 @@ import { hasRange } from "./weaponArea";
 
 const globalBuffs = ["allDamage", "allRate", "allRange", "allArea"] as const;
 const utilities = ["luck", "gold", "armor", "magnet", "scholar", "cruise", "hull", "reservoir", "nanoflow", "repairYield", "recharge", "salvage", "safety"] as const;
-type Boost = typeof globalBuffs[number] | typeof utilities[number];
+type Boost = typeof globalBuffs[number] | typeof utilities[number] | "medicTwin";
 const effects: Record<Boost, { name: string; icon: string; values: number[]; cap?: number; text: (v: number) => string }> = {
   allDamage: { name: "火力联动", icon: "thunder", values: [6,10,15,22], text: n => `全体伤害 +${n}%` },
   allRate: { name: "同步齐射", icon: "rapid", values: [1.6,2.8,4.4,6.4], text: n => `全体攻速 +${n}%` },
@@ -23,6 +24,7 @@ const effects: Record<Boost, { name: string; icon: string; values: number[]; cap
   hull: { name:"核心加固", icon:"tough", values:[4,6,9,13], cap:36, text:n=>`蛇头生命与上限 +${n}` },
   reservoir: { name:"护盾扩容", icon:"reservoir", values:[3,5,8,12], cap:30, text:n=>`蛇头护盾与上限 +${n}` },
   nanoflow: { name:"纳米再生", icon:"regen", values:[10,16,24,35], cap:80, text:n=>`战斗中蛇头每秒回复 ${n/100} 生命` },
+  medicTwin: { name:"双机扩编", icon:"medicTwin", values:[1,1,1,1], text:()=>"增加 1 架修复无人机。同时修复两处，不占新蛇节。" },
   repairYield: { name:"精密修复", icon:"repairYield", values:[10,15,25,35], cap:60, text:n=>`苹果、修复无人机与纳米芯片回复量 +${n}%` },
   recharge: { name:"快速回充", icon:"recharge", values:[8,12,18,26], cap:60, text:n=>`全身分段护盾回充速度 +${n}%` },
   salvage: { name:"残骸取能", icon:"salvage", values:[1,2,3,5], cap:8, text:n=>`每击毁 8 敌，蛇头回复 ${n} 护盾` },
@@ -38,7 +40,7 @@ type Perks = Record<string, number>;
 type Choice = { k:"wup"; gun:DraftSeg; stat:Upgrade } | { k:BonusCard["k"]; stat:Boost };
 
 // 每件武器的每个有效词条与全体、补给词条一起抽。同一轮无放回，不按类别或位置分配名额。
-export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: number, n: number, waveReward: boolean, rng: () => number, wave=0): RewardCard[] {
+export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Perks, luck: number, n: number, waveReward: boolean, rng: () => number, wave=0): RewardCard[] {
   const pool: Choice[] = [];
   const current=(stat:Boost)=>stat==="cruise"?cruiseBonus(perks):(perks[stat]||0);
   let guns=0;
@@ -56,6 +58,7 @@ export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: numbe
   for (const stat of utilities) {
     if (current(stat) < (effects[stat].cap ?? Infinity)) pool.push({ k:"utility", stat });
   }
+  if (segs.some(canExpandMedic)) pool.push({ k:"utility", stat:"medicTwin" });
   const cards: RewardCard[] = [];
   const odds = cardOdds(luck, waveReward, perks.luck || 0,wave);
   // 仍然混抽，枪数增加时单件总权重按平方根增长。距离与面积分开生效，降低二者刷屏的概率。
@@ -87,10 +90,16 @@ export function rollRewards(segs: readonly DraftSeg[], perks: Perks, luck: numbe
   return cards;
 }
 
-export function applyReward(r: { segs: (DraftSeg & { hp: number; maxHp: number; shield?:number; shieldMax?:number; hpLag?:number })[]; perks: Perks; gold: number; goldEarned: number }, card: RewardCard) {
+export function applyReward(r: { segs: (DraftSeg & RepairMount & { hp: number; maxHp: number; shield?:number; shieldMax?:number; hpLag?:number })[]; perks: Perks; gold: number; goldEarned: number }, card: RewardCard) {
   if (card.k === "wup") {
     const gun = r.segs.find(s => String(s.id) === card.id);
     return !!gun && applyUpgrade(gun, card);
+  }
+  if (card.stat === "medicTwin") {
+    const unit = r.segs.find(canExpandMedic);
+    if (!unit) return false;
+    unit.medicTwin = true;
+    return true;
   }
   if (card.stat === "gold") {
     r.gold += card.amount;

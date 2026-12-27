@@ -17,7 +17,7 @@ function scene() {
 }
 
 describe("战场交互提示", () => {
-  it("只标可交互物件，黑市布景、普通掉落和已过期入口不打标", () => {
+  it("只标可交互物件，黑市布景、金币、经验和已过期入口不打标", () => {
     const g = scene();
     g.pickups = [
       { x: 80, y: 200, kind: "gem", v: 1 }, { x: 170, y: 200, kind: "coin", v: 1 },
@@ -26,13 +26,13 @@ describe("战场交互提示", () => {
     g.portals = [{ x: 400, y: 500, life: 20, type: "treasure" }, { x: 700, y: 500, life: 0, type: "cursed" }];
     g.altars = [{ x: 1000, y: 500, life: 10 }, { x: 900, y: 500, life: 0 }];
     g.repairPad = { x: 570, y: 500 };
-    expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["芯片", "黄金宝库 · 盘踞进入", "神秘祭坛", "修复站"].sort());
+    expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["回血苹果", "芯片", "黄金宝库 · 盘踞进入", "神秘祭坛", "修复站"].sort());
     g.phase = "return";
     expect(planFieldMarkers(g).find((m) => m.kind === "supply")?.text).toBe("开始下一波");
     g.phase = "rest";
     g.repairPad = null;
     g.liveEvent = createEvent("orbital_drop", 710, 300);
-    expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["芯片", "黄金宝库 · 盘踞进入", "神秘祭坛", "开始下一波", "装备空投 · 停留4秒"].sort());
+    expect(planFieldMarkers(g).map((m) => m.text).sort()).toEqual(["回血苹果", "芯片", "黄金宝库 · 盘踞进入", "神秘祭坛", "开始下一波", "装备空投 · 停留4秒"].sort());
     g.liveEvent.done = true;
     expect(planFieldMarkers(g).some((m) => m.kind === "drop")).toBe(false);
   });
@@ -125,4 +125,18 @@ describe("战场交互提示", () => {
     g.pickups = [];
     expect(planFieldMarkers(g)).toEqual([]);
   });
+});
+
+it("回血苹果与武器箱区分颜色，成堆共用标记，远端只留十字，拾取后重排", () => {
+  const g=scene();
+  const apple=(x:number,y:number)=>({kind:"apple" as const,x,y,v:1});
+  g.pickups=[apple(150,400),apple(320,400),apple(760,400),apple(770,400),crate(920,400)];
+  const marks=planFieldMarkers(g);
+  expect(marks[0].kind).toBe("crate");
+  const apples=marks.filter(m=>m.kind==="apple");
+  expect(apples.map(m=>m.text)).toEqual(["回血苹果","回血苹果",""]);
+  expect(apples[0].color).not.toBe(marks[0].color);
+  expect(apples[0].x).toBe(760);
+  g.pickups.splice(2,2);
+  expect(planFieldMarkers(g).filter(m=>m.kind==="apple").map(m=>m.text)).toEqual(["回血苹果","回血苹果"]);
 });

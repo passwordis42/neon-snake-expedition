@@ -27,7 +27,7 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
   await expect(tabs).toHaveText(["全部","装甲","火力","机动","补给","成长"]);
   await expect(active).toHaveText("全部");
   await expect(groups).toHaveCount(5);
-  await expect(cards).toHaveCount(30);
+  await expect(cards).toHaveCount(33);
   await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
   await expect(cards.last()).toBeInViewport();
   await expect(active).toHaveText("全部");
@@ -36,7 +36,7 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
     await expect(active).toHaveAttribute("data-branch",id);
     await expect(groups).toHaveCount(1);
     await expect(groups.locator("h3")).toContainText(name);
-    await expect(cards).toHaveCount(6);
+    await expect(cards).toHaveCount(id==='armor'?9:6);
     expect(await panel.evaluate(el=>[el.scrollTop,el.clientWidth>=el.scrollWidth])).toEqual([0,true]);
     await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
     await expect(cards.last()).toBeInViewport();
@@ -46,10 +46,10 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
   await expect(active).toHaveText("装甲");
   await expect(page.locator('[data-meta="slots"]')).toBeFocused();
   await expect(page.locator('[data-meta="slots"]')).toBeInViewport();
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(9);
   await tabs.first().click();
   await expect(groups).toHaveCount(5);
-  await expect(cards).toHaveCount(30);
+  await expect(cards).toHaveCount(33);
   await page.locator('[data-branch="growth"]').click();
   await page.locator('[data-act=labTab][data-arg=tails]').click();
   await page.locator('[data-act=labTab][data-arg=tree]').click();
@@ -64,7 +64,7 @@ test("筛选后购买保持分组和滚动位置，满级与重载均保留，�
     g.save.data.meta.xp=3;
     g.showMeta();
   });
-  await expect(page.locator(".talent-grid .evo-node")).toHaveCount(30);
+  await expect(page.locator(".talent-grid .evo-node")).toHaveCount(33);
   expect(await page.evaluate(()=>{
     const panel=document.querySelector(".lab-panel")!;
     return panel.scrollWidth<=panel.clientWidth && Array.from(document.querySelectorAll(".talent-grid .evo-node"))
@@ -196,4 +196,68 @@ test("战斗尾刃、撞击、弱点分别生效，直接火力不会吃到近�
   expect(result).toEqual({before:100,damage:[
     [100,100,100],[110,100,100],[100,110,100],[120,120,100],[130,130,100],
   ],critical:200});
+});
+
+test("蛇身三项可分别购买，存档保留，第一章不变，第四章承伤与合体、重组、续玩生效",async({page})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.souls=1500;
+    g.showMeta();
+  });
+  await page.locator('[data-branch="armor"]').click();
+  for(const [id,full] of [["bodyArmor","3 点"],["bodyShield","6 点/章"],["bodyHealth","12 点/章"]]) {
+    const card=page.locator('[data-meta="'+id+'"]');
+    for(let level=0;level<3;level++) await card.locator("button").click();
+    await expect(card.locator(".talent-value")).toHaveText(full);
+    await expect(card.locator("button")).toBeDisabled();
+  }
+  await page.reload();
+  await page.waitForFunction(()=>window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.app.ticker.stop();
+    const levels=["bodyArmor","bodyShield","bodyHealth"].map(k=>g.save.meta(k));
+    function endure(w:number) {
+      g.startRun();
+      const r=g.run!;
+      r.wave=w;
+      g.startWave();
+      const [head,s]=r.segs;
+      head.invuln=0;
+      g.hurtSeg(head,20);
+      let hits=0;
+      while(!s.paralyzed && hits<30){
+        s.invuln=0;
+        g.hurtSeg(s,20);
+        hits++;
+      }
+      return [s.maxHp,s.shieldMax,hits,head.shield];
+    }
+    const early=endure(0), late=endure(15);
+    Object.assign(g.save.data.meta,{bodyArmor:0,bodyShield:0,bodyHealth:0});
+    const base=endure(15);
+    Object.assign(g.save.data.meta,{bodyArmor:3,bodyShield:3,bodyHealth:3});
+    const old=g.save.resume(false)!;
+    g.startRun(old);
+    const r=g.run!, gun=r.segs[1];
+    const retro=[gun.maxHp,gun.shieldMax];
+    gun.weaponLv=10;
+    g.grantTestGun("shotgun",10);
+    g.grantTestGun("tesla",10);
+    g.confirmEvolve("stormgun");
+    for(let i=0;i<3;i++)g.addNormal();
+    const empty=r.segs.at(-1)!;
+    g.applyFusion(true);
+    const heavy=r.segs.find(s=>s.kind==="heavy")!;
+    const equipped=r.segs.find(s=>s.weaponId==='stormgun')!;
+    equipped.hp=equipped.maxHp/2;
+    equipped.shield=11;
+    g.save.checkpoint({run:r,stage:"wave"});
+    g.startRun(g.save.resume()!);
+    const restored=g.run!.segs.find(s=>s.weaponId==="stormgun")!;
+    return {levels,early,late,base,retro,empty:[empty.maxHp,empty.shieldMax],heavy:[heavy.maxHp,heavy.shieldMax],
+      restored:[restored.hp,restored.maxHp,restored.shield,restored.shieldMax]};
+  });
+  expect(result).toEqual({levels:[3,3,3],early:[95,15,6,25],late:[131,33,10,25],base:[95,15,6,25],
+    retro:[131,33],empty:[95,33],heavy:[239,41],restored:[128,256,11,33]});
 });

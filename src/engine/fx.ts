@@ -15,6 +15,7 @@ export type FxLayer = "ground" | "under" | "status" | "body" | "over";
 interface Part {
   tex: Texture;
   layer: FxLayer;
+  weapon: boolean;
   x: number;
   y: number;
   vx: number;
@@ -38,6 +39,7 @@ interface Part {
 
 interface Bolt {
   pts: number[];
+  weapon: boolean;
   t: number;
   max: number;
   color: number;
@@ -268,6 +270,9 @@ export class FxSystem {
   private quads = new Map<string, Texture[]>();
   /** 减弱动态时减少粒子数量 */
   density = 1;
+  /** 发射时记住归属，绘制时再读透明度。切换设置也能立即影响已发射的光束和粒子。 */
+  weaponPass = false;
+  private weaponOpacity = 1;
 
   init(webgl: boolean): void {
     this.tex = buildAtlas();
@@ -312,6 +317,7 @@ export class FxSystem {
     const p = this.free.pop() || ({} as Part);
     p.tex = typeof tex === "string" ? this.tex[tex] : tex;
     p.layer = layer;
+    p.weapon = this.weaponPass;
     p.x = x;
     p.y = y;
     p.vx = o.vx || 0;
@@ -423,7 +429,7 @@ export class FxSystem {
       pts.push(x1 + (x2 - x1) * k + nx * off, y1 + (y2 - y1) * k + ny * off);
     }
     pts.push(x2, y2);
-    this.bolts.push({ pts, t: life, max: life, color, width });
+    this.bolts.push({ pts, t: life, max: life, color, width, weapon: this.weaponPass });
     if (this.bolts.length > 48) this.bolts.shift();
   }
 
@@ -607,7 +613,8 @@ export class FxSystem {
   }
 
   /** px：一个屏幕像素对应的世界长度 */
-  begin(px = 1): void {
+  begin(px = 1, weaponOpacity = 1): void {
+    this.weaponOpacity = weaponOpacity;
     for (const l of LAYERS) {
       this.lists[l].begin();
       if (!this.mesh) continue;
@@ -618,7 +625,7 @@ export class FxSystem {
 
   /** 即时绘制一张特效图，供子弹、地形等逐帧物体使用。 */
   draw(tex: FxTex, layer: FxLayer, x: number, y: number, rot: number, w: number, h: number, color: number, alpha = 1, ax = 0.5): void {
-    this.place(this.tex[tex], layer, x, y, rot, w, h, color, alpha, ax);
+    this.place(this.tex[tex], layer, x, y, rot, w, h, color, this.weaponPass ? alpha * this.weaponOpacity : alpha, ax);
   }
 
   private place(tex: Texture, layer: FxLayer, x: number, y: number, rot: number, w: number, h: number, color: number, alpha: number, ax: number): void {
@@ -643,7 +650,7 @@ export class FxSystem {
       const k = 1 - p.life / p.max;
       const e = 1 - (1 - k) * (1 - k);
       const fade = p.layer === "ground" ? Math.min(1, p.life / 1.5) : Math.min(1, (1 - k) * 1.6);
-      this.place(p.tex, p.layer, p.x, p.y, p.align ? Math.atan2(p.vy, p.vx) : p.rot, p.w0 + (p.w1 - p.w0) * e, p.h0 + (p.h1 - p.h0) * e, p.color, p.alpha * fade, p.ax);
+      this.place(p.tex, p.layer, p.x, p.y, p.align ? Math.atan2(p.vy, p.vx) : p.rot, p.w0 + (p.w1 - p.w0) * e, p.h0 + (p.h1 - p.h0) * e, p.color, p.alpha * fade * (p.weapon ? this.weaponOpacity : 1), p.ax);
     }
     const pen = this.mesh?.over || this.boltG.clear();
     for (const b of this.bolts) {
@@ -651,7 +658,7 @@ export class FxSystem {
       for (const [w, white, a] of BOLT_PASSES) {
         pen.moveTo(b.pts[0], b.pts[1]);
         for (let i = 2; i < b.pts.length; i += 2) pen.lineTo(b.pts[i], b.pts[i + 1]);
-        pen.stroke({ width: b.width * w * (0.4 + k * 0.6), color: white ? 0xffffff : b.color, alpha: a * k });
+        pen.stroke({ width: b.width * w * (0.4 + k * 0.6), color: white ? 0xffffff : b.color, alpha: a * k * (b.weapon ? this.weaponOpacity : 1) });
       }
     }
     for (const l of LAYERS) {

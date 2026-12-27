@@ -3,6 +3,8 @@ import { EVOS, ingredients } from "../src/config/weapons";
 import { superTraits } from "../src/gameplay/superTraits";
 import { collectedRange } from "./collected-range";
 
+declare const process: { env: { NS_BALANCE_PAIR?: string } };
+
 // 独立测试场内比较四套装备。每个场景固定站位与随机序列，按实际命中结算，保留同协、冻结和机群返航。
 test("全部合体在单体、集群和分散移动靶上各运行 30 秒", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop");
@@ -10,7 +12,8 @@ test("全部合体在单体、集群和分散移动靶上各运行 30 秒", asyn
   await collectedRange(page);
   await expect(page.locator("#rangeWeapon")).toBeVisible();
   const recipes = EVOS.map(ev => ({ id:ev.to, parts:ingredients(ev), trait:superTraits(ev.to)[0].id }));
-  const result = await page.evaluate((recipes) => {
+  const stages = process.env.NS_BALANCE_PAIR === "1" ? [1] : [0,1,2,3];
+  const result = await page.evaluate(({recipes, stages}) => {
     const g = window.__NS.game, range = g.range!, run = g.run!;
     g.app.ticker.stop();
     range.pause(false);
@@ -34,7 +37,7 @@ test("全部合体在单体、集群和分散移动靶上各运行 30 秒", asyn
     for (const {id, parts, trait} of recipes) {
       for (const scene of ["boss","cluster","moving"]) {
         const dps = [], frozen = [], threshold: (number|null)[] = [];
-        for (let stage=0;stage<4;stage++) {
+        for (const stage of stages) {
           let seed=713;
           Math.random = () => ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
           g.lootRng = () => .99;
@@ -86,7 +89,7 @@ test("全部合体在单体、集群和分散移动靶上各运行 30 秒", asyn
       }
     }
     return rows;
-  },recipes);
+  },{recipes, stages});
   console.table(result.map(r=>({...r,dps:r.dps.join("/"),frozen:r.frozen.join("/"),threshold:r.threshold.join("/")})));
   await info.attach("fusion-balance.json",{body:JSON.stringify(result),contentType:"application/json"});
   expect(result).toHaveLength(recipes.length*3);

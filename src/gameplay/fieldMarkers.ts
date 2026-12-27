@@ -11,6 +11,7 @@ import type { ScreenBox } from "./camera";
 
 const labels = {
   sideCoins: ["侧路金币", "#ffdc66", 18],
+  apple: ["回血苹果", "#66ffac", VISUAL.appleWidth / 2],
   crate: ["武器箱", "#ffda36", VISUAL.crateWidth / 2],
   drop: [`装备空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],
   supply: ["补给站", "#7dff9a", 61],
@@ -60,7 +61,8 @@ function visibleTargets(g: Scene, head: Point): Target[] {
   const side = g.run?.wave===0 && g.pickups.find(p=>p.sideCoin && !p.pull);
   if(side)add("sideCoins",side);
   for (const p of g.pickups) {
-    if (p.kind === "crate" || p.kind === "relic") {
+    if (p.kind === "apple") add("apple", p);
+    else if (p.kind === "crate" || p.kind === "relic") {
       add(p.kind, p, p.chip ? RARITY[p.chip.grade].name + " · " + CHIPS[p.chip.id].name : undefined, p.chip && RARITY[p.chip.grade].color);
     }
   }
@@ -92,23 +94,27 @@ export function planFieldMarkers(g: Scene, hud: readonly ScreenBox[] = []): Fiel
   const targets = visibleTargets(g, head);
   const sx = (p: Point) => (p.x - cam.x) * z + w / 2;
   const sy = (p: Point) => (p.y - cam.y) * z + h / 2;
-  let full = 0;
+  // 首领部件和补给会成堆掉落苹果。优先标最近的一颗，避免遮住相邻的弹道。
+  const apples: Point[] = [];
+  let full = 0, fullApples = 0;
   nextTarget: for (const p of targets) {
-    const crate = p.kind === "crate";
+    const apple = p.kind === "apple";
+    const primary = p.kind === "crate" || apple;
+    if (apple && apples.some(o => Math.hypot(o.x - p.x, o.y - p.y) * z < 40 * scale)) continue;
     const [, color, radius] = labels[p.kind];
     const x = sx(p), y = sy(p);
-    const bob = crate && !g.settings.reduceMotion ? 2 * Math.sin(g.run.runT * 3.4) : 0;
+    const bob = primary && !g.settings.reduceMotion ? 2 * Math.sin(g.run.runT * 3.4) : 0;
     const gap = radius * z + 5;
-    const canLabel = full < (narrow ? 3 : 6);
+    const canLabel = full < (narrow ? 3 : 6) && (!apple || fullApples < (narrow ? 1 : 2));
     // 密集掉落的远端保留小箭头，优先留字给武器箱与最近的目标。
     for (const compact of canLabel ? [false, true] : [true]) {
-      const width = compact ? 19 : crate ? 79 : 18 + p.text.length * 13;
-      const height = compact ? 13 : crate ? 35 : 30;
+      const width = compact ? 19 : apple ? 92 : primary ? 79 : 18 + p.text.length * 13;
+      const height = compact ? (apple ? 24 : 13) : primary ? 35 : 30;
       // 竖屏第一只武器箱紧贴右侧。标牌可往内偏，箭头留在箱子上方。
       // 只取左、中、右三个锚点，避免镜头移动时反复烘焙贴图。
       const half = width * scale / 2;
       let pinX = width / 2;
-      if (crate && !compact) {
+      if (primary && !compact) {
         if (x - half < 2) pinX = 12;
         else if (x + half > w - 2) pinX = width - 12;
       }
@@ -132,6 +138,10 @@ export function planFieldMarkers(g: Scene, hud: readonly ScreenBox[] = []): Fiel
         occupied.push({ left, right, top, bottom });
         result.push({ kind: p.kind, text: compact ? "" : p.text, color: p.color ?? color, above, width, height, pinX,
           x: p.x + (tipX - x) / z, y: p.y + sign * (gap + bob) / z, scale: scale / z, alpha: danger ? 0.32 : 1 });
+        if (apple) {
+          apples.push(p);
+          if (!compact) fullApples++;
+        }
         if (!compact) full++;
         continue nextTarget;
       }

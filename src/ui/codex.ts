@@ -2,7 +2,7 @@ import { turnsPerSecond } from "../config/attackSpeed";
 import "../styles/codex.css";
 import { assetUrl } from "../assets/assetUrl";
 import { BOSSES, CHAPTERS, WAVES_PER_CH } from "../config/campaign";
-import { CHIP_GROUPS, CHIP_IDS, CHIPS } from "../config/chips";
+import { CHIP_GROUPS, CHIP_IDS, CHIPS, minChipGrade } from "../config/chips";
 import { ENEMY } from "../config/enemies";
 import { RARITY } from "../config/perks";
 import { ELITE_MODS, type EliteAffix } from "../config/r3";
@@ -154,7 +154,7 @@ function chipIndex(g:Game, visible:WeaponId[]): Index {
     const chip=CHIPS[id];
     const stored=d.chipVault[id] ?? g.run?.chipBag?.[id];
     const on=equipped.includes(id);
-    const grade=on && g.run ? equippedGrade(g.run,id) : stored ?? 0;
+    const grade=on && g.run ? equippedGrade(g.run,id) : stored ?? minChipGrade(id);
     const links=visible.filter(w=>linksWeapon(id,w)).map(w=>jump(WEAPONS[w].evo?"triads":"weapons",w,WEAPONS[w].name));
     const pending=on && stored!==undefined && grade<stored;
     return {
@@ -165,7 +165,10 @@ function chipIndex(g:Game, visible:WeaponId[]): Index {
       details:info(on?"装配品质":stored!==undefined?"库存品质":"效果预览",
         `<span style="color:${RARITY[grade].color}">${RARITY[grade].name}</span>${pending ? " · 补给站可确认升至"+RARITY[stored].name : ""}`)
         + (links.length ? info("已知联动",`<span class="cx-links">${links.join("")}</span>`) : "")
-        + info("装配方式",d.meta.bag ? "在机库的芯片背包或中央补给站装配。装配采用最高品质。点选主芯片，再消耗两枚同品质芯片，可升至下一品质。" : "先在进化树解锁芯片背包，再到机库装配。"),
+        + (chip.legendaryOnly ? info("取得方式","仅从敌人掉落的传奇芯片中取得，无法通过三合一合成。") : "")
+        + info("装配方式",!d.meta.bag ? "先在进化树解锁芯片背包，再到机库装配。" : chip.legendaryOnly
+          ? "在机库的芯片背包或中央补给站装配，卸下后恢复原瞄准设置。"
+          : "在机库的芯片背包或中央补给站装配。装配采用最高品质。点选主芯片，再消耗两枚同品质芯片，可升至下一品质。"),
     };
   });
   return {summary:summary(`已取得 ${owned.length}/${entries.length}`,

@@ -27,7 +27,7 @@ export function firstInSight<T extends Point & { r: number; dead?: boolean }>(
 export function sightFor(g: Game): Sight | null {
   if (g.range || !g.run) return null;
   // 空瞄点让各炮台按各自射程索敌。右杆接管时保留手动弹道。
-  if (g.touchAutoAttack() && !g.input.touchAiming) return null;
+  if (g.autoAttackEnabled() && !g.input.touchAiming) return null;
   const angle = g.manualAim();
   if (angle === null) return { angle: g.run.heading, manual: false };
   const head = g.run.segs[0], ux = Math.cos(angle), uy = Math.sin(angle);

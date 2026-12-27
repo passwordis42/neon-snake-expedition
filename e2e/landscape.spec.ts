@@ -62,10 +62,15 @@ for (const embedded of [false,true]) test(embedded ? "模拟内置浏览器无�
   const left={id:1,x:90,y:650}, right=await rightFinger(page,"#aimStick");
   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[left,right]});
   await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...left,x:155},{...right,y:right.y-60}]});
-  expect(await page.evaluate(()=>{
+  // 390 宽手机上，旧的 65 px 拖动现在仍可巡航。只移动左手到新外圈，右杆射向不变。
+  const read = () => page.evaluate(()=>{
     const g=window.__NS.game;
     return [g.input.stickActive,g.input.dashing,g.manualAim()];
-  })).toEqual([true,true,-Math.PI/2]);
+  });
+  expect(await read()).toEqual([true,false,-Math.PI/2]);
+  const radius = (await page.locator("#stick .stick-ring").boundingBox())!.width / 2;
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...left,x:left.x+radius},{...right,y:right.y-60}]});
+  expect(await read()).toEqual([true,true,-Math.PI/2]);
   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
   // 内置浏览器即使没有显式指针捕获，拖出按钮后仍应能向左发射。
   const coil=await rightFinger(page,"#coilBtn");

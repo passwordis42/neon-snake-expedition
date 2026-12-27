@@ -5,6 +5,8 @@ import { Texture } from "pixi.js";
 export interface SkinSpec {
   /** 轮廓光颜色；不填则只提亮 */
   rim?: number;
+  /** 高对比描边按轮廓向外扩展，首领外形大，描边所占比例更小。 */
+  outline?: "foe" | "boss";
   /** 叠加自身的强度，0 为原样 */
   gain: number;
   /** 复用同一张原画时的整体染色 */
@@ -38,7 +40,7 @@ export class SkinShop {
   constructor(private readonly image: (key: string) => CanvasImageSource | null) {}
 
   get(key: string, spec: SkinSpec): Skin | null {
-    const id = `skin/${key}|${spec.rim ?? ""}|${spec.gain}|${spec.tint ?? ""}`;
+    const id = `skin/${key}|${spec.rim ?? ""}|${spec.gain}|${spec.tint ?? ""}` + (spec.outline ? "/" + spec.outline : "");
     const hit = this.cache.get(id);
     if (hit) return hit;
     const img = this.image(key);
@@ -55,7 +57,7 @@ export class SkinShop {
   }
 
   private bake(key: string, img: CanvasImageSource, w: number, h: number, spec: SkinSpec): Skin {
-    const pad = spec.rim === undefined ? 0 : Math.ceil(Math.max(w, h) * 0.06);
+    const pad = spec.rim === undefined ? 0 : Math.ceil(Math.max(w, h) * (spec.outline === "foe" ? .11 : .06));
     const [body, gb] = layer(w, h);
     gb.drawImage(img, 0, 0, w, h);
     gb.globalCompositeOperation = "lighter";
@@ -69,15 +71,25 @@ export class SkinShop {
     }
     const [out, g] = layer(w + pad * 2, h + pad * 2);
     if (spec.rim !== undefined) {
-      const reach = pad * 0.62;
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        g.drawImage(body, pad + Math.cos(a) * reach, pad + Math.sin(a) * reach);
+      const rim = (reach: number, color: number) => {
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          g.drawImage(body, pad + Math.cos(a) * reach, pad + Math.sin(a) * reach);
+        }
+        g.globalCompositeOperation = "source-in";
+        g.fillStyle = css(color);
+        g.fillRect(0, 0, out.width, out.height);
+        g.globalCompositeOperation = "source-over";
+      };
+      rim(pad * (spec.outline ? .73 : .62), spec.rim);
+      if (spec.outline) {
+        // 红色外缘加一道暗衬，让亮色地表上的小敌人也能辨认。只在首次使用时烘焙。
+        const [inside, ctx] = layer(out.width, out.height);
+        ctx.drawImage(out, 0, 0);
+        g.clearRect(0, 0, out.width, out.height);
+        rim(pad * .97, 0x350618);
+        g.drawImage(inside, 0, 0);
       }
-      g.globalCompositeOperation = "source-in";
-      g.fillStyle = css(spec.rim);
-      g.fillRect(0, 0, out.width, out.height);
-      g.globalCompositeOperation = "source-over";
     }
     g.drawImage(body, pad, pad);
     const tex = Texture.from(out);

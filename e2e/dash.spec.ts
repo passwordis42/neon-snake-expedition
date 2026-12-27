@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
 test("空格与触屏加速均提速，真实残影位于两侧，耗尽能量、松手或减弱动态会收起", async ({page, isMobile}) => {
   const cdp = isMobile ? await page.context().newCDPSession(page) : null;
   if (cdp) {
-    const b = (await page.locator("#stick").boundingBox())!;
+    const b = (await page.locator("#stick .stick-ring").boundingBox())!;
     const x = b.x + b.width / 2, y = b.y + b.height / 2;
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + b.width / 2, y }] });

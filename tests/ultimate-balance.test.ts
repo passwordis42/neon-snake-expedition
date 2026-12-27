@@ -8,7 +8,7 @@ import { areaSize } from "../src/gameplay/weaponArea";
 it("终极武器详情与战斗基础参数一致", () => {
   expect(weaponCooldown("dragon", 1)).toBeCloseTo(2 * .68 / .85);
   expect(WEAPONS.dragon.dmg).toBeCloseTo(76 * 1.8);
-  expect(weaponDps("valkyrie")).toBeCloseTo(215 * 3.65 / (.72 / .85));
+  expect(weaponDps("valkyrie")).toBeCloseTo(210 * 3.25 / (.72 / .85));
   expect(areaSize("valkyrie", 1)).toBe("128");
   expect(areaSize("cluster", 1)).toBe("143");
   expect(areaSize("cluster", 1.5)).toBe("214.5");

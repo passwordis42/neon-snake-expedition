@@ -59,7 +59,7 @@ describe("战术补给与核心容量",()=>{
   });
 
   it("扩容跨波与重甲芯片叠加一次，修复增效不突破血量上限",()=>{
-    const h={...splitCore(90), kind:"head" as const, invuln:0,hp:1};
+    const h={...splitCore(90), kind:"head" as const, invuln:0,hp:1,paralyzed:false};
     const run={segs:[h],perks:{repairYield:50,reservoir:12},energy:100,
       chips:["heavy_shield","auto_nanobot"] as const,nanobotT:0};
     beginHeadChipWave(run);
@@ -67,9 +67,12 @@ describe("战术补给与核心容量",()=>{
     expect(h.shieldMax).toBe(45+12+CHIP_RULES.shieldBase);
     expect(tickHeadChips(run,.02)).toBe(CHIP_RULES.nanobotHeal*1.5);
     const unit={cd:0,supportLevel:1};
-    expect(repairTick(h,unit,.02,repairMultiplier(run.perks))).toBe(4.5);
+    const before = h.hp;
+    repairTick([h],unit,.02,repairMultiplier(run.perks));
+    expect(h.hp-before).toBe(4.5);
     h.hp=h.maxHp-1;
-    expect(repairTick(h,unit,2,repairMultiplier(run.perks))).toBe(1);
+    repairTick([h],unit,2,repairMultiplier(run.perks));
+    expect(h.hp).toBe(h.maxHp);
   });
 });
 

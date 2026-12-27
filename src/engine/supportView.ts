@@ -1,5 +1,5 @@
 import { Texture } from "pixi.js";
-import { fieldSpeed, fieldRadius, SUPPORT, type SupportId } from "../gameplay/support";
+import { fieldSpeed, fieldRadius, repairTargets, SUPPORT, type SupportId } from "../gameplay/support";
 import { supportArt } from "../ui/supportArt";
 import type { Game, Seg } from "./Game";
 
@@ -21,6 +21,14 @@ function register(g: Game, id: SupportId | "dock") {
   return key;
 }
 
+// 短暂保留本次命中位置，避免刚好补满就把修复光束画到另一节。
+const repaired = new WeakMap<Seg, Seg[]>();
+export function showRepairs(g: Game, unit: Seg, targets: Seg[]) {
+  unit.recoil = 0.44;
+  repaired.set(unit, targets);
+  for (const s of targets) g.fxs.ring(s.x, s.y, 0x66ffb4, 14, 35, 0.3);
+}
+
 export function drawSupport(g: Game, unit: Seg, i: number): void {
   const id = unit.support!;
   const run = g.run!;
@@ -36,25 +44,32 @@ export function drawSupport(g: Game, unit: Seg, i: number): void {
     // 机库占一节，出动的无人机只是精灵，没有额外碰撞体。
     const h = run.segs[0];
     if (h.hp <= 0) return;
-    const a = t * 2.25 - 1.25;
-    const radius = 54 + 3 * Math.sin(3*t);
-    const dx = h.x + Math.cos(a) * radius, dy = h.y + Math.sin(a) * radius;
-    const tilt = 0.24 * Math.sin(a);
-    g.sprites.put("medic" + unit.id, register(g, id), dx, dy, tilt, 34, 1, true);
-    g.fxs.draw("glow","under",dx,dy,0,48,48,color,0.25 + 0.12*pulse);
-    if (t) {
-      for (const sign of [-1,1]) {
-        const rotor = sign * 9.3;
-        const spin = t * 17 * sign;
-        g.strokeArc(g.fx, dx + rotor * Math.cos(tilt), dy + rotor * Math.sin(tilt) - 0.8, 5, spin, spin + 2.2,
-          {color:0xceffef, width:1.3, alpha:0.9});
+    const recent = unit.recoil > 0 ? repaired.get(unit) : undefined;
+    const targets = recent?.every(s => run.segs.includes(s)) ? recent : repairTargets(run.segs, unit.medicTwin);
+    const drone = register(g, id);
+    for (let j = 0; j < (unit.medicTwin ? 2 : 1); j++) {
+      const target = targets[j];
+      const anchor = target ?? h;
+      const a = t * 2.25 - 1.25 + j * Math.PI;
+      const radius = 54 + 3 * Math.sin(3*t);
+      const dx = anchor.x + Math.cos(a) * radius, dy = anchor.y + Math.sin(a) * radius;
+      const tilt = 0.24 * Math.sin(a);
+      g.sprites.put("medic" + unit.id + (j ? "-2" : ""), drone, dx, dy, tilt, 34, 1, true);
+      g.fxs.draw("glow","under",dx,dy,0,48,48,color,0.25 + 0.12*pulse);
+      if (t) {
+        for (const sign of [-1,1]) {
+          const rotor = sign * 9.3;
+          const spin = t * 17 * sign;
+          g.strokeArc(g.fx, dx + rotor * Math.cos(tilt), dy + rotor * Math.sin(tilt) - 0.8, 5, spin, spin + 2.2,
+            {color:0xceffef, width:1.3, alpha:0.9});
+        }
       }
-    }
-    if (h.hp < h.maxHp || unit.recoil > 0) {
-      const k = t ? 0.2 + 0.55 * ((t * 1.5) % 1) : 0.52;
-      const px = dx+(h.x-dx)*k, py = dy+(h.y-dy)*k;
-      g.fx.moveTo(dx,dy).lineTo(h.x,h.y).stroke({ color, width: 2 + unit.recoil * 3, alpha: 0.52 });
-      g.fx.rect(px-5,py-1.5,10,3).rect(px-1.5,py-5,3,10).fill({color:0xbdffe3});
+      if (target) {
+        const k = t ? 0.2 + 0.55 * ((t * 1.5) % 1) : 0.52;
+        const px = dx+(target.x-dx)*k, py = dy+(target.y-dy)*k;
+        g.fx.moveTo(dx,dy).lineTo(target.x,target.y).stroke({ color, width: 2 + unit.recoil * 3, alpha: 0.52 });
+        g.fx.rect(px-5,py-1.5,10,3).rect(px-1.5,py-5,3,10).fill({color:0xbdffe3});
+      }
     }
   } else if (id === "relay" || id === "amplifier") {
     for (const j of [i - 1, i + 1]) {

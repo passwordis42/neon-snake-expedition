@@ -121,7 +121,7 @@ class Lesson {
     const [index, title, hint] = stages[stage];
     const dialog = this.dialog;
     dialog.dataset.stage = stage;
-    const manual = stage === "aim" && !this.g.settings.touchAutoAttack;
+    const manual = stage === "aim" && !this.g.touchAutoAttack();
     dialog.querySelector("h2")!.textContent = manual ? "手动瞄准" : title;
     dialog.querySelector("p")!.textContent = manual ? "右半屏按住开火，拖动瞄准，松手停火。右上角可切换到自动攻击。" : hint;
     dialog.querySelector(".lesson-meter span")!.textContent = "0" + index + " / 05";
@@ -176,7 +176,7 @@ class Lesson {
         return;
       }
       const length = Math.hypot(x, y);
-      const scale = length <= 5 ? 0 : 1 / Math.max(this.art.radius, length);
+      const scale = length <= 5 ? 0 : 1 / Math.max(s === this.move ? this.art.moveRadius : this.art.radius, length);
       s.dx = x * scale;
       s.dy = y * scale;
       if (s === this.move) {

@@ -15,7 +15,7 @@ export const VISUAL = {
   headWidth: 58,
   gemWidth: 19,
   coinWidth: 19,
-  appleWidth: 26,
+  appleWidth: 42,
   crateWidth: 46,
   relicWidth: 38,
 } as const;
