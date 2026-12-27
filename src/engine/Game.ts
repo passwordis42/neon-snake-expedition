@@ -914,6 +914,7 @@ export class Game {
   private stationText = "";
   private stationWave = -1;
   private resumedBrief = false;
+  private freshIntro = false;
 
   private clearDispatch(): void {
     this.arrival = undefined;
@@ -5130,7 +5131,7 @@ export class Game {
       else if (point.stage === "hyper") this.openHyperCore();
       else if (point.stage === "victory") this.showVictory(true);
       else this.showShop();
-    } else if (!directEndless) this.beginWaveIntro();
+    } else if (!directEndless) this.beginWaveIntro(!point);
     this.syncBgm();
     this.lastChar = char;
     this.skillReadyPrev = skillReadyFlags({ ult: this.run?.ult || 0, energy: 100, energyMax: MOVE.energyMax, dashLocked: false });
@@ -5344,9 +5345,11 @@ export class Game {
     this.syncBgm();
   }
 
-  beginWaveIntro(): void {
+  beginWaveIntro(fresh = false): void {
     if (!this.run) return;
-    this.savePoint("wave");
+    // 新局在真正开战时由 startWave 写首个断点，取消时无需删除或覆盖旧远征。
+    this.freshIntro = fresh;
+    if (!fresh) this.savePoint("wave");
     this.run.shopUndo = null;
     this.state = "ui";
     const w = this.run.wave;
@@ -5365,14 +5368,29 @@ export class Game {
       ${brief}
       <div class="sub wave-copy">${w === 0 && controls ? controls + "<br>" : ""}${boss ? "首领区仅一座维修台。绿圈内盘踞启动，花 12 金，金币不足时消耗 30% 大招。" : "守住 " + waveDuration(w) + " 秒后停止刷怪。"}清场后有 ${WAVE_PICKUP_SECONDS} 秒拾取掉落，再领取强化。 ${coilHelp}${w === 0 && !touch ? `<br>尾刃接触伤敌，不占槽、不会损坏。各节停伤 ${this.shieldDelay()} 秒后回盾。` : ""}</div>
       ${this.arsenalNotice()}
-      <button class="wave-go" data-act="go" data-hot="1">开始战斗<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
+      <div class="wave-actions">
+        <button type="button" class="alt wave-back" data-act="waveBack" aria-keyshortcuts="Escape">返回机库<span class="kbd-hint" aria-hidden="true"> Esc</span></button>
+        <button class="wave-go" data-act="go" data-hot="1">开始战斗<span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span></button>
+      </div>
     </div>`;
     this.waveGateUntil = performance.now() + WAVE_GATE_MS;
     this.syncAssetBar();
   }
 
+  private leaveWaveIntro(): void {
+    if (this.state !== "ui" || !this.run || !document.querySelector(".wave-intro") || this.touchTutorial.active) return;
+    // startRun 已为新局预留编号。已存远征从未新增次数，返回时保留原编号。
+    if (this.freshIntro && this.run.runId === this.save.data.stats.runs) {
+      this.save.data.stats.runs--;
+      this.save.persist();
+    }
+    this.showMenu();
+    document.querySelector<HTMLButtonElement>(".menu-panel .snake-card.sel")?.focus({preventScroll:true});
+  }
+
   startWave(): void {
     if (!this.run) return;
+    this.freshIntro = false;
     // 略过转场或快速清场后，不让上一波排队的教学遮掉新机关或首领预警。
     this.combatToasts=createToastQueue();
     this.syncCombatToastDom();
@@ -5774,6 +5792,7 @@ export class Game {
   }
 
   showMenu(): void {
+    this.freshIntro = false;
     if (this.inspectHtml) this.hideInspect();
     this.clearDispatch();
     this.touchTutorial.close();
@@ -5827,7 +5846,7 @@ export class Game {
           <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
         </div>
         <div class="save-actions">
-          <button class="start-btn" data-act="start" data-hot="1"><span>${this.trial ? (point ? "继续试玩" : "全解锁出击") : point ? "继续游戏" : endless ? "普通远征" : canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}</span><span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>
+          <button class="start-btn" data-act="start" data-hot="1"><span class="launch-label">${this.trial ? (point ? "继续试玩" : "全解锁出击") : point ? "继续游戏" : endless ? "普通远征" : canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}</span><span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>
           ${this.trial ? '<button class="alt" data-act="exitTrial">退出试玩</button>' : canContinue ? '<button class="alt" data-act="newGame">重置存档</button>' : '<button class="alt" disabled>继续游戏</button>'}
         </div>
         <div class="launch-options">${this.heatCapsuleHtml()}<span class="launch-pilot"></span></div>
@@ -6455,6 +6474,8 @@ export class Game {
       const panel = document.querySelector<HTMLElement>(".menu-panel");
       if (!SNAKE_IDS.includes(id) || !panel || this.state !== "menu") return;
       const data = this.save.data;
+      // 渲染器尚在初始化时，不能把上一次点击排队的出击带到另一台机体。
+      if (this.queuedAct?.act === "start" || this.queuedAct?.act === "endlessHome") this.queuedAct = null;
       if (act === "unlockSnake") {
         if (panel.dataset.preview !== id || data.chars[id] || missingSignature(data, id) || data.souls < SNAKES[id].cost) return;
         data.souls -= SNAKES[id].cost;
@@ -6468,7 +6489,10 @@ export class Game {
       if (act === "unlockSnake") this.showMenu();
       else showMachine(panel, data, id);
       this.audio.playBgm("S01");
-    } else if ((act === "start" || act === "endlessHome") && this.state === "menu" && document.querySelector(".menu-panel")) {
+    } else if ((act === "start" || act === "endlessHome") && this.state === "menu") {
+      const preview = document.querySelector<HTMLElement>(".menu-panel")?.dataset.preview;
+      const data = this.save.data;
+      if (preview !== data.char || !data.chars[data.char]) return;
       this.chooseExpedition(act === "endlessHome");
     } else if (act === "playSlot" && this.state === "menu" && document.querySelector(".switch-panel")) {
       this.playSlot(arg === "endless");
@@ -6658,6 +6682,8 @@ export class Game {
       this.leaveTraitStation();
     } else if (act === "pickTrait") {
       this.chooseTrait(arg);
+    } else if (act === "waveBack") {
+      this.leaveWaveIntro();
     } else if (act === "go") {
       if (this.waveReady() && document.querySelector(".wave-go") && !overlayHidden()) {
         if (this.isTouchUi() && !this.range && !this.trial && !this.touchTutorial.learned) this.touchTutorial.open(this);
@@ -9098,6 +9124,14 @@ export class Game {
     }
     if (this.inspectHtml) this.hideInspect(false);
     const ctx = this.hotkeyContext();
+    if (ctx === "menu" && code === "Escape") {
+      const panel = document.querySelector<HTMLElement>(".menu-panel");
+      if (panel && panel.dataset.preview !== this.save.data.char) {
+        showMachine(panel,this.save.data,this.save.data.char);
+        panel.querySelector<HTMLButtonElement>(".snake-card.sel")?.focus({preventScroll:true});
+      }
+      return;
+    }
     if (ctx === "settings") {
       if (this.settingsFrom === "pause") {
         this.state = "pause";
@@ -9128,7 +9162,11 @@ export class Game {
       if (code === "Escape" && this.traitOffer) this.leaveTraitStation();
       return;
     }
-    if (ctx === "shop" || ctx === "wave") {
+    if (ctx === "wave") {
+      if (code === "Escape") this.leaveWaveIntro();
+      return;
+    }
+    if (ctx === "shop") {
       if (code === "KeyP" && this.run) {
         this.state = "play";
         this.togglePause();

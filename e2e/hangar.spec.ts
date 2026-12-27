@@ -18,7 +18,7 @@ test.beforeEach(async ({page}) => {
   await ready(page);
 });
 
-test("五种机体可逐一预览，锁定机体不改存档，出击仍用已装配角色", async ({page}, info) => {
+test("五种机体可逐一预览，锁定时不能用原机体出击，选回已拥有机体才可开始", async ({page}, info) => {
   const cards = page.locator(".snake-card");
   await expect(cards).toHaveCount(SNAKE_IDS.length);
   const saved = () => page.evaluate(() => localStorage.getItem("neonSnakeArmed_v3"));
@@ -39,6 +39,8 @@ test("五种机体可逐一预览，锁定机体不改存档，出击仍用已�
       el.complete && el.naturalWidth > 0 ? el.currentSrc : "")).toContain(`cutins/${id}.webp`);
     await expect(page.locator("#snakeSummary")).toContainText(SNAKES[id].name);
     if (id !== "neon") {
+      await expect(page.locator(".start-btn")).toBeDisabled();
+      await expect(page.locator(".start-btn")).toContainText("机体未解锁");
       await expect(page.locator("#snakeSummary .unlock-note")).toBeVisible();
       await expect(page.locator('[data-act="unlockSnake"]')).toHaveCount(0);
     }
@@ -51,10 +53,58 @@ test("五种机体可逐一预览，锁定机体不改存档，出击仍用已�
     await expect(cards.last()).toBeFocused();
   }
   expect(await saved()).toEqual(before);
-  await expect(page.locator(".launch-pilot")).toContainText("出战 · 霓虹零号机");
-  await page.locator(".start-btn").click();
+  await expect(page.locator(".launch-pilot")).toContainText("已装配 · 霓虹零号机");
+  const start=page.locator(".start-btn");
+  await start.scrollIntoViewIfNeeded();
+  const box=(await start.boundingBox())!;
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  if (info.project.use.hasTouch) await page.touchscreen.tap(x,y);
+  else await page.mouse.click(x,y);
+  await page.keyboard.press("Digit1");
+  await page.evaluate(()=>window.__NS.game.dispatchAct("start",""));
+  await expect(page.locator(".wave-intro")).toHaveCount(0);
+  await expect(page.locator(".menu-panel")).toBeVisible();
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    return [g.run,g.save.resume(),g.save.data.stats.runs];
+  })).toEqual([null,null,0]);
+  expect(await saved()).toEqual(before);
+  if (info.project.use.hasTouch) await cards.first().tap();
+  else await cards.first().click();
+  await expect(start).toBeEnabled();
+  await expect(start).toContainText("新游戏");
+  await start.click();
   expect(await page.evaluate(() => window.__NS.game.run?.char)).toBe("neon");
   await expect(page.locator(".hangar-fx")).toHaveCount(0);
+});
+
+test("预览未解锁机体时，普通和无尽入口、键盘及排队操作均不启动远征",async({page})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.stats.wins=1;
+    g.showMenu();
+  });
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.queuedAct={act:"start",arg:""};
+  });
+  await page.locator('.snake-card[data-arg="frost"]').click();
+  expect(await page.evaluate(()=>window.__NS.game.queuedAct)).toBeNull();
+  await expect(page.locator(".start-btn")).toBeDisabled();
+  await expect(page.locator(".endless-btn")).toBeDisabled();
+  await page.keyboard.press("Digit1");
+  expect(await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.onAct("start","");
+    g.onAct("endlessHome","");
+    return [g.state,g.run,g.save.resume(false),g.save.resume(true),g.save.data.stats.runs];
+  })).toEqual(["menu",null,null,null,0]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".snake-card.sel")).toHaveAttribute("data-arg","neon");
+  await expect(page.locator(".endless-btn")).toBeEnabled();
+  await expect(page.locator(".start-btn")).toBeEnabled();
+  await page.keyboard.press("Digit1");
+  await expect(page.locator(".wave-intro")).toBeVisible();
 });
 
 test("续局标明断点机体，切换装配不替换局内角色", async ({page}) => {
@@ -67,6 +117,10 @@ test("续局标明断点机体，切换装配不替换局内角色", async ({pag
     g.save.persist();
     g.showMenu();
   });
+  await page.locator('.snake-card[data-arg="midas"]').click();
+  await expect(page.locator(".start-btn")).toBeDisabled();
+  await page.keyboard.press("Digit1");
+  await expect(page.locator(".menu-panel")).toBeVisible();
   await page.locator('.snake-card[data-arg="ember"]').click();
   await expect(page.locator(".start-btn")).toContainText("继续游戏");
   await expect(page.locator(".launch-pilot")).toContainText("续局 · 霓虹零号机");
@@ -205,8 +259,10 @@ test("进化树保留成长与芯片入口，角色须先合成专属超级武�
   await ember.click();
   await ember.click();
   await expect(unlock).toBeEnabled();
+  await expect(page.locator(".start-btn")).toBeDisabled();
   expect(await page.evaluate(() => window.__NS.game.save.data.souls)).toBe(1000);
   await unlock.click();
+  await expect(page.locator(".start-btn")).toBeEnabled();
   await expect(ember).toHaveClass(/equipped/);
   await expect(unlock).toHaveCount(0);
   expect(await page.evaluate(() => window.__NS.game.save.data.souls)).toBe(850);

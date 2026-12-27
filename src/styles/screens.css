@@ -6,7 +6,19 @@
 .arsenal-notice { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .arsenal-notice b { color: var(--acid); }
 .wave-intro .arsenal-notice { justify-content: center; }
+.wave-actions { display:flex; justify-content:center; align-items:stretch; gap:12px; padding-block:4px; }
+.wave-actions button { margin:0; }
+.wave-back { min-height:44px; font-size:16px; }
 .wave-go { --cut: 16px; min-width: 240px; min-height: 60px; font: 400 32px/1 var(--font-display); letter-spacing: 6px; }
+/* 加载提示单独占一行，窄屏也不覆盖开战按钮的文字。 */
+.wave-go:disabled { padding:5px 8px 20px; font-size:19px; letter-spacing:3px; }
+.wave-go .asset-bar em { left:0; right:0; bottom:5px; color:var(--text-2); letter-spacing:0; }
+@media (max-width: 520px), (max-height: 480px) {
+  .wave-actions { gap:8px; }
+  .wave-back { padding:8px 12px; font-size:14px; }
+  .wave-back .kbd-hint { display:none; }
+  .wave-go { min-width:min(180px,52vw); min-height:50px; padding:8px; font-size:24px; letter-spacing:2px; }
+}
 
 /* 升级抽卡 */
 .lv-panel, .branch-panel { width: 100%; max-width: 1080px; border: 0; clip-path: none; background: none; text-align: center; }

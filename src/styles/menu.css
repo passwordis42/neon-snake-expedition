@@ -95,7 +95,11 @@
 .start-btn .asset-bar { height:100%; background:none; }
 .start-btn .asset-bar i { position:absolute; bottom:0; height:3px; background:#b42d62; }
 
-.menu-panel .start-btn:hover { background-color:#fff; }
+.menu-panel .start-btn:hover:not(:disabled) { background-color:#fff; }
+.menu-panel .start-btn:disabled { background:#303144; color:#d3d9e8; letter-spacing:.02em; }
+.menu-panel .start-btn:disabled small { color:var(--cyan-soft); }
+.menu-panel .start-btn:disabled :is(.bay-icon,.asset-bar) { display:none; }
+.menu-panel .endless-btn:disabled { color:var(--text-3); }
 .save-actions button.alt {
   display:flex; justify-content:center; align-items:center; padding:0 3px 0 17px;
   flex:0 0 35%; background:#303144; color:white; margin-left:-15px; font-size:15px;
