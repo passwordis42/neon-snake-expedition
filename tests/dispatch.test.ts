@@ -128,6 +128,12 @@ describe("九号线 · 界面通讯", () => {
     expect(scan(7,0)).toBeUndefined();
   });
 
+  it("初始混音为音乐 50%、音效 30%，旧设置只补缺失的声道", () => {
+    expect(parseSettings(null)).toMatchObject({musicVolume:.50,effectsVolume:.30});
+    expect(parseSettings({musicVolume:0})).toMatchObject({musicVolume:0,effectsVolume:.30});
+    expect(parseSettings({effectsVolume:.85})).toMatchObject({musicVolume:.50,effectsVolume:.85});
+  });
+
   it("文字与静音、旧版语音偏好互不影响，保留画质和独立混音", () => {
     const cfg = { ...DEFAULT_SETTINGS, bgm:false, volume:0, musicVolume:.13, effectsVolume:.72, reduceMotion:true };
     let raw = JSON.stringify({ ...cfg, radioOn:false, radioCaptions:false, voiceVolume:1, radioLanguage:"en", radioDensity:"live" });
@@ -139,7 +145,7 @@ describe("九号线 · 界面通讯", () => {
     expect(JSON.parse(raw)).toEqual({...cfg, battleText:false});
     expect(loadSettings(storage).battleText).toBe(false);
     resetMix(saved);
-    expect(saved).toEqual({...cfg,battleText:false,musicVolume:.30,effectsVolume:.85});
+    expect(saved).toEqual({...cfg,battleText:false,musicVolume:.50,effectsVolume:.30});
     expect(parseSettings({musicVolume:3,effectsVolume:-1})).toMatchObject({musicVolume:1,effectsVolume:0});
   });
 
