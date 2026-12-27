@@ -7,19 +7,32 @@ import { snakeRoleOf } from "../gameplay/r14";
 import { snakeIcon, svgIcon } from "./icons";
 import { heroArt, mountHangar } from "./hangarMotion";
 
-// Geometric strokes of 霓 / 虹 / 蛇. Keep the cut metal silhouette independent
+// Geometric strokes of 赛 / 博 / 蛇. Keep the cut metal silhouette independent
 // of the Chinese font available in the browser or WebView.
 export function launchLogo(): string {
   const insect = "M16 1h12v14h14v44H28v16l5-1-2-10h9l6 29H35l-1-7L0 93V80l16-3V59H2V15h14z M13 26v22h4V26z M27 26v22h4V26z";
   return `<div class="title-row">
-    <div class="hangar-brand"><img class="title-emblem" src="${assetUrl("bg/title_emblem.webp")}" alt="" width="96" height="54"> NEON SNAKE</div>
-    <h1 aria-label="霓虹蛇 · 武装远征">
+    <div class="hangar-brand"><img class="title-emblem" src="${assetUrl("bg/title_emblem.webp")}" alt="" width="96" height="54"> CYBER SNAKE</div>
+    <h1 aria-label="赛博蛇 · 武装远征">
     <svg aria-hidden="true" viewBox="0 0 337 102" xmlns="http://www.w3.org/2000/svg" fill-rule="evenodd">
       <defs>
         <linearGradient id="steel" x2="0" y2="1"><stop stop-color="white"/><stop offset=".58" stop-color="#fbfcff"/><stop offset=".59" stop-color="#dbe0f1"/><stop offset=".95" stop-color="#fcfdff"/></linearGradient>
         <g id="mark" transform="translate(24 3) skewX(-13)">
-          <path d="M9 0H96L87 10H57v4h39v22H83V23H57v16H43V23H17v13H4V14H43v-4H9z M20 26H40v5H20z M20 34H40v5H20z M60 26h20v5H60z M60 34h20v5H60z M9 46L46 41v9L23 53v3h21v7H23v4h54v-4H56v-7h21v-4H55v-9h36v33H69v7h18l10-8v10l-8 8H55V76H43L27 93H3l19-17H9z"/>
-          <path transform="translate(106)" d="${insect} M46 6h55L93 19H79v57h21L91 90H47V76h17V19H46z"/>
+          <g>
+            <path d="M43 0h14l5 9H96L88 28H77l4-9H19v9H6V9h40z"/>
+            <path d="M20 23h60v7H20z M18 34h64v7H18z M5 45h90l-6 8H11z"/>
+            <path d="M30 22h11v24H30z M60 22h11v24H60z"/>
+            <path d="M28 52h17L30 64H6z M58 52h16l24 12H76z"/>
+            <path d="M23 61h54v23H65V70H35v14H23z"/>
+            <path d="M44 73h12v8L45 91 15 97l8-12 15-5z M57 82h15l24 15H74L55 88z"/>
+          </g>
+          <g transform="translate(106)">
+            <path d="M13 0h14v23h13l-5 11h-8v60H13V34H0V23h13z"/>
+            <path d="M42 8h19V0h12v8h25l-5 10H73v5h23v38H39V23h22v-5H42z M50 32v7h11v-7z M73 32v7h12v-7z M50 46v7h11v-7z M73 46v7h12v-7z"/>
+            <path d="M81 0h12l5 6H86z"/>
+            <path d="M74 61h13v9h14l-6 10h-8v11l-8 7H59V87h15v-7H37V70h37z"/>
+            <path d="M43 81h13l9 12H51z"/>
+          </g>
           <path transform="translate(211)" d="${insect} M63 0h15l4 11h18v25H87V23H57v12H45V11h22z M50 33h14v16l31-13v15L64 63v15h19l14-14v18L86 92H50z"/>
         </g>
       </defs>
