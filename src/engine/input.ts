@@ -113,11 +113,13 @@ export class Input {
       }
       if (e.code === "KeyF" && this.coilBy === "key") this.coiling = false;
     });
-    // 只处理真实鼠标指针，忽略浏览器为首个触点补发的鼠标事件。
+    // 使用指针的屏幕坐标，准星不受世界缩放、镜头震动和边缘裁剪距离影响。
+    const sight = document.getElementById("mouseSight");
     const aim = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || !enabled()) return;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
+      if (sight) sight.style.transform = `translate3d(${e.clientX}px,${e.clientY}px,0) translate(-50%,-50%)`;
       this.mouseAim = true;
       this.touchAim = null;
     };

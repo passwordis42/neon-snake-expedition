@@ -1287,6 +1287,7 @@ export class Game {
   }
 
   clearCombatInput(): void {
+    $("stage").classList.remove("mouse-aim");
     this.touchTutorial.resetPointers();
     this.input.clearAll();
     this.stationHold = 0;
@@ -1574,6 +1575,7 @@ export class Game {
       return;
     }
     if (this.assembly.active) {
+      $("stage").classList.remove("mouse-aim");
       this.assembly.step(elapsed);
       return;
     }
@@ -6905,7 +6907,8 @@ export class Game {
     this.fieldMarkers.sync(this);
     for (const b of this.bullets) if (b.enemy) this.drawEnemyBullet(b);
     this.drawHeadMark();
-    if (!aimLocked(this)) drawSight(this);
+    const mouseSight = !aimLocked(this) && drawSight(this) === "mouse";
+    $("stage").classList.toggle("mouse-aim", mouseSight);
     this.dashWake.draw(this);
     drawCoil(this);
     this.drawBossReticle();

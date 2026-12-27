@@ -57,15 +57,19 @@ export function aimedTarget(g: Game, origin: Point, angle: number, range: number
   return e && !(sight && wallBetween(g.terrain, origin.x, origin.y, e.x, e.y)) ? e : null;
 }
 
-/** 白箭头表示移动，青色断线与四角准星表示射向；和世界坐标同步，小屏保持线宽。 */
-export function drawSight(g: Game) {
+/** 鼠标准星在屏幕层显示。摇杆和自动锁敌沿用世界坐标中的小型四角标。 */
+export function drawSight(g: Game): "mouse" | undefined {
   if (!g.run || g.range || g.state !== "play" || g.phase === "return" || g.phase === "rest" || g.flight.active) return;
   const h = g.run.segs[0], pen = g.headMark;
   const lock = g.autoFocus;
-  const sight = sightFor(g) ?? (lock && !lock.dead && g.enemies.includes(lock) ? {
+  const manual = sightFor(g);
+  const sight = manual ?? (lock && !lock.dead && g.enemies.includes(lock) ? {
     angle: Math.atan2(lock.y - h.y, lock.x - h.x), focus: lock,
   } : null);
   if (!sight) return;
+  const mouse = manual && g.input.mouseAim && g.input.touchAim === null;
+  // 掠过蛇头中心的瞄准死区时仍保留指针，不改动炮口的默认朝向。
+  if (mouse && !sight.focus) return "mouse";
   const ux = Math.cos(sight.angle), uy = Math.sin(sight.angle);
   const scale = clamp(1 / g.zoom, 0.7, 1.65);
   const px = g.world.x + h.x*g.zoom, py = g.world.y + h.y*g.zoom;
@@ -76,11 +80,13 @@ export function drawSight(g: Game) {
   const length = Math.min(limit, focus ? Math.hypot(focus.x - h.x, focus.y - h.y) : 106 * scale);
   const start = h.radius + 21 * scale;
   if (!(length > 0)) return;
-  for (let d = start; d < Math.min(length - 16 * scale, start + 108 * scale); d += 17 * scale) {
+  const end = Math.min(length - (mouse ? 38 : 16) * scale, start + 108 * scale);
+  for (let d = start; d < end; d += 17 * scale) {
     pen.moveTo(h.x + ux*d, h.y + uy*d).lineTo(h.x + ux*(d+8*scale), h.y + uy*(d+8*scale))
       .stroke({ color: 0x55fcff, width: 1.9 * scale, alpha: 0.8 });
   }
   if (!focus) return;
+  if (mouse) return "mouse";
   const x = h.x + ux*length, y = h.y + uy*length;
   for (const side of [-1,1]) for (const top of [-1,1]) {
     const dx = scale * side, dy = scale * top;
