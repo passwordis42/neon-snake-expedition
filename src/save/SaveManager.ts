@@ -1,3 +1,6 @@
+import type { ChipId } from "../config/chips";
+import type { Grade } from "../gameplay/chipKit";
+import { fuseChips } from "../gameplay/chipFusion";
 import { importLegacyChips } from "../gameplay/hangar";
 import { researchWeapon } from "../gameplay/arsenal";
 import type { WeaponId } from "../config/weapons";
@@ -104,6 +107,16 @@ export class SaveManager {
     this.data.weaponPoints = next.weaponPoints;
     this.data.unlockedWeapons = next.unlockedWeapons;
     return "unlocked";
+  }
+
+  upgradeChip(id: ChipId, grade: Grade, materials: ChipId[]): "upgraded" | "invalid" | "unsaved" {
+    const next = fuseChips(this.data,id,grade,materials);
+    if (!next) return "invalid";
+    if (!this.storage || !persistSave(this.storage,next)) return "unsaved";
+    this.data.chipVault = next.chipVault;
+    this.data.chipStacks = next.chipStacks;
+    this.data.chipUnread = next.chipUnread;
+    return "upgraded";
   }
 
   persist(): boolean {

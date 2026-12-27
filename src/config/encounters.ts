@@ -19,10 +19,10 @@ const ROUTE: Encounter[] = [
   { rate: 0.45, max: 4, ranged: 0, shots: 10, areas: 4, foes: { grunt: 10, runner: 2 } },
 
   // 锻造厂：绕盾、优先追击维修机，再分别学习践踏和自爆。
-  { rate: 1.35, max: 12, ranged: 1, shots: 5, areas: 1, foes: { shielder: 3, grunt: 8, runner: 4, shooter: 2 } },
-  { rate: 1.5, max: 14, ranged: 0, shots: 5, areas: 1, foes: { medicDrone: 2, shielder: 3, grunt: 8, runner: 4 } },
-  { rate: 1.65, max: 15, ranged: 0, shots: 5, areas: 1, foes: { tank: 2, grunt: 9, runner: 4, shielder: 2 } },
-  { rate: 1.8, max: 16, ranged: 2, shots: 6, areas: 2, foes: { bomber: 3, tank: 2, grunt: 8, runner: 4, shooter: 2 } },
+  { rate: 1.35, max: 12, ranged: 1, shots: 5, areas: 1, foes: { shielder: 3, grunt: 8, runner: 2, shooter: 2, headhunter: 2 } },
+  { rate: 1.5, max: 14, ranged: 0, shots: 5, areas: 1, foes: { medicDrone: 2, shielder: 3, grunt: 8, runner: 2, headhunter: 2 } },
+  { rate: 1.65, max: 15, ranged: 0, shots: 5, areas: 1, foes: { tank: 2, grunt: 9, runner: 2, shielder: 2, headhunter: 2 } },
+  { rate: 1.8, max: 16, ranged: 2, shots: 6, areas: 2, foes: { bomber: 3, tank: 2, grunt: 8, runner: 2, shooter: 2, headhunter: 2 } },
   { rate: 0.65, max: 6, ranged: 0, shots: 20, areas: 3, foes: { grunt: 8, runner: 4, shielder: 2 } },
 
   // 观测站：先练横向闪避，再读狙击线、甩掉水蛭、避开迫击炮。
@@ -51,6 +51,7 @@ export function isRanged(type: string): boolean {
 
 export function canSpawnFoe(wave: number, type: string, enemies: readonly { type: string; dead: boolean; boss: boolean }[]): boolean {
   const route = encounter(wave);
+  if (type === "headhunter" && !route.foes.headhunter) return false;
   let alive = 0;
   let ranged = 0;
   for (const e of enemies) {

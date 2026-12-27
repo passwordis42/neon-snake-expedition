@@ -1,5 +1,5 @@
 // 飞刃与舰载武器共用灰度机甲切面，放进战斗图集后按攻击类型着色。
-export const WING_BLADE_TEX = ["wbSaber", "wbRotor", "wbPod", "wbVolt", "wbLock", "wbSwiftEdge", "wbSawEdge", "wbMaulEdge", "wbRoyalEdge", "wbDeck", "wbCompass"] as const;
+export const WING_BLADE_TEX = ["wbSaber", "wbRotor", "wbPod", "wbVolt", "wbLock", "wbSwiftEdge", "wbSawEdge", "wbMaulEdge", "wbRoyalEdge", "wbDeck", "wbCompass", "wbBoomerang"] as const;
 export type WingBladeTex = typeof WING_BLADE_TEX[number];
 export function isWingBladeTex(tex: string): tex is WingBladeTex {
   return (WING_BLADE_TEX as readonly string[]).includes(tex);
@@ -20,6 +20,19 @@ export function paintWingBladeArt(g: CanvasRenderingContext2D, tex: WingBladeTex
     }
   };
   switch (tex) {
+    case "wbBoomerang":
+      // 折角与镂空一眼区分圆锯。单色明暗切面让去程、回程可在一张图集上分别着色。
+      plate("M-25 -55 Q-10 -55 0 -45 L31 -10 Q39 0 31 10 L0 45 Q-10 55 -25 55 L-18 34 L5 0 L-18 -34Z","#616171","#040b19",6);
+      plate("M-25 -55 Q-10 -55 0 -45 L31 -10 Q39 0 31 10 L0 45 Q-10 55 -25 55 L-12 37 L16 0 L-12 -37Z","#fff");
+      for (let i=0; i<2; i++) {
+        plate("M-21 -52 L-10 -46 L24 -7 L14 -10 L-11 -38Z","#b8b8b8");
+        plate("M-12 -27 L-1 -40 L4 -35 L-8 -22Z M-5 -17 L7 -31 L10 -27 L-2 -13Z","#111827");
+        plate("M-25 -55 L-18 -34 L-12 -39Z","#eee");
+        g.scale(1,-1);
+      }
+      plate("M9 0L20 -11L31 0L20 11Z","#111827");
+      plate("M15 0L20 -5L25 0L20 5Z");
+      break;
     case "wbSwiftEdge":
     case "wbMaulEdge":
     case "wbRoyalEdge":

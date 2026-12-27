@@ -94,7 +94,7 @@ describe("武器改装", () => {
     expect(scaleBonuses({ damage:5, rate:5, range:0 },.5)).toMatchObject({damage:2,rate:2.5});
   });
 
-  it("20 种基础武器有专属变种，史诗可进阶传奇，取得后不再重复", () => {
+  it("20 种基础武器有专属变种，一阶可升至二阶，取得后不再重复", () => {
     expect(new Set(BASE_WEAPON_IDS.map(variantName)).size).toBe(20);
     for (const id of BASE_WEAPON_IDS) {
       const s = gun(id, FUSION_LEVEL - 2);
@@ -103,7 +103,8 @@ describe("武器改装", () => {
         expect(card.stat).toBe("variant");
         expect(card.desc).toBe(variantDesc(id, tier === 2 ? 3 : 4));
         expect(applyUpgrade(s, card)).toBe(true);
-        expect(modSummary(s)).toContain(variantName(id));
+        expect(card.name).toBe((tier===2?"一阶":"二阶")+"·"+variantName(id));
+        expect(modSummary(s)).toContain(card.name);
         expect(applyUpgrade(s, card)).toBe(false);
         expect(special(s, tier)?.stat).not.toBe("variant");
       }

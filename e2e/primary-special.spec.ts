@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-test("七款地面武器的两档专属在实际射击中生效，且不会覆盖传奇变种", async ({ page }) => {
+test("七款地面武器的两档专属在实际射击中生效，且不会覆盖二阶变种", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   const results = await page.evaluate(() => {
@@ -112,7 +112,7 @@ test("七款地面武器的两档专属在实际射击中生效，且不会覆�
     expect(got.shocked).toBe(4 + rank);
     expect(got.flames).toEqual([100, 100 + rank * 30]);
     expect(got.frozen).toEqual([1,0]);
-    expect(got.layers).toEqual([[2,0],[0,1.4]]);
+    expect(got.layers).toEqual([[2,0],[0,1.5]]);
     expect(got.frost).toEqual([rank ? [rank === 1 ? 30 : 50, 1] : [0, 0], rank === 2 ? [50, 1] : [0, 0], [0, 0]]);
   }
 });

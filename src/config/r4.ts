@@ -159,7 +159,7 @@ export const RIFT_POCKETS: PocketId[] = ["treasure", "trial", "cursed", "orchard
 
 export const REAR_WEAPONS: WeaponId[] = ["sniper", "missile", "laser", "mine", "cluster", "starbreaker", "zero"];
 export const MELEE_WEAPONS: WeaponId[] = ["shotgun", "flamer", "blade", "shockwave", "dragon", "thousand"];
-export const ELEMENT_WEAPONS: WeaponId[] = ["tesla", "frost", "poison", "stormgun", "plague"];
+export const ELEMENT_WEAPONS: WeaponId[] = ["tesla", "frost", "poison", "stormgun", "plague", "acidrain", "arcrail"];
 
 export const PARTICLE_CAP = 180;
 export const BULLET_CAP = 280;

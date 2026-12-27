@@ -38,7 +38,7 @@ const BULKY = new Set(["tank", "shielder"]);
 /** 会绕到前面包抄的轻型敌人；重甲、举盾卫只从后面追，不堵蛇头 */
 const FLANKERS = new Set(["grunt", "runner", "mini", "splitter"]);
 /** 靠贴身伤人的敌人，在岩边要排队围攻 */
-const MELEE = new Set(["grunt", "runner", "mini", "splitter", "tank", "shielder", "charger", "leech", "jammer", "elite_commander"]);
+const MELEE = new Set(["headhunter", "grunt", "runner", "mini", "splitter", "tank", "shielder", "charger", "leech", "jammer", "elite_commander"]);
 
 export class Tactics {
   /** 蛇头所在的有顶盖山洞 */

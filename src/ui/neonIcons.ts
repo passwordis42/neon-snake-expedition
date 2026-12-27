@@ -41,6 +41,9 @@ export type NeonIconId =
   | 'evo-cluster'
   | 'evo-stormblade'
   | 'evo-starbreaker'
+  | 'evo-sunwheel'
+  | 'evo-arcrail'
+  | 'evo-acidrain'
   | 'evo-plague'
   | 'res-superconduct'
   | 'res-detonate'
@@ -95,6 +98,9 @@ export const NEON_ICONS: Record<NeonIconId, string> = {
   'evo-cluster': weaponGlyph("cluster"),
   'evo-stormblade': weaponGlyph("thousand"),
   'evo-starbreaker': weaponGlyph("starbreaker"),
+  'evo-sunwheel': weaponGlyph("sunwheel"),
+  'evo-arcrail': weaponGlyph("arcrail"),
+  'evo-acidrain': weaponGlyph("acidrain"),
   'evo-plague': weaponGlyph("plague"),
   'res-superconduct': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 12h5l3-6 2 12 3-6h5"/><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>`,
   'res-detonate': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 2 15 8 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 8" fill="currentColor" fill-opacity="0.24"/><polygon points="12 2 15 8 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 8"/></svg>`,

@@ -99,6 +99,9 @@ export class ChapterEncounter {
         const aim=w===2 ? 0.98 : 0.76;
         e.mind={phase:"aim",t:aim,cd:0,a:a+Math.PI,n:0,lessonAim:aim};
       }
+    } else if(w===5 && type!=="shielder") {
+      // 首只举盾卫之后，用一个原有散兵名额演示锁头，不增加当波上限。
+      if(!g.spawnEnemy("headhunter")) return false;
     } else if(w===7 && type==="tank" && g.terrain.barrels.length>=2) {
       const rear=g.terrain.barrels[1];
       if(rear.dead || dist(h.x,h.y,rear.x,rear.y)>480)return false;

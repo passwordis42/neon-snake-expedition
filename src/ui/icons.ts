@@ -64,6 +64,9 @@ export const WEAPON_ICON: Record<WeaponId, NeonIconId> = {
   cluster: "evo-cluster",
   thousand: "evo-stormblade",
   starbreaker: "evo-starbreaker",
+  sunwheel: "evo-sunwheel",
+  arcrail: "evo-arcrail",
+  acidrain: "evo-acidrain",
   plague: "evo-plague",
 };
 

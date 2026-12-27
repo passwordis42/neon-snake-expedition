@@ -94,7 +94,7 @@ test("六个分类能查到末项，窄屏可收起详情，翻页后返回键�
     d.achievements.armor_break.unlocked=true;
   },MILESTONES.map(m=>m.id));
   await page.locator('.menu-actions [data-act="codex"]').click();
-  for(const [tab,n] of Object.entries({weapons:20,triads:9,chips:24,snakes:5,enemies:23,bosses:5})){
+  for(const [tab,n] of Object.entries({weapons:20,triads:12,chips:24,snakes:5,enemies:24,bosses:5})){
     await selectTab(page,tab);
     const items=page.locator(".cx-item");
     await expect(items).toHaveCount(n);

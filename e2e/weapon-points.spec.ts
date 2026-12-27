@@ -38,7 +38,7 @@ test("武器点只扣所选的一件，新远征使用研发结果，续玩保�
   await page.evaluate(()=>window.__NS.game.dispatchAct("researchWeapon","frost"));
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
-  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("4/20 + 0/9");
+  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("4/20 + 0/12");
   const result = await page.evaluate(() => {
     const g=window.__NS.game;
     g.app.ticker.stop();

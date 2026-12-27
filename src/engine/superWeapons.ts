@@ -1,3 +1,5 @@
+import { acidSalvo, launchSaws, railVolley } from "./triadWeapons";
+import { CLUSTER } from "../config/ultimate";
 import { gunCredit } from "../gameplay/damageLedger";
 import { aimedTarget, impactPoint, type Sight } from "./fireControl";
 import { fireStorm } from "./stormDragon";
@@ -135,6 +137,17 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
     sight ? aimedTarget(g, s, aim, range, 6, 0.48, true)?.id ?? -1 : target?.id;
   const shot = { src: id, credit: gunCredit(s), dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait, guidedId };
   switch (id) {
+    case "sunwheel": {
+      const focus = target ?? impactPoint(s,sight,aim,range);
+      launchSaws(g,s,dist(s.x,s.y,focus.x,focus.y),range,dmg,reach);
+      return true;
+    }
+    case "arcrail":
+      railVolley(g,s,range,dmg,reach);
+      return true;
+    case "acidrain":
+      acidSalvo(g,s,target ?? impactPoint(s,sight,aim,range),dmg,reach);
+      return true;
     case "stormgun":
       fireStorm(g, s, range, dmg);
       return true;
@@ -157,7 +170,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
       const twin = trait === "cluster_twin";
       for (const angle of twin ? [-0.72, 0.72] : [0]) {
         g.spawnBullet(x, y, aim + angle, {
-          ...shot, color: angle < 0 ? "#54eefe" : shot.color, spd: 375, life: Math.max(2.6, range / 375 + 0.5), r: 12, homing: true, aoe: 110 * reach,
+          ...shot, color: angle < 0 ? "#54eefe" : shot.color, spd: 375, life: Math.max(2.6, range / 375 + 0.5), r: 12, homing: true, aoe: CLUSTER.blast * reach,
           dmg: twin ? dmg * 0.7 : dmg, burn: trait === "cluster_fire" ? 3 : 0,
         });
       }

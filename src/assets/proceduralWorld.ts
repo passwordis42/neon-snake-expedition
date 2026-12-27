@@ -2,6 +2,7 @@ import { canvas, core, highlight, metal, plate, poly, rgba, rivet, shade, stroke
 
 export const ENEMY_TYPES = [
   "grunt",
+  "headhunter",
   "runner",
   "shooter",
   "splitter",
@@ -23,6 +24,20 @@ export function drawEnemy(type: string): HTMLCanvasElement {
   const [c, ctx] = canvas(96, 96);
   ctx.translate(48, 48);
   switch (type) {
+    case "headhunter":
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(1, side);
+        poly(ctx, [-5,4,-30,36,-37,33,-23,10], metal(ctx,-32,8,0,34,"#5c183b","#fc354c","#ffbf3b"),"#110e23",3);
+        poly(ctx, [-19,9,-6,24,19,18,39,4,11,7], "#fe4864","#110e23",3);
+        poly(ctx, [-7,19,14,15,28,9,2,12],"#fff0b7","#30101e",1.5);
+        ctx.restore();
+      }
+      poly(ctx, [-36,0,-17,-13,9,-11,35,0,9,11,-17,13],metal(ctx,8,-12,8,12,"#100e1d","#3e2540","#ffac64"));
+      for (const x of [-20,-11]) visor(ctx,x,0,4,13,"#ffb42e",0);
+      core(ctx,6,0,10,"#ff224a");
+      visor(ctx,8,0,15,4,"#fff2be",0);
+      break;
     case "runner":
       drawRunner(ctx);
       break;

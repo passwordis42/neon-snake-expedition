@@ -10,7 +10,7 @@ declare global {
 
 // NS_BOSS_TTK=1 npx playwright test boss-ttk --project=desktop
 // 独立浏览器存档，固定转向、自动瞄准。死亡与超时单列，分位数只统计实际击杀。
-test("第五波真实首领 · 九套材料、合体、第一特性", async ({ page }, info) => {
+test("第五波真实首领 · 十二套材料、合体、第一特性", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop" || process.env.NS_BOSS_TTK !== "1");
   test.setTimeout(240000);
   await page.goto("/");
@@ -81,7 +81,7 @@ test("第五波真实首领 · 九套材料、合体、第一特性", async ({ p
     console.log(JSON.stringify(data));
   }
   await info.attach("boss-ttk.json", {body:JSON.stringify(rows),contentType:"application/json"});
-  expect(rows).toHaveLength(27);
+  expect(rows).toHaveLength(EVOS.length * 3);
   for (const row of rows) {
     expect(row.interruptions,row.id).toEqual([]);
     expect(row.deaths + row.timeouts + row.kills.length).toBe(5);

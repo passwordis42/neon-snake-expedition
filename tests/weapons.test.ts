@@ -17,9 +17,13 @@ import {
 } from "../src/config/weapons";
 
 describe("武器与合体", () => {
-  it("包含 20 种基础武器与 9 种究极配方", () => {
+  it("包含 20 种基础武器与 12 种究极配方", () => {
     expect(BASE_WEAPON_IDS).toHaveLength(20);
-    expect(EVOS).toHaveLength(9);
+    expect(EVOS).toHaveLength(12);
+    expect(new Set(EVOS.map(ev => ev.to)).size).toBe(12);
+    const routes = BASE_WEAPON_IDS.map(id => EVOS.filter(ev => ingredients(ev).includes(id)).length);
+    expect(routes.filter(n => n === 2)).toHaveLength(16);
+    expect(routes.filter(n => n === 1)).toHaveLength(4);
     for (const id of BASE_WEAPON_IDS) expect(WEAPONS[id].evo).toBeFalsy();
     for (const ev of EVOS) expect(WEAPONS[ev.to].evo).toBe(true);
   });
@@ -32,7 +36,7 @@ describe("武器与合体", () => {
 
   it("每套只认三种固定武器，齐套立即生效，三把都达到10级才允许合体", () => {
     expect(new Set(EVOS.flatMap(ingredients))).toEqual(new Set(BASE_WEAPON_IDS));
-    expect(new Set(EVOS.map((ev) => ev.a)).size).toBe(9);
+    expect(new Set(EVOS.map((ev) => ev.a)).size).toBe(12);
     for (const ev of EVOS) {
       const parts = ingredients(ev);
       expect(new Set(parts).size).toBe(3);

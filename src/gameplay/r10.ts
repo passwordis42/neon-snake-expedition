@@ -6,7 +6,7 @@ import { superTraits } from "./superTraits";
 
 import { ARENA } from "../config/movement";
 import { GRADES, gradeLabel, type Grade as GunGrade } from "./armament";
-import { modSummary, specialCap, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
+import { modSummary, specialCap, variantRank, variantName, variantDesc, weaponTuning, type WeaponMods } from "./weaponMods";
 import { areaLabel, areaSize, bladeOuterRadius, hasRange } from "./weaponArea";
 import { signature } from "./signature";
 import { branchesFor } from "../config/branches";
@@ -423,7 +423,7 @@ export function inspectWeaponCard(input: WeaponDetail) {
     interval: weaponCooldown(id,lv)*tuning.cd,
     rotation: +turnsPerSecond(BASE_ATTACK_RATE/tuning.cd).toFixed(2),
     dps: (weaponDps(id, lv) * tuning.dmg / tuning.cd).toFixed(1),
-    range: id==="blade" ? String(Math.round(2 * bladeOuterRadius(tuning.rangeMul, mods?.orbit))) : hasRange(id) ? String(Math.round(w.range * tuning.rangeMul)) : "0",
+    range: id==="blade" ? String(Math.round(2 * bladeOuterRadius(tuning.rangeMul, mods?.orbit, mods?.variant))) : hasRange(id) ? String(Math.round(w.range * tuning.rangeMul)) : "0",
     area: areaSize(id, tuning.aoeMul * (id==="harrier" ? bombRadiusScale(mods?.variant) : 1)),
     school: SCHOOL_NAME[weaponSchool(id)],
     variant: variantName(id),
@@ -449,8 +449,8 @@ export function inspectWeaponHtml(input: WeaponDetail, supply?: { label:string; 
   const metric=(name:string,value:string|number)=>`<span>${name}<strong>${value}</strong></span>`;
   const line=(name:string,value:string)=>`<div class="inspect-line"><strong>${name}</strong>${value}</div>`;
   const detail = ev ? line("合体配方", ingredients(ev).map(id=>WEAPONS[id].name).join(" + "))
-    : input.mods?.variant ? line((input.mods.variant===4?"传奇":"史诗")+"变种 · "+card.variant,variantDesc(input.id,input.mods.variant))
-    : `<div class="inspect-variants">${line("可选史诗变种",variantDesc(input.id))}${line("可选传奇变种",variantDesc(input.id,4))}</div>`;
+    : input.mods?.variant ? line(variantRank(input.mods.variant)+"变种 · "+card.variant,variantDesc(input.id,input.mods.variant))
+    : `<div class="inspect-variants">${line("可选一阶变种",variantDesc(input.id))}${line("可选二阶变种",variantDesc(input.id,4))}</div>`;
   return `<div class="inspect-card" data-inspect="weapon">
     <div class="inspect-title">${weaponIcon(input.id,50)}
       <div><div class="inspect-kicker">${supply?.label??(ev?"超级武器":gradeLabel(input))} · ${card.school}</div>

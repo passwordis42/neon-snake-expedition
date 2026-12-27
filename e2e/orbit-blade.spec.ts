@@ -135,3 +135,83 @@ test("回旋刃外环扩径只移动外圈，画面和命中同步，测试场�
   await expect(page.locator("#rangeReach")).toHaveAttribute("aria-label","射程加成");
   await expect(page.locator("#rangeReach")).toHaveValue("0");
 });
+
+test("二阶逆转刃环实装三圈，扩径只外移第三圈，扫击与图形逐圈对齐",async({page})=>{
+  await page.goto("/");
+  await page.waitForFunction(()=>window.__NS?.game.engineReady);
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.save.data.unlockedWeapons=["blade"];
+    g.save.persist();
+  });
+  await page.goto("/?range=1&previewWeapon=blade");
+  await expect(page.locator("#rangePicks button")).toHaveText(["基础","一阶","二阶"]);
+  await expect(page.locator("#rangeTrait option")).toHaveText(["基础","一阶 · 逆转刃环","二阶 · 逆转刃环"]);
+  await expect(page.locator("#rangeGrades button")).toHaveText(["普通","优秀","史诗","传奇"]);
+  await page.selectOption("#rangeTrait","4");
+  await expect(page.locator("#rangeSpec")).toContainText("外圈直径 226");
+  await page.selectOption("#rangeReach","100");
+  await expect(page.locator("#rangeSpec")).toContainText("外圈直径 452");
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game,s=g.run!.segs[1];
+    g.app.ticker.stop();
+    const distance=(p:{x:number;y:number})=>Math.hypot(s.x-p.x,s.y-p.y);
+    const targetDistance=distance(g.enemies[0]);
+    const trials=[0,100].map(orbit=>{
+      s.mods!.orbit=orbit;
+      s.bladeClockT=0;
+      g.enemies=[];
+      g.bladeClock.clear();
+      const targets=[42.9,78,113.1,226.2].map(radius=>Object.assign(g.spawnEnemy("grunt")!,{
+        x:s.x+radius,y:s.y,r:3,hp:1000,maxHp:1000,armT:0,
+      }));
+      g.tickBlades(s,1,1);
+      g.renderWorld();
+      g.app.render();
+      const texture=g.registry.get(g.registry.turret("blade",s.grade).key);
+      const images=g.actorLayer.children.filter(c=>"texture" in c && c.visible && c.texture===texture);
+      return {
+        hits:targets.map(e=>e.hp<1000),
+        radii:s.bladePose!.map(p=>Math.round(distance(p)*10)/10).sort((a,b)=>a-b),
+        shown:s.bladePose!.every(p=>images.some(c=>p.x===c.x && p.y===c.y)),
+      };
+    });
+    return {targetDistance,trials};
+  });
+  expect(result.targetDistance).toBeCloseTo(226.2);
+  expect(result.trials).toEqual([
+    {hits:[true,true,true,false],radii:[42.9,42.9,78,113.1,113.1],shown:true},
+    {hits:[true,true,false,true],radii:[42.9,42.9,78,226.2,226.2],shown:true},
+  ]);
+});
+
+test("回旋镖使用独立折刃贴图，去程为金色、回程为青色，减弱动态下跟随弹道",async({page})=>{
+  await page.goto("/");
+  await page.waitForFunction(()=>window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.app.ticker.stop();
+    g.startRun();
+    g.startWave();
+    g.settings.reduceMotion=true;
+    g.terrain.walls=[];g.terrain.barrels=[];g.enemies=[];
+    const s=g.run!.segs[1];
+    s.weaponId="boomerang";
+    const syn={dmgMul:1,cdMul:1,rangeMul:1,armor:0,superconduct:false,detonate:false,overload:0};
+    g.fireWeapon(s,1,syn,{angle:0,manual:true});
+    const shot=g.bullets[0];
+    const seen:number[][]=[];
+    const draw=g.fxs.draw.bind(g.fxs);
+    g.fxs.draw=(...args)=>{
+      if (args[0]==="wbBoomerang" && args[2]===shot.x && args[3]===shot.y)
+        seen.push([args[5],args[7],Math.round(Math.cos(args[4]))]);
+      draw(...args);
+    };
+    for(let frame=1;frame<=55;frame++){
+      g.updateBullets(1/60);
+      if (frame===15 || frame===55) g.renderWorld();
+    }
+    return seen;
+  });
+  expect(result).toEqual([[44,0xffc057,1],[44,0x75ffec,-1]]);
+});

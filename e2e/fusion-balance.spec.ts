@@ -1,15 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { EVOS, ingredients } from "../src/config/weapons";
 import { superTraits } from "../src/gameplay/superTraits";
-import { unlockFromMenu } from "./developer-session";
+import { collectedRange } from "./collected-range";
 
 // 独立测试场内比较四套装备。每个场景固定站位与随机序列，按实际命中结算，保留同协、冻结和机群返航。
-test("九套合体在单体、集群和分散移动靶上各运行 30 秒", async ({ page }, info) => {
+test("全部合体在单体、集群和分散移动靶上各运行 30 秒", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop");
   test.setTimeout(180000);
-  await page.goto("/");
-  await unlockFromMenu(page);
-  await page.goto("/?range=1");
+  await collectedRange(page);
   await expect(page.locator("#rangeWeapon")).toBeVisible();
   const recipes = EVOS.map(ev => ({ id:ev.to, parts:ingredients(ev), trait:superTraits(ev.to)[0].id }));
   const result = await page.evaluate((recipes) => {
@@ -20,6 +18,18 @@ test("九套合体在单体、集群和分散移动靶上各运行 30 秒", asyn
     // 不执行绘图，靶位移动由下面的固定轨迹控制。
     g.renderWorld = () => {};
     const select = document.querySelector<HTMLSelectElement>("#rangeWeapon")!;
+    // 测试场正式界面限定单件。测试三件同协时按相同顺序驱动战斗子系统，保留三座炮台。
+    function tick() {
+      const dt=1/60;
+      range.meter.tick(dt);
+      g.time+=dt; run.runT+=dt;
+      g.tickWeaponTraits(dt);
+      g.updateWeapons(dt);
+      g.updateBullets(dt);
+      g.tactics.update(g,dt);
+      g.updateEnemies(dt);
+      g.updateFx(dt);
+    }
     const rows = [];
     for (const {id, parts, trait} of recipes) {
       for (const scene of ["boss","cluster","moving"]) {
@@ -29,6 +39,7 @@ test("九套合体在单体、集群和分散移动靶上各运行 30 秒", asyn
           Math.random = () => ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
           g.lootRng = () => .99;
           run.segs.length=2;
+          g.time=run.runT=0;
           select.value=id;
           select.dispatchEvent(new Event("change"));
           const mount=run.segs[1], {x,y}=mount;
@@ -39,6 +50,7 @@ test("九套合体在单体、集群和分散移动靶上各运行 30 秒", asyn
             grade:stage===0 ? 3 as const : 0 as const, superTrait:stage>=2 && !i ? trait:undefined,
             mods:stage===0 ? { damage:70,rate:20,range:0 }:undefined,
           }))];
+          run.dmgAcc=0;
           run.triads=[];
           g.checkEvolve();
           g.enemies=[];g.bossParts=[];
@@ -56,7 +68,7 @@ test("九套合体在单体、集群和分散移动靶上各运行 30 秒", asyn
               const t=frame/60*1.25+Math.PI*2*i/count;
               e.x=x+160+112*Math.cos(t);e.y=y+151*Math.sin(t);
             });
-            range.frame(g,1/60);
+            tick();
             if(scene==="boss" && time===null && run.dmgAcc>=16100)time=+( (frame+1)/60 ).toFixed(2);
             for(const e of g.enemies) if(e.freezeT>0) frozenSteps++;
           }
@@ -64,7 +76,7 @@ test("九套合体在单体、集群和分散移动靶上各运行 30 秒", asyn
           frozen.push(Math.round(frozenSteps*100/(count*1800)));
           if(scene==="boss") {
             for(let frame=1800;time===null && frame<3600;frame++){
-              range.frame(g,1/60);
+              tick();
               if(run.dmgAcc>=16100)time=+((frame+1)/60).toFixed(2);
             }
             threshold.push(time);
@@ -77,6 +89,6 @@ test("九套合体在单体、集群和分散移动靶上各运行 30 秒", asyn
   },recipes);
   console.table(result.map(r=>({...r,dps:r.dps.join("/"),frozen:r.frozen.join("/"),threshold:r.threshold.join("/")})));
   await info.attach("fusion-balance.json",{body:JSON.stringify(result),contentType:"application/json"});
-  expect(result).toHaveLength(27);
+  expect(result).toHaveLength(recipes.length*3);
   for(const r of result)expect(r.dps.every(v=>Number.isFinite(v) && v>0),r.id+" "+r.scene).toBe(true);
 });

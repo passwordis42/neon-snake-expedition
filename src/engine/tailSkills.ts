@@ -1,3 +1,4 @@
+import { controlImmune } from "../gameplay/chill";
 import type { Enemy, Game, Seg } from "./Game";
 import { angDiff, clamp, dist, segDist } from "../gameplay/math";
 import { type TailId } from "../gameplay/tail";
@@ -21,7 +22,7 @@ export function inSweep(p:Point, facing:number, half:number, reach:number, radiu
 
 /** 钩索只牵引普通活动目标。沿实际位移检测护墙，留出尾节的碰撞半径。 */
 export function reel(g:Game, p:Point, e:Enemy, amount:number) {
-  if (e.dead || e.boss || e.elite || e.part || e.rangeDummy || g.range?.stationary || e.mind?.phase === "latched") return false;
+  if (e.dead || controlImmune(e) || e.boss || e.elite || e.part || e.rangeDummy || g.range?.stationary || e.mind?.phase === "latched") return false;
   const x=e.x, y=e.y, d=dist(x,y,p.x,p.y);
   const length=Math.min(amount, d-e.r-27);
   if (length<=0) return false;

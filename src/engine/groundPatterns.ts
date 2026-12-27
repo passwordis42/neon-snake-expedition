@@ -1,6 +1,7 @@
 import { gunCredit } from "../gameplay/damageLedger";
 import type { Enemy, Game, Seg } from "./Game";
-import { clamp, dist } from "../gameplay/math";
+import { ARENA } from "../config/movement";
+import { clamp, dist, TAU } from "../gameplay/math";
 import { wallBetween } from "../gameplay/terrain";
 
 type Shot = Game["bullets"][number];
@@ -21,16 +22,21 @@ export function sniperTarget(g:Game, s:Seg, range:number, armedOnly:boolean):Ene
 }
 
 /** 投射中只记录落点，不提前生成毒区。弹道高度只参与绘制，不改变落点。 */
-export function lobVials(g:Game,s:Seg,landing:{x:number;y:number},power:number,area:number,dmg:number,color:string) {
+export function lobVials(g:Game,s:Seg,landing:{x:number;y:number},power:number,area:number,dmg:number,color:string,range:number,linked=false) {
   const dx=landing.x-s.x, dy=landing.y-s.y, credit=gunCredit(s);
   for(let k=0;k<=power;k++) {
     const f=1-k/(power+1);
-    const x=s.x+dx*f, y=s.y+dy*f;
+    // 各瓶绕各自的预定落点独立散布。主瓶仍覆盖瞄点，近身时收紧散布，不飞出射程。
+    const direction=g.runRng()*TAU;
+    const spread=Math.min(70*area*.65, Math.hypot(dx,dy)*f*.6)*Math.sqrt(g.runRng());
+    const vx=dx*f+Math.cos(direction)*spread, vy=dy*f+Math.sin(direction)*spread;
+    const scale=Math.min(1,range/Math.max(1,Math.hypot(vx,vy)));
+    const x=clamp(s.x+vx*scale,0,ARENA.width), y=clamp(s.y+vy*scale,0,ARENA.height);
     const span=dist(s.x,s.y,x,y);
     const duration=.18+span/680;
     const lob={x,y,duration,height:Math.min(98,25+span*.25)};
-    g.spawnBullet(s.x,s.y,Math.atan2(dy,dx),{spd:span/duration,dmg:k ? dmg*.5 : dmg,r:6,
-      src:"poison",credit,alpha:1,color,life:duration,lob,aoe:70*area,special:s.mods?.special});
+    g.spawnBullet(s.x,s.y,Math.atan2(y-s.y,x-s.x),{spd:span/duration,dmg:k ? dmg*.5 : dmg,r:6,
+      src:"poison",credit,linked,alpha:1,color,life:duration,lob,aoe:70*area,special:s.mods?.special});
   }
 }
 
@@ -40,6 +46,11 @@ export function tickVial(g:Game,b:Shot,lob:Lob,dt:number) {
   b.y=lob.y-b.vy*Math.max(0,b.life);
   if (b.life>1e-6) return false;
   const r=b.aoe!;
+  if (b.linked) {
+    const before = g.zones;
+    g.explode(lob.x,lob.y,r,b.dmg,"poison",b.credit);
+    if (g.zones !== before) return true;
+  }
   g.zones.push({kind:"poison",credit:b.credit,x:lob.x,y:lob.y,r,t:3.2,dps:b.dmg,color:b.color,special:b.special,landingDelay:clamp(dt+b.life,0,dt)});
   g.fxs.ring(lob.x,lob.y,0xb3ff57,5,r,.28);
   g.fxs.sparks(lob.x,lob.y,0xc9ff68,g.settings.reduceMotion?3:10,160);

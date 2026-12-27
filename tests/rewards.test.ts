@@ -141,7 +141,7 @@ describe("自动分配升级与清场奖励", () => {
     });
   });
 
-  it("九款终极各有五种独立特性，固定种子抽出三张互异专属卡", () => {
+  it("十二款终极各有五种独立特性，固定种子抽出三张互异专属卡", () => {
     const ids = new Set();
     for (const ev of EVOS) {
       const pool = superTraits(ev.to);

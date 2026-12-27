@@ -1,5 +1,6 @@
 import { circlesHit, dist, TAU } from "../gameplay/math";
 import { wallAt } from "../gameplay/terrain";
+import { controlImmune } from "../gameplay/chill";
 import type { Enemy, Game, Seg } from "./Game";
 
 type Shot = Game["bullets"][number];
@@ -59,7 +60,7 @@ export function calibrateRound(g: Game, b: Shot, dt: number) {
 
 /** 避免牵引把敌人拽到蛇节内部、跨过薄墙，或拖走测试场的固定靶。 */
 export function hookEnemy(g: Game, b: Shot, e: Enemy) {
-  if (e.dead || e.boss || e.part || e.rangeDummy || g.range?.stationary || e.mind?.phase === "latched") return;
+  if (e.dead || controlImmune(e) || e.boss || e.part || e.rangeDummy || g.range?.stationary || e.mind?.phase === "latched") return;
   const s = g.run?.segs.find(seg => seg.id === b.returnSegId);
   if (!s) return;
   const d = dist(e.x, e.y, s.x, s.y);

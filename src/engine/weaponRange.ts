@@ -9,7 +9,7 @@ import { patrolRadius, recallWing } from "./airWing";
 import { clearSporeIntake } from "./starPlague";
 import { createToastQueue } from "../gameplay/r14";
 import { inspectWeaponCard } from "../gameplay/r10";
-import { GAIN, specialCap, type Tier } from "../gameplay/weaponMods";
+import { GAIN, specialCap, variantRank, type Tier } from "../gameplay/weaponMods";
 import { clamp } from "../gameplay/math";
 import { MAX_FUSION_POINTS, validFusionPoints } from "../gameplay/fusionPower";
 import { rangeAccess, type RangeAccess } from "../gameplay/rangeAccess";
@@ -319,7 +319,7 @@ export class WeaponRange {
     select("Reach").parentElement!.hidden = !ranged;
     const mod = select("Special");
     mod.parentElement!.hidden = !!w.evo;
-    // 传奇的第三阶只随武器品质开放，变种稀有度不会影响上限。
+    // 传奇的第三阶只随武器品质开放，变种阶数不会影响上限。
     const cap = specialCap(this.grade);
     if (mod.options.length !== cap + 1) {
       const keep = Math.min(cap, Number(mod.value));
@@ -352,11 +352,11 @@ export class WeaponRange {
     el("Icon").innerHTML = weaponIcon(this.weapon,34);
     const radius = this.weapon === "harrier" ? "每架 "+(BOMBER.load+bombLoad)+" 枚"
       : isAirborne(this.weapon) ? "追击半径 " + Math.round(patrolRadius(g, s))
-      : this.weapon === "blade" ? "外圈直径 " + Math.round(2 * bladeOuterRadius(g.globalRange(), orbit))
+      : this.weapon === "blade" ? "外圈直径 " + Math.round(2 * bladeOuterRadius(g.globalRange(), orbit, s.mods?.variant))
       : ranged ? "射程 " + Math.round(w.range * (1 + range / 100)) : this.weapon === "mine" ? "尾部布雷" : "原地释放";
     el("Spec").textContent = `${radius} · ${areaLabel(this.weapon)} ${areaSize(this.weapon, (1 + area / 100) * (this.weapon === "harrier" ? bombRadiusScale(s.mods?.variant) : 1))}`;
     el("Picks").innerHTML = traits.map((t,n) =>
-      `<button data-index="${n}" aria-label="${t.name}" title="${t.name}" aria-pressed="${n === i}">${w.evo && n ? `<span class="rg-digit">${n}</span><span class="rg-name">${t.name}</span>` : ["原版","史诗","传奇"][n]}</button>`
+      `<button data-index="${n}" aria-label="${t.name}" title="${t.name}" aria-pressed="${n === i}">${w.evo && n ? `<span class="rg-digit">${n}</span><span class="rg-name">${t.name}</span>` : n ? variantRank(Number(t.id)) : t.name}</button>`
     ).join("");
     const spec = signature(this.weapon, special);
     el("Desc").textContent = special ? `${spec.name} · ${spec.desc}${i ? "。 " + choice.desc : ""}` : choice.desc;
@@ -435,7 +435,7 @@ export class WeaponRange {
         const tail = g.run!.segs.at(-1)!;
         at = { x:tail.x - 18, y:tail.y };
       } else if (this.weapon === "thousand") distance = (s.superTrait === "blade_extra" ? 168 : 132) * g.globalRange();
-      else if (this.weapon === "blade") distance = bladeOuterRadius(g.globalRange(), s.mods?.orbit);
+      else if (this.weapon === "blade") distance = bladeOuterRadius(g.globalRange(), s.mods?.orbit, s.mods?.variant);
       else distance = Math.min(184, WEAPONS[this.weapon].range * 0.78);
     }
     return spawnRangeTargets(g,batch.kind,batch.count,distance,at);

@@ -50,14 +50,15 @@ test("霰弹覆盖完整扇面，火流越喷越宽，毒瓶越过前排落地�
     back.x-=200;
     g.updateBullets(.03);
     const pool=g.zones[0];
-    return {angles,grew,priority,before,landed:Math.round(pool.x-gun.x),time:pool.t,
+    return {angles,grew,priority,before,landed:Math.hypot(pool.x-back.x,pool.y-back.y), fixed:pool.x===lob.x && pool.y===lob.y,time:pool.t,
       front:front.hp,poisoned:back.hp<100000};
   });
   expect(got.angles).toEqual([-380,-228,-76,76,228,380]);
   expect(got.grew).toBe(true);
   expect(got.priority).toEqual([180,0,90]);
   expect(got.before).toEqual([100000,100000,0]);
-  expect(got.landed).toBe(190);
+  expect(got.fixed).toBe(true);
+  expect(got.landed).toBeLessThanOrEqual(70*.65+1e-6);
   expect(got.time).toBeCloseTo(3.18);
   expect(got.front).toBe(100000);
   expect(got.poisoned).toBe(true);

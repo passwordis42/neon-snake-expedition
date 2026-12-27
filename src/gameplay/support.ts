@@ -1,3 +1,4 @@
+import { controlImmune, type ChillState } from "./chill";
 import type { SegKind } from "../config/segments";
 import type { WeaponId } from "../config/weapons";
 
@@ -77,8 +78,8 @@ export function repairTick(head: {hp: number; maxHp: number}, unit: {cd: number}
   return healed;
 }
 
-export function fieldSpeed(field: {x: number; y: number; supportLevel?: number} | undefined, foe: {x: number; y: number; boss: boolean}): number {
-  return field && !foe.boss && (foe.x - field.x) ** 2 + (foe.y - field.y) ** 2 <= fieldRadius(field) ** 2 ? (65 - 4*rank(field))/100 : 1;
+export function fieldSpeed(field: {x: number; y: number; supportLevel?: number} | undefined, foe: {x: number; y: number; boss: boolean} & Pick<ChillState, "zeroChill" | "thawT">): number {
+  return field && !foe.boss && !controlImmune(foe) && (foe.x - field.x) ** 2 + (foe.y - field.y) ** 2 <= fieldRadius(field) ** 2 ? (65 - 4*rank(field))/100 : 1;
 }
 
 export const MAX_SUPPORT_LEVEL = 5;

@@ -29,7 +29,7 @@ export function hangarChips(d: SaveData, target: ChipId | null): string {
   const full = slots >= SOCKET_COUNT;
   return `<div class="lab-brief">
     <div>${slots ? "装配会保存在本机，下次出发自动生效。补给站内也可换装。" : "掉落芯片已自动暂存到本机。解锁背包后即可使用第 1 个槽位。"}
-      <small>仅敌人掉落 · 首领必掉 1 枚 · 同类保留最高品质</small></div>
+      <small>首领必掉 1 枚。点选主芯片，再选两枚同品质材料即可合成升品。</small></div>
     <button data-act="buyMeta" data-arg="${upgrade.id}" ${full || d.souls < cost ? "disabled" : ""}>
       ${full ? "6 槽已开" : (slots ? "解锁第 " + (slots+1) + " 槽" : "解锁背包") + " · " + cost + " 蛇魂"}
     </button></div>

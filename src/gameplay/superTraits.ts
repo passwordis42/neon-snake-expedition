@@ -1,3 +1,4 @@
+import { CLUSTER, STORM_BURST_CHANCE } from "../config/ultimate";
 import type { WeaponId } from "../config/weapons";
 
 export interface SuperTrait {
@@ -9,9 +10,30 @@ export interface SuperTrait {
 
 // 存档保存稳定的特性 ID，不依赖卡池中的下标或本地化标题。
 const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
+  sunwheel: [
+    { id: "sun_center", name: "熔核锯", purpose: "集中切割", desc: "在双轮之间再发射一枚锯轮，造成 65% 伤害。" },
+    { id: "sun_wide", name: "巨型轮毂", purpose: "扩大切面", desc: "两枚锯轮的直径均从 48 增至 72。" },
+    { id: "sun_return", name: "回炉", purpose: "回程追击", desc: "双轮飞至射程末端后折返，回程可再次命中。" },
+    { id: "sun_back", name: "尾焰反扑", purpose: "阻击追兵", desc: "同时向正后方发射一枚全威力锯轮。" },
+    { id: "sun_split", name: "飞火破片", purpose: "穿阵分裂", desc: "每枚锯轮首次命中后迸出 3 枚火星，各造成 45% 伤害。" },
+  ],
+  arcrail: [
+    { id: "rail_parallel", name: "侧翼导轨", purpose: "并列穿透", desc: "两侧增加副轨，各造成 35% 贯穿伤害。" },
+    { id: "rail_chain", name: "跃迁电枢", purpose: "延长电链", desc: "首个命中点的电弧从 3 跳增至 6 跳。" },
+    { id: "rail_cross", name: "交错磁极", purpose: "横向穿透", desc: "首个命中点向左右放出一条横向电轨，造成 60% 伤害。" },
+    { id: "rail_core", name: "电容过载", purpose: "击穿前排", desc: "首个命中点触发一次半径 86 的电爆，造成 55% 伤害。" },
+    { id: "rail_residue", name: "离子残留", purpose: "固守路口", desc: "首个命中点留下一片 1.5 秒的带电区域，每秒造成 35% 伤害。" },
+  ],
+  acidrain: [
+    { id: "acid_carpet", name: "加宽弹舱", purpose: "横向封锁", desc: "在两翼各追加一枚腐蚀弹，形成五弹横排。" },
+    { id: "acid_persist", name: "高浓酸液", purpose: "持久侵蚀", desc: "酸池持续时间从 2 秒延长至 4 秒。" },
+    { id: "acid_cross", name: "十字投放", purpose: "覆盖纵深", desc: "瞄点前后各追加一枚腐蚀弹，形成十字火力。" },
+    { id: "acid_focus", name: "破甲药包", purpose: "中心爆破", desc: "中间一枚腐蚀弹的爆炸伤害提高 80%。" },
+    { id: "acid_slow", name: "凝胶沼泽", purpose: "拖慢敌阵", desc: "酸池减速普通敌人，离开后仍持续 1 秒。" },
+  ],
   stormgun: [
     { id: "storm_triple", name: "三管齐射", purpose: "近身爆发", desc: "每轮 2 发变 3 发。连射升温，两侧枪管最多外扩 10°，停火冷却。" },
-    { id: "storm_burst", name: "爆炸弹芯", purpose: "命中溅射", desc: "每发子弹首次命中有 25% 概率爆炸，追加 80% 范围伤害。" },
+    { id: "storm_burst", name: "爆炸弹芯", purpose: "命中溅射", desc: `每发子弹首次命中有 ${STORM_BURST_CHANCE * 100}% 概率爆炸，追加 80% 范围伤害。` },
     { id: "storm_bounce", name: "弹射线圈", purpose: "弹跳清杂", desc: "子弹命中后额外向附近敌人弹射 1 次，保留穿透。" },
     { id: "storm_chain", name: "雷暴导线", purpose: "密集连锁", desc: "每发子弹的电弧从连锁 2 个目标增至 4 个。" },
     { id: "storm_split", name: "分叉弹头", purpose: "分散扫射", desc: "首次击中敌人后分裂出 2 发子弹，各造成 45% 伤害。" },
@@ -28,10 +50,10 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
     { id: "zero_deep", name: "冰封殉爆", purpose: "击杀连爆", desc: "被冰束冻结的非首领死亡时，引发半径 112 的冰爆，造成 60% 伤害，叠 1 层寒霜，满层冻 0.75 秒。" },
     { id: "zero_shards", name: "冰晶碎裂", purpose: "扩散叠霜", desc: "在目标周围向外发射 8 枚冰锥，造成 30% 伤害，叠 1 层寒霜，满层冻 0.6 秒。" },
     { id: "zero_cross", name: "十字冰架", purpose: "横排穿透", desc: "在目标处横向贯穿一道冰束，造成 60% 伤害，每轮叠 2 层寒霜，满层冻 1.5 秒。" },
-    { id: "zero_guard", name: "凝霜屏障", purpose: "近身清弹", desc: "每轮发射都清除炮台周围 150 像素内的敌弹。" },
+    { id: "zero_guard", name: "凝霜屏障", purpose: "正面清弹", desc: "每轮发射只清除炮口前方 180°、半径 150 内的敌弹，背后不设防。" },
   ],
   cluster: [
-    { id: "cluster_swarm", name: "蜂群制导", purpose: "追散兵", desc: "5 枚子弹药分别追踪爆心 320 内的其他敌人。未锁定的按原弹道散布。" },
+    { id: "cluster_swarm", name: "蜂群制导", purpose: "追散兵", desc: `5 枚子弹药分别追踪爆心 ${CLUSTER.lock} 内的其他敌人。未锁定的按原弹道散布。` },
     { id: "cluster_echo", name: "震中复爆", purpose: "定点爆破", desc: "首爆 0.45 秒后，在原点追加一次 80% 伤害的爆炸。" },
     { id: "cluster_outer", name: "双环封锁", purpose: "外圈封锁", desc: "首轮子弹药爆炸后，外围再落下 5 枚子弹药。" },
     { id: "cluster_fire", name: "燃烧战斗部", purpose: "持续灼烧", desc: "首爆点燃敌人，持续 3 秒，每秒造成导弹伤害的 25%。" },
@@ -61,9 +83,9 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
   valkyrie: [
     { id: "val_cross", name: "十字断空", purpose: "交叉斩击", desc: "垂直方向追加一刀，造成 70% 伤害。" },
     { id: "val_nova", name: "坠星重击", purpose: "落点震荡", desc: "落点 108 范围内追加 55% 震荡伤害。" },
-    { id: "val_leech", name: "回流装甲", purpose: "命中回盾", desc: "每次出击命中时恢复蛇头 3% 护盾。" },
+    { id: "val_leech", name: "回流装甲", purpose: "命中回盾", desc: "每次出击命中时恢复蛇头 3% 护盾，连斩只回一次。" },
     { id: "val_arc", name: "电光连斩", purpose: "群体连斩", desc: "斩击传向附近最多 3 个其他目标，各造成 50% 伤害。" },
-    { id: "val_freeze", name: "寒月封锋", purpose: "沿途控场", desc: "沿途普通敌人叠 2 层寒霜，满层冻 1 秒，对首领追加 40% 伤害。" },
+    { id: "val_freeze", name: "寒月封锋", purpose: "沿途控场", desc: "每轮对斩中的非首领叠 2 层寒霜，满层冻 1 秒，对首领的刀光伤害 +40%。" },
   ],
   carrier: [
     { id: "carrier_escort", name: "护航机组", purpose: "并排穿透", desc: "两翼各增设 1 门贯穿炮，副炮各造成 65% 伤害。" },

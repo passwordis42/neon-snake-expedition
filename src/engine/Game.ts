@@ -29,7 +29,9 @@ import { stationAlert, stationHtml, offerDetails, type StationView } from "../ui
 import { Application, Container, RendererType, Sprite, Texture } from "pixi.js";
 import { LayeredSpriteRegistry } from "../assets/LayeredSpriteRegistry";
 import { clearanceHud, recallStraggler } from "./clearance";
-import { addChill, blizzard, chillSpeed, tickChill, type ChillState } from "../gameplay/chill";
+import { tickRift, type RiftCombo } from "./valkyrie";
+import { CLUSTER, STORM_BURST_CHANCE } from "../config/ultimate";
+import { addChill, blizzard, chillSpeed, controlImmune, tickChill, type ChillState } from "../gameplay/chill";
 import { PulseBurst, frostRing, refractLaser, reignite, splitWarhead } from "./primarySpecial";
 import { RIFT, pocketDeadline, pocketDestination, riftAction, riftHold, tickPocketClock, tickPocketReturn, type PocketRun, type RiftPortal } from "../gameplay/pocketFlow";
 import { Assembly } from "./assembly";
@@ -62,7 +64,7 @@ import { treeMarkup, treeNav, wireTree } from "../ui/talentTree";
 import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supplyTarget, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
 import { bladeOuterRadius } from "../gameplay/weaponArea";
-import { cardOdds, tierOf, weaponTuning, variantName, type WeaponMods } from "../gameplay/weaponMods";
+import { cardOdds, tierOf, weaponTuning, variantName, variantRank, type WeaponMods } from "../gameplay/weaponMods";
 import { LEGACY_INTERVAL, LEGACY_RATE, PERKS, RARITY } from "../config/perks";
 import { isAirborne, isAutonomous, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
@@ -117,6 +119,7 @@ import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, aimLocked } from "./coilControl";
 import { aimedTarget, drawSight, gunAngle, impactPoint, sightFor, type Sight } from "./fireControl";
+import { drawSaw, landAcid } from "./triadWeapons";
 import { fireSuper, scatterCluster, toxicRing } from "./superWeapons";
 import type { WeaponRange } from "./weaponRange";
 import { createTrialSave, createRangeSave } from "../save/preview";
@@ -401,6 +404,7 @@ import { Quality, QUALITY_NAME, type QualitySetting } from "./quality";
 import { perkIcon } from "../ui/perkIcons";
 import { segIcon, snakeIcon, svgIcon, weaponIcon } from "../ui/icons";
 import { chipIcon } from "../ui/chipIcons";
+import { handleChipFusion } from "../ui/chipFusion";
 import { chipPackDetails } from "../ui/chipPack";
 import { bindInspection, positionHint } from "../ui/inspection";
 import { drawHead, drawHull } from "../assets/procedural";
@@ -673,6 +677,7 @@ interface Zone {
   special?: number;
   airDrop?: { x: number; y: number; duration: number };
   clusterFx?: ClusterFx;
+  rift?: RiftCombo;
   superTrait?: string;
   blast?: number;
   x: number;
@@ -804,7 +809,7 @@ const FOE_SKIN: Record<string, { tex: string; tint: number }> = {
 };
 
 /** 弹道会被护墙挡下的武器：索敌时跳过墙后的目标 */
-const DIRECT_FIRE = new Set<WeaponId>(["blaster", "shotgun", "flamer", "dragon", "frost", "sniper", "stormgun", "missile", "cluster"]);
+const DIRECT_FIRE = new Set<WeaponId>(["blaster", "shotgun", "flamer", "dragon", "frost", "sniper", "stormgun", "missile", "cluster", "sunwheel"]);
 
 /** 要用到渲染器的操作，渲染器就绪前先记下，就绪后补做 */
 const ENGINE_ACTS = new Set(["start", "confirmNew", "dailyStart", "endlessHome", "practiceSticks"]);
@@ -2035,14 +2040,17 @@ export class Game {
     const n = expanded ? 8 : copies * bladeCount(s.weaponId || "blade", Math.min(s.weaponLv, FUSION_LEVEL), br.blades);
     const def = WEAPONS[s.weaponId!];
     const reach = br.rangeMul * this.globalRange();
-    const rad = s.weaponId === "blade" ? bladeOuterRadius(reach, s.mods?.orbit)
+    const thirdRing = s.weaponId === "blade" && s.mods?.variant === 4;
+    const rad = s.weaponId === "blade" ? bladeOuterRadius(reach, thirdRing ? 0 : s.mods?.orbit)
       : (expanded ? 168 : def.orbitRadius ?? def.range) * reach;
     const bladeRadius = 10 * br.aoeMul * this.globalArea();
     const dmg = weaponDamage(s.weaponId!, s.weaponLv) * GRADES[s.grade ?? 0].damage * protocolDmgMul(this.dmgMul(), this.protocolMods()) * dmgMul * br.dmg;
     const time = s.bladeClockT ?? this.time;
     const blades = bladeArray({ x: s.x, y: s.y, time, count: n, radius: rad });
     if (s.weaponId === "blade" && s.mods?.variant) {
-      blades.push(...bladeArray({ x: s.x, y: s.y, time: -time, count: copies * (s.mods.variant - 2) * 2, radius: WEAPONS.blade.range * reach * 0.55 }));
+      const count = copies * 2;
+      blades.push(...bladeArray({ x: s.x, y: s.y, time: -time, count, radius: WEAPONS.blade.range * reach * 0.55 }));
+      if (thirdRing) blades.push(...bladeArray({ x: s.x, y: s.y, time, count, radius: bladeOuterRadius(reach, s.mods.orbit, s.mods.variant) }));
     }
     s.bladePose = blades;
     if (s.weaponId === "blade" && s.mods?.special) bladeIntercept(this, s, bladeRadius);
@@ -2099,11 +2107,11 @@ export class Game {
     const aim = s.aim = sight ? gunAngle(s, sight) : near ? Math.atan2(near.y-s.y,near.x-s.x) : s.ang;
     let t = near;
     if (sight && id === "tesla") t = aimedTarget(this, s, aim, range, 10, 0.32, true);
-    if (sight && (id === "starbreaker" || id === "zero" || (id === "poison" && !sight.focus))) {
+    if (sight && (id === "starbreaker" || id === "zero" || ((id === "poison" || id === "acidrain" || id === "sunwheel") && !sight.focus))) {
       t = aimedTarget(this, s, aim, range, id === "starbreaker" ? 27 : 20);
     }
     if (def.evo) return fireSuper(this, s, id, t, range, dmg, sight);
-    const power = (s.mods?.variant ?? 2) - 2; // 0 无变种，1 史诗，2 传奇
+    const power = (s.mods?.variant ?? 2) - 2; // 0 基础，1 一阶，2 二阶
     const linked = this.run!.triads.some((p) => p.active && p.ev.a === id);
     const extra = (this.run!.perks.multi || 0) + br.extraShots;
     const credit = gunCredit(s);
@@ -2163,6 +2171,10 @@ export class Game {
         return true;
       }
       case "flamer": {
+        if (linked) this.spawnBullet(s.x, s.y, aim, {
+          credit, linked, src: id, spd: 425, life: range / 425, r: 13 * br.aoeMul,
+          pierce: 99, dmg: dmg * .8, color: "#ff9836", alpha: 1,
+        });
         const jet = fireLane(this.run!.segs[index] ?? s,s,aim,range,8*br.aoeMul);
         const bend = .065 * Math.sin(this.run!.runT * 10 + s.id);
         const spray = (lane:number, off:number, amount:number) => this.spawnBullet(s.x,s.y,aim+bend+off,{
@@ -2176,7 +2188,7 @@ export class Game {
         return true;
       }
       case "frost": {
-        this.spawnBullet(s.x, s.y, aim, { spd: 480, dmg, r: 6 * br.aoeMul, color: def.color, alpha: 0.85, life: range / 480, ...shot, specialRange: (special >= 3 ? 180 : special === 1 ? 90 : 135) * br.aoeMul, pierce: 2 + br.pierce, chillOnce: special ? new Set<number>() : undefined, chill: 1 + (s.mods?.chillRate || 0) / 100, freeze: power === 2 ? 1.4 : power === 1 ? 1 : 0.3, slow: br.slow });
+        this.spawnBullet(s.x, s.y, aim, { spd: 480, dmg, r: 6 * br.aoeMul, color: def.color, alpha: 0.85, life: range / 480, ...shot, specialRange: (special >= 3 ? 180 : special === 1 ? 90 : 135) * br.aoeMul, pierce: 2 + br.pierce, chillOnce: special ? new Set<number>() : undefined, chill: 1 + (s.mods?.chillRate || 0) / 100, freeze: power === 2 ? 1.5 : power === 1 ? 1 : 0.3, slow: br.slow });
         return true;
       }
       case "mine": {
@@ -2212,14 +2224,14 @@ export class Game {
       }
       case "poison": {
         const landing = t ?? impactPoint(s, sight, aim, range);
-        lobVials(this,s,landing,power,br.aoeMul,dmg,def.color);
+        lobVials(this,s,landing,power,br.aoeMul,dmg,def.color,range,linked);
         return true;
       }
       case "plasma": {
         for (const side of power ? [-1, 0, 1] : [0]) {
           const x = s.x - side * Math.sin(aim) * 32;
           const y = s.y + side * Math.cos(aim) * 32;
-          this.spawnBullet(x, y, aim, { spd: 180, dmg: side ? dmg * power * 0.5 : dmg, r: (side ? 10 : 16) * br.aoeMul, color: def.color, alpha: 0.85, life: range / 180, orb: true, ...shot, specialRange: 75 * br.aoeMul, pierce: 99 });
+          this.spawnBullet(x, y, aim, { spd: 180, dmg: side ? dmg * power * 0.5 : dmg, r: (side ? 10 : 16) * br.aoeMul, color: def.color, alpha: 0.85, life: range / 180, orb: true, ...shot, arc: linked ? 2 : 0, specialRange: 75 * br.aoeMul, pierce: 99 });
         }
         return true;
       }
@@ -2340,7 +2352,7 @@ export class Game {
         }
       }
     }
-    if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / 110, b.superTrait, hitId, b.credit);
+    if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / CLUSTER.blast, b.superTrait, hitId, b.credit);
     if (b.flame && b.superTrait) dragonImpact(this, b);
     if (b.flame) this.zones.push({ credit:b.credit, superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon", side: "player" });
   }
@@ -2585,7 +2597,10 @@ export class Game {
       const exposure = Math.min(z.t, liveDt);
       z.t -= liveDt;
       if (z.kind === "poison" && liveDt <= 0) continue;
-      if ((z.kind === "starbreaker" && z.blast !== undefined) || z.kind === "cluster" || z.kind === "heat_core" || z.kind === "harrier" || z.kind === "carrier") {
+      if (z.rift) tickRift(this, z);
+      else if (z.kind === "acidrain" && z.airDrop) {
+        if (z.t <= 0) landAcid(this,z);
+      } else if ((z.kind === "starbreaker" && z.blast !== undefined) || z.kind === "cluster" || z.kind === "heat_core" || z.kind === "harrier" || z.kind === "carrier") {
         if (z.t <= 0) this.explode(z.x, z.y, z.r, z.blast!, z.kind, z.credit);
       } else if (z.kind.startsWith("mine:")) {
         const dmg = Number(z.kind.slice(5));
@@ -2595,7 +2610,7 @@ export class Game {
           z.t = 0;
         }
       } else {
-        const slow = z.kind === "poison" && z.special ? 1.5 * z.special : undefined;
+        const slow = z.superTrait === "acid_slow" ? 1 : z.kind === "poison" && z.special ? 1.5 * z.special : undefined;
         if (z.side !== "enemy") {
           for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, z.x, z.y) < z.r + e.r) this.hurtEnemy(e, z.dps * liveDt, { dot: true, src: z.kind, credit:z.credit, slow });
         }
@@ -2621,7 +2636,7 @@ export class Game {
 
   /** 爆炸弹芯只判定首次碰撞，保留原本的电弧和穿透。 */
   private tryStormBurst(b: Bullet): void {
-    if (b.superTrait === "storm_burst" && !b.hit.size && this.runRng() < 0.25) {
+    if (b.superTrait === "storm_burst" && !b.hit.size && this.runRng() < STORM_BURST_CHANCE) {
       stormImpact(this, b);
       this.explode(b.x, b.y, 68 * this.globalArea(), b.dmg * 0.8, "stormgun", b.credit);
     }
@@ -2674,7 +2689,7 @@ export class Game {
     const edge = chipPower(this.run, "edge_core");
     if (edge && (opt?.src === "tail_blade" || linksWeapon("edge_core", opt?.src))) {
       dmg *= 1 + edge * BUILD.edgeDamage / 100;
-      e.slowT = Math.max(e.slowT, 0.6);
+      if (!controlImmune(e)) e.slowT = Math.max(e.slowT, 0.6);
     }
     const kineticCrit = !opt?.explosive && linksWeapon("kinetic_core", opt?.src) ? chipPower(this.run, "kinetic_core") * BUILD.crit / 100 : 0;
     const overCrit = e.mutators?.includes("overdrive_frenzy") ? overdriveCritAdd(e.hp, e.maxHp) : 0;
@@ -2710,7 +2725,7 @@ export class Game {
     if (e.boss) dmg *= bossPartVulnMul(!!e.partVuln);
     const vulnerability = e.vulnT > 0 ? (this.run?.char === "frost" ? SNAKE_R6.frostUltVuln : 1.5) : 1;
     dmg *= (e.starMarkT ?? 0) > 0 ? Math.max(1.25, vulnerability) : vulnerability;
-    if ((e.plagueSlowT ?? 0) > 0 && (opt?.src === "poison" || opt?.src === "plague" || (opt?.dot && opt.src === "shockwave"))) dmg *= 1.35;
+    if ((e.plagueSlowT ?? 0) > 0 && (opt?.src === "poison" || opt?.src === "acidrain" || opt?.src === "plague" || (opt?.dot && opt.src === "shockwave"))) dmg *= 1.35;
     dmg *= shockVulnMul(e.shockT);
     dmg *= wetMul((e.wetT || 0) > 0, opt?.src);
     if (e.freezeT > 0 && this.run?.char === "frost") dmg *= SNAKE_R6.frostFreezeVuln;
@@ -2742,13 +2757,13 @@ export class Game {
     if (opt?.dot) this.dotTick(e, dmg, opt.src);
     else this.hitFeedback(e, dmg, crit, opt);
     if ((e.wetT || 0) > 0 && opt?.src && !opt.dot) this.wetReaction(e, dmg, opt.src);
-    if (opt?.slow) e.slowT = Math.max(e.slowT, opt.slow);
+    if (opt?.slow && !controlImmune(e)) e.slowT = Math.max(e.slowT, opt.slow);
     // 一次齐射的多道冰束可以分别造成伤害，但同一目标只积累一次寒霜。
     const freeze = (opt?.freeze || (opt?.src === "frost" ? 0.3 : 0)) * (1 + cryo * BUILD.freeze / 100);
     if (freeze > 0 && !opt?.dot && !opt?.chillOnce?.has(e.id)) {
       opt?.chillOnce?.add(e.id);
       const amount = opt?.chill ?? (opt?.src === "zero" && !opt.explosive ? 2 : 1);
-      if (addChill(e, amount, freeze) && opt?.iceBurst && !e.boss) e.iceBurst = { credit:opt.credit, damage: opt.iceBurst, left: e.freezeT };
+      if (addChill(e, amount, freeze, opt?.src === "zero") && opt?.iceBurst && !e.boss) e.iceBurst = { credit:opt.credit, damage: opt.iceBurst, left: e.freezeT };
     }
     if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2, opt?.src, opt?.credit);
     if (e.boss) this.maybeEnterBossP2(e);
@@ -3090,6 +3105,13 @@ export class Game {
         if (e.freezeT <= dt) shatterIce(this, e);
       }
       tickChill(e, dt);
+      const immune = controlImmune(e);
+      if (immune) {
+        // 清掉冻结期间积压的控制。首领破甲后的机制硬直与攻击控制分开处理。
+        if (!e.boss) e.stunT = 0;
+        e.kx = e.ky = e.slowT = 0;
+        delete e.slowMul;
+      }
       if (e.iceBurst && (e.iceBurst.left -= dt) <= 0) delete e.iceBurst;
       if (e.brandT) e.brandT = Math.max(0, e.brandT - dt);
       if (e.starMarkT) e.starMarkT = Math.max(0, e.starMarkT - dt);
@@ -3131,7 +3153,7 @@ export class Game {
       const { ux, uy, d } = at;
       e.ang = Math.atan2(uy, ux);
       const baseSpd = ENEMY[e.type]?.spd || e.spd;
-      const slowMul = Math.min(chillSpeed(e), !e.boss && (e.plagueSlowT ?? 0) > 0 ? 0.55 : e.slowT > 0 ? (e.slowMul ?? 0.55) : 1);
+      const slowMul = immune ? 1 : Math.min(chillSpeed(e), !e.boss && (e.plagueSlowT ?? 0) > 0 ? 0.55 : e.slowT > 0 ? (e.slowMul ?? 0.55) : 1);
       const frenzyMul = e.mutators?.includes("overdrive_frenzy") ? overdriveSpdMul(e.hp, e.maxHp) : 1;
       if ((e.armT || 0) > 0) {
         e.armT = (e.armT || 0) - dt;
@@ -3170,7 +3192,10 @@ export class Game {
       if (shieldContact(this, e)) continue;
       if ((this.dashHeld && !e.boss) || e.type === "bomber" || e.mind?.phase === "latched") continue;
       // 接触只命中一节，避免一只敌人在转弯处同时擦掉多层盾。
-      const target = this.run.segs.find(s => !s.paralyzed && !s.cover && !isAirborne(s.weaponId) && circlesHit(e.x, e.y, e.r, s.x, s.y, s.radius));
+      const hunt = e.type === "headhunter";
+      if (hunt && e.mind?.phase !== "leap") continue;
+      const target = this.run.segs.find(s => (!hunt || s.kind === "head") && !s.paralyzed && !s.cover &&
+        !isAirborne(s.weaponId) && circlesHit(e.x, e.y, e.r, s.x, s.y, s.radius));
       if (!target) continue;
       const key = `${e.id}:contact`;
       if (!contactDue(this.contactClock.get(key) ?? -Infinity, this.time)) continue;
@@ -3344,6 +3369,8 @@ export class Game {
     );
     const p = openGround(this.terrain, safe.x, safe.y, D.r + 6);
     const w = this.run.wave;
+    // 不附带重力场、死亡分裂等可能波及蛇身的精英招式。
+    if (type === "headhunter") elite = false;
     const traits = assignEliteTraits({ wave: w, heat: this.run.heat, elite });
     const affix = traits.r3[0];
     const mods = affix ? ELITE_MODS[affix] : null;
@@ -3823,7 +3850,7 @@ export class Game {
 
   knockEnemy(e: Enemy, ang: number, power: number): void {
     const resist = knockResist(e);
-    if (e.dead || resist <= 0) return;
+    if (e.dead || resist <= 0 || controlImmune(e)) return;
     const v = addKnock({ x: e.kx || 0, y: e.ky || 0 }, ang, power * resist);
     e.kx = v.x;
     e.ky = v.y;
@@ -4136,7 +4163,7 @@ export class Game {
       if (o === e || o.dead || o.boss || (o.wetT || 0) <= 0 || poolAt(this.terrain, o.x, o.y) !== pool) continue;
       this.fxs.bolt(e.x, e.y, o.x, o.y, 0xbdf8ff, 2.4);
       this.hurtEnemy(o, dmg * WATER.conduct, { src: "thunder", fromX: e.x, fromY: e.y });
-      o.stunT = Math.max(o.stunT || 0, 0.25);
+      if (!controlImmune(o)) o.stunT = Math.max(o.stunT || 0, 0.25);
     }
   }
 
@@ -5848,12 +5875,12 @@ export class Game {
     const targets = this.run?.segs.filter(s=>s.weaponId===o.weaponId && !s.trial) ?? [];
     const match = targets.find(s=>String(s.id)===o.id && (targets.length>1 || s.grade===3));
     const label = match ? RARITY[match.grade??0].name+" · 单件" : "单件强化";
-    const effect = upgradeEffect(o);
+    const effect = o.stat === "variant" ? variantName(o.weaponId) : upgradeEffect(o);
     const step = next >= FUSION_LEVEL
       ? "已满级 · 可用于合体" : `合体 Lv${FUSION_LEVEL} · 还差 ${FUSION_LEVEL - next} 级`;
     return `<div class="card lv-card forge-card" data-act="${action}" data-arg="${i}" data-hot="${i + 1}" data-key="${o.key}" style="--tier:${tier.color}">
       <span class="hotkey-cap">${i + 1}</span>
-      <span class="lv-cat">${tier.name+(o.stat === "variant" ? "变种" : o.stat === "special" ? "专属" : "")}</span>
+      <span class="lv-cat">${o.stat === "variant" ? variantRank(o.tier+1)+"变种" : tier.name+(o.stat === "special" ? "专属" : "")}</span>
       <canvas class="shop-ico lv-thumb" data-weapon="${o.weaponId}" width="108" height="108"></canvas>
       <div class="forge-name">${label} <span>Lv${o.lv} → ${next}</span></div>
       <div class="nm weapon-effect">${perkIcon(symbol, 22)}<span>${weapon.name} · ${effect}</span></div><div class="ds">${o.desc}</div>
@@ -6373,6 +6400,7 @@ export class Game {
     else if (act === "inspectOffer") this.showInspect("offer", arg);
     else if (act === "inspectW") this.showInspect("weapon", arg);
     else if (act === "inspectC") this.showInspect("chip", arg);
+    else if (act === "chipFuseOpen" || act === "chipMaterial" || act === "chipFuseConfirm") handleChipFusion(this,act,arg);
     else if (act === "inspectPause") this.showInspect("pause", arg);
     else if (act === "inspectSeg") this.showInspect("seg", arg);
     else if (act === "inspectClose") this.hideInspect(true);
@@ -6819,9 +6847,9 @@ export class Game {
       }
     }
     for (const z of this.zones) {
-      if (z.kind.startsWith("mine:") || z.clusterFx || z.kind === "starbreaker" || z.superTrait === "plague_cloud") continue;
+      if (z.rift || z.kind.startsWith("mine:") || z.clusterFx || z.kind === "starbreaker" || z.superTrait === "plague_cloud") continue;
       if (z.kind === "dragon" && z.superTrait) { drawLavaBed(this, z); continue; }
-      if (z.kind === "harrier" || z.kind === "carrier") {
+      if (z.airDrop || z.kind === "harrier" || z.kind === "carrier") {
         drawAirStrike(this, z);
         continue;
       }
@@ -6956,6 +6984,7 @@ export class Game {
   drawBullet(b: Bullet): void {
     if(b.lob) return drawVial(this,b,b.lob);
     if(b.jet) return drawJet(this,b);
+    if ((b.src === "sunwheel" && b.r > 3) || (b.src === "flamer" && b.linked)) return drawSaw(this,b);
     if (b.superTrait) {
       if ((b.src === "cluster" || b.src === "zero") && drawClusterShot(this, b)) return;
       if ((b.src === "carrier" || b.src === "thousand") && drawWingBladeShot(this, b)) return;
@@ -7000,6 +7029,16 @@ export class Game {
       fxs.draw("glow", "over", b.x, b.y, 0, b.r * 5.4 * pulse, b.r * 5.4 * pulse, col, 0.75);
       fxs.draw("ring", "over", b.x, b.y, 0, b.r * 3 * pulse, b.r * 3 * pulse, 0xffffff, 0.5);
       if (Math.random() < 0.25) fxs.bolt(b.x, b.y, b.x + rnd(-b.r, b.r) * 2.4, b.y + rnd(-b.r, b.r) * 2.4, col, 1.4, 0.08);
+      return;
+    }
+    if (b.boomer && b.src === "boomerang") {
+      const tint = b.ret ? 0x75ffec : b.linked ? 0x9eeaff : 0xffc057;
+      const rotation = this.settings.reduceMotion ? ang : this.time * 10.5;
+      const size = b.r * 4.4;
+      if (!this.settings.reduceMotion) {
+        fxs.draw("streak", "under", b.x, b.y, ang, size*1.25, size*.38, tint, .82, 1);
+      }
+      fxs.draw("wbBoomerang", "body", b.x, b.y, rotation, size, size, tint, 1);
       return;
     }
     if (b.boomer) {
@@ -7221,7 +7260,7 @@ export class Game {
         else if (b.orb && this.registry.hasFile("projectiles/proj_plasma")) {
           const pulse = 0.75 + 0.25 * Math.sin(this.time * 10);
           put("pb" + i, "projectiles/proj_plasma", b.x, b.y, this.time * 2, b.r * 2.25 * pulse, pulse, true);
-        } else if (b.boomer && this.registry.hasFile("projectiles/proj_blade")) put("pb" + i, "projectiles/proj_blade", b.x, b.y, this.settings.reduceMotion ? ang : this.time * 14, b.r * (b.src === "thousand" ? 2.5 : 2.6), 1, true);
+        } else if (b.boomer && b.src !== "boomerang" && b.src !== "sunwheel" && this.registry.hasFile("projectiles/proj_blade")) put("pb" + i, "projectiles/proj_blade", b.x, b.y, this.settings.reduceMotion ? ang : this.time * 14, b.r * (b.src === "thousand" ? 2.5 : 2.6), 1, true);
       });
       for (const s of this.run.segs) {
         if (s.paralyzed) continue;
@@ -9135,7 +9174,7 @@ export class Game {
     for (const e of hits) {
       this.fxs.bolt(g.x, g.y, e.x, e.y, 0x8af6ff, 4, 0.24);
       this.hurtEnemy(e, dmg, { src: "gizmo", ignoreShield: true });
-      e.stunT = Math.max(e.stunT || 0, GIZMO.capacitor.stun);
+      if (!controlImmune(e)) e.stunT = Math.max(e.stunT || 0, GIZMO.capacitor.stun);
     }
     this.burst(g.x, g.y, 0x8af6ff, 16, 160);
     this.showBanner(gizmoHudLabel(g.kind));
@@ -9148,7 +9187,7 @@ export class Game {
     }
     for (const e of this.enemies) {
       if (e.dead) continue;
-      if (dist(e.x, e.y, g.x, g.y) <= GIZMO.frost.radius + e.r) {
+      if (!controlImmune(e) && dist(e.x, e.y, g.x, g.y) <= GIZMO.frost.radius + e.r) {
         e.slowT = Math.max(e.slowT, GIZMO.frost.slowDur);
         e.slowMul = 1 - GIZMO.frost.slow;
       }

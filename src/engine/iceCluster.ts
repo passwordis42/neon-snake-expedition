@@ -1,3 +1,4 @@
+import { CLUSTER } from "../config/ultimate";
 import { gunCredit } from "../gameplay/damageLedger";
 import type { Enemy, Game, Seg } from "./Game";
 import { TAU, dist } from "../gameplay/math";
@@ -59,9 +60,10 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
     }
   } else if (trait === "zero_guard") {
     const r = 150 * reach;
-    g.fxs.ring(x, y, ice, calm ? r : 12, r, 0.32, 0.72);
-    for (let i = 0; i < 10; i++) {
-      const a = TAU * i / 10, dx = Math.cos(a), dy = Math.sin(a);
+    // 锁定本轮炮口朝向。五块冰甲与判定共用前方半圆，不再画整圈护盾。
+    const forwardX = Math.cos(aim), forwardY = Math.sin(aim);
+    for (let i = -2; i <= 2; i++) {
+      const a = aim + Math.PI * i / 5, dx = Math.cos(a), dy = Math.sin(a);
       g.fxs.emit("frostPlate", "body", x + dx * r * 0.8, y + dy * r * 0.8, {
         w0: r * 0.54, rot: a, life: 0.4, vx: calm ? 0 : dx * 36, vy: calm ? 0 : dy * 36, alpha: 0.78,
       });
@@ -69,6 +71,7 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
     let glints = 0;
     g.bullets = g.bullets.filter(b => {
       if (!b.enemy || dist(b.x, b.y, x, y) > r) return true;
+      if ((b.x - x) * forwardX + (b.y - y) * forwardY < -1e-6) return true;
       if (!calm && glints++ < 6) g.fxs.emit("star", "over", b.x, b.y, { w0: 45, w1: 12, color: 0xc6ffff, life: 0.25 });
       return false;
     });
@@ -124,7 +127,7 @@ export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: 
   const scatter = (distance: number, delay: number, outer: boolean) => {
     for (let i = 0; i < 5; i++) {
       const a = aim + (outer ? Math.PI / 5 : 0) + i * TAU / 5;
-      const target = locked ? g.nearest(x, y, 320 * reach, false, locked) ?? undefined : undefined;
+      const target = locked ? g.nearest(x, y, CLUSTER.lock * reach, false, locked) ?? undefined : undefined;
       if (target) locked!.add(target.id);
       const dx = Math.cos(a) * distance * reach, dy = Math.sin(a) * distance * reach;
       const t = delay + i * 0.035 + (target ? 0.13 : 0);
@@ -132,26 +135,26 @@ export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: 
         g.fxs.emit("star", "over", x, y, { vx: dx / t, vy: dy / t, w0: 15, w1: 30, vr: 8, color: gold, life: t });
       }
       g.zones.push({
-        x: target?.x ?? x + dx, y: target?.y ?? y + dy, r: 64 * reach, t, dps: 0,
+        x: target?.x ?? x + dx, y: target?.y ?? y + dy, r: CLUSTER.subBlast * reach, t, dps: 0,
         blast: dmg * 0.42, color: "#ffe14a", kind: "cluster", credit, superTrait: trait,
         clusterFx: trait ? { x0: x, y0: y, duration: t, target, outer } : undefined,
       });
     }
   };
-  scatter(84, 0.19, false);
+  scatter(CLUSTER.inner, 0.19, false);
   if (trait === "cluster_outer") {
-    scatter(165, 0.48, true);
-    g.fxs.ring(x, y, gold, 72 * reach, 84 * reach, 0.34, 0.8);
-    g.fxs.ring(x, y, 0xffa22f, (g.settings.reduceMotion ? 162 : 90) * reach, 165 * reach, 0.66, 0.85);
+    scatter(CLUSTER.outer, 0.48, true);
+    g.fxs.ring(x, y, gold, CLUSTER.inner * reach * 0.86, CLUSTER.inner * reach, 0.34, 0.8);
+    g.fxs.ring(x, y, 0xffa22f, (g.settings.reduceMotion ? 0.98 : 0.55) * CLUSTER.outer * reach, CLUSTER.outer * reach, 0.66, 0.85);
   } else if (trait === "cluster_echo") {
-    g.zones.push({ x, y, r: 110 * reach, t: 0.45, dps: 0, blast: dmg * 0.8, color: "#ffe14a", kind: "cluster", credit,
+    g.zones.push({ x, y, r: CLUSTER.blast * reach, t: 0.45, dps: 0, blast: dmg * 0.8, color: "#ffe14a", kind: "cluster", credit,
       superTrait: trait, clusterFx: { x0: x, y0: y, duration: 0.45, echo: true } });
   } else if (trait === "cluster_fire") {
     // 主弹才点火，子弹药仍是普通破片。
     const n = g.settings.reduceMotion || !g.quality.profile.softGlow ? 4 : 8;
     for (let i = 0; i < n; i++) {
       const a = i * TAU / n;
-      g.fxs.emit("flame4", "body", x + Math.cos(a) * 78 * reach, y + Math.sin(a) * 78 * reach, {
+      g.fxs.emit("flame4", "body", x + Math.cos(a) * CLUSTER.blast * 0.71 * reach, y + Math.sin(a) * CLUSTER.blast * 0.71 * reach, {
         w0: 65, w1: 20, h0: 106, h1: 35, life: 0.56, rot: a + Math.PI / 2, delay: 0.04,
       });
     }

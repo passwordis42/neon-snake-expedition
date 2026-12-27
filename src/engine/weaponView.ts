@@ -24,7 +24,7 @@ export const MOUNTS: Record<WeaponId, Mount> = {
   blade:       { size: 50, forward: 0, muzzle: 0, rotor: 2.4 },
   mine:        { size: 33, forward: 0, muzzle: 0, fixed: true },
   sniper:      { size: 47, forward: 9, muzzle: 32 },
-  boomerang:   { size: 36, forward: 2, muzzle: 15 },
+  boomerang:   { size: 42, forward: 2, muzzle: 15 },
   poison:      { size: 37, forward: 3, muzzle: 21 },
   plasma:      { size: 35, forward: 1, muzzle: 15 },
   swift:       { size: 55, forward: 0, muzzle: 18 },
@@ -36,6 +36,9 @@ export const MOUNTS: Record<WeaponId, Mount> = {
   kite:        { size: 50, forward: 0, muzzle: 17 },
   carrier:     { size: 67, forward: 0, muzzle: 28 },
   shockwave:   { size: 39, forward: 0, muzzle: 0, fixed: true },
+  sunwheel:    { size: 54, forward: 3, muzzle: 22 },
+  arcrail:     { size: 58, forward: 6, muzzle: 32 },
+  acidrain:    { size: 52, forward: 2, muzzle: 22 },
   stormgun:    { size: 49, forward: 6, muzzle: 30 },
   dragon:      { size: 48, forward: 5, muzzle: 28 },
   zero:        { size: 49, forward: 6, muzzle: 30 },
@@ -130,8 +133,13 @@ export function drawMount(g: Game, s: Seg, id: WeaponId, host: Seg = s): void {
     case "cluster":
       for (const y of [-12, -6, 0, 6, 12]) light(muzzle - 5, y, 9, 0xff7623);
       break;
+    case "sunwheel": case "acidrain": light(12, 0, 22); break;
+    case "arcrail":
     case "starbreaker":
       g.fxs.draw("star", "over", p.x + dx * (muzzle - 2), p.y + dy * (muzzle - 2), p.rotation, 18, 18, 0xe4d7ff, pulse);
+      break;
+    case "boomerang":
+      g.fxs.draw("wbBoomerang","body",p.x+dx*9,p.y+dy*9,p.rotation,37,37,0xffc057);
       break;
     case "plague": case "thousand": light(0, 0, 27); break;
     case "plasma": case "mine": case "shockwave": light(0, 0, 17); break;
@@ -146,11 +154,17 @@ export function drawOrbitBlades(g: Game, s: Seg, scale: number): void {
   const reduced = g.settings.reduceMotion;
   const skin = g.registry.turret("blade", reduced ? s.grade : g.hullFx.displayGrade(s));
   const size = 31 * scale * skin.size;
-  const outer = Math.hypot(blades[0].x - s.x, blades[0].y - s.y);
+  const main = Math.hypot(blades[0].x - s.x, blades[0].y - s.y);
+  let lastRing = 0;
   for (const [i, blade] of blades.entries()) {
     const { x, y, ang } = blade;
     const radius = Math.hypot(x - s.x, y - s.y);
-    const sense = radius < outer * 0.8 ? -1 : 1;
+    // 二阶按环排布的刀阵用淡色轨道区分，轨道取战斗坐标，扩径后同步。
+    if (s.mods?.variant === 4 && Math.abs(radius - lastRing) > .1) {
+      g.fx.circle(s.x, s.y, radius).stroke({ color: 0xc391ff, width: 1.3, alpha: .32 });
+      lastRing = radius;
+    }
+    const sense = radius < main * 0.8 ? -1 : 1;
     if (!reduced && radius > 0) {
       const trail = Math.min(0.6, 34 / radius);
       const tip = ang - sense * trail;

@@ -27,11 +27,11 @@ test.beforeEach(async ({ page }) => {
   }, MILESTONES.map(m => m.id));
 });
 
-test("解锁全部基础武器后图鉴展示九套配方与前后效果", async ({ page }) => {
+test("解锁全部基础武器后图鉴展示十二套配方与前后效果", async ({ page }) => {
   await page.evaluate(() => window.__NS.game.togglePause());
   await page.locator('.pause-panel [data-act="codex"]').click();
   await page.locator('[data-act="codexTab"][data-arg="triads"]').click();
-  await expect(page.locator(".codex-card")).toHaveCount(9);
+  await expect(page.locator(".codex-card")).toHaveCount(EVOS.length);
   for (const ev of EVOS) {
     const card = page.locator(`.codex-card:has([data-weapon="${ev.to}"])`);
     await expect(card).toContainText(ev.effect);
@@ -127,7 +127,7 @@ test("九级材料不能合体，出售后取消同协，补给站合体后不�
   expect(await page.evaluate(() => window.__NS.game.save.data.evos.stormgun)).toBe(true);
 });
 
-test("九组同协和超级武器均有独立战斗效果", async ({ page }) => {
+test("十二组同协和超级武器均有独立战斗效果", async ({ page }) => {
   for (const ev of EVOS) {
     const result = await page.evaluate((ev) => {
       const g = window.__NS.game;
@@ -154,7 +154,7 @@ test("九组同协和超级武器均有独立战斗效果", async ({ page }) => 
         Object.assign(other, { x: s.x + distance, y: s.y + 120, hp: 100000, maxHp: 100000, armT: 0 });
         g.fireWeapon(s, r.segs.indexOf(s), { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 });
         const bullets = g.bullets.map((b) => ({ homing: !!b.homing, boomer: !!b.boomer, orb: !!b.orb, slow: b.slow, arc: b.arc, burn: b.burn }));
-        for (let i = 0; i < (ev.to === "thousand" ? 32 : 18); i++) g.updateBullets(1 / 60);
+        for (let i = 0; i < (ev.to === "thousand" ? 32 : ev.to === "acidrain" || ev.to === "arcrail" ? 40 : 18); i++) g.updateBullets(1 / 60);
         const zones = g.zones.map((z) => z.kind);
         const hit = enemy.maxHp - enemy.hp;
         const jump = other.maxHp - other.hp;
@@ -218,6 +218,23 @@ test("九组同协和超级武器均有独立战斗效果", async ({ page }) => 
         expect(b.zones).toContain("carrier");
         expect(b.jump).toBeGreaterThan(0);
         break;
+      case "sunwheel":
+        expect(a.bullets).toHaveLength(3);
+        expect(b.bullets).toHaveLength(2);
+        expect(b.burnSrc).toBe("sunwheel");
+        break;
+      case "arcrail":
+        expect(a.bullets[0].arc).toBe(2);
+        expect(a.jump).toBeGreaterThan(0);
+        expect(b.bullets).toHaveLength(0);
+        expect(b.jump).toBeGreaterThan(0);
+        break;
+      case "acidrain":
+        expect(a.hit).toBeGreaterThanOrEqual(18);
+        expect(a.zones).toContain("poison");
+        expect(b.zones).toEqual(["acidrain","acidrain","acidrain"]);
+        expect(b.jump).toBeGreaterThan(0);
+        break;
       case "plague":
         expect(a.poison).toBe("shockwave");
         expect(a.cloud).toBe(false);
@@ -234,7 +251,7 @@ test("补给蓝图按已解锁材料筛选，切换配方或检视不会消耗�
     window.__NS.skipToShop();
     g.onAct("openFusion","");
   });
-  await expect(page.locator(".fusion-choice")).toHaveCount(9);
+  await expect(page.locator(".fusion-choice")).toHaveCount(EVOS.length);
   await page.locator('label[for="recipe-carrier"]').click();
   const plan=page.locator('[data-recipe="carrier"]');
   await expect(plan).toBeVisible();

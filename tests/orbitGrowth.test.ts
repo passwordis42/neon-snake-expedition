@@ -49,7 +49,7 @@ describe("回旋刃外环扩径",()=>{
       expect(inspectWeaponHtml(detail)).toContain("外圈直径");
     }
     const info=inspectWeaponCard({id:"blade",mods:{damage:0,rate:0,range:25,orbit:50,variant:4,area:50},perks:{allRange:20}});
-    expect(info).toMatchObject({range:"351",area:"30"});
+    expect(info).toMatchObject({range:"509",area:"30"});
   });
 
   it("可多次选择，临近上限只显示剩余额度，叠满后停止发卡，三合一也不能突破",()=>{

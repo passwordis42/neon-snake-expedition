@@ -5,6 +5,7 @@ import { permanentKit } from "../gameplay/hangar";
 import { inspectChipHtml } from "../gameplay/r10";
 import type { Game, Run } from "../engine/Game";
 import { linksWeapon, SOCKET_COUNT, openSockets, type Loadout } from "../gameplay/chipKit";
+import { chipFusionControl } from "./chipFusion";
 import { CHIP_HINT, chipIcon } from "./chipIcons";
 
 type PackView = Loadout & Pick<Run,"chipInUse"> & { segs: { weaponId: WeaponId | null }[] };
@@ -70,7 +71,7 @@ export function chipPack(r: PackView, target: ChipId | null, pause = false): str
       ${swap}${sockets}
     </div>
     <h4>${slots ? "芯片背包" : "暂存区"} <span>${bag.length}</span>
-      ${cards ? `<small>${slots ? "点选芯片查看与装配" : "在机库解锁背包后可装配"}</small>` : ""}</h4>
+      ${cards ? `<small>${slots ? "点选芯片装配或三合一" : "在机库解锁背包后可装配"}</small>` : ""}</h4>
     ${cards ? `<div class="chip-grid">${cards}</div>` : `<div class="chip-empty-pack">${r.chips.length ? "芯片已全部装配" : "暂无芯片，击败首领必掉 1 枚"}</div>`}
   </section>`;
 }
@@ -96,6 +97,7 @@ export function chipPackDetails(g: Game, id: ChipId, fromHover: boolean): string
       : target === id ? "请点选已装配的芯片" : kit.chips.length >= slots ? "选择替换槽位" : "装配芯片";
     extra += `<button type="button" class="inspect-equip${active && !target ? " alt" : ""}" data-act="equipChip" data-arg="${id}"
       ${!slots || target === id ? "disabled" : ""}>${label}</button>`;
+    if (!target && !pending) extra += chipFusionControl(g.save.data,id,grade);
   }
   return inspectChipHtml(id,grade,pending+extra);
 }

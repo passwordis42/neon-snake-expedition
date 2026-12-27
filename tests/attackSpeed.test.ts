@@ -9,12 +9,13 @@ import { inspectWeaponCard } from "../src/gameplay/r10";
 import { bladeArray } from "../src/gameplay/r15";
 import { applyUpgrade, makeCard, modSummary } from "../src/gameplay/weaponMods";
 
-it("20 件常规和 9 件终极武器都降低基础频率。单件等级不重复缩短间隔",()=>{
+it("20 件常规和 12 件终极武器都降低基础频率。单件等级不重复缩短间隔",()=>{
   const previous:Record<WeaponId,number> = {
     blaster:.52, shotgun:.95, laser:1.35, missile:1.45, tesla:1, flamer:.15, frost:.88,
     blade:0, mine:2.2, sniper:1.95, boomerang:1.18, poison:1.55, plasma:1.75, shockwave:1.9,
     swift:.67, sawwing:.24, maul:1.42, kestrel:.58, harrier:1.4, kite:1,
-    valkyrie:.72, carrier:1, stormgun:.12, dragon:.68, zero:.94, cluster:1.2,
+    valkyrie:.72, carrier:1, stormgun:.12, dragon:1.36, zero:.94, cluster:1.2,
+    sunwheel:.78, arcrail:1.04, acidrain:1.26,
     thousand:.86, starbreaker:1.95, plague:.86,
   };
   for (const {id} of Object.values(WEAPONS)) {
