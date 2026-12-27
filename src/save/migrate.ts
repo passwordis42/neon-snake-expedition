@@ -1,4 +1,6 @@
 import { parseReceipts, type Receipts } from "./rewards";
+import type { WeaponId } from "../config/weapons";
+import { eligibleWeapons, parseUnlockedWeapons } from "../gameplay/arsenal";
 import { CHIP_IDS, type ChipId } from "../config/chips";
 import { socketsAt, type ChipBag, type Grade } from "../gameplay/chipKit";
 import { SUPPORT_IDS, type SupportId } from "../gameplay/support";
@@ -38,6 +40,8 @@ export interface SaveData {
   sound: boolean;
   stats: SaveStats;
   evos: Record<string, boolean>;
+  weaponPoints: number;
+  unlockedWeapons: WeaponId[];
   heat: number;
   heatMax: number;
   heatTest: boolean;
@@ -84,6 +88,8 @@ export function defaultSave(): SaveData {
     sound: true,
     stats: { ...DEFAULT_STATS },
     evos: {},
+    weaponPoints: 0,
+    unlockedWeapons: [],
     heat: 0,
     heatMax: 0,
     heatTest: false,
@@ -153,6 +159,8 @@ export function migrateV2(raw: unknown): SaveData {
     : "neon";
   const evos: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(evosRaw)) if (v) evos[k] = true;
+  const stats = safeStats(statsRaw);
+  const achievements = defaultAchievements();
   return {
     version: 3,
     souls: Math.max(0, Math.floor(num(s.souls, 0))),
@@ -160,12 +168,14 @@ export function migrateV2(raw: unknown): SaveData {
     chars,
     char: chars[char] ? char : "neon",
     sound: s.sound !== false,
-    stats: safeStats(statsRaw),
+    stats,
     evos,
+    weaponPoints: 0,
+    unlockedWeapons: eligibleWeapons({ stats, achievements }),
     heat: 0,
     heatMax: 0,
     heatTest: false,
-    achievements: defaultAchievements(),
+    achievements,
     evoPoints: 0,
     chipsOwned: {},
     chipVault: {},
@@ -214,15 +224,21 @@ export function parseV3(raw: unknown): SaveData {
     const lv = Math.floor(nonNeg(levels[id]));
     if (lv > 1) supportLevels[id] = Math.min(5, lv);
   }
+  const stats = safeStats(statsRaw, base.stats);
+  const achievements = parseAchievements(s.achievements);
+  // 旧版按战绩自动开放。只在两个新字段都不存在时继承，空清单表示尚未花点。
+  const legacy = !Object.hasOwn(s, "unlockedWeapons") && !Object.hasOwn(s, "weaponPoints");
   return {
     ...base,
     version: 3,
-    stats: safeStats(statsRaw, base.stats),
+    stats,
+    weaponPoints: typeof s.weaponPoints === "number" && Number.isSafeInteger(s.weaponPoints) && s.weaponPoints > 0 ? s.weaponPoints : 0,
+    unlockedWeapons: legacy ? eligibleWeapons({ stats, achievements }) : parseUnlockedWeapons(s.unlockedWeapons),
     receipts: parseReceipts(s.receipts),
     heat,
     heatMax,
     heatTest: s.heatTest === true,
-    achievements: parseAchievements(s.achievements),
+    achievements,
     evoPoints: Math.max(0, Math.floor(num(s.evoPoints, 0))),
     chipsOwned,
     chipVault,
@@ -237,7 +253,7 @@ export function parseV3(raw: unknown): SaveData {
     gloryHeat10: s.gloryHeat10 === true,
     gloryEndless: s.gloryEndless === true,
     bestRank: s.bestRank === "S" || s.bestRank === "A" || s.bestRank === "B" ? s.bestRank : "",
-    ramEver: s.ramEver === true || parseAchievements(s.achievements).ram_master?.unlocked === true,
+    ramEver: s.ramEver === true || achievements.ram_master?.unlocked === true,
     guideDone: s.guideDone === true,
     dispatchRead: Array.isArray(s.dispatchRead)
       ? [...new Set(s.dispatchRead.filter(id => typeof id === "string" && id.length <= 48))].slice(0, 64)

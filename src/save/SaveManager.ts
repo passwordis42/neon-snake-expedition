@@ -1,4 +1,6 @@
 import { importLegacyChips } from "../gameplay/hangar";
+import { researchWeapon } from "../gameplay/arsenal";
+import type { WeaponId } from "../config/weapons";
 import { ENDLESS_KEY, RESUME_KEY, readCheckpoint, writeCheckpoint, type Checkpoint } from "./expedition";
 import { defaultSave, SAVE_KEY_V2, SAVE_KEY_V3, loadAndMigrate, persistSave, type SaveData } from "./migrate";
 
@@ -40,7 +42,7 @@ export class SaveManager {
 
   get hasProgress(): boolean {
     const d = this.data;
-    return !!(d.souls || d.tailResearch.length || Object.keys(d.supportLevels).length || d.evoPoints || d.guideDone || d.migratedFrom || d.heatMax ||
+    return !!(d.souls || d.weaponPoints || d.unlockedWeapons.length || d.tailResearch.length || Object.keys(d.supportLevels).length || d.evoPoints || d.guideDone || d.migratedFrom || d.heatMax ||
       Object.values(d.stats).some(Boolean) || Object.values(d.meta).some(Boolean) ||
       Object.keys(d.chars).length > 1 || Object.keys(d.chipsOwned).length || Object.keys(d.evos).length ||
       Object.values(d.achievements).some(a => a.unlocked || a.progress));
@@ -92,6 +94,16 @@ export class SaveManager {
 
   meta(id: string): number {
     return this.data.meta[id] || 0;
+  }
+
+  /** 点数与型号一起写入。空间不足时保留原状态，允许重试。 */
+  unlockWeapon(id: WeaponId): "unlocked" | "invalid" | "unsaved" {
+    const next = { ...this.data, unlockedWeapons:[...this.data.unlockedWeapons] };
+    if (!researchWeapon(next,id)) return "invalid";
+    if (!this.storage || !persistSave(this.storage,next)) return "unsaved";
+    this.data.weaponPoints = next.weaponPoints;
+    this.data.unlockedWeapons = next.unlockedWeapons;
+    return "unlocked";
   }
 
   persist(): boolean {

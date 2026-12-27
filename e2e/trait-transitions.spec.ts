@@ -42,7 +42,7 @@ test("多节敌人只结算一次爆炸，爆炸芯片扩大的边缘也点燃�
   expect(result[2]).toEqual({ dmg:0, burn:0, mark:0 });
 });
 
-test("盘踞收起护身刃阵，进出异界不带入旧的延时伤害和首领部件", async ({ page }) => {
+test("盘踞保留护身刃阵，进出异界不带入旧的延时伤害和首领部件", async ({ page }) => {
   const state = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!, s = r.segs.find(v=>v.weaponId)!;
     Object.assign(s,{kind:"ultimate",weaponId:"thousand",superTrait:"blade_extra"});
@@ -50,7 +50,7 @@ test("盘踞收起护身刃阵，进出异界不带入旧的延时伤害和首�
     const starting = s.bladePose?.length;
     g.input.coil("key");
     g.updatePlay(1/60);
-    const folded = !s.bladePose?.length;
+    const gathered = s.bladePose?.length;
     g.input.coiling = false;
     const seed = () => {
       const enemy = g.spawnEnemy("grunt")!;
@@ -66,7 +66,7 @@ test("盘踞收起护身刃阵，进出异界不带入旧的延时伤害和首�
     for (const e of g.enemies) g.killEnemy(e);
     g.updatePocket(0);
     g.updatePocket(5);
-    return { starting, folded, enter, exit:[g.bossParts.length,g.zones.length] };
+    return { starting, gathered, enter, exit:[g.bossParts.length,g.zones.length] };
   });
-  expect(state).toEqual({ starting:8, folded:true, enter:[0,0], exit:[0,0] });
+  expect(state).toEqual({ starting:8, gathered:8, enter:[0,0], exit:[0,0] });
 });

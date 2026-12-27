@@ -10,14 +10,14 @@ import { RESEARCH_COST, RESEARCH_ORDER, researchedTails } from "../gameplay/tail
 import { tailIcon } from "./tailIcon";
 import "../styles/hangar.css";
 
-export const LAB_TABS = { tree: "进化树", tails: "近战研发", chips: "芯片背包" };
+export const LAB_TABS = { tree: "进化树", weapons: "武器研发", tails: "近战研发", chips: "芯片背包" };
 export type LabTab = keyof typeof LAB_TABS;
 
 export function labNav(tab: LabTab, d: SaveData): string {
   const buttons = Object.entries(LAB_TABS).map(([id,name]) =>
     `<button data-act="labTab" data-arg="${id}" class="${id === tab ? "" : "alt"}" aria-pressed="${id === tab}">${name}</button>`
   ).join("");
-  return `<div class="sub">蛇魂 ${d.souls}</div>
+  return `<div class="sub">${tab==="weapons" ? "武器点 "+d.weaponPoints : "蛇魂 "+d.souls}</div>
     <nav class="lab-tabs" aria-label="机库升级">${buttons}</nav>`;
 }
 

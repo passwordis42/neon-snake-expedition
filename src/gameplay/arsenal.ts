@@ -3,7 +3,7 @@ import { CAMPAIGN, WAVES_PER_CH } from "../config/campaign";
 import { BASE_WEAPON_IDS, type WeaponId } from "../config/weapons";
 import type { SaveData } from "../save/migrate";
 
-type ArsenalSave = Pick<SaveData, "stats" | "achievements">;
+type Progress = Pick<SaveData, "stats" | "achievements">;
 
 type Milestone = { id: WeaponId; minWave?: number } & (
   | { type: "clear" | "kills" | "boss"; goal: number }
@@ -33,8 +33,8 @@ export const MILESTONES: readonly Milestone[] = [
 
 export const KILL_MILESTONES = new Set(MILESTONES.flatMap((m) => m.type === "kills" ? [m.goal] : []));
 
-/** 直接使用老存档中永久增长的记录。章节首领按已通关章节判定，避免重复刷第一章或异界首领越级。 */
-export function weaponProgress({ stats, achievements }: ArsenalSave) {
+/** 只决定哪些图纸可以研发。重复击破首领仍给点数，但不会越过章节门槛。 */
+export function weaponProgress({ stats, achievements }: Progress) {
   const best = Math.max(stats.bestWave, stats.endlessBest, stats.wins ? CAMPAIGN : 0);
   return MILESTONES.map((m) => {
     const id = m.id;
@@ -54,8 +54,26 @@ export function weaponProgress({ stats, achievements }: ArsenalSave) {
   });
 }
 
-export function arsenalFor(save: ArsenalSave): WeaponId[] {
-  return [...STARTERS, ...weaponProgress(save).filter((m) => m.value >= m.goal).map((m) => m.id)];
+export function eligibleWeapons(save: Progress): WeaponId[] {
+  return weaponProgress(save).filter(row => row.value >= row.goal).map(row => row.id);
+}
+
+/** 只保留常规武器的永久研发记录，顺序固定以保证货架随机种子可复现。 */
+export function parseUnlockedWeapons(ids: unknown): WeaponId[] {
+  if (!Array.isArray(ids)) return [];
+  return MILESTONES.map(row => row.id).filter(id => ids.includes(id));
+}
+
+export function arsenalFor(save: Pick<SaveData,"unlockedWeapons">): WeaponId[] {
+  return [...STARTERS, ...parseUnlockedWeapons(save.unlockedWeapons)];
+}
+
+export function researchWeapon(save: SaveData, id: WeaponId): boolean {
+  if (!Number.isSafeInteger(save.weaponPoints) || save.weaponPoints < 1 ||
+      save.unlockedWeapons.includes(id) || !eligibleWeapons(save).includes(id)) return false;
+  save.weaponPoints--;
+  save.unlockedWeapons.push(id);
+  return true;
 }
 
 /** 角色只自带一把起始主武器，优先选该角色已解锁的型号。 */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BASE_WEAPON_IDS, EVOS } from "../src/config/weapons";
 import { rangeAccess } from "../src/gameplay/rangeAccess";
+import { researchWeapon } from "../src/gameplay/arsenal";
 import { TAIL_IDS } from "../src/gameplay/tail";
 import { defaultSave } from "../src/save/migrate";
 
@@ -15,12 +16,16 @@ describe("测试场装备授权", () => {
     expect(rangeAccess(save,false).supers).toEqual(["stormgun"]);
   });
 
-  it("满足研发前提仍需实际购买尾武，不按研发序号错放其他武器", () => {
+  it("满足研发前提和持有武器点都不等于已研发，主武与尾武分别取已购清单", () => {
     const save = defaultSave();
     save.stats.bestWave = 9;
+    save.weaponPoints = 1;
+    expect(rangeAccess(save,false).base).toEqual(["blaster","shotgun","tesla"]);
+    expect(researchWeapon(save,"laser")).toBe(true);
     save.tailResearch = ["hook","aegis"];
     const available = rangeAccess(save,false);
     expect(available.base).toContain("laser");
+    expect(available.base).not.toContain("frost");
     expect(available.base).not.toContain("sniper");
     expect(available.tails).toEqual(["blade","hook"]);
   });

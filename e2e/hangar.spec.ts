@@ -216,7 +216,8 @@ test("进化树保留成长与芯片入口，角色须先合成专属超级武�
   await expect(ember).toHaveClass(/equipped/);
   await page.locator('.menu-panel [data-act="meta"]').click();
   for (const id of ["armory","luck"]) await page.locator(`[data-act="buyMeta"][data-arg="${id}"]`).click();
-  await expect(page.locator('[data-act="labTab"]')).toHaveCount(3);
+  await expect(page.locator('[data-act="labTab"]')).toHaveCount(4);
+  await expect(page.locator('.lab-tabs [data-act="labTab"][data-arg="weapons"]')).toHaveText("武器研发");
   await expect(page.locator(".lab-panel")).not.toContainText("辅助工坊");
   await page.reload();
   await ready(page);

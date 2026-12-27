@@ -24,6 +24,13 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();
   expect(await page.evaluate(()=>window.__NS.game.run?.char)).toBe("ember");
+  expect(await page.evaluate(()=>window.__NS.game.unlockedWeapons())).toEqual(expect.arrayContaining(["frost","flamer","laser","kestrel"]));
+  expect(await page.evaluate(()=>window.__NS.game.run!.segs[1].weaponId)).toBe("flamer");
+  await page.evaluate(()=>{
+    const save=window.__NS.game.save;
+    save.data.weaponPoints=2;
+    save.persist();
+  });
   await ready(page);
   await page.locator('[data-act="newGame"]').click();
   await expect(page.locator(".reset-panel")).toContainText("无法撤销");
@@ -34,8 +41,8 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
   await expect(page.locator(".wave-intro")).toBeVisible();
   expect(await page.evaluate(()=>{
     const g = window.__NS.game;
-    return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
-  })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],null,"保留"]);
+    return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),g.save.data.weaponPoints,localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
+  })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],0,null,"保留"]);
   await ready(page);
   await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/9");
 });
@@ -89,18 +96,21 @@ test("清场后保留随机战区和已购物品，战斗中刷新回到本波�
   })).toEqual([1,74,true,1,null]);
 });
 
-test("本局记录损坏时仍可带永久进度开始远征", async ({page})=>{
+test("本局记录损坏时保留已研发型号与余额，达标未研发的同章武器仍然锁定", async ({page})=>{
   await page.evaluate(()=>{
     const g=window.__NS.game;
     g.save.data.stats.runs=4;
     g.save.data.stats.bestWave=5;
+    g.save.data.unlockedWeapons=["frost"];
+    g.save.data.weaponPoints=1;
     g.save.persist();
     localStorage.setItem("neonSnakeExpedition_v1",'{"version":1,"run":{},"stage":"shop"}');
   });
   await ready(page);
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();
-  expect(await page.evaluate(()=>window.__NS.game.unlockedWeapons())).toContain("frost");
+  expect(await page.evaluate(()=>window.__NS.game.unlockedWeapons())).toEqual(["blaster","shotgun","tesla","frost"]);
+  expect(await page.evaluate(()=>window.__NS.game.save.data.weaponPoints)).toBe(1);
 });
 
 test("续玩保留改装和已购卡位，旧版未解锁的锁定商品与试装不会复活", async ({page}) => {

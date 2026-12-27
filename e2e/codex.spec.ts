@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { MILESTONES } from "../src/gameplay/arsenal";
 import type { Game } from "../src/engine/Game";
 
 declare global {
@@ -85,12 +86,13 @@ test("机体与芯片档案区分已装配、已取得和未取得，隐藏未�
 
 test("六个分类能查到末项，窄屏可收起详情，翻页后返回键始终可用",async ({page,isMobile})=>{
   if(isMobile) await page.setViewportSize({width:320,height:568});
-  await page.evaluate(()=>{
+  await page.evaluate(ids=>{
     const d=window.__NS.game.save.data;
     Object.assign(d.stats,{bestWave:20,wins:1,kills:1200});
+    d.unlockedWeapons=ids;
     d.achievements.flawless_wave.unlocked=true;
     d.achievements.armor_break.unlocked=true;
-  });
+  },MILESTONES.map(m=>m.id));
   await page.locator('.menu-actions [data-act="codex"]').click();
   for(const [tab,n] of Object.entries({weapons:20,triads:9,chips:24,snakes:5,enemies:23,bosses:5})){
     await selectTab(page,tab);

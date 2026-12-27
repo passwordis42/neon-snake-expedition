@@ -43,9 +43,11 @@ export function disableDeveloperMode(): void {
   try { sessionStorage.removeItem(KEY); } catch { /* 禁用存储时保持关闭 */ }
 }
 
-export function rangeUrl(enter: boolean): string {
+export function rangeUrl(enter: boolean, weapon?: string): string {
   const url = new URL(location.href);
   url.searchParams.delete("trial");
+  if (enter && weapon) url.searchParams.set("previewWeapon",weapon);
+  else url.searchParams.delete("previewWeapon");
   if (enter) url.searchParams.set("range", "1");
   else url.searchParams.delete("range");
   return url.href;

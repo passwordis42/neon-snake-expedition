@@ -24,6 +24,8 @@ test("连续开箱只拿本局解锁型号，拿齐后直接强化，经验块�
     const g = window.__NS.game, r = g.run!, h = r.segs[0];
     g.addNormal();g.addNormal();
     Object.assign(g.save.data.stats, { bestWave: 18, kills: 5000, bosses: 4 });
+    // 即使局外武器库有变化，已开局的箱子仍只能抽出开局快照里的型号。
+    g.save.data.unlockedWeapons = ["laser","mine","frost","flamer"];
     const gold = r.gold;
     for (let i = 0; i < 3; i++) g.dropCrate(h.x, h.y);
     g.updatePickups(0);

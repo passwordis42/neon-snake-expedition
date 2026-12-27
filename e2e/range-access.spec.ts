@@ -54,6 +54,8 @@ test("新档仅显示初始主武与尾武，非法选项、快捷键和实装�
 test("永久解锁、合体品质、存档天赋和御刃天枢复制按同一份试用清单重测", async ({page}) => {
   const save = defaultSave();
   save.stats.bestWave=18;
+  save.unlockedWeapons=["laser"];
+  save.weaponPoints=1;
   save.evos = {stormgun:true,valkyrie:true};
   save.tailResearch = ["hook"];
   save.meta = {dmg:3,hp:2};
@@ -62,6 +64,7 @@ test("永久解锁、合体品质、存档天赋和御刃天枢复制按同一�
   await openRange(page);
   await expect(page.locator("#rangeWeapon optgroup[label='终极武器'] option")).toHaveCount(2);
   await expect(page.locator("#rangeWeapon [value='laser']")).toHaveCount(1);
+  await expect(page.locator("#rangeWeapon [value='frost']")).toHaveCount(0);
   await expect(page.locator("#rangeWeapon [value='zero']")).toHaveCount(0);
   await page.selectOption("#rangeWeapon","stormgun");
   await expect(page.locator("#rangeFusion")).toBeVisible();

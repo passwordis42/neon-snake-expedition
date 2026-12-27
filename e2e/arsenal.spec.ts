@@ -15,6 +15,7 @@ test.beforeEach(async ({ page }) => {
 
 test("新档只展示三种武器和一套可达成配方，换蛇、试用、伪造抽卡和旧箱子均无法越过进度", async ({ page }) => {
   await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/20 + 0/9");
+  await expect(page.locator('.menu-panel [data-act="labTab"][data-arg="weapons"]')).toContainText("武器研发");
   await page.locator('.menu-actions [data-act="codex"]').click();
   await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("击败第 1 章首领");
   await page.locator(".arsenal-goals summary").click();
@@ -75,14 +76,20 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
   await expect(page.locator(".shop-panel")).not.toContainText("激光炮");
 });
 
-test("首章无伤、累计击杀不越级，过首领后当局货架与断点不变，结算后下一局才解锁", async ({ page }) => {
+test("首章无伤且击杀达标，首领仅给一点；货架、断点和下一局均不自动解锁", async ({ page }) => {
   const roster = await page.evaluate(() => {
     const g = window.__NS.game;
-    g.save.data.stats.kills = 250;
+    g.save.data.stats.kills = 249;
     g.startRun();
     g.startWave();
     const waves = [];
     for(let wave=0; wave<5; wave++) {
+      if (wave===4) {
+        // 走真实首领击杀路径。仅调 endWave(true) 不能模拟发点。
+        if (!g.enemies.some(e=>e.boss)) g.startWave();
+        g.skipBossCutin();
+        g.killEnemy(g.enemies.find(e=>e.boss)!);
+      }
       g.enemies = [];
       g.phase = "cleanup";
       g.run!.waveHurt = false;
@@ -106,15 +113,20 @@ test("首章无伤、累计击杀不越级，过首领后当局货架与断点�
   });
   checkpoint.forEach(items=>expect(items).not.toContain("frost"));
   await page.evaluate(() => window.__NS.game.runEnd(false));
+  await expect(page.locator(".settle-panel")).toContainText("武器点");
+  await page.locator('.settle-panel [data-act="labTab"][data-arg="weapons"]').click();
+  await expect(page.locator(".wl-preview")).toContainText("冰霜射线");
+  await expect(page.locator(".wl-grid [data-arg=kestrel]")).toBeVisible();
+  await expect(page.locator("[data-act=researchWeapon]")).toBeEnabled();
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady);
   const persisted = await page.evaluate(() => {
     const g = window.__NS.game;
     g.startRun();
-    return { wave: g.run!.wave, kills: g.save.data.stats.kills, unlocked: g.unlockedWeapons() };
+    return { wave:g.run!.wave, best:g.save.data.stats.bestWave, kills:g.save.data.stats.kills,
+      points:g.save.data.weaponPoints, unlocked:g.unlockedWeapons() };
   });
-  expect(persisted).toMatchObject({ wave: 0, kills: 250 });
-  expect(persisted.unlocked).toEqual([...roster[4],"frost","kestrel"]);
+  expect(persisted).toEqual({wave:0, best:5, kills:250, points:1, unlocked:roster[4]});
 });
 
 test("旧存档曾合成的武器仍受图鉴规则约束，陨石伤害不能提前展示配方名称", async ({page}) => {

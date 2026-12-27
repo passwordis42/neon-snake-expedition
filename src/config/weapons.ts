@@ -104,6 +104,11 @@ export function isAirborne(id?: WeaponId | null): id is AircraftId {
   return !!id && !!WEAPONS[id]?.airborne;
 }
 
+/** 千刃风暴的环刃单独结算，外掷弹仍须瞄准。 */
+export function isAutonomous(id: WeaponId): boolean {
+  return isAirborne(id) || id === "blade" || id === "mine" || id === "shockwave" || id === "plague";
+}
+
 export function weaponSchool(id: WeaponId): WeaponSchool {
   return WEAPONS[id].school;
 }
