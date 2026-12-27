@@ -126,7 +126,7 @@ export interface PactDef {
   cost: string;
 }
 
-export const HOTBARREL_RATE = 22.5;
+export const HOTBARREL_RATE = 18;
 
 /** 保留旧远征存档中已经生效的契约。 */
 export const PACTS = {

@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("地雷基础冷却 2.2 秒，存续 9 秒后仅回收过期的雷", async ({ page }) => {
+test("地雷基础冷却约 2.59 秒，存续 9 秒后仅回收过期的雷", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const mines = () => g.zones.filter(z => z.kind.startsWith("mine:"));
@@ -33,18 +33,18 @@ test("地雷基础冷却 2.2 秒，存续 9 秒后仅回收过期的雷", async 
     const first = mines()[0];
     const cooldown = g.run!.segs[1].cd;
     const lifetime = first.t;
-    g.updateBullets(2.19);
-    g.updateWeapons(2.19);
+    g.updateBullets(cooldown-.01);
+    g.updateWeapons(cooldown-.01);
     const before = mines().length;
     g.updateBullets(.02);
     g.updateWeapons(.02);
     const second = mines()[1];
-    g.updateBullets(6.78);
+    g.updateBullets(9-cooldown-.02);
     const at899 = mines().length;
     g.updateBullets(.02);
     return { cooldown, lifetime, before, at899, after: mines().length, keptSecond: mines()[0] === second };
   });
-  expect(result).toEqual({ cooldown: 2.2, lifetime: 9, before: 1, at899: 2, after: 1, keptSecond: true });
+  expect(result).toEqual({ cooldown: 2.2/.85, lifetime: 9, before: 1, at899: 2, after: 1, keptSecond: true });
 });
 
 test("地雷三枚一轮，多台共享九枚上限，静默替换最早的雷且不影响其他区域", async ({ page }) => {

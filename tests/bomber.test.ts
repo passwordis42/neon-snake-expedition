@@ -30,7 +30,7 @@ function sortie(extra:Partial<WeaponMods>={}) {
 describe("鹞式轰炸机的自动追击与弹舱",()=>{
   it("空场、死敌、未入场和射程外目标都不起飞，扩大射程后可追击",()=>{
     const {g,s,spawn,launch,finish}=sortie({special:1});
-    expect(WEAPONS.harrier).toMatchObject({range:420,dmg:34,cd:1.4});
+    expect(WEAPONS.harrier).toMatchObject({range:420,dmg:34,cd:1.4/0.85});
     expect(launch()).toBe(false);
     spawn(1160).dead=true;
     spawn(1190).armT=1;

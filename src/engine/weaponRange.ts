@@ -9,7 +9,7 @@ import { patrolRadius, recallWing } from "./airWing";
 import { clearSporeIntake } from "./starPlague";
 import { createToastQueue } from "../gameplay/r14";
 import { inspectWeaponCard } from "../gameplay/r10";
-import { specialCap, type Tier } from "../gameplay/weaponMods";
+import { GAIN, specialCap, type Tier } from "../gameplay/weaponMods";
 import { clamp } from "../gameplay/math";
 import { MAX_FUSION_POINTS, validFusionPoints } from "../gameplay/fusionPower";
 import { rangeAccess, type RangeAccess } from "../gameplay/rangeAccess";
@@ -19,7 +19,7 @@ import { syncBodyHp } from "../gameplay/bodyCapacity";
 import { developerModeEnabled, rangeUrl } from "../gameplay/developerMode";
 import { tailIcon } from "../ui/tailIcon";
 import { RangeMeter } from "../gameplay/rangeMeter";
-import { areaLabel, areaSize, hasRange } from "../gameplay/weaponArea";
+import { areaLabel, areaSize, bladeOuterRadius, hasRange, ORBIT_CAP } from "../gameplay/weaponArea";
 import { signature } from "../gameplay/signature";
 import { newTail, TAILS, tailStats, type TailId } from "../gameplay/tail";
 import { castTail, resetTail, tailSkillState } from "./tailBlade";
@@ -308,9 +308,10 @@ export class WeaponRange {
     const w = WEAPONS[this.weapon], s = g.run!.segs[1];
     const traits = rangeChoices(this.weapon), chooser = select("Trait");
     if (changed) {
-      const reach = this.weapon === "harrier" ? "出击半径" : "射程";
+      const reach = this.weapon === "harrier" ? "出击半径" : this.weapon === "blade" ? "外圈直径" : "射程";
       select("Reach").setAttribute("aria-label",reach+"加成");
-      for (const option of Array.from(select("Reach").options)) option.text = reach+"+"+option.value+"%";
+      const steps = this.weapon === "blade" ? [0,...GAIN.orbit,ORBIT_CAP] : [0,25,50,100];
+      select("Reach").replaceChildren(...steps.map(n => new Option(reach+"+"+n+"%",String(n))));
       chooser.replaceChildren(...traits.map(t => new Option(t.name,t.id)));
       for (const id of ["Reach", "Area", "Special", "Fusion", "Flight", "Chill", "Load"]) select(id).value = "0";
     }
@@ -325,7 +326,8 @@ export class WeaponRange {
       mod.replaceChildren(...["无专属","专属 I","专属 II","专属 III"].slice(0,cap+1).map((label,i) => new Option(label,String(i))));
       mod.value = String(keep);
     }
-    const range = ranged ? Number(select("Reach").value) : 0;
+    const orbit = this.weapon === "blade" ? Number(select("Reach").value) : 0;
+    const range = ranged && this.weapon !== "blade" ? Number(select("Reach").value) : 0;
     const area = Number(select("Area").value);
     const flightSpeed = flying ? Number(select("Flight").value) : 0;
     const bombLoad = this.weapon === "harrier" ? Number(select("Load").value) : 0;
@@ -344,12 +346,13 @@ export class WeaponRange {
       hp: SEG[kind].hp, maxHp: SEG[kind].hp,
       radius: SEG[kind].radius, armor: SEG[kind].armor, twin: false,
       superTrait: w.evo && i ? choice.id : undefined,
-      mods: !w.evo && (i || range || area || special || flightSpeed || bombLoad || chillRate)
-        ? { damage:0, rate:0, range, area, special, flightSpeed, bombLoad, chillRate, variant:i ? Number(choice.id) : undefined } : undefined,
+      mods: !w.evo && (i || range || orbit || area || special || flightSpeed || bombLoad || chillRate)
+        ? { damage:0, rate:0, range, orbit, area, special, flightSpeed, bombLoad, chillRate, variant:i ? Number(choice.id) : undefined } : undefined,
     });
     el("Icon").innerHTML = weaponIcon(this.weapon,34);
     const radius = this.weapon === "harrier" ? "每架 "+(BOMBER.load+bombLoad)+" 枚"
       : isAirborne(this.weapon) ? "追击半径 " + Math.round(patrolRadius(g, s))
+      : this.weapon === "blade" ? "外圈直径 " + Math.round(2 * bladeOuterRadius(g.globalRange(), orbit))
       : ranged ? "射程 " + Math.round(w.range * (1 + range / 100)) : this.weapon === "mine" ? "尾部布雷" : "原地释放";
     el("Spec").textContent = `${radius} · ${areaLabel(this.weapon)} ${areaSize(this.weapon, (1 + area / 100) * (this.weapon === "harrier" ? bombRadiusScale(s.mods?.variant) : 1))}`;
     el("Picks").innerHTML = traits.map((t,n) =>
@@ -362,7 +365,7 @@ export class WeaponRange {
     const summary = document.createElement("span");
     if (basic) {
       const rate = this.weapon === "harrier" ? `装填 ${stats.interval.toFixed(2)} 秒`
-        : stats.interval ? `攻速 ${(1/stats.interval).toFixed(2)} 次/秒` : `转速 ×${stats.rotation}`;
+        : stats.interval ? `攻速 ${(1/stats.interval).toFixed(2)} 次/秒` : `转速 ${stats.rotation} 圈/秒`;
       summary.id = "rangeGradeStats";
       summary.textContent = `基础伤害 ${stats.damage} · ${rate}`;
     } else {
@@ -432,7 +435,7 @@ export class WeaponRange {
         const tail = g.run!.segs.at(-1)!;
         at = { x:tail.x - 18, y:tail.y };
       } else if (this.weapon === "thousand") distance = (s.superTrait === "blade_extra" ? 168 : 132) * g.globalRange();
-      else if (this.weapon === "blade") distance = WEAPONS.blade.range * (1 + (s.mods?.range || 0) / 100);
+      else if (this.weapon === "blade") distance = bladeOuterRadius(g.globalRange(), s.mods?.orbit);
       else distance = Math.min(184, WEAPONS[this.weapon].range * 0.78);
     }
     return spawnRangeTargets(g,batch.kind,batch.count,distance,at);
@@ -529,6 +532,7 @@ export class WeaponRange {
       : s.superTrait === "star_pull" && (this.stationary || enemies.every(e=>e.rangeDummy)) ? "开启敌人行动，刷普通怪看牵引"
       : s.superTrait === "plague_charge" && enemies.length < 3 ? "一次刷 3 个以上的目标看回能"
       : ["storm_chain","storm_bounce","blade_arc","cluster_swarm","star_satellite","carrier_chain"].includes(s.superTrait ?? "") && enemies.length < 2 ? "多刷几个目标看连锁攻击"
+      : this.weapon === "blade" ? "选择适配距离，目标会出现在外圈刃轨上"
       : this.weapon === "mine" ? "地雷在尾节附近触发"
       : s.superTrait === "carrier_guard" || s.superTrait === "zero_guard" ? "点「发射敌弹」测试拦截"
       : this.weapon === "harrier" ? "靠近敌群后在目标上空投弹，返航后装填"

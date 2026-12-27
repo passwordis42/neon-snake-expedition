@@ -41,8 +41,8 @@ test("品质改变实装伤害和射速，独立于变种和专属，切换尾�
     });
     expect(result).toMatchObject({empty:true,grade:n,mods:{variant:4,special:2}});
     expect(result.damage).toBeCloseTo(14*grade.damage);
-    expect(result.cd).toBeCloseTo(.52/grade.rate);
-    await expect(page.locator("#rangeGradeStats")).toContainText((grade.rate/.52).toFixed(2));
+    expect(result.cd).toBeCloseTo(.52/.85/grade.rate);
+    await expect(page.locator("#rangeGradeStats")).toContainText((grade.rate*.85/.52).toFixed(2));
   }
   await mod.selectOption("3");
   await page.click("#rangeTailMode");
@@ -59,7 +59,7 @@ test("品质改变实装伤害和射速，独立于变种和专属，切换尾�
   await weapon.selectOption("harrier");
   await expect(grades.locator("[data-grade='0']")).toHaveAttribute("aria-pressed","true");
   await expect(mod).toHaveValue("0");
-  await expect(page.locator("#rangeGradeStats")).toContainText("装填 1.40 秒");
+  await expect(page.locator("#rangeGradeStats")).toContainText("装填 1.65 秒");
   expect(await page.evaluate(()=>JSON.stringify(localStorage))).toBe(saved);
 });
 

@@ -40,7 +40,8 @@ test("机库可预览九把尾武，波次与蛇魂双重限制。过关不会�
     await tile.click();
     await expect(tile).toHaveAttribute("aria-pressed", "true");
     await expect(tile.locator("svg")).toHaveCount(1);
-    await expect(page.locator(".tail-design")).toContainText(weapon.skill);
+    await expect(page.locator(".tail-design")).toContainText(`间隔 ${+(weapon.period / .85).toFixed(3)} 秒`);
+    await expect(page.locator(".tail-design")).toContainText(`${weapon.skill} · ${+(weapon.cooldown / .85).toFixed(2)} 秒`);
     await expect(page.locator(".tail-design")).toContainText(weapon.effect);
     if (weapon.wave > 9 || id === "blade") await expect(page.locator(buy)).toBeDisabled();
     else await expect(page.locator(buy)).toBeEnabled();

@@ -8,7 +8,7 @@ import { readCheckpoint, ENDLESS_KEY, RESUME_KEY, writeCheckpoint } from "../src
 import { SAVE_KEY_V3, defaultSave } from "../src/save/migrate";
 import { SaveManager } from "../src/save/SaveManager";
 
-function checkpoint(parts:Partial<Seg>[], version=6, nanoArmor=0, perks:Record<string,number>={allRate:12}) {
+function checkpoint(parts:Partial<Seg>[], version=7, nanoArmor=0, perks:Record<string,number>={allRate:12}) {
   const save=defaultSave();
   save.stats.runs=1;
   const cell={hp:80,maxHp:95,radius:18,cd:0,shield:6,shieldMax:12,weaponLv:1};
@@ -35,14 +35,14 @@ describe("旧版远征的主武器等级迁移",()=>{
       {weaponLv:0,weaponId:"shotgun"},
     ],version);
     const point=read()!;
-    expect(point).toMatchObject({stage:"waveReward",run:{reward:{seed:321},perks:{allRate:6}}});
+    expect(point).toMatchObject({stage:"waveReward",run:{reward:{seed:321},perks:{allRate:4.8}}});
     const [,high,other,low]=point.run.segs;
-    expect(high).toMatchObject({weaponLv:10,grade:3,mods:{damage:90,rate:22.5,special:3,variant:4}});
+    expect(high).toMatchObject({weaponLv:10,grade:3,mods:{damage:90,rate:18,special:3,variant:4}});
     expect(other).toMatchObject({weaponLv:10,grade:2,copies:2,mods:{damage:45,special:2}});
     expect(low.weaponLv).toBe(1);
     expect(writeCheckpoint(storage,point)).toBe(true);
-    expect(JSON.parse(storage.getItem(RESUME_KEY)!).version).toBe(6);
-    expect(read()!.run.perks).toEqual({allRate:6});
+    expect(JSON.parse(storage.getItem(RESUME_KEY)!).version).toBe(7);
+    expect(read()!.run.perks).toEqual({allRate:4.8});
     expect(read()!.run.segs).toEqual(point.run.segs);
   });
 
@@ -91,17 +91,17 @@ describe("旧版远征的主武器等级迁移",()=>{
 });
 
 describe("远征断点的攻速调整",()=>{
-  it("旧档所有已装武器及全体强化只折半百分点，层数与其他词条不变",()=>{
+  it("早期断点依次应用两次平衡调整，层数与其他词条不变",()=>{
     const {read,storage}=checkpoint([
       {weaponLv:3,mods:{damage:14,rate:15,range:8,area:25}},
       {weaponId:"harrier",weaponLv:6,mods:{damage:22,rate:36,range:0,bombLoad:1,flightSpeed:15}},
       {weaponId:null,kind:"support",support:"relay",supportLevel:4},
     ],4,0,{allRate:11,rapid:2,ammo:1,allDamage:10});
     const point=read()!;
-    expect(point.run.perks).toEqual({allRate:5.5,rapid:2,ammo:1,allDamage:10});
+    expect(point.run.perks).toEqual({allRate:4.4,rapid:2,ammo:1,allDamage:10});
     expect(point.run.overclockMods).toBe(3);
-    expect(point.run.segs[1].mods).toEqual({damage:14,rate:7.5,range:8,area:25});
-    expect(point.run.segs[2].mods).toEqual({damage:22,rate:18,range:0,bombLoad:1,flightSpeed:15});
+    expect(point.run.segs[1].mods).toEqual({damage:14,rate:6,range:8,area:25});
+    expect(point.run.segs[2].mods).toEqual({damage:22,rate:14.4,range:0,bombLoad:1,flightSpeed:15});
     expect(point.run.segs[3].supportLevel).toBe(4);
     expect(read()).toEqual(point);
     expect(writeCheckpoint(storage,point)).toBe(true);
@@ -109,26 +109,28 @@ describe("远征断点的攻速调整",()=>{
     expect(read()!.run.segs).toEqual(point.run.segs);
   });
 
-  it("新档原样保留小数，旧档无攻速时不额外添加词条",()=>{
+  it.each([5,6])("v%i 断点攻速只降低一次，旧档无攻速时不额外添加词条",version=>{
     const mods={damage:22,rate:7.5,range:0};
-    const {read,storage}=checkpoint([{mods}],5,0,{allRate:3.5});
+    const {read,storage}=checkpoint([{mods}],version,0,{allRate:3.5});
     expect(writeCheckpoint(storage,read()!)).toBe(true);
     const point=read()!;
-    expect(point.run.perks.allRate).toBe(3.5);
-    expect(point.run.segs[1].mods).toEqual(mods);
+    expect(point.run.perks.allRate).toBe(2.8);
+    expect(point.run.segs[1].mods).toEqual({...mods,rate:6});
+    expect(writeCheckpoint(storage,point)).toBe(true);
+    expect(read()).toEqual(point);
     const legacy=checkpoint([{}],3,0,{}).read()!;
     expect(legacy.run.perks).toEqual({});
     expect(legacy.run.segs[1].mods).toBeUndefined();
   });
 
   it("旧档和新档拒绝损坏的速率和未知版本",()=>{
-    for (const version of [4,5,6]) {
+    for (const version of [4,5,6,7]) {
       for (const rate of [-1,NaN]) {
         expect(checkpoint([{}],version,0,{allRate:rate}).read()).toBeNull();
         expect(checkpoint([{mods:{damage:0,range:0,rate}}],version).read()).toBeNull();
       }
     }
-    for (const version of [0,4.5,7]) expect(checkpoint([{}],version).read()).toBeNull();
+    for (const version of [0,4.5,8]) expect(checkpoint([{}],version).read()).toBeNull();
   });
 });
 
@@ -175,4 +177,25 @@ it("旧版续玩保留本局每节 5 点生命，六版新局按总长度计算�
     expect(writeCheckpoint(storage,point)).toBe(true);
     expect(read()!.run.segs[0]).toEqual(point.run.segs[0]);
   }
+});
+
+it("旧回旋刃保留射程增益，剩余货架上的射程卡转为外环扩径并可继续存读",()=>{
+  const {storage}=checkpoint([{weaponId:"blade",weaponLv:4,mods:{damage:0,rate:0,range:32}}],6);
+  const data=JSON.parse(storage.getItem(RESUME_KEY)!);
+  data.run.shopOffers=[{kind:"weapon",id:"blade",stat:"range",grade:1}];
+  data.run.arsenal=["blade"];
+  storage.setItem(RESUME_KEY,JSON.stringify(data));
+  const save=defaultSave();
+  save.stats.runs=1;
+  save.unlockedWeapons=["blade"];
+  const read=()=>readCheckpoint(storage,save);
+  const point=read()!;
+  expect(point.run.segs[1].mods?.range).toBe(32);
+  expect(point.run.shopOffers).toMatchObject([{id:"blade",stat:"orbit",grade:1}]);
+  point.run.segs[1].mods!.orbit=50;
+  expect(writeCheckpoint(storage,point)).toBe(true);
+  expect(read()!.run.segs[1].mods).toMatchObject({range:32,orbit:50});
+  point.run.segs[1].mods!.orbit=101;
+  expect(writeCheckpoint(storage,point)).toBe(true);
+  expect(read()).toBeNull();
 });

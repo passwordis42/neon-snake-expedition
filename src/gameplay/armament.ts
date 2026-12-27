@@ -1,3 +1,5 @@
+import { ratePoints } from "../config/attackSpeed";
+import { ORBIT_CAP } from "./weaponArea";
 import { BOMBER } from "../config/bomber";
 import { RARITY } from "../config/perks";
 import { normalMaxHp, SEG, weaponMaxHp } from "../config/segments";
@@ -7,8 +9,8 @@ import { canLevelGun, canLearn, scaleBonuses, cappedUpgrade, applyUpgrade, cardO
 
 /** 品质改变底板。武器等级、卡牌词条和全体强化在底板上分别生效。 */
 export const GRADES = [
-  { damage: 1, rate: 1 }, { damage: 1.24, rate: 1.05 },
-  { damage: 1.56, rate: 1.11 }, { damage: 2.02, rate: 1.18 },
+  { damage: 1, rate: 1 }, { damage: 1.24, rate: 1.04 },
+  { damage: 1.56, rate: 1.088 }, { damage: 2.02, rate: 1.144 },
 ] as const;
 export interface Grade { grade?: Tier; copies?: 1 | 2 }
 export interface GunCard { kind:"weapon"; id:WeaponId; grade?:Tier; stat?:Upgrade; sold?:boolean }
@@ -87,8 +89,9 @@ export function grantMod(gun: Seg, card: GunCard, fresh: boolean) {
 function mergeMods(a?:WeaponMods,b?:WeaponMods):WeaponMods {
   const variant = Math.max(a?.variant??0,b?.variant??0);
   return {
-    damage:(a?.damage??0)+(b?.damage??0), rate:(a?.rate??0)+(b?.rate??0),
+    damage:(a?.damage??0)+(b?.damage??0), rate:ratePoints((a?.rate??0)+(b?.rate??0)),
     range:(a?.range??0)+(b?.range??0), area:(a?.area??0)+(b?.area??0),
+    orbit: Math.min(ORBIT_CAP, (a?.orbit??0)+(b?.orbit??0)),
     bombLoad: Math.min(BOMBER.extra,(a?.bombLoad??0)+(b?.bombLoad??0)),
     flightSpeed:(a?.flightSpeed??0)+(b?.flightSpeed??0), chillRate:Math.min(100,(a?.chillRate??0)+(b?.chillRate??0)),
     special: Math.min(2,(a?.special??0)+(b?.special??0)),

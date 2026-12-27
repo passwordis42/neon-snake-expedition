@@ -82,3 +82,56 @@ test("回旋刃原图和回旋镖弹图加载失败时，实体与飞刃仍能�
   expect(state.size).toBeGreaterThanOrEqual(96);
   expect(state.count).toBe(2);
 });
+
+test("回旋刃外环扩径只移动外圈，画面和命中同步，测试场适配距离跟随外圈", async ({page}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady);
+  await page.evaluate(() => {
+    const g=window.__NS.game;
+    g.save.data.unlockedWeapons=["blade"];
+    g.save.persist();
+  });
+  await page.goto("/?range=1&previewWeapon=blade");
+  await expect(page.locator("#rangeReach")).toHaveAttribute("aria-label","外圈直径加成");
+  await expect(page.locator("#rangeSpec")).toContainText("外圈直径 156 · 刀刃宽度 20");
+  await expect(page.locator("#rangeGradeStats")).toContainText("转速 0.68 圈/秒");
+  for (const n of [15,25,35,50]) {
+    await page.selectOption("#rangeReach",String(n));
+    await expect(page.locator("#rangeSpec")).toContainText("外圈直径 "+Math.round(156*(1+n/100))+" · 刀刃宽度 20");
+    await expect(page.locator("#rangeGradeStats")).toContainText("转速 0.68 圈/秒");
+  }
+  await page.selectOption("#rangeReach","100");
+  await expect(page.locator("#rangeSpec")).toContainText("外圈直径 312 · 刀刃宽度 20");
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.app.ticker.stop();
+    const s=g.run!.segs[1];
+    const distance=(p:{x:number,y:number})=>Math.hypot(p.x-s.x,p.y-s.y);
+    const targetDistance=distance(g.enemies[0]);
+    g.enemies=[];
+    s.mods!.variant=3;
+    s.bladeClockT=0;
+    const targets=[78,156,42.9].map(radius=>{
+      const e=g.spawnEnemy("grunt")!;
+      Object.assign(e,{x:s.x+radius,y:s.y,r:4,hp:1000,maxHp:1000,armT:0});
+      return e;
+    });
+    g.tickBlades(s,1,1);
+    g.renderWorld();
+    g.app.render();
+    const texture=g.registry.get(g.registry.turret("blade",s.grade).key);
+    const images=g.actorLayer.children.filter(c=>"texture" in c && c.visible && c.texture===texture);
+    return {
+      targetDistance, hits:targets.map(e=>e.hp<1000),
+      radii:s.bladePose!.map(b=>Math.round(distance(b)*10)/10),
+      visible:s.bladePose!.every(b=>images.some(c=>c.x===b.x && c.y===b.y)),
+    };
+  });
+  expect(result.targetDistance).toBeCloseTo(156);
+  expect(result.radii).toEqual([156,42.9,42.9]);
+  expect(result.hits).toEqual([false,true,true]);
+  expect(result.visible).toBe(true);
+  await page.selectOption("#rangeWeapon","blaster");
+  await expect(page.locator("#rangeReach")).toHaveAttribute("aria-label","射程加成");
+  await expect(page.locator("#rangeReach")).toHaveValue("0");
+});

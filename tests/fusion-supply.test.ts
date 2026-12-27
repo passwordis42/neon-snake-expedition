@@ -26,8 +26,8 @@ it("预览按实体选择满级正式材料，重甲与空挂点分开，保留�
   const rig = {...newTail(),wave:1};
   const info = fusionPreview(segs, ev, 5, 8, rig)!;
   expect(info.materials.map(s => s.index)).toEqual([3,4,5]);
-  expect(info.before.linked).toEqual([{index:5, weapon:"shotgun", bonus:15}]);
-  expect(info.after.linked).toEqual([{index:3, weapon:"stormgun", bonus:15}]);
+  expect(info.before.linked).toEqual([{index:5, weapon:"shotgun", bonus:12}]);
+  expect(info.after.linked).toEqual([{index:3, weapon:"stormgun", bonus:12}]);
   expect(info.after).toMatchObject({length:6, used:3, vacant:1, heavy:1, install:2});
   expect(info.before.tail.echo).toBe(true);
   expect(info.after.tail).toMatchObject({echo:false,canReverse:false,wave:1});
@@ -67,7 +67,7 @@ it("已损毁的正式材料按原位置合体，保留相邻重复武器，预�
     damaged, gun("shotgun"), duplicate);
   const plan = fusionPreview(segs, ev, 4, 6)!;
   expect(plan.materials.map(s => s.index)).toEqual([3,1,4]);
-  expect(plan.after.linked).toEqual([{index:2, weapon:"stormgun", bonus:15}]);
+  expect(plan.after.linked).toEqual([{index:2, weapon:"stormgun", bonus:12}]);
   expect(plan.after.used).toBe(2);
   expect(damaged).toMatchObject({hp:0,paralyzed:true});
   expect(segs[5]).toBe(duplicate);

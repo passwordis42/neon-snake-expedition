@@ -32,7 +32,7 @@ const sizes:Partial<Record<WeaponId,string>>={
 /** 标题描述实际改变的维度，数值、适用部件与卡片的抽样权重仍来自原词条。 */
 export function upgradeEffect(o:LevelDraftCard):string {
   if(o.stat==="area")return sizes[o.weaponId]??areaLabel(o.weaponId)+"增加";
-  if(o.stat==="range")return isAirborne(o.weaponId)?"出击更远":o.weaponId==="blade"?"轨道扩大":"射程延伸";
+  if(o.stat==="range")return isAirborne(o.weaponId)?"出击更远":"射程延伸";
   if(o.stat==="flightSpeed")return "飞行提速";
   if(o.stat==="chillRate")return "叠霜更快";
   if(o.stat==="bombLoad")return "载弹增加";

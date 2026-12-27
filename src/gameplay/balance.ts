@@ -1,3 +1,4 @@
+import { BASE_ATTACK_RATE } from "../config/attackSpeed";
 import { BOSSES, isBossWave, waveDuration } from "../config/campaign";
 import { ENEMY, enemyPool, scaleHp } from "../config/enemies";
 import { APPLE } from "../config/movement";
@@ -55,7 +56,7 @@ export function estimatePlayerDps(waveIndex: number): number {
   const roster: WeaponId[] = ["blaster", "tesla", "frost", "missile", "flamer", "sniper"];
   let dps = 8 + waveIndex * 1.4;
   for (let i = 0; i < weapons; i++) dps += weaponDps(roster[i], lv) * 0.72;
-  dps += Math.min(12, 2 + Math.floor(waveIndex / 2)) * 3.8;
+  dps += Math.min(12, 2 + Math.floor(waveIndex / 2)) * 3.8 * BASE_ATTACK_RATE;
   if (waveIndex >= 9) dps += weaponDps("stormgun", 5) * 0.42;
   if (waveIndex >= 14) dps += weaponDps("zero", 5) * 0.36;
   if (waveIndex >= 15) dps += 36;

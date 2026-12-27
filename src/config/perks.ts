@@ -1,3 +1,5 @@
+import { attackInterval } from "./attackSpeed";
+
 export interface PerkDef {
   r: number;
   name: string;
@@ -12,7 +14,8 @@ export const RARITY = [
   { name: "传奇", color: "#ffd24a" },
 ];
 
-export const LEGACY_RATE = { rapid: 5, ammo: 15 } as const;
+export const LEGACY_INTERVAL = { drone: attackInterval(0.35), thunder: attackInterval(2) } as const;
+export const LEGACY_RATE = { rapid: 4, ammo: 12 } as const;
 
 export const PERKS: Record<string, PerkDef> = {
   power: { r: 0, name: "火力强化", desc: "全部伤害 +12%" },
@@ -45,6 +48,6 @@ export const PERKS: Record<string, PerkDef> = {
   ammo: { r: 3, name: "无尽弹匣", desc: `射速 +${LEGACY_RATE.ammo}%`, max: 1 },
   nine: { r: 3, name: "九命", desc: "蛇头最大生命 +30 并回满", max: 1 },
   midas: { r: 3, name: "点金手", desc: "拾取金币 +100%", max: 1 },
-  thunder: { r: 3, name: "雷神之怒", desc: "每 2 秒对附近敌人降下落雷", max: 1 },
+  thunder: { r: 3, name: "雷神之怒", desc: `每 ${LEGACY_INTERVAL.thunder.toFixed(2)} 秒对附近敌人降下落雷`, max: 1 },
   drone: { r: 3, name: "护卫无人机", desc: "无人机环绕蛇头自动射击", max: 1 },
 };
