@@ -23,6 +23,48 @@ async function battle(page: Page) {
 
 test.beforeEach(async ({ page }) => battle(page));
 
+test("鼠标准星贴合指针，震屏与边缘不偏移，离开战场恢复光标", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  const sight = page.locator("#mouseSight");
+  const field = page.locator("#stage canvas");
+  const { width, height } = page.viewportSize()!;
+  const render = () => page.evaluate(() => window.__NS.game.renderWorld());
+  const check = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await render();
+    await expect(field).toHaveCSS("cursor", "none");
+    await expect(sight).toBeVisible();
+    const box = (await sight.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(56);
+    expect(box.x + box.width / 2).toBeCloseTo(x, 1);
+    expect(box.y + box.height / 2).toBeCloseTo(y, 1);
+  };
+  await check(width / 2 + 180, height / 2);
+  await page.locator("#pauseBtn").hover();
+  await expect(sight).toBeHidden();
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.camKick.x = 12;
+    g.camKick.y = -8;
+    g.zoom = 1.45;
+  });
+  await check(width - 5, height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => window.__NS.game.updatePlay(1 / 60));
+  await render();
+  await expect(sight).toBeHidden();
+  await expect(field).not.toHaveCSS("cursor", "none");
+  await page.mouse.up();
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    for (let i = 0; i < 60; i++) g.updatePlay(1 / 60);
+  });
+  await check(width / 2 - 180, height / 2);
+  await page.keyboard.press("Escape");
+  await expect(sight).toBeHidden();
+  await expect(field).not.toHaveCSS("cursor", "none");
+});
+
 test("鼠标相对蛇头瞄准，转向只跟随键盘，暂停后不会留下按键", async ({ page, isMobile }) => {
   test.skip(isMobile);
   await expect(page.locator("#coilBtn")).toBeHidden();
@@ -74,6 +116,8 @@ test("左右半屏同时拖动可越过中线，左杆推满自动加速，大�
   await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [up, across] });
   const after = await read();
   expect(after.aim).toBeCloseTo(Math.PI);
+  await page.evaluate(() => window.__NS.game.renderWorld());
+  await expect(page.locator("#mouseSight")).toBeHidden();
   expect(after.move).toBeCloseTo(-Math.PI / 2);
   expect(after).toMatchObject({ live: 2, distance: null, boost: false });
   await expect(page.locator("#boostBtn, #skillArc")).toHaveCount(0);

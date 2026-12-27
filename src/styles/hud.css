@@ -1,4 +1,13 @@
 /* 战斗 HUD：信息贴边、无整块底板，靠描影保证在亮特效上可读 */
+/* 准星覆盖伤害数字，操作按钮仍在上层。指针移出战场即恢复系统光标。 */
+#mouseSight {
+  position:absolute; left:0; top:0; z-index:12; display:none; pointer-events:none;
+  width:clamp(56px,3.3vw,72px); height:auto;
+}
+#stage.mouse-aim:hover #mouseSight { display:block; }
+/* Pixi 会在 pointermove 时写入内联 cursor:auto，只在绘制鼠标准星时覆盖它。 */
+#stage.mouse-aim:hover canvas { cursor:none !important; }
+
 #hud, #touch { position: absolute; inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
 #hud { z-index: var(--z-hud); pointer-events: none; font-family: var(--font-num); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
 .hud-tl, .hud-tr, .hud-tc, .hud-bc { position: absolute; pointer-events: none; }
