@@ -93,6 +93,10 @@ function bindLaunchBay(panel: HTMLElement, data: SaveData) {
   const light = mountHangar(panel);
   const cards = [...panel.querySelectorAll<HTMLButtonElement>(".snake-card")];
   const summary = panel.querySelector<HTMLElement>("#snakeSummary")!;
+  const start = panel.querySelector<HTMLButtonElement>(".start-btn")!;
+  const endless = panel.querySelector<HTMLButtonElement>(".endless-btn");
+  const caption = start.querySelector<HTMLElement>(".launch-label")!;
+  const original = caption.innerHTML;
   for (const [index, button] of cards.entries()) {
     button.onkeydown = e => {
       if (!["ArrowLeft","ArrowRight"].includes(e.key)) return;
@@ -108,8 +112,12 @@ function bindLaunchBay(panel: HTMLElement, data: SaveData) {
     summary.innerHTML = dossier(data, id);
     panel.querySelector<HTMLElement>(".bay-funds span")!.textContent = String(data.souls);
     const resume = panel.dataset.resumeChar as SnakeId | undefined;
+    const locked = !data.chars[id];
+    start.disabled = locked;
+    if (endless) endless.disabled = locked;
+    caption.innerHTML = locked ? "机体未解锁<small>请选择已解锁机体</small>" : original;
     panel.querySelector<HTMLElement>(".launch-pilot")!.textContent =
-      resume ? `续局 · ${SNAKES[resume].name}` : id === data.char ? "" : `出战 · ${SNAKES[data.char].name}`;
+      resume ? `续局 · ${SNAKES[resume].name}` : locked ? `已装配 · ${SNAKES[data.char].name}` : "";
     cards.forEach((button, i) => {
       const model = SNAKE_IDS[i], equipped = model === data.char;
       const owned = !!data.chars[model];
