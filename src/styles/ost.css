@@ -1,20 +1,6 @@
 /* 机库顶栏留出标题和蛇魂计数的位置。 */
 .menu-panel .hangar-tools [data-act="ost"] svg { color:var(--iris); }
 .menu-panel .hangar-tools [data-act="ost"]:hover svg { color:inherit; }
-@media (max-width:490px) {
-  .menu-panel .hangar-tools { max-width:53%; }
-  .menu-panel .hangar-tools > *, .menu-panel .hangar-tools button { padding:0 7px; gap:4px; }
-  .hangar-tools .bay-funds { max-width:19vw; font-size:12px; }
-  .menu-panel .hangar-tools .bay-funds span { overflow:hidden; text-overflow:ellipsis; }
-}
-@media (max-width:395px) {
-  .menu-panel .hangar-tools [data-act="settings"] svg { display:none; }
-  .menu-panel .hangar-tools .bay-funds { padding:0 3px; }
-}
-@media (max-width:355px) {
-  .menu-panel .hangar-tools [data-act="ost"] svg { display:none; }
-}
-
 dialog.ost-player {
   --pad:clamp(16px,2vw,28px);
   --trim:clamp(12px,3vh,30px);

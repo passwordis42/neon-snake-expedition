@@ -8,6 +8,7 @@ import { resolveAltar, drawAltar, altarHud, markAltar, altarBurst } from "./alta
 import { CoinMagnet } from "./coinMagnet";
 import { OpeningRoute, openingGems } from "./openingRoute";
 import { crateReport, noteCrate, upgradeEffect, type CrateLog, type CrateSource } from "../gameplay/runFeedback";
+import { bayShortcuts, openBaySheet } from "../ui/baySheet";
 import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
 import { showOst } from "../ui/ostPlayer";
 import { closeGameDialog } from "../ui/gameDialog";
@@ -1186,7 +1187,11 @@ export class Game {
     };
     const assets = this.registry.load();
     const modules = loadSupportArt();
-    void this.registry.worldReady.then(() => this.queueFoeSkins());
+    void this.registry.worldReady.then(() => {
+      // onTexture 比该张贴图的计数更新早，最后再同步一次，避免首页停在 99%。
+      this.syncAssetBar();
+      this.queueFoeSkins();
+    });
     // 菜单先画出来再建渲染器，建渲染器会占住主线程几百毫秒
     await nextPaint();
     await Promise.all([this.bootRenderer(), modules, this.range ? this.registry.worldReady : undefined]);
@@ -1568,11 +1573,18 @@ export class Game {
       },
       { passive: true },
     );
-    overlay.addEventListener("click", (e) => {
-      if (this.suppressOverlayClick) {
+    // 抬手切页后，浏览器合成的 click 可能命中新菜单的遮罩，甚至正下方的武器详情。
+    // 在捕获阶段拦截这一次点击，新的按下和键盘激活仍可立即操作。
+    for (const layer of [overlay, $("hud")]) {
+      layer.addEventListener("pointerdown", () => { this.suppressOverlayClick = false; }, true);
+      layer.addEventListener("click", e => {
+        if (!this.suppressOverlayClick || e.detail === 0) return;
         this.suppressOverlayClick = false;
-        return;
-      }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+    }
+    overlay.addEventListener("click", (e) => {
       const el = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
       if (!el) return;
       this.onAct(el.dataset.act || "", el.dataset.arg || "");
@@ -5834,7 +5846,7 @@ export class Game {
       <div class="hangar-tools">
         <div class="bay-funds" title="蛇魂">${svgIcon("soul",21)}<span></span></div>
         <button data-act="ost" type="button" aria-haspopup="dialog" aria-label="OST 原声带">${bayIcon("ost")}OST</button>
-        <button data-act="settings" type="button">${bayIcon("settings")}设置</button>
+        <button data-act="settings" type="button" aria-label="设置">${bayIcon("settings")}设置</button>
       </div>
       ${launchLogo()}
       <section class="menu-file" aria-label="机体档案">
@@ -5842,6 +5854,7 @@ export class Game {
         ${roster()}
       </section>
       <div class="menu-actions">
+        ${bayShortcuts(this.save.data.chipUnread.length)}
         <div class="bay-protocol">${this.protocolBarHtml()}
           <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
         </div>
@@ -5876,7 +5889,7 @@ export class Game {
       window.setTimeout(() => {
         if (!hangar.isConnected || this.state !== "menu" || document.hidden || !this.settings.battleText) return;
         const help = hangar.querySelector<HTMLElement>(this.isTouchUi() ? ".touch-help" : ".desk-help");
-        if (!help) return;
+        if (!help?.offsetHeight || help.closest(".bay-sheet")) return;
         const original = help.innerHTML;
         const line = this.dispatch.pick("hangar_idle");
         help.textContent = line.speaker + "　" + line.text;
@@ -6450,6 +6463,16 @@ export class Game {
   }
 
   dispatchAct(act: string, arg: string): void {
+    if (act === "bayGroup" || act === "bayClose") {
+      const panel = document.querySelector<HTMLElement>(".menu-panel");
+      if (!panel || this.state !== "menu") return;
+      if (act === "bayClose") closeGameDialog(panel.querySelector<HTMLDialogElement>(".bay-sheet"));
+      else {
+        this.queuedAct = null;
+        openBaySheet(panel, arg);
+      }
+      return;
+    }
     if (act === "ost") {
       if (this.state === "menu" && document.querySelector(".menu-panel")) showOst(this.audio);
       return;

@@ -1,3 +1,4 @@
+import { openGroup } from "./menu-helpers";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({page}) => {
@@ -16,6 +17,7 @@ test("机库手选同品质材料，可取消和改选，确认后升品且不�
   });
   if (info.project.name === "mobile-portrait") await page.setViewportSize({width:320,height:568});
   const click = async (selector: string) => info.project.use.hasTouch ? page.locator(selector).tap() : page.locator(selector).click();
+  await openGroup(page, "lab");
   await click('.menu-panel [data-arg="chips"]');
   const main = '.chip-port[data-arg="blast_core"]', open = '[data-act="chipFuseOpen"]';
   const confirm = '[data-act="chipFuseConfirm"]', first = '[data-arg="cryo_core.0"]';
@@ -49,6 +51,7 @@ test("机库手选同品质材料，可取消和改选，确认后升品且不�
   expect(after).toEqual([["blast_core","ram_breaker"],{blast_core:1,arc_core:0,ram_breaker:0,ram_volley:1},["arc_core"]]);
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  await openGroup(page, "lab");
   await click('.menu-panel [data-arg="chips"]');
   await expect(page.locator(main)).toContainText("优秀");
   await expect(page.locator(".chip-item")).toHaveCount(2);

@@ -1,3 +1,4 @@
+import { openGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import type { SupportId } from "../src/gameplay/support";
@@ -268,7 +269,8 @@ test("满血无人机持续环绕，辅助节离线后停飞并停止修复", as
 });
 
 test("经验块合并播音，箱子、选卡和返回各有独立样本，静音开关生效", async ({page, isMobile}) => {
-  const codex = page.locator('.menu-actions [data-act="codex"]');
+  await openGroup(page, "record");
+  const codex = page.locator('.menu-panel [data-act="codex"]');
   if (isMobile) await codex.tap();
   else await codex.click();
   await page.waitForFunction(() => {

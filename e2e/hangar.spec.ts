@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { SNAKES, SNAKE_IDS } from "../src/config/snakes";
@@ -91,7 +92,9 @@ test("预览未解锁机体时，普通和无尽入口、键盘及排队操作�
   await page.locator('.snake-card[data-arg="frost"]').click();
   expect(await page.evaluate(()=>window.__NS.game.queuedAct)).toBeNull();
   await expect(page.locator(".start-btn")).toBeDisabled();
+  await openGroup(page, "mode");
   await expect(page.locator(".endless-btn")).toBeDisabled();
+  await closeGroup(page);
   await page.keyboard.press("Digit1");
   expect(await page.evaluate(()=>{
     const g=window.__NS.game;
@@ -101,7 +104,9 @@ test("预览未解锁机体时，普通和无尽入口、键盘及排队操作�
   })).toEqual(["menu",null,null,null,0]);
   await page.keyboard.press("Escape");
   await expect(page.locator(".snake-card.sel")).toHaveAttribute("data-arg","neon");
+  await openGroup(page, "mode");
   await expect(page.locator(".endless-btn")).toBeEnabled();
+  await closeGroup(page);
   await expect(page.locator(".start-btn")).toBeEnabled();
   await page.keyboard.press("Digit1");
   await expect(page.locator(".wave-intro")).toBeVisible();
@@ -195,6 +200,7 @@ test("拾取即保存，解锁背包后跨局携带，扩容只在机库生效",
   expect(profile).toEqual([{blast_core:3,cryo_core:2},[],false,false,3]);
   await page.reload();
   await ready(page);
+  await openGroup(page, "lab");
   await page.locator('.menu-panel [data-arg="chips"]').click();
   const gun = page.locator('.chip-item[data-inspect-c="blast_core"]');
   await gun.click();
@@ -270,6 +276,7 @@ test("进化树保留成长与芯片入口，角色须先合成专属超级武�
   await expect(page.locator(".snake-card.equipped")).toHaveAttribute("data-arg", "neon");
   await ember.click();
   await expect(ember).toHaveClass(/equipped/);
+  await openGroup(page, "lab");
   await page.locator('.menu-panel [data-act="meta"]').click();
   for (const id of ["armory","luck"]) await page.locator(`[data-act="buyMeta"][data-arg="${id}"]`).click();
   await expect(page.locator('[data-act="labTab"]')).toHaveCount(4);
@@ -301,6 +308,7 @@ test("旧远征断点的高品芯片迁到本地，继续游戏沿用机库新�
   });
   await page.reload();
   await ready(page);
+  await openGroup(page, "lab");
   await page.locator('.menu-panel [data-arg="chips"]').click();
   await expect(page.locator('.chip-grid [data-inspect-c="cryo_core"]')).toContainText("传奇");
   await page.locator('[data-act="buyMeta"][data-arg="bag"]').click();

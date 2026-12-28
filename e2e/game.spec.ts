@@ -2,6 +2,7 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { learnedControls } from "./learned-controls";
+import { closeGroup, openGroup } from "./menu-helpers";
 import { R14_TOAST } from "../src/config/r14";
 
 test.beforeEach(learnedControls);
@@ -261,8 +262,11 @@ test.describe("赛博蛇武装远征 v3", () => {
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
-    await expect(page.locator(".snake-cards").getByText("霓虹零号机", { exact: true })).toBeVisible();
-    await expect(page.locator(".snake-cards").getByText("熔核霸王", { exact: true })).toBeVisible();
+    const roster = page.locator(".snake-cards");
+    for (const name of ["霓虹零号机", "熔核霸王"]) {
+      await expect(roster.getByRole("button", { name, exact: true })).toBeVisible();
+      if (!info.project.use.isMobile) await expect(roster.getByText(name, { exact: true })).toBeVisible();
+    }
     await expect(page.locator(".snake-portrait").first()).toBeVisible();
     await expect(page.locator(".snake-badge svg").first()).toBeVisible();
 
@@ -425,6 +429,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       await shot(page, "r2_mobile_home.png");
     }
 
+    await openGroup(page, "lab");
     await page.getByRole("button", { name: "进化树" }).first().click();
     await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "装甲生存" })).toBeVisible();
@@ -483,8 +488,10 @@ test.describe("赛博蛇武装远征 v3", () => {
     if (info.project.name === "desktop") {
       await expect(page.locator(".menu-help.desk-help")).toContainText(/鼠标指向即射击.*Shift\s*加速.*Q\s*大招/);
     } else if (info.project.name === "mobile-compact") {
+      await openGroup(page, "record");
       await expect(page.locator(".menu-help.touch-help").filter({hasText:"右半屏滑动瞄准"})).toBeVisible();
       await expect(page.locator(".desk-help")).toBeHidden();
+      await closeGroup(page);
     }
     if (info.project.name === "desktop") await shot(page, "r3_home_hangar.png");
 
@@ -544,6 +551,7 @@ test.describe("赛博蛇武装远征 v3", () => {
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
+    await openGroup(page, "mode");
     await expect(page.locator(".heat-capsule")).toBeVisible();
     await expect(page.locator(".heat-capsule")).toContainText("Heat 0");
     await page.locator(".heat-capsule").click();
@@ -552,12 +560,14 @@ test.describe("赛博蛇武装远征 v3", () => {
     await page.getByRole("button", { name: /返回/ }).click();
     if (info.project.name === "desktop") await shot(page, "r4_heat_codex.png");
 
+    await openGroup(page, "lab");
     await page.getByRole("button", { name: "进化树" }).first().click();
     await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
     await expect(page.getByRole("button", { name: /返回/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
 
+    await openGroup(page, "record");
     await page.getByRole("button", { name: "进化图鉴" }).click();
     await expect(page.getByRole("heading", { name: "进化图鉴" })).toBeVisible();
     await expect(page.getByRole("button", { name: /返回/ })).toBeVisible();
@@ -663,8 +673,12 @@ test.describe("赛博蛇武装远征 v3", () => {
     const { width, height } = page.viewportSize()!;
     if (height >= 701 && width >= 366) await expect(page.locator(".title-emblem")).toBeVisible();
     await expect(page.locator(".snake-portrait")).toHaveCount(5);
+    await openGroup(page, "record");
     await expect(page.getByRole("button", { name: "成就勋章" })).toBeVisible();
+    await closeGroup(page);
+    await openGroup(page, "mode");
     await expect(page.getByRole("button", { name: "无尽远征" })).toBeVisible();
+    await closeGroup(page);
     const startBtn = page.locator(".start-btn");
     await expect(startBtn).toBeVisible();
     if (info.project.name === "mobile-compact") {
@@ -689,6 +703,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     }, webps);
     for (const p of webps) expect(loaded[p], p).toBe(200);
 
+    await openGroup(page, "record");
     await page.getByRole("button", { name: "成就勋章" }).click();
     await expect(page.getByRole("heading", { name: "成就勋章" })).toBeVisible();
     await expect(page.getByRole("button", { name: "一键领取蛇魂" })).toBeVisible();
@@ -759,7 +774,9 @@ test.describe("赛博蛇武装远征 v3", () => {
       await startBtn.scrollIntoViewIfNeeded();
       await expect(startBtn).toBeVisible();
     }
+    await openGroup(page, "mode");
     await expect(page.locator(".heat-capsule")).toBeVisible();
+    await closeGroup(page);
     if (info.project.name === "desktop") {
       const actionBox = await page.locator(".menu-actions").boundingBox();
       expect(actionBox).toBeTruthy();
@@ -773,8 +790,10 @@ test.describe("赛博蛇武装远征 v3", () => {
       await shot(page, "r6_title_desktop.png");
     }
     if (info.project.name === "mobile-compact") {
+      await openGroup(page, "record");
       await expect(page.locator(".menu-help.touch-help").filter({hasText:"右半屏滑动瞄准"})).toBeVisible();
       await expect(page.locator(".desk-help")).toBeHidden();
+      await closeGroup(page);
       await shot(page, "r6_title_mobile.png");
     }
 
@@ -792,6 +811,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     }, webps);
     for (const p of webps) expect(loaded[p], p).toBe(200);
 
+    await openGroup(page, "record");
     await page.getByRole("button", { name: "成就勋章" }).click();
     await expect(page.getByRole("heading", { name: "成就勋章" })).toBeVisible();
     await expect(page.locator(".ach-medal").first()).toBeVisible();
@@ -1290,6 +1310,7 @@ test.describe("赛博蛇武装远征 v3", () => {
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
+    await openGroup(page, "mode");
     await expect(page.getByRole("button", { name: "每日挑战" })).toBeVisible();
     await expect(page.locator(".daily-entry img")).toBeVisible();
     if (info.project.name === "desktop" || info.project.name === "mobile-compact") {
@@ -1509,6 +1530,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     if (info.project.name === "mobile-compact") await page.setViewportSize({ width: 390, height: 844 });
     await openGame(page);
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
+    await openGroup(page, "mode");
     await expect(page.locator("#protocolBar .protocol-cap")).toHaveCount(4);
     await expect(page.locator("#protocolBar")).toContainText("标准");
     await expect(page.locator("#protocolBar")).toContainText("突袭");
@@ -1531,7 +1553,15 @@ test.describe("赛博蛇武装远征 v3", () => {
       expect(startBox).toBeTruthy();
       expect(protoBox).toBeTruthy();
       expect(startBox!.y + startBox!.height).toBeLessThanOrEqual(vh + 1);
-      expect(protoBox!.height).toBeLessThanOrEqual(info.project.use.isMobile ? 34 : 32);
+      if (info.project.use.isMobile) {
+        expect(protoBox!.y).toBeGreaterThanOrEqual(0);
+        expect(protoBox!.y + protoBox!.height).toBeLessThanOrEqual(vh + 1);
+        for (const cap of await page.locator(".protocol-cap").all()) {
+          const box = await cap.boundingBox();
+          expect(box).toBeTruthy();
+          expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+        }
+      } else expect(protoBox!.height).toBeLessThanOrEqual(32);
     }
     if (info.project.name === "desktop") await shot(page, "r12_home_protocol.png");
     if (info.project.name === "mobile-compact") await shot(page, "r12_home_mobile.png");
@@ -1540,6 +1570,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     await expect(page.locator('#protocolBar [data-arg="rush"]')).toHaveClass(/sel/);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neonSnakeArmed_v3") || "{}"));
     expect(saved.selectedProtocol).toBe("rush");
+    await closeGroup(page);
 
     await page.getByRole("button", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
@@ -1600,6 +1631,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     if (info.project.name === "desktop") await shot(page, "r12_settlement_analytics.png");
 
     await page.getByRole("button", { name: "返回机库" }).click();
+    await openGroup(page, "mode");
     await page.getByRole("button", { name: "每日挑战" }).click();
     await page.getByRole("button", { name: "开始今日挑战" }).click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -1629,7 +1661,9 @@ test.describe("赛博蛇武装远征 v3", () => {
 
     await openGame(page);
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
+    await openGroup(page, "mode");
     await expect(page.locator("#protocolBar .protocol-ico")).toHaveCount(4);
+    await closeGroup(page);
     if (info.project.name === "desktop" || info.project.name === "mobile-compact") {
       const overflow = await page.evaluate(() => ({
         doc: document.documentElement.scrollHeight <= document.documentElement.clientHeight + 1,
@@ -1673,7 +1707,9 @@ test.describe("赛博蛇武装远征 v3", () => {
       await page.getByRole("button", { name: /返回/ }).click();
       await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
     };
+    await openGroup(page, "record");
     await openClose(() => page.getByRole("button", { name: "进化图鉴" }).click(), "进化图鉴");
+    await openGroup(page, "record");
     await openClose(() => page.getByRole("button", { name: "成就勋章" }).click(), "成就勋章");
     await page.getByRole("button", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
@@ -1693,6 +1729,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       await expect(page.locator(".settings-panel .ctrl-help.desk-help")).toBeHidden();
     }
     await page.getByRole("button", { name: /返回/ }).click();
+    await openGroup(page, "mode");
     await page.getByRole("button", { name: "每日挑战" }).click();
     await expect(page.getByRole("heading", { name: "每日远征" })).toBeVisible();
     const dailyBox = await page.locator(".daily-panel, .panel").first().boundingBox();
@@ -1778,17 +1815,18 @@ test.describe("赛博蛇武装远征 v3", () => {
     await openGame(page);
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
     await expect(page.locator(".snake-role").first()).toBeVisible();
+    await openGroup(page, "mode");
     await expect(page.locator("#protocolBrief")).toBeVisible();
     await page.locator('#protocolBar [data-arg="rush"]').click();
     await expect(page.locator('#protocolBar [data-arg="rush"]')).toHaveClass(/sel/);
     await expect(page.locator("#protocolBrief")).toContainText("撞击伤+60%");
     await expect(page.locator("#protocolBrief")).toContainText("射速-10%");
     if (info.project.name === "mobile-compact") {
-      await expect(page.locator(".protocol-kicker-short")).toBeVisible();
-      await expect(page.locator(".protocol-kicker-short")).toHaveText("协议");
+      await expect(page.locator("#protocolBar").getByText(/^(核心)?协议$/).filter({ visible: true })).toBeVisible();
       const capH = await page.locator("#protocolBar .protocol-cap").first().evaluate((el) => el.getBoundingClientRect().height);
       expect(capH).toBeGreaterThanOrEqual(32);
     }
+    await closeGroup(page);
     if (info.project.name === "desktop" || info.project.name === "mobile-compact") {
       const overflow = await page.evaluate(() => ({
         doc: document.documentElement.scrollHeight <= document.documentElement.clientHeight,
@@ -2495,6 +2533,10 @@ test.describe("赛博蛇武装远征 v3", () => {
   test("标题页操作提示：桌面键鼠与手机摇杆分流", async ({ page }, info) => {
     await openGame(page);
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
+    if (info.project.use.isMobile) {
+      await expect(page.locator(".menu-help.touch-help")).toBeHidden();
+      await openGroup(page, "record");
+    }
     const help = page.locator(".menu-help").filter({ visible: true });
     if (info.project.name === "desktop") {
       await page.setViewportSize({ width: 1280, height: 720 });

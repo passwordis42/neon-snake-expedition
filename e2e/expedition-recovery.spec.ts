@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 
@@ -21,17 +22,22 @@ test("无尽有独立断点，取消、每日挑战、重试和结算不覆盖�
     g.startWave();
   });
   await ready(page);
+  await openGroup(page, "record");
   await expect(page.locator('[data-act="newGame"]')).toHaveText("重置存档");
+  await openGroup(page, "mode");
   await page.locator('[data-act="endlessHome"]').click();
   await expect(page.locator(".switch-panel")).toContainText("霓虹零号机 · 第 14 波");
   await expect(page.getByRole("button", {name:"继续原远征"})).toBeFocused();
   await page.getByRole("button",{name:"取消"}).click();
   await expect(page.locator(".start-btn")).toContainText("第 14 波");
+  await openGroup(page, "mode");
   await page.locator('[data-act="endlessHome"]').click();
   await page.locator('[data-act="playSlot"][data-arg="endless"]').click();
   await ready(page);
   await expect(page.locator(".start-btn")).toContainText("第 14 波");
+  await openGroup(page, "mode");
   await expect(page.locator('[data-act="endlessHome"]')).toContainText("继续无尽");
+  await closeGroup(page);
   expect(await page.evaluate(() => {
     const g = window.__NS.game;
     g.startDailyRun();
@@ -40,6 +46,7 @@ test("无尽有独立断点，取消、每日挑战、重试和结算不覆盖�
     return [g.save.resume(false)?.run.wave,g.save.resume(true)?.run.wave];
   })).toEqual([13,20]);
   await ready(page);
+  await openGroup(page, "mode");
   await page.locator('[data-act="endlessHome"]').click();
   await page.locator('[data-act="playSlot"][data-arg="endless"]').click();
   expect(await page.evaluate(() => {
@@ -201,6 +208,7 @@ test("携主线阵容进入无尽前明确确认，返回不重复计算胜利",
 });
 
 test("每日挑战说明养成计分，首波奖励按本日首次过波结算", async ({page})=>{
+  await openGroup(page, "mode");
   await page.locator('[data-act="daily"]').click();
   await expect(page.locator(".daily-panel")).toContainText("每日首波奖励");
   await expect(page.locator(".daily-panel")).toContainText("智慧");

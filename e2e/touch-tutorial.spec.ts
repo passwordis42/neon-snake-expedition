@@ -1,3 +1,4 @@
+import { openGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 
@@ -137,6 +138,7 @@ test("跳过后重进不再提示，清档重新教学，暂停中练习保留�
   await page.locator('[data-act="settingsBack"]').tap();
   expect(await read()).toEqual(paused);
   await page.evaluate(() => window.__NS.game.showMenu());
+  await openGroup(page, "record");
   await page.locator('[data-act="newGame"]').tap();
   await page.locator('[data-act="confirmNew"]').tap();
   expect(await flag(page)).toBeNull();

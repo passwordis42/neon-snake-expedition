@@ -44,6 +44,11 @@ export function launchLogo(): string {
 }
 
 const paths = {
+  tools: "M12 2l9 5v10l-9 5-9-5V7zM8 10l4-2 4 2v4l-4 2-4-2zM3 7l5 3m8 0 5-3m-9 9v6",
+  compass: "M20 12a8 8 0 1 1-8-8m3 5 6-6-3 11-4-1-5 5-3-3 5-5-1-4z",
+  archive: "M5 3h11l3 3v15H5zM9 8h4m-4 4h6m-6 4h6",
+  info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.5",
+  close: "M5 5l14 14M19 5L5 19",
   ost: "M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4",
   settings: "M4 6h6m4 0h6M4 12h11m4 0h1M4 18h2m4 0h10 M10 4h4v4h-4zM15 10h4v4h-4zM6 16h4v4H6z",
   meta: "M8 5l4-3 4 3-4 4zM12 9v3H5v3m7-3h7v3M2 15h6v6H2zM16 15h6v6h-6z",
@@ -83,7 +88,9 @@ function dossier(data: SaveData, id: SnakeId) {
   const unlock = data.chars[id] ? "" : `<div class="unlock-note">${svgIcon("lock",14)} ${need ||
     `<button data-act="unlockSnake" data-arg="${id}">花 ${c.cost} 蛇魂解锁并装配</button>`}</div>`;
   return `<div class="identity"><span class="unit-code">0${SNAKE_IDS.indexOf(id)+1}</span>
-    <b>${c.name}</b><span class="snake-role">${snakeRoleOf(id)}</span></div>
+    <b>${c.name}</b><span class="snake-role">${snakeRoleOf(id)}</span>
+      <button type="button" class="bay-toggle" data-act="bayGroup" data-group="skills" data-arg="skills"
+        aria-haspopup="dialog">${bayIcon("info")}技能</button></div>
     <div class="spec-line"><em>被动</em><span>${c.passive}</span></div>
     <div class="spec-line"><em>大招</em><span><strong>${c.ultName}</strong>${c.ultDesc}</span></div>${unlock}`;
 }

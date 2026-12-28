@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { expect, test } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 
@@ -20,6 +21,7 @@ test.beforeEach(async ({ page }) => {
     g.save.persist();
     g.showMenu();
   });
+  await openGroup(page, "lab");
   await page.locator('.menu-panel [data-act=labTab][data-arg=weapons]').click();
 });
 
@@ -38,7 +40,9 @@ test("武器点只扣所选的一件，新远征使用研发结果，续玩保�
   await page.evaluate(()=>window.__NS.game.dispatchAct("researchWeapon","frost"));
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
-  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("4/20 + 0/12");
+  await openGroup(page, "record");
+  await expect(page.locator(".menu-panel .arsenal-count")).toHaveText("4/20 + 0/12");
+  await closeGroup(page);
   const result = await page.evaluate(() => {
     const g=window.__NS.game;
     g.app.ticker.stop();

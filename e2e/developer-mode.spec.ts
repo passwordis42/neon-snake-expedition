@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 
@@ -8,8 +9,10 @@ declare global {
 async function lockedMenu(page: Page) {
   await page.waitForFunction(() => window.__NS?.game.engineReady);
   await expect(page.locator(".menu-panel")).toBeVisible();
+  await openGroup(page, "mode");
   await expect(page.locator(".menu-panel .range-entry")).toBeVisible();
   await expect(page.locator(".trial-entry, #weaponRange, [data-act=exitTrial]")).toHaveCount(0);
+  await closeGroup(page);
   expect(new URL(page.url()).searchParams.has("trial")).toBe(false);
 }
 
@@ -26,6 +29,7 @@ test("测试场常驻，未验证时不能通过地址、菜单动作或伪造�
   await page.goto("/?trial=1");
   await lockedMenu(page);
   expect(await page.evaluate(() => window.__NS.game.trial)).toBe(false);
+  await openGroup(page, "mode");
   await page.locator(".range-entry").click();
   await expect(page.locator("#rangeWeapon option")).toHaveCount(3);
   await expect(page.locator("#rangeTail option")).toHaveCount(1);
@@ -75,9 +79,11 @@ test("验证只在本标签页生效，关闭后原地址恢复普通靶场，�
   await expect(page.locator(".developer-dialog")).toHaveCount(0);
   await expect(page.locator(".developer-row")).toContainText("已开启");
   await tap('[data-act="settingsBack"]');
+  await openGroup(page, "mode");
   await expect(page.locator(".trial-entry")).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain(password);
   await page.reload();
+  await openGroup(page, "mode");
   await expect(page.locator(".trial-entry")).toBeVisible();
   await tap(".range-entry");
   await expect(page.locator("#rangeWeapon")).toHaveValue("stormgun");
@@ -91,7 +97,9 @@ test("验证只在本标签页生效，关闭后原地址恢复普通靶场，�
   await other.close();
   await page.bringToFront();
   await tap("#rangeExit");
+  await openGroup(page, "mode");
   await expect(page.locator(".trial-entry")).toBeVisible();
+  await closeGroup(page);
   await tap('[data-act="settings"]');
   await tap('[data-act="setDeveloper"]');
   await expect(page.locator(".developer-row")).toContainText("已关闭");

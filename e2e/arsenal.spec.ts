@@ -1,3 +1,4 @@
+import { openGroup } from "./menu-helpers";
 import { expect, test } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 
@@ -14,9 +15,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("新档只展示三种武器和一套可达成配方，换蛇、试用、伪造抽卡和旧箱子均无法越过进度", async ({ page }) => {
-  await expect(page.locator(".menu-actions .arsenal-count")).toHaveText("3/20 + 0/12");
+  await openGroup(page, "lab");
   await expect(page.locator('.menu-panel [data-act="labTab"][data-arg="weapons"]')).toContainText("武器研发");
-  await page.locator('.menu-actions [data-act="codex"]').click();
+  await openGroup(page, "record");
+  await expect(page.locator(".menu-panel .arsenal-count")).toHaveText("3/20 + 0/12");
+  await page.locator('.menu-panel [data-act="codex"]').click();
   await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("击败第 1 章首领");
   await page.locator(".arsenal-goals summary").click();
   await expect(page.locator(".arsenal-goals")).toContainText("累计击杀");

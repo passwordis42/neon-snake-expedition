@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 declare global {
@@ -11,9 +12,11 @@ async function ready(page: Page) {
 }
 test.beforeEach(async ({ page }) => ready(page));
 
-test("旧档继续继承战绩，新游戏必须确认才会清除历史、解锁和本局", async ({ page }) => {
+test("旧档继续继承战绩，新游戏必须确认才会清除历史、解锁和本局", async ({ page, isMobile }) => {
   await expect(page.locator(".start-btn")).toContainText("新游戏");
-  await expect(page.getByRole("button",{name:"继续游戏"})).toBeDisabled();
+  const resume = page.getByRole("button", { name: "继续游戏", exact: true });
+  if (isMobile) await expect(resume).toBeHidden();
+  else await expect(resume).toBeDisabled();
   await page.evaluate(() => {
     localStorage.removeItem("neonSnakeArmed_v3");
     localStorage.setItem("neonSnakeArmed_v2",JSON.stringify({chars:{ember:true},char:"ember",souls:88,stats:{runs:4,bestWave:10,kills:500}}));
@@ -32,10 +35,12 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
     save.persist();
   });
   await ready(page);
+  await openGroup(page, "record");
   await page.locator('[data-act="newGame"]').click();
   await expect(page.locator(".reset-panel")).toContainText("无法撤销");
   await page.getByRole("button",{name:"取消"}).click();
   expect(await page.evaluate(()=>window.__NS.game.save.data.souls)).toBe(88);
+  await openGroup(page, "record");
   await page.locator('[data-act="newGame"]').click();
   await page.locator('[data-act="confirmNew"]').click();
   await expect(page.locator(".wave-intro")).toBeVisible();
@@ -44,7 +49,9 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
     return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),g.save.data.weaponPoints,localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
   })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],0,null,"保留"]);
   await ready(page);
+  await openGroup(page, "record");
   await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/12");
+  await closeGroup(page);
 });
 
 test("清场后保留随机战区和已购物品，战斗中刷新回到本波开局，结算清除本局", async ({ page }) => {

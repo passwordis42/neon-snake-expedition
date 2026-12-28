@@ -1,3 +1,4 @@
+import { openGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { learnedControls } from "./learned-controls";
@@ -107,6 +108,7 @@ test("续局波次页按 Esc 返回，保留断点，再点继续仍是原角色
 
 test("从每日挑战波次页返回机库不会覆盖原有普通远征",async({page,isMobile})=>{
   const before=await savedWave(page);
+  await openGroup(page, "mode");
   await press(page,isMobile,"[data-act=daily]");
   await press(page,isMobile,"[data-act=dailyStart]");
   await expect(page.locator(".wave-intro")).toContainText("今日挑战");
