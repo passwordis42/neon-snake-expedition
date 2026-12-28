@@ -5,14 +5,14 @@ import { weaponLevel } from "./weapons";
 export type SegKind = "head" | "normal" | "heavy" | "weapon" | "ultimate" | "support";
 
 // 蛇头单独计数。最后一节可装装备，同时携带常驻尾刃。
-export const BODY = { base: 6, max: 20, hpPerSegment: 10, shieldPerWeapon: 10 } as const;
+export const BODY = { base: 6, max: 20, hpPerExpansion: 10, shieldPerWeapon: 10 } as const;
 
 export function bodyCapacity(level: number): number {
   return Math.min(BODY.max, BODY.base + Math.max(0, Math.floor(level)));
 }
 
 export const SEG = {
-  head: { hp: 30, radius: 26, invuln: 0.45, armor: 0 },
+  head: { hp: 30, radius: 26, invuln: 0.45, armor: 10 },
   normal: { hp: 12, hpPerChapter: 12, radius: 16, invuln: 0.2, armor: 0 },
   heavy: { hp: 42, hpPerChapter: 40, radius: 20, invuln: 0.22, armor: 2 },
   weapon: { hp: 48, hpPerLevel: 15, radius: 18, invuln: 0.25, armor: 0 },

@@ -98,7 +98,8 @@ test("30、60 和 120 步下持续伤害不改变敌弹保护窗口", async ({pa
     const state = await page.evaluate(fps => {
       const g = window.__NS.game;
       g.startWave();
-      const h = Object.assign(g.run!.segs[0], {x:50,y:50,invuln:0});
+      // 盾量需覆盖完整伤害序列，避免破盾后读数被截断。
+      const h = Object.assign(g.run!.segs[0], {x:50,y:50,invuln:0,shieldMax:100});
       h.shield = h.shieldMax;
       g.liveEvent = {id:"emp_storm",x:0,y:0,t:10,max:18,done:false,failed:false,hold:0,safeW:0,safeH:0,spawned:0};
       for (let i=0; i<fps*9; i++) g.updateR4(1/fps);
@@ -114,7 +115,7 @@ test("30、60 和 120 步下持续伤害不改变敌弹保护窗口", async ({pa
       for (let i=0;i<fps/2;i++) g.updateR4(1/fps);
       return {emp,vent,hit,protected:h.invuln===timer && timer>0,extra:h.shieldMax!-h.shield!-hit-vent};
     },fps);
-    expect(state).toEqual({emp:22.5,vent:7.5,hit:35,protected:true,extra:1.25});
+    expect(state).toEqual({emp:18,vent:6,hit:25,protected:true,extra:1});
   }
 });
 
@@ -145,7 +146,7 @@ test("巨蟒炮位不随击破重排，尾焰不叠加也不算作玩家伤害",
       for (let i=0;i<fps;i++) { g.updateBossParts(1/fps); g.updateBullets(1/fps); }
       return {before,after,loss:h.shieldMax!-h.shield!,enemy:foe.hp,fire:g.run!.dmgByWeapon.fire??0,zones:g.zones.length};
     },fps);
-    expect(state).toEqual({before:[2,4,6,8],after:[4,6,8],loss:10,enemy:50000,fire:0,zones:10});
+    expect(state).toEqual({before:[2,4,6,8],after:[4,6,8],loss:2,enemy:50000,fire:0,zones:10});
   }
 });
 

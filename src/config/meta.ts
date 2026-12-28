@@ -29,6 +29,12 @@ export function supplySlots(level: number): number {
 
 export const HEAD_HP_STEP = 5;
 
+/** 局外扩容按已购买的节数结算一次，与坚韧鳞甲一起参与协议修正。 */
+export function openingHeadHp(base: number, meta: Record<string, number> = {}) {
+  const extra = bodyCapacity(meta.slots || 0) - BODY.base;
+  return base + (meta.hp || 0) * HEAD_HP_STEP + extra * BODY.hpPerExpansion;
+}
+
 export const META: MetaDef[] = [
   { id: "hp", name: "坚韧鳞甲", desc: "蛇头生命上限提高", display: lv => lv*HEAD_HP_STEP+" 点", max: 5, cost: treeCost(30, 30), group: "armor" },
   { id: "dmg", name: "锋利獠牙", desc: "全部伤害提高", display: lv => lv*6+"%", max: 5, cost: treeCost(40, 35), group: "fire" },
@@ -44,7 +50,7 @@ export const META: MetaDef[] = [
   { id: "armory", name: "主武器位", desc: `每装一把主武器，蛇头护盾上限 +${BODY.shieldPerWeapon}。升品与辅助装备不重复计入。`, display: lv => weaponSlots(lv)+" 个", max: 10, cost: treeCost(45, 25), group: "fire" },
   { id: "bag", name: "芯片背包", desc: "解锁装配功能与首个槽位", max: 1, cost: () => 12, group: "armor" },
   { id: "sockets", name: "芯片扩容", desc: "每级 +1 个芯片槽", max: 5, cost: (l) => 50 + 50 * l, group: "armor" },
-  { id: "slots", name: "蛇身扩容", desc: `长度上限 +1。局内吃零件生长，每节为蛇头增加 ${BODY.hpPerSegment} 生命上限。`, display: lv => bodyCapacity(lv)+" 节", max: BODY.max - BODY.base, cost: treeCost(30, 15), group: "armor" },
+  { id: "slots", name: "蛇身扩容", desc: `每级长度上限 +1 节，开局蛇头生命上限 +${BODY.hpPerExpansion}。局内长节不加血。`, display: lv => bodyCapacity(lv)+" 节", max: BODY.max - BODY.base, cost: treeCost(30, 15), group: "armor" },
   { id: "choice", name: "第三只眼", desc: "经验升级的候选卡数量", display: lv => (3+lv)+" 张", max: 1, cost: treeCost(180), group: "fire" },
   { id: "revive", name: "不死图腾", desc: "每局自动复活次数", display: lv => lv+" 次", max: 1, cost: treeCost(250), group: "armor" },
   { id: "soul", name: "灵魂收割", desc: "结算蛇魂收益提高", display: lv => lv*20+"%", max: 3, cost: treeCost(60, 60), group: "growth" },

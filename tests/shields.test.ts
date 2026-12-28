@@ -5,8 +5,8 @@ import { applyAppleHeal } from "../src/gameplay/heal";
 import { relayRate } from "../src/gameplay/support";
 
 describe("核心和分段护盾", () => {
-  it("出击首节和第一把武器已计入，蛇头扩盾不会连带放大每节身体", () => {
-    expect(openingCore(30)).toMatchObject({ hp:30, maxHp:30, shield:10, shieldMax:10, bodyHp:10, weaponShield:10 });
+  it("出击已计入第一把武器的护盾，蛇头扩盾不会连带放大每节身体", () => {
+    expect(openingCore(30)).toMatchObject({ hp:30, maxHp:30, shield:10, shieldMax:10, armor:10, weaponShield:10 });
     expect(openingCore(55,25)).toMatchObject({ hp:55, maxHp:55, shield:35 });
     expect(bodyCell()).toEqual({ shield:5, shieldMax:5 });
     expect(bodyCell(true)).toEqual({ shield:8, shieldMax:8 });

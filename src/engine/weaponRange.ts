@@ -14,7 +14,7 @@ import { clamp } from "../gameplay/math";
 import { MAX_FUSION_POINTS, validFusionPoints } from "../gameplay/fusionPower";
 import { rangeAccess, type RangeAccess } from "../gameplay/rangeAccess";
 import { headHpWithProtocol } from "../gameplay/r12";
-import { HEAD_HP_STEP } from "../config/meta";
+import { openingHeadHp } from "../config/meta";
 import { openingCore, bodyCell } from "../gameplay/segmentShields";
 import { syncLoadout } from "../gameplay/bodyCapacity";
 import { developerModeEnabled, rangeUrl } from "../gameplay/developerMode";
@@ -399,9 +399,9 @@ export class WeaponRange {
     for (const seg of r.segs) seg.slowFireT = 0;
     r.dmgByWeapon = {};
     r.overkill = r.partDamage = 0;
-    // 尾武试装借用长蛇，切回主武器要按原长度、当前天赋重建生命与盾容。
+    // 切回主武器时按当前天赋重建核心，试装蛇身长度不影响生命。
     const h = r.segs[0];
-    const hp = SNAKES[r.char].hp + (this.useTalents ? HEAD_HP_STEP * g.save.meta("hp") : 0);
+    const hp = openingHeadHp(SNAKES[r.char].hp, this.useTalents ? g.save.data.meta : undefined);
     const core = openingCore(headHpWithProtocol(hp, g.protocolMods()), this.useTalents ? g.talent("headShield") : 0);
     Object.assign(h, core, { shield:0 });
     syncLoadout(r.segs);

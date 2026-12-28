@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { bodyCapacity } from "../src/config/segments";
-import { META } from "../src/config/meta";
-import { canFitEquipment, normalizeBody, syncBodyHp } from "../src/gameplay/bodyCapacity";
+import { META, openingHeadHp } from "../src/config/meta";
+import { canFitEquipment, normalizeBody, syncLoadout } from "../src/gameplay/bodyCapacity";
+import { openingCore } from "../src/gameplay/segmentShields";
+import { headHpWithProtocol, protocolOf } from "../src/gameplay/r12";
+import { applyReward } from "../src/gameplay/rewards";
 import type { Seg } from "../src/engine/Game";
 
 describe("蛇节与蛇头生命", () => {
@@ -14,21 +17,30 @@ describe("蛇节与蛇头生命", () => {
     expect(canFitEquipment([...body, { kind: "weapon" }, { kind: "normal" }], 4)).toBe(false);
   });
 
-  it("脱落、增节和三合一不改变血量比例，也不会冲销独立生命加成", () => {
-    const head = { hp: 45, maxHp: 90, hpLag: 90 };
-    syncBodyHp(head, 4);
-    expect(head).toMatchObject({ hp: 65, maxHp: 130, hpLag: 130 });
-    for (let i = 0; i < 100; i++) {
-      syncBodyHp(head, 2);
-      expect(head.hp).toBe(55);
-      syncBodyHp(head, 4);
-    }
-    head.maxHp += 20;
-    head.hp += 10;
-    syncBodyHp(head, 3);
-    expect(head).toMatchObject({ hp: 70, maxHp: 140 });
+  it("局外扩容只按额外节数加血，与坚韧鳞甲叠加后结算协议", () => {
+    expect(openingHeadHp(30)).toBe(30);
+    expect(openingHeadHp(30, { slots: 1 })).toBe(40);
+    expect(openingHeadHp(30, { slots: 100 })).toBe(170);
+    const hp = openingHeadHp(30, { slots: 2, hp: 2 });
+    expect(hp).toBe(60);
+    expect(headHpWithProtocol(hp, protocolOf("firepower"))).toBe(51);
+  });
+
+  it("增减蛇节保留残血、上限和受击延迟条，只有选加血卡才增加生命", () => {
+    const head = { ...openingCore(30), kind: "head", hp: 15, hpLag: 22 } as Seg;
+    const gun = { kind: "weapon", weaponId: "blaster" } as Seg;
+    const run = { segs: [head, gun], perks: {}, gold: 0, goldEarned: 0 };
+    const grown = [...run.segs, { kind: "normal" } as Seg, { kind: "support" } as Seg];
+    syncLoadout(grown);
+    expect(head).toMatchObject({ hp: 15, maxHp: 30, hpLag: 22, shieldMax: 10 });
+    expect(applyReward(run, { k: "utility", stat: "hull", tier: 0, name: "核心加固",
+      icon: "tough", desc: "", key: "utility:hull", amount: 4 })).toBe(true);
+    syncLoadout(run.segs);
+    expect(head).toMatchObject({ hp: 19, maxHp: 34, hpLag: 26 });
+    syncLoadout([...grown, gun]);
+    expect(head).toMatchObject({ hp: 19, maxHp: 34, hpLag: 26, shieldMax: 20 });
     head.hp = 0;
-    syncBodyHp(head, 4);
+    syncLoadout(run.segs);
     expect(head.hp).toBe(0);
   });
 
@@ -40,6 +52,6 @@ describe("蛇节与蛇头生命", () => {
     expect(body).toHaveLength(3);
     expect(body[1]).toMatchObject({ weaponLv: 1, twin: false, superTrait: "storm_burst" });
     expect(body[1].mods).toBeUndefined();
-    expect(normalizeBody(body)[0].maxHp).toBe(110);
+    expect(normalizeBody(body)[0].maxHp).toBe(90);
   });
 });

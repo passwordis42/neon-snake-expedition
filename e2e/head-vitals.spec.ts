@@ -29,9 +29,9 @@ test("受击亮起随身血盾，移动跟随，回满隐去，危血保持可�
     const start=frame();
     s.invuln=0; g.hurtSeg(s,2); g.hurtSeg(h,2);
     const safe=frame();
-    h.invuln=0; g.hurtSeg(h,6);
+    h.invuln=0; g.hurtSeg(h,16);
     const shield=frame();
-    h.x+=48/g.zoom; h.invuln=0; g.hurtSeg(h,9);
+    h.x+=48/g.zoom; h.invuln=0; g.hurtSeg(h,19);
     const hurt=frame();
     h.shieldDelay=0; r.runT+=6;
     const charging=frame();
@@ -48,27 +48,50 @@ test("受击亮起随身血盾，移动跟随，回满隐去，危血保持可�
   expect(got.low).toMatchObject({shown:true,numbers:["10","5"],inside:true});
 });
 
-test("首波爬虫第五次有效命中击毁零进化蛇头，第四次仍可操作",async({page})=>{
+test("初始蛇头 10 甲，首波爬虫每次至少造成 1 点伤害，不回复时第 40 次击毁",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game, [h,s]=g.run!.segs;
-    const init=[h.hp,h.shield,s.hp,s.shield];
+    const init=[h.hp,h.shield,h.armor,s.hp,s.shield,s.armor];
     const e=g.spawnEnemy("grunt")!;
-    const hits=Array.from({length:5},()=>{
+    const hits=Array.from({length:40},()=>{
       h.invuln=0;
       g.hurtSeg(h,e.dmg,"爬虫");
       return {hp:h.hp,shield:h.shield,state:g.state};
     });
     return {init,dmg:e.dmg,hits};
   });
-  expect(result.init).toEqual([30,10,48,5]);
+  expect(result.init).toEqual([30,10,10,48,5,0]);
   expect(result.dmg).toBeCloseTo(9.84);
-  expect(result.hits[0].hp).toBe(30);
-  expect(result.hits[3].hp).toBeCloseTo(.64);
-  expect(result.hits[3].state).toBe("play");
-  expect(result.hits[4].state).toBe("dying");
+  expect(result.hits[0]).toMatchObject({hp:30,shield:9});
+  expect(result.hits[9]).toMatchObject({hp:30,shield:0});
+  expect(result.hits[38]).toMatchObject({hp:1,state:"play"});
+  expect(result.hits[39].state).toBe("dying");
 });
 
-test("蛇头独立进化，装枪增盾，合体收回两份血盾，读档不重叠",async({page})=>{
+test("精英接触和敌弹在蛇头只扣一次基础护甲，蛇身伤害不变",async({page})=>{
+  const data=await page.evaluate(()=>{
+    const g=window.__NS.game, [h,s]=g.run!.segs;
+    Object.assign(g.terrain,{caves:[],rocks:[],walls:[],barrels:[],pools:[],tufts:[],grid:new Map()});
+    Object.assign(h,{invuln:0,shield:0,cover:false});
+    Object.assign(s,{invuln:0,shield:0,cover:false,x:h.x-120,y:h.y});
+    const tank=Object.assign(g.spawnEnemy("tank",true)!,{x:h.x+1,y:h.y,spd:0,armT:0});
+    g.tactics.update(g,1/60);
+    g.updateEnemies(1/60);
+    const contact=h.maxHp-h.hp;
+    g.enemies=[];
+    for(const target of [h,s]){
+      target.hp=target.maxHp;
+      target.invuln=0;
+      g.spawnBullet(target.x-5,target.y,0,{spd:300,dmg:16,r:5,color:"#ff4d9a",alpha:1,life:2,enemy:true});
+      g.updateBullets(1/60);
+    }
+    return {elite:tank.elite,incoming:tank.dmg,contact,head:h.maxHp-h.hp,body:s.maxHp-s.hp};
+  });
+  expect(data).toMatchObject({elite:true,head:6,body:16});
+  expect(data.contact).toBeCloseTo(data.incoming-10);
+});
+
+test("蛇头独立进化，装枪增盾，合体只收回两份护盾，读档不重叠",async({page})=>{
   const got=await page.evaluate(()=>{
     const g=window.__NS.game;
     Object.assign(g.save.data.meta,{hp:5,headShield:5});
@@ -84,7 +107,7 @@ test("蛇头独立进化，装枪增盾，合体收回两份血盾，读档不�
     const x=g.run!.segs[0];
     return {start,grew,three,one,restored:[x.hp,x.maxHp,x.shield,x.shieldMax]};
   });
-  expect(got).toEqual({start:[55,55,35,35],grew:[32.5,65,17.5,35],three:[37.5,75,27.5,55],
+  expect(got).toEqual({start:[55,55,35,35],grew:[27.5,55,17.5,35],three:[27.5,55,27.5,55],
     one:[27.5,55,17.5,35],restored:[27.5,55,17.5,35]});
 });
 

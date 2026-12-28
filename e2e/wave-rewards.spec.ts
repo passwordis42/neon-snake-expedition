@@ -207,7 +207,7 @@ test("全体增益实际强化终极火力、射程和射速，护甲减伤",asy
     Object.assign(r.perks,{allDamage:10,allRate:2.8,allRange:6,armor:3});
     const next=measure();
     const h=r.segs[0], before=h.shield!;
-    h.invuln=0;g.hurtSeg(h,10);
+    h.invuln=0;g.hurtSeg(h,20);
     return {gain:prev.map((n,i)=>Math.round(1000*(next[i]/n-1))/10), loss:before-h.shield!,lv:s.weaponLv};
   });
   expect(out).toEqual({gain:[10,6,2.8],loss:7,lv:1});

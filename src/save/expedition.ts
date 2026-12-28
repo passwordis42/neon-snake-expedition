@@ -140,7 +140,9 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
         grade: undefined, copies: undefined, twin: false, bladePose: undefined,
         radius: SEG.normal.radius, armor: SEG.normal.armor, paralyzed: false, mods: undefined, branch3: undefined, branch5: undefined });
     }
-    // 已出发的旧远征保留原有核心和长度贡献，新远征使用新数值。
+    // 旧局的长度加成已计入生命和上限，保留原数值及开局护甲，不随此后长短变化重算。
+    delete r.segs[0].bodyHp;
+    r.segs[0].armor ??= 0;
     if (data.version < 8) r.segs[0].legacyGrowth = data.version < 6 || r.segs[0].legacyGrowth === true;
     r.segs = normalizeBody(r.segs);
     // 纳米装甲按每层购买时的耐久取整。只收回超出合法上限的旧武器耐久，不补血或重启离线武器。

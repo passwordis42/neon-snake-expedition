@@ -12,11 +12,11 @@ import { cruiseBonus, recoveryFloor, regenerate, repairMultiplier, salvageShield
 import { rollRewards } from "../src/gameplay/rewards";
 
 describe("战术补给与核心容量",()=>{
-  it("五种机体出击时均为 30 生命和 10 蓝盾",()=>{
+  it("五种机体出击时均为 30 生命、10 蓝盾和 10 护甲",()=>{
     expect(Object.values(SNAKES).map(s=>{
       const h=openingCore(s.hp);
-      return [h.hp,h.shield];
-    })).toEqual(Array(5).fill([30,10]));
+      return [h.hp,h.shield,h.armor];
+    })).toEqual(Array(5).fill([30,10,10]));
   });
 
   it("巡航四档小步加速，灵敏与巡航共用上限，满后退出",()=>{
