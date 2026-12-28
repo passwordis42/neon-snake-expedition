@@ -125,7 +125,8 @@
 .bay-nav .daily-medal-ico { filter:grayscale(1) brightness(1.45); }
 .bay-nav .arsenal-count { font-size:11px; margin-left:-5px; letter-spacing:0; }
 .bay-nav .range-entry, .bay-nav .endless-btn { color:var(--cyan-soft); }
-.bay-nav :is(.range-entry,.endless-btn):first-child:nth-last-child(7) { grid-column:span 2; }
+/* 快捷入口数量为奇数时，给最后一项整行宽度。 */
+.menu-actions > .bay-nav button:last-child:nth-child(odd) { grid-column:1/-1; }
 .bay-nav button:hover:not(:disabled), .bay-nav button:focus-visible {
   color:white; background:linear-gradient(90deg,#8083aa4d,transparent); box-shadow:inset 2px 0 var(--acid);
 }
@@ -141,6 +142,31 @@
 .spec-line strong { margin-right:10px; color:white; }
 .unlock-note { display:flex; align-items:center; gap:5px; margin-top:6px; font-size:14px; font-weight:600; color:var(--amber); }
 .unlock-note button { padding:7px 14px; font-size:13px; }
+.bay-loadout { display:none; }
+@media (min-width:961px) and (min-height:541px) and (orientation:landscape) and (hover:hover) and (pointer:fine) {
+  .menu-actions .bay-nav { gap:0 14px; padding-top:4px; }
+  .menu-actions .bay-nav button {
+    background:none; box-shadow:none; padding-inline:4px; border-bottom:1px solid #c3d1ff19;
+    transition:color .15s, transform .2s cubic-bezier(.2,.82,.22,1);
+  }
+  .menu-actions .bay-nav button:hover:not(:disabled), .menu-actions .bay-nav button:focus-visible {
+    transform:translateX(3px); color:white; background:linear-gradient(90deg,#c4cfff16,transparent);
+  }
+  .menu-actions .bay-nav button .bay-icon { color:var(--iris); }
+  .menu-actions .bay-nav .research-entry .bay-icon { color:var(--acid); }
+  .menu-actions .bay-nav .tail-entry { display:flex; }
+  .menu-actions .bay-nav .tail-entry small { display:none; }
+  .bay-loadout {
+    display:flex; align-items:center; gap:clamp(14px,1.7vw,28px);
+    margin:clamp(7px,1.2vh,16px) 10px 0 12px; padding-top:clamp(7px,1.2vh,14px);
+    border-top:1px solid var(--line); color:var(--text-2); white-space:nowrap;
+    font-size:clamp(12px,.88vw,15px); text-shadow:0 2px 4px #030309;
+  }
+  .bay-loadout span { display:flex; align-items:center; gap:6px; min-width:0; }
+  .bay-loadout .bay-icon { flex:none; width:1.3em; height:1.3em; color:var(--iris); }
+  .bay-loadout b { color:var(--text); font-size:1.1em; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; }
+  .bay-loadout em { color:var(--acid); font-weight:700; font-style:normal; }
+}
 .snake-cards { display:flex; align-items:stretch; gap:7px; margin-top:clamp(14px,2.5vh,42px); padding:0 9px; }
 .snake-card {
   flex:1; min-width:0; height:clamp(92px,7.5vw,150px); padding:0; transform:skew(-10deg);

@@ -9,6 +9,7 @@ test.beforeEach(async ({page}) => {
 
 async function checkHome(page: Page) {
   const menu = page.locator(".menu-panel");
+  await expect(menu.locator(".bay-loadout")).toBeHidden();
   await expect(menu.locator("button:visible")).toHaveCount(12);
   await expect(menu.locator(".bay-shortcuts button")).toHaveText(["机库整备", "远征模式", "个人档案"]);
   await expect(menu.locator(".save-actions button:visible")).toHaveCount(1);
@@ -31,6 +32,12 @@ test("手机首屏选角、技能、分组与出击无需滚动，桌面沿用�
     await expect(page.locator(".menu-panel .bay-nav")).toBeVisible();
     await expect(page.locator("#protocolBar")).toBeVisible();
     await expect(page.locator(".spec-line").first()).toBeVisible();
+    const loadout = page.locator(".bay-loadout");
+    await expect(loadout).toBeVisible();
+    await expect(loadout).toContainText("脉冲枪");
+    await page.evaluate(() => window.__NS.game.save.data.unlockedWeapons.push("frost"));
+    await page.locator('.snake-card[data-arg="frost"]').click();
+    await expect(loadout).toContainText("冰霜射线");
     return;
   }
   await checkHome(page);
@@ -55,6 +62,33 @@ test("手机首屏选角、技能、分组与出击无需滚动，桌面沿用�
   await closeGroup(page);
   await page.locator('[data-arg="neon"]').tap();
   await expect(page.locator(".start-btn")).toBeEnabled();
+  await checkHome(page);
+});
+
+test("机库页签原位切换，竖屏下拉后所有入口按顺序归位", async ({page,isMobile}) => {
+  test.skip(!isMobile);
+  const controls = page.locator(".menu-panel button[data-act]");
+  const actions = () => controls.evaluateAll(nodes => nodes.map(el => [el.dataset.act, el.dataset.arg]));
+  const before = await actions();
+  await openGroup(page,"lab");
+  const sheet = page.locator("dialog.bay-sheet[open]");
+  const original = await sheet.elementHandle();
+  for (const group of ["record", "mode", "lab"]) {
+    await sheet.locator(`[data-section="${group}"]`).tap();
+    await expect(sheet).toHaveAttribute("data-group", group);
+    await expect(sheet.locator("[aria-pressed=true][data-section]")).toHaveAttribute("data-section",group);
+    expect(await sheet.evaluate((el, first) => el === first, original)).toBe(true);
+  }
+  await expect(sheet.locator(".bay-nav button")).toHaveCount(4);
+  await page.setViewportSize({width:390, height:844});
+  const grip = sheet.locator(".bay-grip");
+  await grip.hover();
+  const rect = (await grip.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2 + 96, {steps:6});
+  await page.mouse.up();
+  await expect(page.locator(".bay-sheet")).toHaveCount(0);
+  expect(await actions()).toEqual(before);
   await checkHome(page);
 });
 

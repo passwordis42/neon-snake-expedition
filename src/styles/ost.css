@@ -158,3 +158,11 @@ dialog.ost-player[open] { display:flex; flex-direction:column; }
   .ost-mix label { font-size:0; }
   .ost-mix .ost-loop span { display:none; }
 }
+
+dialog.ost-player.leaving { opacity:0; pointer-events:none; }
+@keyframes ost-dismiss { to { opacity:0 } }
+@keyframes ost-fade { from { opacity:0 } to { opacity:1 } }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.reduce-motion) .ost-player[open]::backdrop { animation:ost-fade .23s ease both; }
+  html:not(.reduce-motion) .ost-player.leaving::backdrop { animation:ost-dismiss .155s ease both; }
+}

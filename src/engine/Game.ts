@@ -8,7 +8,8 @@ import { resolveAltar, drawAltar, altarHud, markAltar, altarBurst } from "./alta
 import { CoinMagnet } from "./coinMagnet";
 import { OpeningRoute, openingGems } from "./openingRoute";
 import { crateReport, noteCrate, upgradeEffect, type CrateLog, type CrateSource } from "../gameplay/runFeedback";
-import { bayShortcuts, openBaySheet } from "../ui/baySheet";
+import { bayPage, enterBayPage, playBayMotion } from "../ui/bayMotion";
+import { bayShortcuts, closeBaySheet, openBaySheet } from "../ui/baySheet";
 import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
 import { showOst } from "../ui/ostPlayer";
 import { closeGameDialog } from "../ui/gameDialog";
@@ -5804,6 +5805,7 @@ export class Game {
   }
 
   showMenu(): void {
+    const returning = this.state === "menu" && !!bayPage($("overlay"));
     this.freshIntro = false;
     if (this.inspectHtml) this.hideInspect();
     this.clearDispatch();
@@ -5884,7 +5886,9 @@ export class Game {
       </div>
     </div>`;
     const hangar = document.querySelector<HTMLElement>(".menu-panel")!;
+    if (returning) hangar.dataset.returning = "true";
     showMachine(hangar, this.save.data, this.save.data.char);
+    if (returning) playBayMotion(hangar, [{opacity:.25}, {opacity:1}], 215);
     if (this.settings.battleText) {
       window.setTimeout(() => {
         if (!hangar.isConnected || this.state !== "menu" || document.hidden || !this.settings.battleText) return;
@@ -6441,6 +6445,7 @@ export class Game {
 
   onAct(act: string, arg: string): void {
     if (this.flight.active || this.assembly.active || this.touchTutorial.active) return;
+    if (this.state === "menu" && document.querySelector(".bay-sheet.leaving")) return;
     if (!this.engineReady && ENGINE_ACTS.has(act)) {
       this.queuedAct = { act, arg };
       return;
@@ -6455,8 +6460,10 @@ export class Game {
     } else this.lastChipTap = undefined;
     if (gated && !this.guardAction()) return;
     try {
+      const menu = this.state === "menu" ? document.querySelector<HTMLElement>(".menu-panel") : null;
       this.audio.interact(act);
       this.dispatchAct(act, arg);
+      if (menu && !menu.isConnected) enterBayPage($("overlay"), menu);
     } finally {
       if (gated) this.releaseAction();
     }
@@ -6466,7 +6473,7 @@ export class Game {
     if (act === "bayGroup" || act === "bayClose") {
       const panel = document.querySelector<HTMLElement>(".menu-panel");
       if (!panel || this.state !== "menu") return;
-      if (act === "bayClose") closeGameDialog(panel.querySelector<HTMLDialogElement>(".bay-sheet"));
+      if (act === "bayClose") closeBaySheet(panel);
       else {
         this.queuedAct = null;
         openBaySheet(panel, arg);
