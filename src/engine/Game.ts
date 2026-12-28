@@ -27,7 +27,7 @@ import { BAY, repairBay, type RepairPad } from "../gameplay/repairBay";
 import { drawLava, drawSystems, leaveLava } from "./combatReadout";
 import { loadSupportArt } from "../ui/supportArt";
 import { canFitEquipment, supplyMount, syncLoadout } from "../gameplay/bodyCapacity";
-import { HEAD_HP_STEP } from "../config/meta";
+import { openingHeadHp } from "../config/meta";
 import { openingCore, bodyCell, recharge, fullyCharge, SHIELD_DELAY } from "../gameplay/segmentShields";
 import { amplifierPower, magnetReach, shieldRate, supportLevel, SUPPORT_IDS, unitOffer, fieldSpeed, relayRate, repairTick, SUPPORT, type SupportId } from "../gameplay/support";
 import { drawSupport, drawRepairDrones, showRepairs, supportArt, supportKey, supportSize } from "./supportView";
@@ -119,7 +119,8 @@ import {
 import { triadHud } from "../ui/triads";
 import { mulberry32 } from "../gameplay/r8";
 import { arsenalFor, KILL_MILESTONES, startingWeapons } from "../gameplay/arsenal";
-import { codexPage, selectCodexEntry, type CodexTab } from "../ui/codex";
+import { dailyContent, heatContent, jumpSettings, medalContent, renderBayPage, settingsContent } from "../ui/bayPages";
+import { codexContent, codexPage, selectCodexEntry, type CodexTab } from "../ui/codex";
 import { arsenalNoticeHtml } from "../ui/arsenal";
 import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
@@ -230,7 +231,7 @@ import {
 } from "../gameplay/r4";
 import { r34Icon } from "../ui/r34";
 import { ACHIEVEMENTS } from "../config/achievements";
-import { ACH_CATEGORY_MEDAL, ACH_CATEGORY_NAME, ACH_CATEGORY_OF, JUICE, RANK_MEDAL, SNAKE_R6, type AchCategory } from "../config/r6";
+import { ACH_CATEGORY_MEDAL, ACH_CATEGORY_NAME, ACH_CATEGORY_OF, JUICE, RANK_MEDAL, SNAKE_R6 } from "../config/r6";
 import { BOSS_PART_NAME, BOSS_WARN, COMBO, PART_BREAK } from "../config/r8";
 import { SKILL_READY } from "../config/r9";
 import { CRIT_FLOAT, DAILY_RULES, GIZMO, SPEEDLINE } from "../config/r10";
@@ -468,6 +469,7 @@ export interface Seg {
   shieldMax?: number;
   coreCapacity?: number;
   legacyGrowth?: boolean;
+  /** 旧断点已计入的长度加成，读档时移除标记并保留实际生命。 */
   bodyHp?: number;
   weaponShield?: number;
   shieldFlash?: number;
@@ -4966,7 +4968,7 @@ export class Game {
     this.dailyFirstClear = false;
     const protocol = activeProtocol(this.save.data.selectedProtocol, !!daily);
     const useTalents = !this.range || this.range.useTalents;
-    const headHp = headHpWithProtocol(def.hp + HEAD_HP_STEP * (useTalents ? this.save.meta("hp") : 0), protocol);
+    const headHp = headHpWithProtocol(openingHeadHp(def.hp, useTalents ? this.save.data.meta : undefined), protocol);
     const segs: Seg[] = [
       {
         id: 1,
@@ -4974,7 +4976,6 @@ export class Game {
         ...openingCore(headHp, useTalents ? this.talent("headShield") : 0),
         radius: SEG.head.radius,
         invuln: 1.2,
-        armor: 0,
         paralyzed: false,
         weaponId: null,
         weaponLv: 1,
@@ -5935,7 +5936,10 @@ export class Game {
   showCodex(selected?: string): void {
     this.evoOpen = !this.run;
     if (this.state === "menu") this.audio.playBgm("S01");
-    $("overlay").innerHTML = codexPage(this, this.codexTab, FOE_SKIN);
+    if (this.state === "menu" && !this.run) {
+      const body = codexContent(this, this.codexTab, FOE_SKIN);
+      renderBayPage($("overlay"), this.save.data, "codex", body).dataset.indexTab = this.codexTab;
+    } else $("overlay").innerHTML = codexPage(this, this.codexTab, FOE_SKIN);
     this.paintShopIcons();
     selectCodexEntry(selected);
   }
@@ -6596,6 +6600,7 @@ export class Game {
       this.showMeta("chips");
     }
     else if (act === "codex") {
+      if (document.querySelector(".bay-page.codex-panel")) return;
       this.codexTab = "weapons";
       this.showCodex();
     }
@@ -6605,6 +6610,7 @@ export class Game {
       this.showAchievements();
     } else if (act === "claimAchs") this.claimAchievements();
     else if (act === "settings") this.showSettings(this.state === "pause" ? "pause" : "menu");
+    else if (act === "settingsJump") jumpSettings($("overlay"), arg);
     else if (act === "setDeveloper" && !this.trial) toggleDeveloperMode();
     else if (act === "sampleSfx") this.audio.previewCombat();
     else if (act === "mixReset" || act === "battleText") {
@@ -6678,7 +6684,7 @@ export class Game {
         target.scrollIntoView({block:"center"});
       }
     }
-    else if (act === "buyMeta" && this.state === "menu" && document.querySelector(".lab-panel")) {
+    else if (act === "buyMeta" && this.state === "menu" && document.querySelector('.lab-panel[data-tab="tree"]')) {
       const m = META.find((x) => x.id === arg);
       if (!m || (arg === "sockets" && !this.save.meta("bag"))) return;
       const lv = this.save.meta(arg);
@@ -8218,21 +8224,11 @@ export class Game {
     return `<button type="button" class="alt heat-capsule" data-act="heatModal">${r34Icon("heat_flame", 14)} 远征热度 · Heat ${cur} <span>+${soul}% 蛇魂</span></button>`;
   }
 
-  heatPickerHtml(): string {
-    const max = unlockedHeat(this.save.data.stats.wins, this.save.data.heatMax, this.save.data.heatTest);
-    const cur = clampHeat(this.save.data.heat);
-    const rows = HEAT_LEVELS.map((h) => {
-      const locked = h.lv > max;
-      return `<button class="alt heat-chip ${cur === h.lv ? "sel" : ""}" data-act="heatPick" data-arg="${h.lv}" ${locked ? "disabled" : ""}>${r34Icon("heat_flame", 14)} Heat ${h.lv} ${h.name}<span>${locked ? "未解锁" : cur === h.lv ? "已勾选" : "可选择"} · ${h.desc} · 蛇魂 +${h.soul}%</span></button>`;
-    }).join("");
-    return `<div class="heat-panel"><div class="heat-head">${r34Icon("heat_flame", 16)} 远征热度 Heat ${cur} / 已解锁 ${max}</div><div class="heat-grid">${rows}</div></div>`;
-  }
-
   showHeatModal(): void {
     this.state = "menu";
     this.evoOpen = true;
     $("overlay").classList.remove("hidden", "play");
-    $("overlay").innerHTML = `<div class="panel evo-panel heat-modal"><div class="evo-sticky"><h2>远征热度配置</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button><div class="sub">选择本局 Heat，未解锁档位保持锁定。</div></div>${this.heatPickerHtml()}</div>`;
+    renderBayPage($("overlay"), this.save.data, "heatModal", heatContent(this.save.data));
   }
 
   medalImg(key: string, cls: string, alt: string): string {
@@ -8978,24 +8974,8 @@ export class Game {
   showAchievements(): void {
     this.state = "menu";
     this.evoOpen = true;
-    const rows = ACHIEVEMENTS.filter((a) => {
-      const row = this.save.data.achievements[a.id];
-      if (this.achFilter === "done") return !!row?.unlocked;
-      if (this.achFilter === "todo") return !row?.unlocked;
-      return true;
-    })
-      .map((a) => {
-        const row = this.save.data.achievements[a.id] || { progress: 0, unlocked: false, claimed: false };
-        const pct = Math.round(Math.min(1, row.progress / a.goal) * 100);
-        const cat = ACH_CATEGORY_OF[a.id];
-        return `<div class="ach-row ${row.unlocked ? "done" : ""}">${this.medalImg(ACH_CATEGORY_MEDAL[cat], "ach-medal", ACH_CATEGORY_NAME[cat])}<div><b>${a.name}</b><div>${ACH_CATEGORY_NAME[cat]} · ${a.desc}</div><div class="ach-bar"><i style="width:${pct}%"></i></div><div>${Math.min(a.goal, Math.floor(row.progress))} / ${a.goal} · 蛇魂 ${a.souls} · 勋章积分 +${a.evo}${row.claimed ? " · 已领取" : row.unlocked ? " · 可领取" : ""}</div></div></div>`;
-      })
-      .join("");
     $("overlay").classList.remove("hidden", "play");
-    $("overlay").innerHTML = `<div class="panel evo-panel ach-panel"><div class="evo-sticky"><h2>成就勋章</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button><div class="sub">蛇魂 ${this.save.data.souls} · 勋章积分 ${this.save.data.evoPoints} / ${ACHIEVEMENTS.reduce((n,a) => n + a.evo, 0)} · 仅记录收集进度</div></div>
-      <div class="ach-cats">${(["basic", "build", "skill", "endgame", "endless"] as AchCategory[]).map((c) => `<span class="ach-cat">${this.medalImg(ACH_CATEGORY_MEDAL[c], "ach-medal", ACH_CATEGORY_NAME[c])}${ACH_CATEGORY_NAME[c]}</span>`).join("")}</div>
-      <div class="ach-filters"><button class="${this.achFilter === "all" ? "" : "alt"}" data-act="achFilter" data-arg="all">全部</button><button class="${this.achFilter === "done" ? "" : "alt"}" data-act="achFilter" data-arg="done">已达成</button><button class="${this.achFilter === "todo" ? "" : "alt"}" data-act="achFilter" data-arg="todo">未达成</button><button class="gold" data-act="claimAchs">一键领取蛇魂</button></div>
-      <div class="ach-list">${rows}</div></div>`;
+    renderBayPage($("overlay"), this.save.data, "achs", medalContent(this.save.data, this.achFilter));
   }
 
   claimAchievements(): void {
@@ -9007,18 +8987,20 @@ export class Game {
   }
 
   showSettings(from: "menu" | "pause"): void {
-    const previous = document.querySelector<HTMLElement>(".settings-panel")?.scrollTop ?? 0;
     this.settingsFrom = from;
     this.evoOpen = from === "menu";
     $("overlay").classList.remove("hidden");
     const vol = volumeTier(this.settings.volume);
     const auto = this.touchAutoAttack();
     $("overlay").classList.remove("settle-scene", "settle-win", "settle-lose");
-    $("overlay").innerHTML = `<div class="panel evo-panel settings-panel"><div class="evo-sticky"><h2>设置</h2><button class="alt evo-back" data-act="settingsBack">返回<span class="kbd-hint">（Esc）</span></button></div>
+    const body = settingsContent(`
       ${this.isTouchUi() && !this.range ? '<div class="set-row"><span>双指操作教学</span><button class="gold" data-act="practiceSticks">重新练习</button></div>' : ""}
       ${this.isTouchUi() && !this.range ? `<div class="set-row"><span>自动攻击${this.run?.chips.includes("auto_attack") ? "（芯片装配期间）" : ""}</span><button class="${auto ? "set-on" : "set-off"}" data-act="setTouchAttack" aria-pressed="${auto}">${auto ? "开启" : "关闭"}</button></div>` : ""}
-      <div class="set-row"><span>总音量 ${Math.round(this.settings.volume * 100)}</span><button class="${vol === 40 ? "set-on" : "set-off"}" data-act="setVol" data-arg="40">低</button><button class="${vol === 85 ? "set-on" : "set-off"}" data-act="setVol" data-arg="85">标准</button><button class="${vol === 100 ? "set-on" : "set-off"}" data-act="setVol" data-arg="100">高</button></div>
-      ${mixPanel(this.settings)}
+      <div class="set-row"><span>转向手感</span><button class="${this.settings.turnFeel !== "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="standard">标准平滑</button><button class="${this.settings.turnFeel === "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="agile">敏捷响应</button></div>
+      <div class="sub turn-feel-hint">${TURN_FEEL_HINT}</div>
+      ${this.ctrlHelpHtml()}
+      ${this.trial ? '<div class="set-row trial-row"><span>全解锁试玩<small>设置和进度仅在本页生效</small></span><button class="alt" data-act="exitTrial">退出试玩</button></div>' : developerSetting()}
+    `, `
       <div class="set-row"><span>战场文字播报</span><button aria-pressed="${this.settings.battleText}" class="${this.settings.battleText ? "set-on" : "set-off"}" data-act="battleText">${this.settings.battleText ? "开启" : "关闭"}</button></div>
       <div class="set-row set-quality"><span>画质${this.settings.quality === "auto" ? `（当前${QUALITY_NAME[this.quality.level]}）` : ""}</span>${(["auto", "high", "medium", "low"] as const).map((q) => `<button class="${this.settings.quality === q ? "set-on" : "set-off"}" data-act="setQuality" data-arg="${q}">${QUALITY_NAME[q]}</button>`).join("")}</div>
       <div class="set-row"><span>屏幕震动</span><button class="${this.settings.shake === "off" ? "set-on" : "set-off"}" data-act="setShake" data-arg="off">关闭</button><button class="${this.settings.shake === "gentle" ? "set-on" : "set-off"}" data-act="setShake" data-arg="gentle">轻柔</button><button class="${this.settings.shake === "standard" ? "set-on" : "set-off"}" data-act="setShake" data-arg="standard">标准</button></div>
@@ -9026,14 +9008,12 @@ export class Game {
       <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>敌人红色描边</span><button aria-label="敌人红色描边" aria-pressed="${this.settings.enemyOutline}" class="${this.settings.enemyOutline ? "set-on" : "set-off"}" data-act="setEnemyOutline">${this.settings.enemyOutline ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>己方攻击半透明</span><button aria-label="己方攻击半透明" aria-pressed="${this.settings.translucentWeapons}" class="${this.settings.translucentWeapons ? "set-on" : "set-off"}" data-act="setWeaponOpacity">${this.settings.translucentWeapons ? "开启" : "关闭"}</button></div>
-      <div class="set-row"><span>转向手感</span><button class="${this.settings.turnFeel !== "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="standard">标准平滑</button><button class="${this.settings.turnFeel === "agile" ? "set-on" : "set-off"}" data-act="setTurn" data-arg="agile">敏捷响应</button></div>
-      <div class="sub turn-feel-hint">${TURN_FEEL_HINT}</div>
       <div class="set-row"><span>减弱动态效果</span><button class="${this.settings.reduceMotion ? "set-on" : "set-off"}" data-act="setMotion">${this.settings.reduceMotion ? "开启" : "关闭"}</button></div>
-      ${this.trial ? '<div class="set-row trial-row"><span>全解锁试玩<small>设置和进度仅在本页生效</small></span><button class="alt" data-act="exitTrial">退出试玩</button></div>' : developerSetting()}
-      ${this.ctrlHelpHtml()}
-    </div>`;
-    const panel = document.querySelector<HTMLElement>(".settings-panel");
-    if (panel) panel.scrollTop = previous;
+    `, `
+      <div class="set-row"><span>总音量 ${Math.round(this.settings.volume * 100)}</span><button class="${vol === 40 ? "set-on" : "set-off"}" data-act="setVol" data-arg="40">低</button><button class="${vol === 85 ? "set-on" : "set-off"}" data-act="setVol" data-arg="85">标准</button><button class="${vol === 100 ? "set-on" : "set-off"}" data-act="setVol" data-arg="100">高</button></div>
+      ${mixPanel(this.settings)}
+    `);
+    renderBayPage($("overlay"), this.save.data, "settings", body);
   }
 
   endlessShopHtml(): string {
@@ -9322,22 +9302,9 @@ export class Game {
   showDailyModal(): void {
     this.state = "menu";
     this.evoOpen = true;
-    const brief = dailyBrief();
-    const rec = this.save.data.daily;
-    const same = rec.lastDate === brief.date;
     $("overlay").classList.remove("hidden", "play");
     $("overlay").classList.add("menu-hangar");
-    $("overlay").innerHTML = `<div class="panel evo-panel daily-panel"><div class="evo-sticky"><h2>每日远征</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button></div>
-      <div class="daily-hero"><img class="daily-medal" alt="每日挑战" src="${assetUrl("webp/medals/medal_daily.webp")}" /><div>
-        <div class="daily-date">今日日期 ${brief.date}</div>
-        <div>确定性种子 ${brief.seedLabel}</div>
-        <div>今日限定机甲蛇 ${brief.snakeName}</div>
-      </div></div>
-      <div class="daily-affixes">${brief.affixes.map((a) => `<div class="daily-affix ${a.tone}"><b>${a.name}</b><div>${a.desc}</div></div>`).join("")}</div>
-      <div class="stats"><span>今日最佳波次 ${same ? rec.bestWave : 0}</span><span>分数 ${same ? rec.bestScore : 0}</span><span>耗时 ${same && rec.bestTime ? rec.bestTime.toFixed(1) + "s" : "--"}</span><span>累计挑战 ${rec.totalDays} 日</span></div>
-      <div class="sub">基准难度 Heat 0。局外养成保留，「智慧」的经验加成会提高得分。<br>每日首波奖励 ${DAILY_RULES.firstClearSouls} 蛇魂，当日首次通过第 1 波后结算领取。</div>
-      <button class="gold" data-act="dailyStart" data-hot="1">开始今日挑战</button>
-    </div>`;
+    renderBayPage($("overlay"), this.save.data, "daily", dailyContent(this.save.data));
   }
 
   startDailyRun(): void {
@@ -10306,6 +10273,7 @@ export class Game {
       unlockAchievements: () => {
         for (const a of ACHIEVEMENTS) bumpAchievement(this.save.data.achievements, a.id, a.goal);
         this.save.persist();
+        if (document.querySelector(".ach-panel")) this.showAchievements();
       },
       stageVfxHi: () => {
         if (!this.run) this.startRun();

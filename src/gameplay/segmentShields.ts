@@ -1,4 +1,4 @@
-import { BODY, type SegKind } from "../config/segments";
+import { BODY, SEG, type SegKind } from "../config/segments";
 
 export interface ShieldCell {
   kind: SegKind;
@@ -13,11 +13,11 @@ export interface ShieldCell {
 export const SHIELD_DELAY = 4;
 export const SHIELD_REFILL = 6;
 
-/** 出击时已有一节和一把主武器。记下已计入的贡献，换装只结算差值。 */
+/** 出击时已计入一把主武器的护盾，换装只结算差值。 */
 export function openingCore(hp: number, shieldBonus = 0) {
   const shield = BODY.shieldPerWeapon + shieldBonus;
-  return { hp, maxHp: hp, shield, shieldMax: shield, coreCapacity: shield,
-    bodyHp: Number(BODY.hpPerSegment), weaponShield: Number(BODY.shieldPerWeapon) };
+  return { hp, maxHp: hp, armor: SEG.head.armor, shield, shieldMax: shield,
+    coreCapacity: shield, weaponShield: Number(BODY.shieldPerWeapon) };
 }
 
 export function bodyCell(heavy = false, bonus = 0) {

@@ -58,7 +58,7 @@ test("永久解锁、合体品质、存档天赋和御刃天枢复制按同一�
   save.weaponPoints=1;
   save.evos = {stormgun:true,valkyrie:true};
   save.tailResearch = ["hook"];
-  save.meta = {dmg:3,hp:2};
+  save.meta = {dmg:3,hp:2,slots:2,headShield:1};
   await page.goto("/");
   await page.evaluate(([key,raw]) => localStorage.setItem(key,raw), [SAVE_KEY_V3,JSON.stringify(save)]);
   await openRange(page);
@@ -72,10 +72,10 @@ test("永久解锁、合体品质、存档天赋和御刃天枢复制按同一�
   await expect(page.locator("#rangeFusion")).toHaveValue("0");
   const values = () => page.evaluate(() => {
     const g=window.__NS.game, [head,gun]=g.run!.segs;
-    return {points:gun.fusionPoints,damage:g.dmgMul(),shield:head.shieldMax,targets:g.enemies.length};
+    return {points:gun.fusionPoints,damage:g.dmgMul(),hp:head.maxHp,shield:head.shieldMax,targets:g.enemies.length};
   });
   const baseline = await values();
-  expect(baseline).toMatchObject({points:0,damage:1,targets:1});
+  expect(baseline).toMatchObject({points:0,damage:1,hp:30,shield:10,targets:1});
   const shots = await page.evaluate(() => {
     const g = window.__NS.game;
     const fusion = document.querySelector<HTMLSelectElement>("#rangeFusion")!;
@@ -99,7 +99,7 @@ test("永久解锁、合体品质、存档天赋和御刃天枢复制按同一�
   await expect(page.locator("#rangeTalents")).toHaveAttribute("aria-pressed","true");
   const boosted = await values();
   expect(boosted.damage).toBeCloseTo(1.18);
-  expect(boosted.shield!).toBeGreaterThan(baseline.shield!);
+  expect(boosted).toMatchObject({hp:60,shield:15});
   expect(boosted.points).toBe(9);
   await page.selectOption("#rangeWeapon","valkyrie");
   await expect(page.locator("#rangeFusion")).toHaveValue("0");

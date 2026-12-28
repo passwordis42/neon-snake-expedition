@@ -18,6 +18,7 @@ import { fusionParts } from "../gameplay/weaponFusion";
 import { missingSignature, signatureGoal } from "../gameplay/hangar";
 import { specialCap, variantDesc, variantName, type Tier } from "../gameplay/weaponMods";
 import { arsenalGoalsHtml } from "./arsenal";
+import { playBayMotion } from "./bayMotion";
 import { chipIcon } from "./chipIcons";
 import { weaponIcon } from "./icons";
 import { r34Icon } from "./r34";
@@ -27,6 +28,9 @@ const tabs = {
   snakes:"机甲蛇", enemies:"敌兵与精英", bosses:"首领档案",
 };
 export type CodexTab = keyof typeof tabs;
+const compactTabs:Record<CodexTab,string> = {
+  weapons:"武器", triads:"合体", chips:"芯片", snakes:"机甲", enemies:"敌兵", bosses:"首领",
+};
 
 interface Entry {
   id:string;
@@ -140,7 +144,7 @@ function recipeIndex(g:Game, recipes:TriadProgress[], available:WeaponId[]): Ind
   });
   return {
     summary:summary(`可查看 ${recipes.length}/${EVOS.length} · 已合成 ${completed}`,
-      "解锁三种材料后显示配方。三种武器同时装上即触发同协，无需相邻。"),
+      "解锁三件材料后显示配方，装齐即触发同协，无需相邻。"),
     entries, progress,
   };
 }
@@ -166,7 +170,7 @@ function chipIndex(g:Game, visible:WeaponId[]): Index {
         `<span style="color:${RARITY[grade].color}">${RARITY[grade].name}</span>${pending ? " · 补给站可确认升至"+RARITY[stored].name : ""}`)
         + (links.length ? info("已知联动",`<span class="cx-links">${links.join("")}</span>`) : "")
         + (chip.legendaryOnly ? info("取得方式","仅从敌人掉落的传奇芯片中取得，无法通过三合一合成。") : "")
-        + info("装配方式",!d.meta.bag ? "先在进化树解锁芯片背包，再到机库装配。" : chip.legendaryOnly
+        + info("装配方式",!d.meta.bag ? "在机库整备的「芯片背包」解锁首槽后装配。" : chip.legendaryOnly
           ? "在机库的芯片背包或中央补给站装配，卸下后恢复原瞄准设置。"
           : "在机库的芯片背包或中央补给站装配。装配采用最高品质。点选主芯片，再消耗两枚同品质芯片，可升至下一品质。"),
     };
@@ -289,19 +293,25 @@ function card(e:Entry, selected:boolean) {
     </section></article>`;
 }
 
-export function codexPage(g:Game,tab:CodexTab,skins:Parameters<typeof enemyIndex>[0]) {
+export function codexContent(g:Game,tab:CodexTab,skins:Parameters<typeof enemyIndex>[0]) {
   const {summary,entries,progress}=pageContent(g,tab,skins);
   const target=tab==="triads" ? g.run?.trackedRecipe
     : tab==="snakes" ? g.run?.char ?? g.save.data.char
     : tab==="weapons" ? g.run?.segs.find(s=>s.weaponId && !s.trial)?.weaponId
     : tab==="chips" ? (g.run?.chips ?? g.save.data.chipLoadout)[0] : undefined;
   const selected=entries.find(row=>row.id===target) ?? entries[0];
+  return `<nav class="codex-tabs" aria-label="图鉴分类">${(Object.keys(tabs) as CodexTab[]).map(id=>
+    `<button data-act="codexTab" data-arg="${id}" aria-pressed="${id===tab}" aria-label="${tabs[id]}">
+      <span class="cx-full">${tabs[id]}</span><span class="cx-short">${compactTabs[id]}</span></button>`).join("")}</nav>
+    <div class="cx-strip">${summary}</div>
+    <div class="cx-body"><div class="cx-list">${entries.map(e=>card(e,e===selected)).join("")}${progress ?? ""}</div></div>`;
+}
+
+// 战斗暂停独立返回到暂停页。机库则把 codexContent 挂到个人档案共用导航下。
+export function codexPage(g:Game,tab:CodexTab,skins:Parameters<typeof enemyIndex>[0]) {
   return `<section class="panel codex-panel" data-index-tab="${tab}">
     <header><h2>进化图鉴</h2><button class="alt" data-act="${g.run?"pauseBack":"menu"}">返回<span class="kbd-hint">（Esc）</span></button></header>
-    <nav class="codex-tabs" aria-label="图鉴分类">${Object.entries(tabs).map(([id,name])=>
-      `<button data-act="codexTab" data-arg="${id}" aria-pressed="${id===tab}">${name}</button>`).join("")}</nav>
-    <div class="cx-strip">${summary}</div>
-    <div class="cx-body"><div class="cx-list">${entries.map(e=>card(e,e===selected)).join("")}${progress ?? ""}</div></div>
+    ${codexContent(g,tab,skins)}
   </section>`;
 }
 
@@ -311,7 +321,8 @@ export function selectCodexEntry(id?:string, toggle=false) {
   const items=[...list.querySelectorAll<HTMLButtonElement>(".cx-item")];
   const button=items.find(b=>id ? b.dataset.arg===id : b.getAttribute("aria-expanded")==="true");
   if (!button) return;
-  const mobile=getComputedStyle(button.nextElementSibling!).position!=="absolute";
+  const selectedDetail=button.nextElementSibling as HTMLElement;
+  const mobile=getComputedStyle(selectedDetail).position!=="absolute";
   const collapse=toggle && mobile && button.getAttribute("aria-expanded")==="true";
   for (const item of items) {
     const detail=item.nextElementSibling as HTMLElement;
@@ -323,4 +334,7 @@ export function selectCodexEntry(id?:string, toggle=false) {
   if (collapse) return;
   const box=button.getBoundingClientRect(), view=list.getBoundingClientRect();
   if (mobile || box.top<view.top || box.bottom>view.bottom) list.scrollTop+=box.top-view.top;
+  if (toggle && list.closest(".bay-page")) {
+    playBayMotion(selectedDetail, [{opacity:.4,transform:"translateY(4px)"},{opacity:1,transform:"none"}], 160);
+  }
 }

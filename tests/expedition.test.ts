@@ -168,15 +168,18 @@ describe("旧无尽断点迁移", () => {
   });
 });
 
-it("旧版续玩保留本局每节 5 点生命，六版新局按总长度计算一次舍入",()=>{
-  for (const version of [5,6]) {
-    const {read,storage}=checkpoint([{}, {}, {}],version);
-    const point=read()!;
-    const expected=version===5?15:8;
-    expect(point.run.segs[0]).toMatchObject({maxHp:95+expected,bodyHp:expected});
-    expect(writeCheckpoint(storage,point)).toBe(true);
-    expect(read()!.run.segs[0]).toEqual(point.run.segs[0]);
-  }
+it.each([5,6,7,8])("版本 %i 续玩保留已有生命与护甲，不再按实际节数增减生命",version=>{
+  const {read,storage}=checkpoint([{}, {}, {}],version);
+  const data=JSON.parse(storage.getItem(RESUME_KEY)!);
+  Object.assign(data.run.segs[0], {armor:0, hpLag:88, bodyHp:version===8?30:undefined});
+  storage.setItem(RESUME_KEY,JSON.stringify(data));
+  const point=read()!;
+  const head=point.run.segs[0];
+  expect(head).toMatchObject({hp:80,maxHp:95,armor:0,hpLag:88});
+  expect(head.bodyHp).toBeUndefined();
+  point.run.segs.pop();
+  expect(writeCheckpoint(storage,point)).toBe(true);
+  expect(read()!.run.segs[0]).toMatchObject({hp:80,maxHp:95,armor:0,hpLag:88});
 });
 
 it("旧回旋刃保留射程增益，剩余货架上的射程卡转为外环扩径并可继续存读",()=>{

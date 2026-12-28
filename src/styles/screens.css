@@ -121,30 +121,16 @@
 .evo-dots { display: flex; gap: 3px; margin: 6px 0; }
 .evo-dots i { width: 16px; height: 4px; background: var(--ink-3); }
 .evo-dots i.on { background: var(--acid); }
-.codex-tabs, .ach-filters, .ach-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
-.codex-tabs button, .ach-filters button { margin: 0; }
+.codex-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.codex-tabs button { margin: 0; }
 .codex-card .shop-ico { width: 72px; height: 72px; margin: 0 0 6px; }
 .codex-card b { display: block; font: 400 22px/1.2 var(--font-display); letter-spacing: 1px; }
 .codex-portrait { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; margin-bottom: 8px; }
-.ach-cat { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 14px; }
-.ach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
-.ach-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px; background: var(--ink-2); font-size: 13px; line-height: 1.5; color: var(--text-2); }
-.ach-row > div { flex: 1; }
-.ach-row b { font-size: 16px; color: var(--text); }
-.ach-row:not(.done) .ach-medal { filter: grayscale(1) brightness(0.55); }
 .ach-medal { width: 42px; height: 42px; object-fit: contain; flex: 0 0 42px; }
-.ach-bar { height: 4px; background: #05060a; margin: 6px 0; }
-.ach-bar > i { display: block; height: 100%; background: var(--acid); }
 .set-row { display: flex; align-items: center; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .set-row span { flex: 1; }
 .set-row button { margin: 0; min-width: 76px; }
 .settings-panel, .pause-panel, .daily-panel { max-width: 760px; }
-.heat-panel { text-align: left; }
-.heat-head { font-weight: 600; margin-bottom: 10px; }
-.heat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
-.heat-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; margin: 0; }
-.heat-chip span { font-weight: 500; font-size: 12px; opacity: 0.8; }
-.heat-chip.sel { background: var(--amber) !important; color: #1c1000 !important; }
 
 .pause-panel h2 { font-size: 60px; }
 .pause-build { margin: 4px 0 16px; }
@@ -152,11 +138,8 @@
 .pause-heat { padding: 6px 10px; background: var(--ink-2); }
 .pause-daily { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.daily-hero, .daily-settle { display: flex; align-items: center; gap: 16px; margin: 10px 0; line-height: 1.7; }
+.daily-settle { display: flex; align-items: center; gap: 16px; margin: 10px 0; line-height: 1.7; }
 .daily-medal { width: 84px; height: 84px; object-fit: contain; }
-.daily-affixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 12px 0; }
-.daily-affix { padding: 12px 14px; background: var(--ink-2); border-left: 4px solid var(--cyan); font-size: 14px; }
-.daily-affix.challenge { border-left-color: var(--rose); }
 .pause-daily-tag { padding: 5px 12px; font-size: 13px; }
 .daily-badge, .daily-best { padding: 3px 10px; background: var(--amber); color: #1c1000; font-weight: 700; font-size: 13px; }
 
@@ -227,7 +210,6 @@
   .shop-footer { margin: 0 -12px; padding: 10px 12px 12px; justify-content: center; }
   .preset-row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
   .preset-btn { padding: 8px 4px; font-size: 12px; }
-  .ach-list { grid-template-columns: 1fr; }
   .settle-panel .evo-sticky h2 { font-size: 44px; }
   .settle-actions { margin: 10px -14px -16px; bottom: -16px; padding: 10px 14px 12px; }
   .settle-actions button { padding: 9px 12px; font-size: 13px; }

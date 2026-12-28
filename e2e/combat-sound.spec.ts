@@ -59,10 +59,10 @@ test("实战开火、命中和破盾都有反馈，受伤时只短暂压低攻�
     const hp=head.hp;
     head.invuln=0;
     head.shield=5;
-    g.hurtSeg(head,5);
+    g.hurtSeg(head,15);
     const shield=a.sfxVoices;
     head.invuln=0;
-    g.hurtSeg(head,5);
+    g.hurtSeg(head,15);
     const hull=a.sfxVoices;
     let low=initial, peak=0, nextShot=.1;
     const start=a.ctx.currentTime, deadline=performance.now()+3000;

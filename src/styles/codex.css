@@ -1,5 +1,5 @@
 /* 目录和档案分开滚动。窄屏保留同一份内容，详情展开到选中的条目下面。 */
-.panel.codex-panel {
+.panel.codex-panel:not(.bay-page) {
   --rail: 36%;
   width: min(1120px,100%);
   height: min(764px,100%);
@@ -10,14 +10,14 @@
   overflow: hidden;
   --fill: linear-gradient(120deg,#151b2a,#090b14 56%,#121624);
 }
-.codex-panel header {
+.codex-panel:not(.bay-page) header {
   display:flex;
   align-items:center;
   justify-content:space-between;
   padding:0 8px 16px 0;
 }
-.codex-panel h2 { margin:0; font-size:38px; color:var(--acid); }
-.codex-panel h2:after {
+.codex-panel:not(.bay-page) h2 { margin:0; font-size:38px; color:var(--acid); }
+.codex-panel:not(.bay-page) h2:after {
   content:"";
   display:inline-block;
   background:repeating-linear-gradient(90deg,var(--acid) 0 4px,transparent 4px 8px);
@@ -28,6 +28,7 @@
   margin-left:14px;
 }
 .codex-panel button { margin:0; }
+.codex-tabs .cx-short { display:none; }
 .codex-panel .codex-tabs {
   display:grid;
   grid-template-columns:repeat(6,minmax(0,1fr));
@@ -203,7 +204,7 @@
 .codex-panel .triad-parts .cx-ready em { color:var(--green); }
 .codex-panel .triad-parts button:hover, .cx-note button:hover { background:#384967; color:#fff; }
 @media(max-width:900px) {
-  .panel.codex-panel { --rail:39%;padding:14px; }
+  .panel.codex-panel:not(.bay-page) { --rail:39%;padding:14px; }
   .cx-item { min-height:64px; grid-template-columns:40px minmax(0,1fr) auto; gap:6px; padding:8px 9px; }
   .cx-name { font-size:14px; }
   .cx-state { font-size:12px; }
@@ -213,11 +214,11 @@
   .cx-feature small { font-size:13px; }
 }
 @media(max-width:700px) {
-  .panel.codex-panel { padding:10px 9px 8px; }
-  .codex-panel header { padding:0 3px 9px; }
-  .codex-panel header button { min-height:38px; padding:6px 15px; }
-  .codex-panel h2 { font-size:28px; }
-  .codex-panel h2:after { height:14px; }
+  .panel.codex-panel:not(.bay-page) { padding:10px 9px 8px; }
+  .codex-panel:not(.bay-page) header { padding:0 3px 9px; }
+  .codex-panel:not(.bay-page) header button { min-height:38px; padding:6px 15px; }
+  .codex-panel:not(.bay-page) h2 { font-size:28px; }
+  .codex-panel:not(.bay-page) h2:after { height:14px; }
   .codex-panel .codex-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .codex-panel .codex-tabs button { min-height:38px; padding:5px 0; font-size:14px; }
   .cx-strip, .cx-summary, .cx-strip .arsenal-notice { gap:3px 8px; font-size:12px; }
@@ -246,10 +247,10 @@
   .codex-panel .triad-parts button { font-size:12px; letter-spacing:0; }
 }
 @media(max-height:500px) {
-  .panel.codex-panel { padding-block:6px; }
-  .codex-panel header { padding:0 6px 6px; }
-  .codex-panel header button { padding:4px 12px; min-height:32px; }
-  .codex-panel h2 { font-size:25px; }
+  .panel.codex-panel:not(.bay-page) { padding-block:6px; }
+  .codex-panel:not(.bay-page) header { padding:0 6px 6px; }
+  .codex-panel:not(.bay-page) header button { padding:4px 12px; min-height:32px; }
+  .codex-panel:not(.bay-page) h2 { font-size:25px; }
   .codex-panel .codex-tabs button { font-size:13px; min-height:32px; padding:5px 0; }
   .cx-strip { padding:4px 0; }
   .cx-strip summary {padding:3px;}
@@ -268,3 +269,91 @@
 }
 .cx-grades[open] summary { color:var(--acid); }
 .cx-strip details[open] summary { position:sticky; top:0; background:var(--ink-0); padding-block:10px; }
+
+/* 个人档案的共用顶栏留在首行；分类、进度与目录使用余下高度。 */
+#overlay > .bay-page.codex-panel {
+  --rail:35%; display:grid; grid-template:auto minmax(0,1fr) / minmax(0,1fr); overflow:hidden;
+}
+.bay-page.codex-panel > .lab-body {
+  display:flex; flex-direction:column; min-height:0; min-width:0;
+}
+.bay-page .codex-tabs {
+  grid-template-columns:repeat(6,minmax(0,1fr)); flex:none; gap:2px; border-bottom:var(--rule);
+}
+.bay-page .codex-tabs button {
+  min-height:46px; padding:0; clip-path:none; letter-spacing:0; background:none;
+}
+.bay-page .codex-tabs button[aria-pressed=true],.bay-page .codex-tabs button:hover:not(:disabled) {
+  background:linear-gradient(0deg,color-mix(in srgb,var(--iris) 10%,transparent),transparent);
+  color:var(--iris);
+}
+.bay-page .codex-tabs button[aria-pressed=true]::before {
+  display:inline-block; content:""; width:6px; height:6px; transform:rotate(45deg);
+  background:currentColor; vertical-align:middle; margin:-3px 7px 0 0;
+}
+.bay-page .cx-strip { flex:none; padding:9px 0; gap:4px 12px; }
+.bay-page .cx-strip:has(details[open]) { flex:1; min-height:0; max-height:none; }
+.bay-page .cx-strip:has(details[open]) + .cx-body { display:none; }
+.bay-page .cx-body { flex:1; }
+.bay-page .cx-summary b,.bay-page .arsenal-notice b { color:var(--iris); }
+.bay-page .cx-strip .arsenal-goals summary { color:var(--text); }
+.bay-page .cx-strip .arsenal-goals[open] summary { margin-top:0; color:var(--iris); }
+.bay-page .cx-list .codex-card + .codex-card { margin-top:0; }
+.bay-page .cx-item {
+  background:none; border-bottom:var(--rule); clip-path:none; padding-inline:8px;
+}
+.bay-page .cx-list .cx-item[aria-expanded=true],.bay-page .cx-list .cx-item:hover:not(:disabled) {
+  background:linear-gradient(100deg,color-mix(in srgb,var(--tone) 14%,#101322),#121626);
+  box-shadow:inset 3px 0 var(--tone);
+}
+.bay-page .cx-detail {
+  background:radial-gradient(ellipse at 15% 0%,color-mix(in srgb,var(--tone) 10%,transparent),transparent 62%),
+    linear-gradient(125deg,#151b2e,#0e1322);
+  border:none;
+}
+.bay-page .cx-feature h3 { font:900 italic clamp(23px,2.6vw,34px)/1.2 var(--font-sans); }
+.bay-page .cx-art { background:radial-gradient(closest-side,color-mix(in srgb,var(--tone) 18%,transparent),transparent); }
+.bay-page .cx-unseen { border-top:none; margin:0; }
+.bay-page .cx-unseen button { margin-top:10px; }
+.bay-page .cx-unseen button,.bay-page .cx-note button { min-height:44px; }
+.bay-page .cx-detail .cx-note b,.bay-page .cx-variants h4 { letter-spacing:0; }
+@media(max-width:900px) {
+  #overlay > .bay-page.codex-panel { --rail:38%; }
+  .bay-page .cx-strip,.bay-page .cx-summary,.bay-page .arsenal-notice { font-size:12px; gap:3px 9px; }
+  .bay-page .cx-strip { padding:8px 0; }
+  .bay-page .cx-summary b,.bay-page .arsenal-notice b { font-size:14px; }
+  .bay-page .codex-tabs button { font-size:14px; min-height:44px; }
+}
+@media(max-width:660px) {
+  .bay-page .codex-tabs .cx-full { display:none; }
+  .bay-page .codex-tabs .cx-short { display:inline; }
+  .bay-page .codex-tabs button[aria-pressed=true]::before { width:5px; height:5px; margin-right:4px; }
+}
+@media(max-width:700px) {
+  .bay-page .cx-list .cx-item[aria-expanded=true] { border:0; }
+  .bay-page .cx-item .cx-state::after {
+    content:""; display:inline-block; width:6px; height:6px; margin:0 4px 3px 10px;
+    border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg);
+  }
+  .bay-page .cx-item[aria-expanded=true] .cx-state::after { transform:rotate(225deg); margin-bottom:0; }
+  .bay-page .cx-strip .arsenal-goals summary { min-height:36px; line-height:26px; }
+  .bay-page .cx-detail { padding:9px 12px 13px; font-size:14px; }
+  .bay-page .cx-strip .arsenal-goals { flex:1 0 auto; }
+}
+@media(orientation:landscape) and (max-height:540px) {
+  .bay-page .cx-strip { padding:5px 0; }
+  .bay-page .cx-strip .arsenal-goals { flex:none; }
+  .bay-page .cx-strip .arsenal-goals summary { min-height:34px; padding:4px 0; }
+  .bay-page .cx-feature { gap:10px; }
+  .bay-page .cx-feature h3 { margin:0 0 3px; }
+  .bay-page .cx-art { height:80px; }
+  .bay-page .cx-stats { margin-top:8px; padding:6px 0; }
+  .bay-page .cx-detail { padding:11px; font-size:13px; }
+}
+@media(orientation:landscape) and (min-width:560px) and (max-width:700px) {
+  .bay-page .cx-list { width:var(--rail); padding-right:6px; }
+  .bay-page .cx-item { grid-template-columns:32px minmax(0,1fr) auto; gap:6px; padding-inline:6px; }
+  .bay-page .cx-item .cx-state::after { display:none; }
+  .bay-page .cx-detail { position:absolute; height:100%; overflow:auto; }
+  .bay-page .cx-feature h3,.bay-page .cx-feature small { display:block; }
+}

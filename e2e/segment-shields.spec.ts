@@ -61,7 +61,7 @@ test("一枚敌弹只命中一个身节，先扣盾，破盾溢出才扣该节�
     const broken = hit(9);
     return { head: [h.maxHp, h.shieldMax], max: tail.shieldMax, before, after: others(), blocked, invulnerable, broken };
   });
-  expect(data.head).toEqual([60, 10]);
+  expect(data.head).toEqual([30, 10]);
   expect(data.max).toBe(5);
   expect(data.before).toEqual(data.after);
   expect(data.blocked).toEqual({ shots: 0, shield: 2, hpLoss: 0, shieldFx: true, hitFx: false, delay: 4 });
@@ -69,14 +69,14 @@ test("一枚敌弹只命中一个身节，先扣盾，破盾溢出才扣该节�
   expect(data.broken).toMatchObject({ shots: 0, shield: 0, hpLoss: 7, hitFx: true, shieldFx: true });
 });
 
-test("三节普通装甲合成重甲后独立供盾，蛇头按当前节数重算并保持生命比例", async ({ page }) => {
+test("三节普通装甲合成重甲后独立供盾，合成和再生长都不改变蛇头生命", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
     const cells = () => r.segs.map(s => [s.kind, s.shield, s.shieldMax]);
     const health = () => [r.segs[0].hp, r.segs[0].maxHp];
     const before = cells();
-    g.hurtSeg(r.segs[0], 10 + 30);
+    g.hurtSeg(r.segs[0], 40);
     g.applyFusion(true);
     const after = cells();
     const two = health();
@@ -89,9 +89,9 @@ test("三节普通装甲合成重甲后独立供盾，蛇头按当前节数重�
     ["head",10,10], ["normal",5,5], ["normal",5,5], ["normal",5,5], ["weapon",5,5],
   ]);
   expect(result.after).toEqual([["head",0,10], ["heavy",8,8], ["weapon",5,5]]);
-  expect(result.two).toEqual([20,40]);
-  expect(result.three).toEqual([25,50]);
-  expect(result.four).toEqual([30,60]);
+  expect(result.two).toEqual([10,30]);
+  expect(result.three).toEqual(result.two);
+  expect(result.four).toEqual(result.two);
 });
 
 test("近战命中单节，范围爆炸最多命中最近两个身体节，核心独立判定", async ({ page }) => {
@@ -121,7 +121,7 @@ test("近战命中单节，范围爆炸最多命中最近两个身体节，核�
   expect(data.melee).toEqual([data.tail]);
   expect(data.area).toEqual(data.near);
   expect(data.loss).toBeCloseTo(4.8);
-  expect(data.headLoss).toBeCloseTo(8);
+  expect(data.headLoss).toBeCloseTo(1);
   expect(data.protected).toBe(true);
 });
 
@@ -165,7 +165,7 @@ test("蛇头残血不损毁尾炮，只有炮塔自身耐久归零才离线，�
       g.updateWeapons(1 / 60);
       return tail.cd > 0 && tail.recoil > 0;
     };
-    g.hurtSeg(h, h.hp + h.shield! - 1, "敌弹");
+    g.hurtSeg(h, h.hp + h.shield! + h.armor - 1, "敌弹");
     const low = { hp: h.hp, shield: h.shield, full: tail.hp === tail.maxHp && tail.shield === tail.shieldMax, shooting: shoot() };
     g.hurtSeg(tail, 999);
     const offline = { hp: tail.hp, shield: tail.shield, off: tail.paralyzed, shooting: shoot() };
@@ -178,7 +178,7 @@ test("蛇头残血不损毁尾炮，只有炮塔自身耐久归零才离线，�
   });
   expect(data.low).toEqual({ hp: 1, shield: 0, full: true, shooting: true });
   expect(data.offline).toEqual({ hp: 0, shield: 0, off: true, shooting: false });
-  expect(data.priority).toEqual({ head: 36, off: true });
+  expect(data.priority).toEqual({ head: 30, off: true });
   expect(data.restarted.hp).toBeGreaterThan(0);
   expect(data.restarted).toMatchObject({ off: false, shooting: true });
   expect(data.after).toEqual(data.before);

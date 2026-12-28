@@ -431,7 +431,7 @@ test.describe("赛博蛇武装远征 v3", () => {
 
     await openGroup(page, "lab");
     await page.getByRole("button", { name: "进化树" }).first().click();
-    await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "进化树", pressed: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "装甲生存" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "火力武装" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "机动操控" })).toBeVisible();
@@ -562,7 +562,7 @@ test.describe("赛博蛇武装远征 v3", () => {
 
     await openGroup(page, "lab");
     await page.getByRole("button", { name: "进化树" }).first().click();
-    await expect(page.getByRole("heading", { name: "进化树" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "进化树", pressed: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /返回/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "赛博蛇 · 武装远征" })).toBeVisible();
@@ -803,7 +803,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
     expect(webps.length).toBeGreaterThanOrEqual(135);
-    expect(webps.length).toBe(168);
+    expect(webps.length).toBe(172);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -905,7 +905,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(168);
+    expect(webps.length).toBe(172);
     expect(webps).toEqual(expect.arrayContaining(["zones/zone_elite.webp", "zones/zone_supply.webp", "zones/zone_combat.webp", "zones/zone_mystery.webp", "bg/victory_banner.webp", "bg/defeat_banner.webp"]));
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
@@ -1127,7 +1127,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(168);
+    expect(webps.length).toBe(172);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -1452,7 +1452,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       "webp/medals/medal_bounty.webp",
       "webp/cutins/evo_overdrive_banner.webp",
     ]));
-    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(168);
+    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(172);
 
     await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -1647,7 +1647,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R13 Boss 深水、补给站双端、全弹窗与 168 资源", async ({ page }, info) => {
+  test("R13 Boss 深水、补给站双端、全弹窗与 172 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1677,7 +1677,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(168);
+    expect(webps.length).toBe(172);
     expect(webps).toEqual(expect.arrayContaining([
       "webp/medals/proto_standard.webp",
       "webp/medals/proto_rush.webp",
@@ -1799,7 +1799,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 168 资源", async ({ page }, info) => {
+  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 172 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1844,7 +1844,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(168);
+    expect(webps.length).toBe(172);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;

@@ -8,7 +8,7 @@ import { chipPack } from "./chipPack";
 import { TAILS, tailTiming, type TailId } from "../gameplay/tail";
 import { RESEARCH_COST, RESEARCH_ORDER, researchedTails } from "../gameplay/tailResearch";
 import { tailIcon } from "./tailIcon";
-import { heroArt } from "./hangarMotion";
+import { heroBackground } from "./hangarMotion";
 import { bayIcon } from "./launchBay";
 import { svgIcon } from "./icons";
 import { treeMarkup, treeNav, wireTree } from "./talentTree";
@@ -38,11 +38,11 @@ function labShell() {
 
 /** 固定导航与选角背景只挂载一次。页签切换与同页更新分开，连续升级不会重播切页。 */
 export function renderLab(overlay: HTMLElement, d: SaveData, tab: LabTab, target: ChipId | null, selected?: string, unlockedNow = false) {
-  let panel = overlay.querySelector<HTMLElement>(".lab-panel");
+  let panel = overlay.querySelector<HTMLElement>(".lab-panel:not(.bay-page)");
   if (!panel) {
     overlay.innerHTML = labShell();
     panel = overlay.querySelector<HTMLElement>(".lab-panel")!;
-    panel.style.setProperty("--lab-fallback", `url("${heroArt(d.char)}")`);
+    panel.style.setProperty("--lab-fallback", heroBackground(d.char));
   }
   const prev = panel.dataset.tab as LabTab | undefined;
   const header = panel.querySelector<HTMLElement>(".evo-sticky")!;

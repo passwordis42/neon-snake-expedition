@@ -11,6 +11,11 @@ const optics = {
   midas: { x: 504, y: 234, tint: "#ffc146", iris: "#49ff87", angle: 0 },
 };
 
+// CSS 变量里的相对路径会按打包后的样式表地址解析，需用游戏页作为基准。
+export function heroBackground(id: SnakeId): string {
+  return `url("${new URL(heroArt(id), document.baseURI).href}")`;
+}
+
 export function heroArt(id: SnakeId): string {
   return assetUrl(`cutins/${id}.webp`);
 }

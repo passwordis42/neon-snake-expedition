@@ -39,8 +39,8 @@ test("仅蛇头失血时反击和重启，护盾、纳米修复与濒死过载�
       g.hurtSeg(h, damage);
       return { shield: h.shield, loss: h.maxHp - h.hp, energy: R.energy, enemy: enemy.hp };
     };
-    const blocked = hit(30);
-    const hurt = hit(35);
+    const blocked = hit(40);
+    const hurt = hit(45);
     g.renderHud();
     R.nanobotT = 0.01;
     g.updatePassives(0.01);

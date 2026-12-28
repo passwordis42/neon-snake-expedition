@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("蛇身从一节长到六节，重组、脱落、成长和续玩按比例调整生命，扩容跨局生效", async ({ page }) => {
+test("蛇身从一节长到六节，重组、脱落、成长和续玩不改变生命，局外扩容只在新局生效", async ({ page }) => {
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
     const r = g.run!;
@@ -44,8 +44,8 @@ test("蛇身从一节长到六节，重组、脱落、成长和续玩按比例�
       newRun: [g.bodySlots(), g.run!.segs.length - 1, g.run!.segs[0].maxHp, g.armorySlots()] };
   });
   expect(result).toEqual({
-    start: [1,30,30], cap:6, small:[1,30,30], grown:[2,40,40], over: false, broken: [5,70,35], restored:[6,80,40],
-    fused: [4,60,30], saved: [4,60,30], newRun: [7,1,30,3],
+    start: [1,30,30], cap:6, small:[1,30,30], grown:[2,30,30], over: false, broken: [5,30,15], restored:[6,30,15],
+    fused: [4,30,15], saved: [4,30,15], newRun: [7,1,40,3],
   });
 });
 
