@@ -103,7 +103,12 @@
   .menu-panel .title-row { width:min(96%,49vh); }
   .hangar-brand { display:none; }
   .menu-panel h1 small { font-size:clamp(12px,3.6vh,19px); }
-  .hangar-camera { mask-image:linear-gradient(90deg,transparent,black 26%); width:93%; top:40%; right:-9%; translate:0 -50%; }
+  .hangar-camera {
+    /* 16:9 原画以 40% 高度为中心，至少覆盖上沿并给视差留出约 2% 的余量。
+       放宽时让蛇头随画面向左回移，宽屏仍保持原来的右侧溢出 9%。 */
+    width:max(93%,var(--safe-height) * 1.5); top:40%; right:9.6%; translate:20% -50%;
+    mask-image:linear-gradient(90deg,transparent,black 26%);
+  }
   .hangar-scene::after {
     background:linear-gradient(90deg,#080910 4%,#080910c9 24%,#08091024 53%,transparent 76%),
       linear-gradient(0deg,#080910f7 0%,#080910bd 22%,transparent 56%,#0809107a 100%);
