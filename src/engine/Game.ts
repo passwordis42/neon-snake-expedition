@@ -6691,7 +6691,9 @@ export class Game {
         target.scrollIntoView({block:"center"});
       }
     }
-    else if (act === "buyMeta" && this.state === "menu" && document.querySelector('.lab-panel[data-tab="tree"]')) {
+    else if (act === "buyMeta" && this.state === "menu") {
+      const tab = arg === "bag" || arg === "sockets" ? "chips" : "tree";
+      if (document.querySelector<HTMLElement>(".lab-panel:not(.bay-page)")?.dataset.tab !== tab) return;
       const m = META.find((x) => x.id === arg);
       if (!m || (arg === "sockets" && !this.save.meta("bag"))) return;
       const lv = this.save.meta(arg);
@@ -6703,7 +6705,7 @@ export class Game {
       this.save.persist();
       this.audio.confirm();
       this.chipTarget = null;
-      this.showMeta(arg === "bag" || arg === "sockets" ? "chips" : "tree");
+      this.showMeta(tab);
     } else if (act === "waveReward") {
       this.claimReward(Number(arg), true);
     } else if (act === "switchTrait" && this.traitOffer && this.state === "ui") {
