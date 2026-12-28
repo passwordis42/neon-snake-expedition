@@ -3,6 +3,7 @@ import { bodyCapacity } from "../config/segments";
 import { weaponSlots } from "../config/threat";
 import type { SaveData } from "../save/migrate";
 import { svgIcon } from "./icons";
+import { playBayMotion } from "./bayMotion";
 import "../styles/talentTree.css";
 
 const branches: Record<MetaGroup, [string,string]> = {
@@ -66,7 +67,6 @@ export function treeMarkup(d: SaveData) {
 
 // 分类仅由按钮切换。复用当前页的分组节点，让隐藏的卡片离开键盘焦点和滚动区域。
 export function wireTree(panel: HTMLElement, previous = "all") {
-  const header=panel.querySelector<HTMLElement>(".evo-sticky")!;
   const tabs=Array.from(panel.querySelectorAll<HTMLButtonElement>(".talent-nav button"));
   const tree=panel.querySelector<HTMLElement>(".evo-tree")!;
   const groups=Array.from(tree.querySelectorAll<HTMLElement>(".talent-group"));
@@ -74,11 +74,11 @@ export function wireTree(panel: HTMLElement, previous = "all") {
     panel.dataset.talentBranch=branch;
     tabs.forEach(tab=>tab.setAttribute("aria-current",String(tab.dataset.branch===branch)));
     tree.replaceChildren(...groups.filter(group=>branch==="all" || group.id==="talents-"+branch));
-    panel.style.scrollPaddingTop=header.offsetHeight+"px";
   };
   tabs.forEach(tab=>tab.onclick=()=>{
     select(tab.dataset.branch!);
     panel.scrollTop=0;
+    playBayMotion(tree,[{opacity:.55},{opacity:1}],155);
   });
   select(previous);
 }

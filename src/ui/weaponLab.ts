@@ -43,7 +43,7 @@ export function weaponLab(d: SaveData, focus?: string, unlockedNow = false) {
       ${model(id)}<span>${WEAPONS[id].name}</span></button>`).join("")}</div>`;
   const status = unlockedNow ? "解锁成功 · 新远征可用" : learned ? "已解锁" : "待研发";
   return `<div class="weapon-lab">
-    <p class="wl-intro">每击败 1 名首领获得 <b>1 武器点</b>，可跨局保留。每件消耗 1 点。</p>
+    <p class="wl-intro">击败首领得 <b>1 武器点</b>，每件消耗 1 点，余点跨局保留。</p>
     <div class="wl-choices">
       <h3>可研发 <b>${ready.length}</b></h3>
       ${ready.length ? grid(ready,"选择研发型号") : `<p class="wl-next">${next ? `下一目标 · ${next.label}${next.hint?" · "+next.hint:""}` : "全部常规武器已解锁"}</p>`}
@@ -52,14 +52,14 @@ export function weaponLab(d: SaveData, focus?: string, unlockedNow = false) {
       ${arsenalGoalsHtml(d)}
     </div>
     <section class="wl-preview" style="--tone:${w.color}" aria-live="polite">
-      <div class="wl-art">${model(selected,176)}
-        <div><span>${status}</span><h3>${w.name}</h3><small>${isAutonomous(selected) ? "自主攻击 · 盘踞时继续" : "定向攻击 · 盘踞时停火"}</small></div>
+      <div class="wl-art"><div class="lab-model">${model(selected,176)}</div>
+        <div><span class="lab-state">${status}</span><h3>${w.name}</h3><small>${isAutonomous(selected) ? "自主攻击 · 盘踞时继续" : "定向攻击 · 盘踞时停火"}</small></div>
       </div>
       <p>${w.desc}</p>
-      <p class="wl-tip">${tactics[selected]}</p>
       ${learned ? `<button class="alt" data-act="testWeapon" data-arg="${selected}">去测试场试用</button>`
       : `<button data-act="researchWeapon" data-arg="${selected}" ${d.weaponPoints ? "" : "disabled"}>${d.weaponPoints ? "解锁 · 1 武器点" : "还需 1 武器点"}</button>`}
       <small>${unlockedNow ? "新远征可在补给站购买或从武器箱获得。" : "解锁仅影响新远征，续玩保留出发时的武器库。"}</small>
+      <details class="lab-notes"><summary>实战技巧</summary><p class="wl-tip">${tactics[selected]}</p></details>
     </section>
   </div>`;
 }
