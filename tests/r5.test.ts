@@ -14,11 +14,12 @@ describe("R5 成就、设置、粒子池与 V5 资源键", () => {
     bumpAchievement(map, "ram_master", 30);
     expect(map.ram_master.unlocked).toBe(true);
     const first = claimAchievement(map, "ram_master");
-    expect(first?.souls).toBeGreaterThan(0);
+    expect(first).toEqual({souls: 100, evo: 1});
     expect(claimAchievement(map, "ram_master")).toBeNull();
     bumpAchievement(map, "first_win", 1);
     const all = claimAllAchievements(map);
     expect(all.ids).toContain("first_win");
+    expect(all).toMatchObject({souls: 80, evo: 1});
     expect(claimAllAchievements(map).souls).toBe(0);
   });
 

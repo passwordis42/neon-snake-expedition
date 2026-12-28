@@ -97,6 +97,7 @@ import {
   weaponMaxHp,
   type SegKind,
 } from "../config/segments";
+import { SOUL_REWARD_MULTIPLIER } from "../config/souls";
 import { SNAKES, SNAKE_IDS, ultPower, type SnakeId } from "../config/snakes";
 import {
   BASE_WEAPON_IDS,
@@ -6295,9 +6296,11 @@ export class Game {
       claimedEndless: false,
     }, winNow);
     if (clearBonus) this.run.claimedCampaign = true;
-    let souls = this.run.wavesCleared * 4 + this.run.bosses * 30 + Math.floor(this.run.kills / 40) + clearBonus + this.run.endlessCleared * 10;
+    const baseSouls = this.run.wavesCleared * 4 + this.run.bosses * 30 + Math.floor(this.run.kills / 40) + clearBonus + this.run.endlessCleared * 10;
     win = winNow;
-    souls = Math.round(souls * (1 + 0.2 * this.save.meta("soul")) * heatMods(this.run.heat).soulMul);
+    // 先按原有热度和灵魂收割规则取整，确保相同战绩的实得奖励正好翻倍。
+    const adjusted = Math.round(baseSouls * (1 + 0.2 * this.save.meta("soul")) * heatMods(this.run.heat).soulMul);
+    let souls = adjusted * SOUL_REWARD_MULTIPLIER;
     if (win) this.save.data.heatMax = Math.max(this.save.data.heatMax, Math.min(10, this.run.heat + 1));
     if (win) this.save.data.stats.bestHeatClear = Math.max(this.save.data.stats.bestHeatClear, this.run.heat);
     const grade = gradeRun({

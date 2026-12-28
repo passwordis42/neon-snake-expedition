@@ -13,6 +13,7 @@ import {
   CHARGER,
   CONTACT,
   DAILY_STREAM,
+  ENDLESS_REWARD,
   HEAD_MARK,
   LANE,
   SPAWN_SAFE,
@@ -418,7 +419,7 @@ export function settleWinFlag(state: RunRewardState, dyingWave: number): boolean
 
 export function campaignClearBonus(state: RunRewardState, win: boolean): number {
   if (!win || state.claimedCampaign || !state.campaignCleared) return 0;
-  return 120;
+  return ENDLESS_REWARD.campaignClearSouls;
 }
 
 export function frontMeleeMul(index: number, weaponId: WeaponId | null): number {
