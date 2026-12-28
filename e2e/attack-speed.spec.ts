@@ -14,13 +14,13 @@ test("实装主炮按新间隔开火，品质、单件、全体各施加一次�
     const r=g.run!, s=r.segs[1];
     const volley=(upgraded:boolean)=>{
       g.bullets=[];
-      r.perks.allRate=upgraded ? 8 : 0;
+      r.perks.allRate=upgraded ? 15 : 0;
       s.cd=0;
       s.grade=upgraded ? 3 : 0;
-      s.mods={damage:0,range:0,rate:upgraded ? 14.4 : 0};
+      s.mods={damage:0,range:0,rate:upgraded ? 15 : 0};
       g.updateWeapons(.001);
       const first=g.bullets.length;
-      const seconds=.52/.85/(upgraded?1.144*1.144*1.08:1);
+      const seconds=.52/.85/(upgraded?1.144*1.15*1.15:1);
       g.updateWeapons(seconds-.001);
       const before=g.bullets.length;
       g.updateWeapons(.002);
@@ -41,6 +41,6 @@ test("实装主炮按新间隔开火，品质、单件、全体各施加一次�
   expect(result.boosted).toEqual([1,1,2]);
   expect(result.small[0]).toBeCloseTo(78);
   expect(result.wide[0]).toBeCloseTo(156);
-  expect(result.small[1]).toBeCloseTo(.1*5*.85*1.144*1.144*1.08,7);
+  expect(result.small[1]).toBeCloseTo(.1*5*.85*1.144*1.15*1.15,7);
   expect(result.wide[1]).toBeCloseTo(result.small[1],7);
 });

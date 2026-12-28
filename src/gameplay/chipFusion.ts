@@ -23,7 +23,11 @@ export function stackOf(d: Stock, id: ChipId): ChipStack {
 
 // 战斗、装配和暂停页继续只读最高品质，副本不会叠加战斗效果。
 export function setStack(d: Pick<Stock,"chipVault" | "chipStacks">, id: ChipId, stack: ChipStack) {
-  if (minChipGrade(id) === 3) stack = [0,0,0,stack[3]];
+  const floor = minChipGrade(id);
+  if (floor) {
+    stack = [...stack];
+    stack.fill(0, 0, floor);
+  }
   d.chipStacks[id] = stack;
   const highest = ([3,2,1,0] as const).find(i => stack[i] > 0);
   if (highest === undefined) delete d.chipVault[id];

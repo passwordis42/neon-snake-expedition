@@ -6,7 +6,7 @@ import { WEAPONS, WEAPON_SCHOOLS, countSchool, schoolBond } from "../config/weap
 import { dailyAffixById } from "../gameplay/r10";
 import { rewardItems } from "../gameplay/rewards";
 import { SUPPORT, supportDescription } from "../gameplay/support";
-import { superTraits } from "../gameplay/superTraits";
+import { selectedTraits } from "../gameplay/superTraits";
 import { TAILS } from "../gameplay/tail";
 import { chipPack } from "./chipPack";
 import { svgIcon, weaponIcon } from "./icons";
@@ -82,7 +82,7 @@ function gear(r: Run) {
       "var(--green)",info("support-"+i),s.paralyzed);
     if (!s.weaponId) return "";
     const w=WEAPONS[s.weaponId], grade=RARITY[s.grade||0];
-    const trait=superTraits(s.weaponId).find(t=>t.id===s.superTrait)?.name;
+    const trait=selectedTraits(s.weaponId,s.superTrait).map(t=>t.name).join("、");
     const lv=s.trial ? "试用" : w.evo ? trait ? "特性" : "超级" : "Lv."+s.weaponLv;
     return slot(weaponIcon(s.weaponId,48),[w.name, w.evo ? "" : grade.name,lv,trait].filter(Boolean).join(" · "),lv,
       w.evo ? "var(--acid)" : grade.color,`data-act="inspectSeg" data-inspect-seg="${i}" data-arg="${i}"`,s.paralyzed);

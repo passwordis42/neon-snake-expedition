@@ -2,8 +2,8 @@ import { CAMPAIGN, WAVES_PER_CH } from "./campaign";
 
 /** 同波的散兵、小队、分裂和召唤共用限额。首领本体不占随从名额。 */
 interface Encounter {
-  rate: number; // 基础每秒投放数，另受导演节拍影响
-  max: number;
+  rate: number; // 首领随从的基础投放频率，普通波仅用于估算收益
+  max: number; // 普通波的存活目标，首领波的随从上限
   ranged: number;
   shots: number;
   areas: number; // 含延迟落点与已启动的自爆

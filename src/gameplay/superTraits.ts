@@ -100,3 +100,40 @@ const pools: Partial<Record<WeaponId, readonly SuperTrait[]>> = {
 export function superTraits(id: WeaponId): readonly SuperTrait[] {
   return pools[id] ?? [];
 }
+
+// 保留旧存档的单个 ID。第二项起使用有序数组，新增时不修改在途弹丸持有的快照。
+export type TraitSelection = string | readonly string[];
+export const MAX_TRAITS_PER_GUN = 3;
+export function traitIds(value?: TraitSelection): readonly string[] {
+  return typeof value === "string" ? [value] : value ?? [];
+}
+
+export function hasTrait(value: TraitSelection | undefined, key: string): boolean {
+  return typeof value === "string" ? value === key : !!value?.includes(key);
+}
+
+export function packTraits(ids: readonly string[]): TraitSelection | undefined {
+  return ids.length > 1 ? ids : ids[0];
+}
+
+export function validTraits(id: WeaponId, raw: unknown): TraitSelection | undefined {
+  const pool = superTraits(id);
+  const keys = Array.isArray(raw) ? raw : [raw];
+  return packTraits([...new Set(keys.filter(key => pool.some(t => t.id === key)))].slice(0, MAX_TRAITS_PER_GUN));
+}
+
+export function selectedTraits(id: WeaponId, value?: TraitSelection): SuperTrait[] {
+  const pool = superTraits(id);
+  return traitIds(value).flatMap(key => pool.filter(t => t.id === key));
+}
+
+type Loadout = Pick<import("../engine/Game").Run, "traits" | "segs">;
+
+// traits 记录本局已经购买的全部特性；武器、弹丸和区域仅带当前启用的部分。
+export function syncTraitLoadout(r: Loadout, capacity: number): void {
+  for (const s of r.segs) {
+    const id = s.weaponId;
+    if (!id || !r.traits?.[id]) continue;
+    s.superTrait = packTraits(traitIds(r.traits[id]).slice(0, capacity));
+  }
+}

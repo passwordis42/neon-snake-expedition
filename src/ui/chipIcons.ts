@@ -58,6 +58,12 @@ export const CHIP_ICONS: Record<ChipId, string> = {
     [0,120,240].map(a => `<g transform="rotate(${a} 24 24)">` +
       path(c, "M19 22L14 7Q26 -1 44 12Q31 9 29 23Z") + path(light,"M15 7Q26 1 42 11Q26 6 20 11Z") + "</g>").join("") +
     path(steel, disc(24,24,10)) + path(ink, disc(24,24,7)) + path(c, disc(24,24,4))),
+  // 三个相连的紫钻，对应同一把终极武器的三个特性位。
+  trait_core: chip("trait_core", c =>
+    path(steel, "M22 13H26V25L40 32L38 37L24 30L10 37L8 32L22 25Z") +
+    path("#8341d8", "M24 1L36 13L24 25L12 13ZM10 24L20 35L10 46L0 35ZM38 24L48 35L38 46L28 35Z") +
+    path(c, "M24 1L36 13H12ZM10 24L20 35H0ZM38 24L48 35H28Z") +
+    path(light, "M24 6L30 13L24 20L18 13ZM10 29L15 35L10 41L5 35ZM38 29L43 35L38 41L33 35Z")),
   // 三根炮管向扇面齐射。
   ram_volley: chip("ram_volley", c =>
     path(c, "M19 23V8L24 1L29 8V23ZM12 28L2 13L3 5L11 9L18 24ZM36 28L46 13L45 5L37 9L30 24Z") +
@@ -194,6 +200,7 @@ export const CHIP_HINT: Record<ChipId, string> = {
   arc_core: "电弧 · 额外跳跃",
   kinetic_core: "动能 · 暴击增幅",
   edge_core: "刀刃 · 切割减速",
+  trait_core: "终极武器 · 扩展特性",
   ram_volley: "冲撞 · 武器齐射",
   ram_breaker: "冲撞 · 增伤击退",
   ram_siphon: "冲撞 · 击破回血",

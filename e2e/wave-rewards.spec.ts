@@ -28,7 +28,7 @@ test("从第一波连过四章和无尽首领，每波只给一次三选一，�
       r.wave = w;
       r.endless = w >= 20;
       // 固定种子，未满级时抽出三张武器卡，满级后抽出三张全体卡。
-      r.openingDraft = w < 9 ? 795 : 1914;
+      r.openingDraft = w < 9 ? 795 : 4048;
       g.pendingHyper = w === 24;
       g.endWave(boss);
       const cards = Array.from(document.querySelectorAll<HTMLElement>(".wave-reward .lv-card"));
@@ -60,12 +60,12 @@ test("从第一波连过四章和无尽首领，每波只给一次三选一，�
   }
 });
 
-test("首章没有特性站，先攒点后合体，紫钻和引导仅在可用地图显示", async ({ page }) => {
+test("没有额外特性点时首章没有特性站，先攒点后合体，紫钻和引导仅在可用地图显示", async ({ page }) => {
   const out = await page.evaluate(() => {
     const g = window.__NS.game, r = g.run!;
     const early = [g.traitPad, r.traitPoints];
     // 即使有可升级的武器，首领清场也能给三张补给。
-    r.openingDraft = 199; // 当前强化池中包含磁力回收的三张补给。
+    r.openingDraft = 6; // 当前强化池中包含磁力回收的三张补给。
     r.wave = 4;
     g.phase = "cleanup";
     g.endWave(true);
@@ -308,4 +308,60 @@ test("第四张升级卡可以键选，长按数字不会代选下一张", async
   await expect(page.locator(".xp-reward")).toBeVisible();
   await page.keyboard.press("4");
   await expect(page.locator(".xp-reward")).toBeHidden();
+});
+
+test("额外特性点开局发放，传奇芯片支持同一把武器连选三次，续玩不再扣点", async ({page})=>{
+  await page.evaluate(()=>{
+    const g=window.__NS.game,d=g.save.data;
+    d.souls=1000;
+    d.meta.bag=1;
+    d.chipVault={trait_core:3};
+    d.chipLoadout=["trait_core"];
+    g.showMenu();
+    g.showMeta("tree");
+  });
+  const buy=page.locator('[data-act="buyMeta"][data-arg="traitReserve"]');
+  for(let i=0;i<3;i++) await buy.click();
+  await expect(buy).toBeDisabled();
+  const start=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.startRun();
+    const r=g.run!;
+    Object.assign(r.segs[1],{kind:"ultimate",weaponId:"stormgun",weaponLv:1});
+    g.startWave();
+    Object.assign(r.segs[0],g.traitPad);
+    g.updatePickups(0);
+    return [r.traitPoints,r.traitBonus,g.save.data.souls];
+  });
+  expect(start).toEqual([3,3,640]);
+  const picks:string[]=[];
+  for(let i=0;i<3;i++){
+    await expect(page.locator(".trait-panel .sub")).toContainText(i+"/3");
+    const cards=page.locator('[data-act="pickTrait"]');
+    await expect(cards).toHaveCount(3);
+    const offered=await cards.evaluateAll(els=>els.map(el=>el.getAttribute("data-key")!));
+    expect(new Set([...picks,...offered]).size).toBe(3+i);
+    picks.push(offered[0]);
+    await page.waitForFunction(()=>performance.now()-window.__NS.game.actionGate.lastAt>80);
+    await cards.first().click();
+    const saved=await page.evaluate(key=>{
+      const g=window.__NS.game;
+      g.dispatchAct("pickTrait",key);
+      const point=g.save.resume()!;
+      return [point.run.traitPoints,point.run.traits?.stormgun,g.run!.segs[1].superTrait];
+    },offered[0]);
+    const learned=i===0?picks[0]:picks;
+    expect(saved).toEqual([2-i,learned,learned]);
+  }
+  await expect(page.locator(".trait-panel")).toHaveCount(0);
+  const states=await page.evaluate(()=>{
+    const g=window.__NS.game;
+    return [2,0,3].map(grade=>{
+      g.save.data.chipLoadout=grade?["trait_core"]:[];
+      g.save.data.chipVault.trait_core=grade===2?2:3;
+      g.startRun(g.save.resume()!);
+      return [g.run!.traitPoints,g.run!.segs[1].superTrait];
+    });
+  });
+  expect(states).toEqual([[0,picks.slice(0,2)],[0,picks[0]],[0,picks]]);
 });

@@ -11,6 +11,7 @@ export interface DirectorState {
   loop: number;
   lastSquad: string;
   opening: boolean;
+  pendingSquad?: boolean;
 }
 
 export function createDirector(): DirectorState {
@@ -49,6 +50,14 @@ export function squadSpots(form: Formation, n: number, angle0: number, rng: () =
     if (form === "line") return { a: side + k * 0.9, d: d1 };
     return { a: side + k * 0.55, d: d0 + Math.abs(k) * 150 };
   });
+}
+
+/** 普通波开场后只看空位，不积攒投放次数。离场、分裂和事件怪共用同一个总数。 */
+export function reinforcementSlots(wave: number, time: number, enemies: readonly {dead:boolean; boss:boolean}[]) {
+  if (isBossWave(wave) || time < (wave === 0 ? TUTORIAL.quietSec : DIRECTOR.beats.calm.dur)) return 0;
+  let free = encounter(wave).max;
+  for (const e of enemies) if (!e.dead && !e.boss) free--;
+  return Math.max(0, free);
 }
 
 /** 教学演示时暂停散兵，首领出场也有完整的观察窗口。暂停不积压下一批。 */

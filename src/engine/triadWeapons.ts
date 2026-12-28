@@ -1,3 +1,4 @@
+import { hasTrait } from "../gameplay/superTraits";
 import { WEAPONS } from "../config/weapons";
 import { gunCredit } from "../gameplay/damageLedger";
 import { dist } from "../gameplay/math";
@@ -9,20 +10,20 @@ type Shot = Game["bullets"][number];
 /** 两侧锯轮从炮口外沿起飞，在瞄点交叉，沿各自的直线继续贯穿。 */
 export function launchSaws(g: Game, s: Seg, distance: number, range: number, damage: number, area: number) {
   const trait = s.superTrait;
-  const back = trait === "sun_return";
+  const back = hasTrait(trait, "sun_return");
   const shot = (offset: number, angle: number, power: number) => {
     const x = s.x - Math.sin(s.aim) * offset, y = s.y + Math.cos(s.aim) * offset;
     g.spawnBullet(x, y, angle, {
-      spd: 495, dmg: damage * power, r: (trait === "sun_wide" ? 36 : 24) * area,
+      spd: 495, dmg: damage * power, r: (hasTrait(trait, "sun_wide") ? 36 : 24) * area,
       src: "sunwheel", credit: gunCredit(s), color: WEAPONS.sunwheel.color, alpha: 1,
       life: range / 495 + (back ? range / 300 + 1 : 0), pierce: 99, burn: 2,
-      superTrait: trait, split: trait === "sun_split" ? 3 : 0,
+      superTrait: trait, split: hasTrait(trait, "sun_split") ? 3 : 0,
       boomer: back, out: range, returnSegId: s.id,
     });
   };
   for (const offset of [-20, 20]) shot(offset, s.aim - Math.atan2(offset, Math.max(90, distance)), 1);
-  if (trait === "sun_center") shot(0, s.aim, .65);
-  if (trait === "sun_back") shot(0, s.aim + Math.PI, 1);
+  if (hasTrait(trait, "sun_center")) shot(0, s.aim, .65);
+  if (hasTrait(trait, "sun_back")) shot(0, s.aim + Math.PI, 1);
 }
 
 export function drawSaw(g: Game, b: Shot) {
@@ -45,18 +46,20 @@ export function railVolley(g: Game, s: Seg, range: number, damage: number, area:
     if (g.zones !== zones) return;
     const {x, y} = hit;
     g.fxs.ring(x,y,0x4eefff,6,59*area,.23);
-    g.chain(hit, trait === "rail_chain" ? 6 : 3, damage*.45, opt.src, trait, area, opt.credit);
+    g.chain(hit, hasTrait(trait, "rail_chain") ? 6 : 3, damage*.45, opt.src, trait, area, opt.credit);
     if (g.zones !== zones) return;
-    if (trait === "rail_cross") {
+    if (hasTrait(trait, "rail_cross")) {
       const span = 240 * area;
       g.beam(x-dx*span,y-dy*span,aim+Math.PI/2,span*2,13*area,damage*.6,0,opt);
-    } else if (trait === "rail_core") {
+    }
+    if (g.zones === zones && hasTrait(trait, "rail_core")) {
       g.explode(x,y,86*area,damage*.55,opt.src,opt.credit);
-    } else if (trait === "rail_residue") {
+    }
+    if (g.zones === zones && hasTrait(trait, "rail_residue")) {
       zones.push({ x, y, kind: opt.src, credit: opt.credit, t: 1.5, r: 95*area, dps: damage*.35, color: "#74cdff" });
     }
   });
-  if (trait === "rail_parallel") for (const side of [-1,1]) {
+  if (hasTrait(trait, "rail_parallel")) for (const side of [-1,1]) {
     if (g.zones !== zones) break;
     g.beam(x+dx*side*33*area,y+dy*side*33*area,aim,range,9*area,damage*.35,0,opt);
   }
@@ -75,15 +78,15 @@ export function acidSalvo(g: Game, s: Seg, target: {x:number; y:number}, damage:
     g.zones.push({
       kind: "acidrain", x, y, t: duration, r: area*88, credit: gunCredit(s),
       color: WEAPONS.acidrain.color, superTrait: trait,
-      blast: damage * (middle ? trait === "acid_focus" ? 1.8 : 1 : .65),
+      blast: damage * (middle ? hasTrait(trait, "acid_focus") ? 1.8 : 1 : .65),
       dps: damage * (middle ? .45 : .25), airDrop: {x:s.x, y:s.y, duration},
     });
   };
   drop(0,0);
   for (const side of [-1,1]) {
     drop(side,0);
-    if (trait === "acid_carpet") drop(side*2,0);
-    if (trait === "acid_cross") drop(0,side);
+    if (hasTrait(trait, "acid_carpet")) drop(side*2,0);
+    if (hasTrait(trait, "acid_cross")) drop(0,side);
   }
 }
 
@@ -93,6 +96,6 @@ export function landAcid(g: Game, z: Zone) {
   if (g.zones !== zones) return;
   z.airDrop = undefined;
   z.blast = undefined;
-  z.t = z.superTrait === "acid_persist" ? 4 : 2;
+  z.t = hasTrait(z.superTrait, "acid_persist") ? 4 : 2;
   g.fxs.ring(z.x,z.y,0xbafa61,6,z.r,.27);
 }

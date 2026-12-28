@@ -53,3 +53,34 @@ it("特性站避开阻挡物和战区机关，落在足以让蛇头通过的空�
     expect(Math.hypot(x-220,y-220)).toBeGreaterThan(TRAIT_RADIUS+65);
   }
 });
+
+it("额外特性点只计入新局一次，首领奖励可叠加，恢复按已选项数扣除",()=>{
+  const r = {wave:0, traitBonus:3, traitPoints:3};
+  restoreTraitBank(r);
+  expect(r.traitPoints).toBe(3);
+  for(const wave of [5,10,15]) {
+    r.wave = wave;
+    expect(awardTraitPoint(r,wave)).toBe(true);
+  }
+  expect(r.traitPoints).toBe(6);
+  const saved = {...r, traits:{stormgun:["storm_chain","storm_burst","storm_bounce"], dragon:"dragon_fan"}};
+  restoreTraitBank(saved);
+  restoreTraitBank(saved);
+  expect(saved.traitPoints).toBe(2);
+  saved.traitPoints=0;
+  restoreTraitBank(saved);
+  expect(saved.traitPoints).toBe(0);
+});
+
+it("十二种终极武器每次都抽出三个尚未购买的特性，重进保留候选", () => {
+  for(const {to} of EVOS) {
+    const choices:string[]=[];
+    for(let count=0;count<3;count++) {
+      const r={wave:5,traitSeed:12345,traits:{[to]:choices}};
+      const offered=traitChoices(r,to).map(t=>t.id);
+      expect(new Set([...choices,...offered]).size).toBe(count+3);
+      expect(traitChoices(r,to).map(t=>t.id)).toEqual(offered);
+      choices.push(offered[1]);
+    }
+  }
+});

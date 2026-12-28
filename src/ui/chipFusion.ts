@@ -2,7 +2,8 @@ import { CHIP_IDS, CHIPS, type ChipId } from "../config/chips";
 import { RARITY } from "../config/perks";
 import type { Game } from "../engine/Game";
 import { chipMaterials, stackOf } from "../gameplay/chipFusion";
-import { chipEffect, type Grade } from "../gameplay/chipKit";
+import { chipEffect, traitCapacity, type Grade } from "../gameplay/chipKit";
+import { syncTraitLoadout } from "../gameplay/superTraits";
 import type { SaveData } from "../save/migrate";
 import { chipIcon } from "./chipIcons";
 import { playBayMotion } from "./bayMotion";
@@ -93,6 +94,7 @@ export function handleChipFusion(g: Game, act: string, arg: string) {
   g.audio.confirm();
   if (shop) {
     shop.chipBag = { ...d.chipVault };
+    if (id === "trait_core" && shop.chips.includes(id)) syncTraitLoadout(shop, traitCapacity(shop));
     shop.chipFinds = [...d.chipUnread];
     shop.shopUndo = null;
     g.chipTip = null;

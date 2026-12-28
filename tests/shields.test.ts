@@ -29,15 +29,15 @@ describe("核心和分段护盾", () => {
     expect(cell.shield).toBe(0);
   });
 
-  it("每节独立等待 4 秒，跨过等待点只算多出的帧时间，6 秒充满且不溢出", () => {
-    expect(SHIELD_DELAY).toBe(4);
+  it("每节独立等待 6 秒，跨过等待点只算多出的帧时间，6 秒充满且不溢出", () => {
+    expect(SHIELD_DELAY).toBe(6);
     expect(SHIELD_REFILL).toBe(6);
-    const fresh = { kind: "weapon" as const, shield: 0, shieldMax: 30, shieldDelay: 4, shieldFlash: 0.35 };
+    const fresh = { kind: "weapon" as const, shield: 0, shieldMax: 30, shieldDelay: SHIELD_DELAY, shieldFlash: 0.35 };
     const older = { ...fresh, shieldDelay: 1 };
     for (const s of [fresh, older]) recharge(s, 2);
-    expect(fresh).toMatchObject({ shield: 0, shieldDelay: 2, shieldFlash: 0 });
+    expect(fresh).toMatchObject({ shield: 0, shieldDelay: 4, shieldFlash: 0 });
     expect(older).toMatchObject({ shield: 5, shieldDelay: 0, shieldFlash: 0 });
-    recharge(fresh, 2);
+    recharge(fresh, 4);
     expect(fresh.shield).toBe(0);
     recharge(fresh, 0.5);
     expect(fresh.shield).toBeCloseTo(2.5);

@@ -47,10 +47,10 @@ test("旧档继续继承战绩，新游戏必须确认才会清除历史、解�
   expect(await page.evaluate(()=>{
     const g = window.__NS.game;
     return [g.save.data.stats.runs,g.save.data.stats.bestWave,g.save.data.souls,g.run?.char,g.unlockedWeapons(),g.save.data.weaponPoints,localStorage.getItem("neonSnakeArmed_v2"),localStorage.getItem("unrelated")];
-  })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla"],0,null,"保留"]);
+  })).toEqual([1,0,0,"neon",["blaster","shotgun","tesla","mine","boomerang"],0,null,"保留"]);
   await ready(page);
   await openGroup(page, "record");
-  await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/12");
+  await expect(page.locator(".arsenal-count")).toHaveText("5/20 + 1/12");
   await closeGroup(page);
 });
 
@@ -116,7 +116,7 @@ test("本局记录损坏时保留已研发型号与余额，达标未研发的�
   await ready(page);
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();
-  expect(await page.evaluate(()=>window.__NS.game.unlockedWeapons())).toEqual(["blaster","shotgun","tesla","frost"]);
+  expect(await page.evaluate(()=>window.__NS.game.unlockedWeapons())).toEqual(["blaster","shotgun","tesla","mine","boomerang","frost"]);
   expect(await page.evaluate(()=>window.__NS.game.save.data.weaponPoints)).toBe(1);
 });
 
@@ -145,6 +145,7 @@ test("续玩保留改装和已购卡位，旧版未解锁的锁定商品与试�
     const key="neonSnakeExpedition_v1";
     const p=JSON.parse(localStorage.getItem(key)!);
     p.version=1;
+    p.run.arsenal=["blaster","shotgun","tesla"];
     delete p.run.purchaseWave;
     p.run.shopOffers=["flamer","laser","frost"];
     p.run.shopLocked=[true,true,true];
@@ -158,8 +159,8 @@ test("续玩保留改装和已购卡位，旧版未解锁的锁定商品与试�
   await expect(page.locator(".supply-card")).toHaveCount(3);
   expect(await page.evaluate(()=>{
     const r=window.__NS.game.run!;
-    return [r.shopOffers.every(c=>c.kind!=="weapon"||["blaster","shotgun","tesla"].includes(c.id)),r.segs.flatMap(s=>s.weaponId||[]),r.gold,r.segs.find(s=>s.weaponId==="blaster")?.mods?.rate];
-  })).toEqual([true,["blaster"],269,6.4]);
+    return [r.arsenal,r.shopOffers.every(c=>c.kind!=="weapon"||r.arsenal!.includes(c.id)),r.segs.flatMap(s=>s.weaponId||[]),r.gold,r.segs.find(s=>s.weaponId==="blaster")?.mods?.rate];
+  })).toEqual([["blaster","shotgun","tesla"],true,["blaster"],269,6.4]);
   await expect(page.locator(".shop-panel")).not.toContainText("冰霜射线");
 });
 

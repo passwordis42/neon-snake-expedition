@@ -31,12 +31,12 @@ it("20 件常规和 12 件终极武器都降低基础频率。单件等级不重
   expect(LEGACY_INTERVAL.thunder).toBeCloseTo(2/.85,8);
 });
 
-it("连选与混合强化的小数攻速正确累计，火控以外的常驻增益同步缩减",()=>{
-  const s={id:8,weaponLv:1,weaponId:"blaster" as const,hp:90,maxHp:90};
+it("旧档小数攻速保留，连选与复合增幅按本局卡片累加，常驻倍率不变",()=>{
+  const s={id:8,weaponLv:2,weaponId:"blaster" as const,hp:90,maxHp:90,mods:{damage:0,range:0,rate:6.4}};
   for (let n=0;n<6;n++) expect(applyUpgrade(s,makeCard(s,"rate",1))).toBe(true);
-  expect(modSummary(s)).toBe("攻速 +38.4%");
+  expect(modSummary(s)).toBe("攻速 +42.4%");
   expect(applyUpgrade(s,makeCard(s,"focus",3))).toBe(true);
-  expect(modSummary(s)).toContain("攻速 +46.4%");
+  expect(modSummary(s)).toContain("攻速 +57.4%");
   expect(LEGACY_RATE).toEqual({rapid:4,ammo:12});
   expect(overclockRateMul(3,["overclock_amp"])).toBeCloseTo(1.12,8);
   expect(ENDLESS_SHOP.overclock.rate).toBe(.012);

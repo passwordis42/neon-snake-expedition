@@ -118,10 +118,10 @@ function lunge(g: Game, e: Enemy, dt: number, spec: { range: number; aim: number
     return;
   }
   const { s, d } = targetHead(g, e);
-  if (m.cd <= 0 && d < spec.range && !g.tactics.waits(e) && !wallBetween(g.terrain, e.x, e.y, s.x, s.y)) {
+  if (m.cd <= 0 && d < (m.lessonAim ? 284 : spec.range) && !g.tactics.waits(e) && !wallBetween(g.terrain, e.x, e.y, s.x, s.y)) {
     g.audio.windup();
     m.phase = "aim";
-    m.t = spec.aim;
+    m.t = m.lessonAim ?? spec.aim;
     m.a = Math.atan2(s.y - e.y, s.x - e.x);
     return;
   }

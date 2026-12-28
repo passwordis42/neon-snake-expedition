@@ -1,3 +1,4 @@
+import { hasTrait } from "../gameplay/superTraits";
 import { TAU } from "../gameplay/math";
 import type { Game, Seg, Enemy } from "./Game";
 
@@ -94,8 +95,8 @@ export function clearSporeIntake(s: Seg): void {
 }
 
 export function collectSpore(g: Game, s: Seg, e: Enemy, hit: number): void {
-  const shield = s.superTrait === "plague_shield";
-  if (!g.run || (!shield && s.superTrait !== "plague_charge") || hit > (shield ? 4 : 3)) return;
+  const shield = hasTrait(s.superTrait, "plague_shield");
+  if (!g.run || (!shield && !hasTrait(s.superTrait, "plague_charge")) || hit > (shield ? 4 : 3)) return;
   const flow = intakes.get(s) ?? { shield, start: 0, ends: [] as number[] };
   if (hit === 1) {
     flow.shield = shield;
@@ -144,7 +145,7 @@ export function drawStarPlague(g: Game): void {
     if (z.kind === "starbreaker") {
       if (z.blast !== undefined) drawCollapse(g, z, time, still);
       else drawCorona(g, z, time, detail);
-    } else if (z.superTrait === "plague_cloud") drawNest(g, z, time, detail);
+    } else if (hasTrait(z.superTrait, "plague_cloud")) drawNest(g, z, time, detail);
   }
   for (const e of g.enemies) {
     if (e.dead) continue;
@@ -172,10 +173,10 @@ export function drawStarPlague(g: Game): void {
   }
   for (const s of g.run.segs) {
     if (s.paralyzed) continue;
-    if (s.superTrait === "plague_charge" || s.superTrait === "plague_shield") {
+    if (hasTrait(s.superTrait, "plague_charge") || hasTrait(s.superTrait, "plague_shield")) {
       const flow = intakes.get(s);
       if (flow) drawIntake(g, s, flow, still);
-    } else if (s.superTrait === "star_satellite") {
+    } else if (hasTrait(s.superTrait, "star_satellite")) {
       // 未命中其他敌人时，保持两颗伴星在炮口两侧的待发姿态。
       for (let i = 0; i < 2; i++) {
         const a = time*2.4 + i*Math.PI;

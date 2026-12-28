@@ -1,3 +1,4 @@
+import { hasTrait } from "../gameplay/superTraits";
 import { dist2, TAU } from "../gameplay/math";
 import type { Game, Seg } from "./Game";
 import { airPose, ESCORT_OFFSET, ESCORT_ROUND } from "./airWing";
@@ -14,7 +15,7 @@ function sentryAngle(g: Game, i: number): number {
 
 /** 三架近防机以蛇头为扫描中心。只按战斗时钟结算，空扫不储存射击次数。 */
 export function tickCarrierGuard(g: Game, s: Seg, dt: number): void {
-  if (!g.run || s.weaponId !== "carrier" || s.superTrait !== "carrier_guard" || s.paralyzed || s.hp <= 0) return;
+  if (!g.run || s.weaponId !== "carrier" || !hasTrait(s.superTrait, "carrier_guard") || s.paralyzed || s.hp <= 0) return;
   const elapsed = (s.guardT ?? 0) + dt;
   const pulses = Math.floor((elapsed + 1e-8) / GUARD_PERIOD);
   s.guardT = Math.max(0, elapsed - pulses * GUARD_PERIOD);
@@ -83,9 +84,9 @@ export function drawWingBlade(g: Game): void {
   for (const s of g.run.segs) {
     if (s.paralyzed || !s.superTrait || s.hp <= 0) continue;
     if (s.weaponId === "carrier") {
-      if (s.superTrait === "carrier_guard") drawSentries(g, s);
-      if (s.superTrait === "carrier_escort") drawEscort(g, s);
-    } else if (s.weaponId === "thousand" && s.superTrait === "blade_extra") drawOuterRing(g, s);
+      if (hasTrait(s.superTrait, "carrier_guard")) drawSentries(g, s);
+      if (hasTrait(s.superTrait, "carrier_escort")) drawEscort(g, s);
+    } else if (s.weaponId === "thousand" && hasTrait(s.superTrait, "blade_extra")) drawOuterRing(g, s);
   }
   for (const z of g.zones) {
     if (z.kind !== "thousand") continue;
@@ -103,15 +104,15 @@ export function drawWingBladeShot(g: Game, b: Game["bullets"][number]): boolean 
   const fx = g.fxs;
   const time = g.settings.reduceMotion ? 0 : g.run!.runT;
   if (b.src === "carrier") {
-    const escort = trait === "carrier_escort" && b.color === ESCORT_ROUND;
-    const color = escort ? sideGun : trait === "carrier_chain" ? 0xcb8cff : trait === "carrier_cage" ? 0x74e8ff : 0xffd24f;
+    const escort = hasTrait(trait, "carrier_escort") && b.color === ESCORT_ROUND;
+    const color = escort ? sideGun : hasTrait(trait, "carrier_chain") ? 0xcb8cff : hasTrait(trait, "carrier_cage") ? 0x74e8ff : 0xffd24f;
     fx.draw("streak", "over", x, y, angle, escort ? 81 : 58, escort ? 15 : 23, color, 0.94, 0.86);
     fx.draw("streak", "over", x, y, angle, 32, 9, 0xffffff, 1, 0.86);
-    if (trait === "carrier_chain") fx.draw("wbVolt", "over", x, y, angle, 52, 25, color, 0.92, 0.82);
+    if (hasTrait(trait, "carrier_chain")) fx.draw("wbVolt", "over", x, y, angle, 52, 25, color, 0.92, 0.82);
     return true;
   }
   if (b.src !== "thousand") return false;
-  switch (trait) {
+  switch (typeof hasTrait(trait, "string") ? trait : trait?.[0]) {
     case "blade_extra":
       fx.draw("streak", "over", x, y, angle, 67, 20, 0xcd88fc, 0.75, 0.9);
       fx.draw("wbSaber", "over", x, y, angle, 48, 55, 0xf1b9ff, 0.9);

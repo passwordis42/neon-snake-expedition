@@ -1,3 +1,4 @@
+import { hasTrait } from "../gameplay/superTraits";
 import { type AircraftId, type StrikerId } from "../config/weapons";
 import { dist, segDist } from "../gameplay/math";
 import { newTail, tailStats } from "../gameplay/tail";
@@ -33,14 +34,14 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
   const variant=(s.mods?.variant??2)-2;
   const width=(superWing?26+w.radius*.5:15)*area;
   const cx=t.x, cy=t.y;
-  const chillOnce=trait==="val_freeze"?new Set<number>():undefined;
+  const chillOnce=hasTrait(trait, "val_freeze")?new Set<number>():undefined;
   const line=(ang:number, length:number, scale:number, originX=x,originY=y) => {
     const dx=Math.cos(ang)*length,dy=Math.sin(ang)*length;
     arc(g,originX+dx/2,originY+dy/2,ang,length,color);
     for(const e of g.enemies) {
       if (e.dead || segDist(e.x,e.y,originX,originY,originX+dx,originY+dy)>width+e.r) continue;
-      const freeze=trait==="val_freeze" && !e.boss ? 1:0;
-      g.hurtEnemy(e,dmg*scale*(trait==="val_freeze" && e.boss?1.4:1),{src:id,credit,freeze,chill:2,chillOnce,fromX:x,fromY:y});
+      const freeze=hasTrait(trait, "val_freeze") && !e.boss ? 1:0;
+      g.hurtEnemy(e,dmg*scale*(hasTrait(trait, "val_freeze") && e.boss?1.4:1),{src:id,credit,freeze,chill:2,chillOnce,fromX:x,fromY:y});
     }
   };
   const pulse=(size:number,scale:number,c:number,px=cx,py=cy) => {
@@ -83,14 +84,14 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
       pulse(78*area,.45,color);
       reflect(g,{x,y},100*area,1,dmg*.65,id,credit);
     } else line(a+Math.PI,len,.65,cx,cy);
-    if (trait==="val_cross") line(a+Math.PI/2,190*area,.7,cx+Math.sin(a)*95*area,cy-Math.cos(a)*95*area);
-    if (trait==="val_nova") pulse(108*area,.55,0xff8e44);
-    if (trait==="val_leech") {
+    if (hasTrait(trait, "val_cross")) line(a+Math.PI/2,190*area,.7,cx+Math.sin(a)*95*area,cy-Math.cos(a)*95*area);
+    if (hasTrait(trait, "val_nova")) pulse(108*area,.55,0xff8e44);
+    if (hasTrait(trait, "val_leech")) {
       const h=r.segs[0], max=h.shieldMax||0;
       h.shield=Math.min(max,(h.shield||0)+max*.03);
       g.fxs.ring(h.x,h.y,0x56ffad,14,46,.34);
     }
-    if (trait==="val_arc") {
+    if (hasTrait(trait, "val_arc")) {
       let n=0;
       for (const e of g.enemies) {
         if (e===t || e.dead || dist(e.x,e.y,cx,cy)>245*area) continue;
@@ -100,7 +101,7 @@ export function fireStriker(g:Game,s:Seg,id:StrikerId,x:number,y:number,t:Enemy,
         if(++n===3) break;
       }
     }
-    if (trait==="val_freeze") g.fxs.emit("crystal","over",cx,cy,{w0:25,w1:75,color:0x80faff,life:.4});
+    if (hasTrait(trait, "val_freeze")) g.fxs.emit("crystal","over",cx,cy,{w0:25,w1:75,color:0x80faff,life:.4});
   } else if (saw) {
     pulse(radius,1,color,x,y);
     arc(g,x,y,a+Math.PI*.5,60*area,color);

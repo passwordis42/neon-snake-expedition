@@ -169,8 +169,9 @@ function chipIndex(g:Game, visible:WeaponId[]): Index {
       details:info(on?"装配品质":stored!==undefined?"库存品质":"效果预览",
         `<span style="color:${RARITY[grade].color}">${RARITY[grade].name}</span>${pending ? " · 补给站可确认升至"+RARITY[stored].name : ""}`)
         + (links.length ? info("已知联动",`<span class="cx-links">${links.join("")}</span>`) : "")
-        + (chip.legendaryOnly ? info("取得方式","仅从敌人掉落的传奇芯片中取得，无法通过三合一合成。") : "")
-        + info("装配方式",!d.meta.bag ? "在机库整备的「芯片背包」解锁首槽后装配。" : chip.legendaryOnly
+        + (id === "trait_core" ? info("品质与上限","仅掉落史诗或传奇。史诗可同时启用 2 种特性，传奇可启用 3 种。卸下后只启用首个特性，重新装配可恢复。")
+          : chip.minGrade === 3 ? info("取得方式","仅从敌人掉落的传奇芯片中取得，无法通过三合一合成。") : "")
+        + info("装配方式",!d.meta.bag ? "在机库整备的「芯片背包」解锁首槽后装配。" : chip.minGrade === 3
           ? "在机库的芯片背包或中央补给站装配，卸下后恢复原瞄准设置。"
           : "在机库的芯片背包或中央补给站装配。装配采用最高品质。点选主芯片，再消耗两枚同品质芯片，可升至下一品质。"),
     };

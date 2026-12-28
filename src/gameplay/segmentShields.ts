@@ -10,7 +10,7 @@ export interface ShieldCell {
 }
 
 // 各节独立受击和回充。盘踞的主动屏障另行结算。
-export const SHIELD_DELAY = 4;
+export const SHIELD_DELAY = 6;
 export const SHIELD_REFILL = 6;
 
 /** 出击时已计入一把主武器的护盾，换装只结算差值。 */

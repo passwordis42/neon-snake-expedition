@@ -4,7 +4,7 @@ import { weaponMaxHp } from "../src/config/segments";
 import { mulberry32 } from "../src/gameplay/r8";
 import { inspectWeaponCard } from "../src/gameplay/r10";
 import {
-  applyUpgrade, cardOdds, makeCard, modSummary, scaleBonuses, rollLevelDraft, variantDesc, variantName, weaponTuning, type DraftSeg,
+  applyUpgrade, cardOdds, GAIN, makeCard, modSummary, scaleBonuses, rollLevelDraft, variantDesc, variantName, weaponTuning, type DraftSeg,
 } from "../src/gameplay/weaponMods";
 
 const gun = (weaponId: WeaponId = "blaster", weaponLv = 1): DraftSeg & {hp: number; maxHp: number} => ({
@@ -89,7 +89,8 @@ describe("武器改装", () => {
 
   it("四档单件攻速增幅与卡面一致，轰炸机只缩短装填，飞速与伤害不变", () => {
     for (const tier of [0,1,2,3] as const) {
-      const rate = [4,6.4,9.6,14.4][tier];
+      const rate = [3,6,10,15][tier];
+      expect(makeCard(gun(),"focus",tier).desc).toContain(`攻速 +${rate}%`);
       for (const id of BASE_WEAPON_IDS) {
         const s=gun(id);
         const card=makeCard(s,"rate",tier);
@@ -174,10 +175,11 @@ describe("武器改装", () => {
     expect(weaponTuning({mods:{ ...mods, area: 25 }})).toMatchObject({ rangeMul: 1.5, aoeMul: 1.25 });
   });
 
-  it("九种合体在常规九次强化后仍有火力收益，终极武器不再单独升级", () => {
+  it("合体在常规九次强化后仍有火力收益，终极武器不再单独升级", () => {
+    // 材料按五张普通火力和四张普通攻速计算。
+    const growth = (1 + 5 * GAIN.damage[0] / 100) * (1 + 4 * GAIN.rate[0] / 100);
     for (const ev of EVOS) {
-      // 材料按五张普通火力和四张普通攻速计算。
-      const ordinary = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, FUSION_LEVEL) * 1.7 * 1.2, 0);
+      const ordinary = ingredients(ev).reduce((sum, id) => sum + weaponDps(id, FUSION_LEVEL) * growth, 0);
       expect(weaponDps(ev.to, 1)).toBeGreaterThan(ordinary);
       const s = gun(ev.to);
       expect(rollLevelDraft({ n: 3, segs: [s] })).toEqual([]);

@@ -93,7 +93,7 @@ test("有续档时试用未解锁武器，切后台和刷新后仍从原来的�
   await exitRange(page);
   expect(await snapshot(page)).toEqual(original);
   await openGroup(page, "record");
-  await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/12");
+  await expect(page.locator(".arsenal-count")).toHaveText("5/20 + 1/12");
   await closeGroup(page);
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();

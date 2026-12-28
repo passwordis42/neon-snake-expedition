@@ -1,8 +1,9 @@
 import { chipOdds } from "./rewardOdds";
 import { availableChips, CHIP_IDS, CHIP_RULES, CHIPS, minChipGrade, type ChipId } from "../config/chips";
-import type { WeaponId } from "../config/weapons";
+import { EVOS, type WeaponId } from "../config/weapons";
 import type { Run } from "../engine/Game";
 import { grantHeadShield } from "./headChips";
+import { syncTraitLoadout } from "./superTraits";
 
 export type Grade = 0 | 1 | 2 | 3;
 /** 背包记录跨局已拾取的每种芯片的最高品质。chips 只保存已接通的芯片。 */
@@ -25,6 +26,13 @@ export function equippedGrade(r: Kit, id: ChipId): Grade {
   return r.chipInUse?.[id] ?? r.chipBag?.[id] ?? minChipGrade(id);
 }
 
+// 只增加每把终极武器可同时启用的特性数。升品待确认时，沿用已装配的品质。
+export function traitCapacity(r: Kit | null | undefined): 1 | 2 | 3 {
+  if (!r?.chips?.includes("trait_core") || r.chipBag?.trait_core === undefined) return 1;
+  const grade = equippedGrade(r, "trait_core");
+  return grade === 3 || grade === 2 ? grade : 1;
+}
+
 export function pendingChips(r: Kit): ChipId[] {
   return r.chips.filter(id => equippedGrade(r,id) < (r.chipBag?.[id] ?? 0));
 }
@@ -36,6 +44,7 @@ const validId = (id: string): id is ChipId => CHIP_IDS.includes(id as ChipId);
 
 function resetInactiveEffects(r: Run): void {
   const head = r.segs[0];
+  syncTraitLoadout(r, traitCapacity(r));
   if (!r.chips.includes("heavy_shield") && head.coreCapacity !== undefined) {
     head.shieldMax = head.coreCapacity + (r.perks?.reservoir || 0);
     head.shield = Math.min(head.shield ?? 0, head.shieldMax);
@@ -103,6 +112,7 @@ export const BUILD_LINKS = {
   arc_core: ["arcrail", "kite", "carrier", "tesla", "stormgun"],
   kinetic_core: ["arcrail", "kestrel", "carrier", "blaster", "shotgun", "sniper", "stormgun", "starbreaker"],
   edge_core: ["sunwheel", "blade", "boomerang", "thousand", "swift", "sawwing", "maul", "valkyrie"],
+  trait_core: EVOS.map(ev => ev.to),
 } satisfies Partial<Record<ChipId, WeaponId[]>>;
 
 export function linksWeapon(id: ChipId, weapon?: string | null): boolean {
@@ -139,6 +149,7 @@ export function chipEffect(id: ChipId, grade: Grade = minChipGrade(id)): string 
     case "arc_core": return `尾刃命中释放电弧，闪电额外跳跃 ${n} 次，跳跃伤害 +${n * BUILD.jumpDamage}%。`;
     case "kinetic_core": return `动能弹直接命中时，暴击率 +${n * BUILD.crit}%。`;
     case "edge_core": return `尾刃和其他刀刃伤害 +${n * BUILD.edgeDamage}%，命中时减速 0.6 秒。`;
+    case "trait_core": return `每把终极武器的特性上限 +${grade - 1}，可同时启用 ${grade} 种特性。每种仍需消耗 1 个特性点。`;
     default: {
       const bonus = utilityBonus(id, grade);
       return CHIPS[id].desc + (bonus ? `，全局伤害 +${bonus}%` : "");
@@ -153,7 +164,7 @@ export function rollGrade(boss: boolean, roll: number, wave=0): Grade {
 
 /** 优先给新种类，且有一定概率匹配在用的武器。收齐后允许已装低品质型号升品，待拾取的同型号不重复。 */
 export function chooseDrop(r: Pick<Run, "chipBag" | "chips" | "segs"> & {wave?:number}, pending: ChipId[], boss: boolean, rng: () => number): ChipDrop {
-  // 专属芯片仅参与自然掷出的传奇池。重复型号的保底升品不能改变候选资格。
+  // 先按自然掷出的品质筛选芯片。重复型号的保底升品不能改变候选资格。
   const rolled = rollGrade(boss, rng(), r.wave);
   const eligible = (id: ChipId) => rolled >= minChipGrade(id);
   const stash = availableChips(r.chips).filter(eligible);

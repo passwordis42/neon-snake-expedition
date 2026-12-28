@@ -1,7 +1,7 @@
 import { BASE_ATTACK_RATE, turnsPerSecond } from "../config/attackSpeed";
 import { fusionLabel } from "./fusionPower";
 import { BOMBER, bombRadiusScale } from "../config/bomber";
-import { superTraits } from "./superTraits";
+import { selectedTraits, type TraitSelection } from "./superTraits";
 /** R10：每日种子、机关状态机、详情速查与高光反馈 */
 
 import { ARENA } from "../config/movement";
@@ -392,7 +392,7 @@ export function critFloatScale(): number {
 interface WeaponDetail extends GunGrade {
   fusionPoints?: number;
   perks?: Record<string, number>;
-  superTrait?: string;
+  superTrait?: TraitSelection;
   id: WeaponId;
   lv?: number;
   mods?: WeaponMods;
@@ -410,10 +410,10 @@ export function inspectWeaponCard(input: WeaponDetail) {
   tuning.cd /= 1 + (input.perks?.allRate || 0) / 100;
   tuning.rangeMul *= 1 + (input.perks?.allRange || 0) / 100;
   tuning.aoeMul *= 1 + (input.perks?.allArea || 0) / 100;
-  const trait = superTraits(id).find(t => t.id === input.superTrait);
+  const traits = selectedTraits(id, input.superTrait);
   const active = [
     w.evo && input.fusionPoints!==undefined ? `合体基础伤害 ${fusionLabel(input.fusionPoints)}` : "",
-    w.evo ? (trait ? `${trait.name} · ${trait.desc}` : "仅受全体强化 · 第二章起到紫钻特性站花 1 点选特性") : modSummary({ weaponId: id, mods, grade:input.grade }),
+    w.evo ? (traits.length ? traits.map(t => `${t.name} · ${t.desc}`).join(" ／ ") : "到紫钻特性站花 1 点选特性，装备特性扩展芯片可多选") : modSummary({ weaponId: id, mods, grade:input.grade }),
     input.branch3 ? branchesFor(id, 3).find(b => b.id === input.branch3)?.name : "",
     input.branch5 ? branchesFor(id, 5).find(b => b.id === input.branch5)?.name : "",
   ].filter(Boolean).join(" · ");

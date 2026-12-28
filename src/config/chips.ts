@@ -27,6 +27,7 @@ export type ChipId =
   | "arc_core"
   | "kinetic_core"
   | "edge_core"
+  | "trait_core"
   | "auto_attack";
 
 export interface ChipDef {
@@ -35,7 +36,7 @@ export interface ChipDef {
   desc: string;
   group: ChipGroup;
   color: string;
-  legendaryOnly?: boolean;
+  minGrade?: 2 | 3;
 }
 
 export const CHIP_GROUPS: { id: ChipGroup; name: string }[] = [
@@ -53,6 +54,7 @@ export const CHIPS: Record<ChipId, ChipDef> = {
   arc_core: { id: "arc_core", name: "电弧接力芯片", desc: "尾刃命中释放电弧，武器连锁闪电额外跳跃并提高跳跃伤害", group: "build", color: "#bb92ff" },
   kinetic_core: { id: "kinetic_core", name: "动能校准芯片", desc: "脉冲、霰弹、狙击与动能合体炮的直接命中获得额外暴击率", group: "build", color: "#ffe475" },
   edge_core: { id: "edge_core", name: "刃轮切割芯片", desc: "提高环绕刀、回旋刃和等离子尾刃的伤害，命中时附加减速", group: "build", color: "#52ffb2" },
+  trait_core: { id: "trait_core", name: "特性扩展芯片", desc: "每把终极武器可同时启用的特性上限，史诗 +1，传奇 +2。每种特性仍需消耗 1 个特性点。", group: "build", color: "#db92ff", minGrade: 2 },
   ram_volley: { id: "ram_volley", name: "冲撞齐射芯片", desc: "单次加速撞中 3 个敌人，或撞中精英、首领时，全部武器节免费齐射 1 次", group: "ram", color: "#3dffd0" },
   ram_breaker: { id: "ram_breaker", name: "破障芯片", desc: "冲刺撞击和冲刺尾刃伤害 +50%，击退距离 +40%，撞击消耗的能量减半", group: "ram", color: "#7dffcf" },
   ram_siphon: { id: "ram_siphon", name: "战地虹吸芯片", desc: "冲刺撞击每击破 1 名敌人，蛇头回复 5 点生命", group: "ram", color: "#7dff9a" },
@@ -70,7 +72,7 @@ export const CHIPS: Record<ChipId, ChipDef> = {
   dash_emp: { id: "dash_emp", name: "冲刺清弹芯片", desc: "每次按住加速时在起点释放 110 像素半径电磁脉冲，直接消除范围内敌方弹幕", group: "economy", color: "#38bdf8" },
   apple_surge: { id: "apple_surge", name: "能源超频芯片", desc: "吃苹果后全炮台射速 +25%，持续 4 秒，可刷新持续时间", group: "economy", color: "#7dff9a" },
   synergy_boost: { id: "synergy_boost", name: "共鸣增幅芯片", desc: "所有邻接共鸣（超导、爆燃、同频过载）的数值效果提升 50%", group: "economy", color: "#c084fc" },
-  auto_attack: { id: "auto_attack", name: "自动攻击芯片", desc: "主副炮自动锁定射程内的敌人并开火。按住 C 或拖动右摇杆可临时瞄准", group: "economy", color: "#ffd059", legendaryOnly: true },
+  auto_attack: { id: "auto_attack", name: "自动攻击芯片", desc: "主副炮自动锁定射程内的敌人并开火。按住 C 或拖动右摇杆可临时瞄准", group: "economy", color: "#ffd059", minGrade: 3 },
   ult_refund: { id: "ult_refund", name: "能量回流芯片", desc: "释放大招后立即返还 20% 大招充能", group: "economy", color: "#f59e0b" },
 };
 
@@ -99,11 +101,12 @@ export const CHIP_IDS: ChipId[] = [
   "arc_core",
   "kinetic_core",
   "edge_core",
+  "trait_core",
   "auto_attack",
 ];
 
-export function minChipGrade(id: ChipId): 0 | 3 {
-  return CHIPS[id].legendaryOnly ? 3 : 0;
+export function minChipGrade(id: ChipId): 0 | 2 | 3 {
+  return CHIPS[id].minGrade ?? 0;
 }
 
 export function hasChip(owned: readonly string[] | undefined, id: ChipId): boolean {

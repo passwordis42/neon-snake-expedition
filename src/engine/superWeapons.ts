@@ -1,3 +1,4 @@
+import { hasTrait } from "../gameplay/superTraits";
 import { ULT_CHARGE } from "../config/ultCharge";
 import { acidSalvo, launchSaws, railVolley } from "./triadWeapons";
 import { CLUSTER, DRAGON_VOLLEY, PLAGUE_BOSS_HIT } from "../config/ultimate";
@@ -20,18 +21,18 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
   g.shockwaveFx(s.x, s.y, radius, feelOf("plague"), true);
   const still = g.settings.reduceMotion;
   const n = Math.round((superRing ? 12 : 6) * g.fxs.density);
-  const color = trait === "plague_shield" ? 0x56edff : trait === "plague_charge" ? 0xffd163
-    : trait === "plague_stack" ? 0xe79aff : trait === "plague_slow" ? 0x5dff94 : 0xb6ff62;
+  const color = hasTrait(trait, "plague_shield") ? 0x56edff : hasTrait(trait, "plague_charge") ? 0xffd163
+    : hasTrait(trait, "plague_stack") ? 0xe79aff : hasTrait(trait, "plague_slow") ? 0x5dff94 : 0xb6ff62;
   for (let i = 0; i < n; i++) {
     const a = TAU * i / n;
     const dx = Math.cos(a) * radius, dy = Math.sin(a) * radius;
-    g.fxs.emit(trait === "plague_slow" ? "sporeWeb" : trait ? "sporeCell" : "bubble", "over",
+    g.fxs.emit(hasTrait(trait, "plague_slow") ? "sporeWeb" : trait ? "sporeCell" : "bubble", "over",
       s.x + (still ? dx*0.77 : 0), s.y + (still ? dy*0.77 : 0), {
       vx: still ? 0 : dx*2, vy: still ? 0 : dy*2, rot: a + Math.PI/2, vr: still ? 0 : 2,
       w0: still ? 22 : 9, w1: superRing ? 30 : 15, life: 0.48, color,
     });
     // 紫绿双孢子一前一后射出，即使首轮清场也能看出是二次感染。
-    if (trait === "plague_stack") {
+    if (hasTrait(trait, "plague_stack")) {
       g.fxs.emit("sporeCell", "over", s.x + (still ? dx*0.64 : 0), s.y + (still ? dy*0.64 : 0), {
         vx: still ? 0 : dx*1.82, vy: still ? 0 : dy*1.82, rot: a, vr: still ? 0 : -2,
         w0: 13, w1: 19, life: 0.49, delay: still ? 0 : 0.07, color: 0xb6ff62,
@@ -45,28 +46,28 @@ export function toxicRing(g: Game, s: Seg, radius: number, dmg: number, src: "sh
     hits++;
     if (superRing) collectSpore(g, s, e, hits);
     if (superRing || e.infection?.src !== "plague") {
-      const reinfected = trait === "plague_stack" && e.infection && e.infection.t > 0;
-      e.plagueStack = trait === "plague_stack" ? (reinfected ? 2 : 1) : undefined;
+      const reinfected = hasTrait(trait, "plague_stack") && e.infection && e.infection.t > 0;
+      e.plagueStack = hasTrait(trait, "plague_stack") ? (reinfected ? 2 : 1) : undefined;
       if (reinfected) doubled = true;
       e.infection = { src, credit, t: 3, dps: dmg * (reinfected ? 1 : superRing ? 0.5 : 0.22) };
     }
-    g.hurtEnemy(e, superRing && e.boss ? dmg * PLAGUE_BOSS_HIT : dmg, { src, credit, fromX: s.x, fromY: s.y, slow: trait === "plague_slow" && !e.boss ? 2 : 0 });
+    g.hurtEnemy(e, superRing && e.boss ? dmg * PLAGUE_BOSS_HIT : dmg, { src, credit, fromX: s.x, fromY: s.y, slow: hasTrait(trait, "plague_slow") && !e.boss ? 2 : 0 });
     if (zones !== g.zones) return; // 击杀首领后已换场，旧场的毒雾不可带入新场。
     // 本次施加菌丝以后才放大毒伤，Boss 不受行动限制也能获得易伤。
-    if (trait === "plague_slow" && !e.dead) e.plagueSlowT = 2;
+    if (hasTrait(trait, "plague_slow") && !e.dead) e.plagueSlowT = 2;
     g.knockEnemy(e, Math.atan2(e.y - s.y, e.x - s.x), knock);
   }
   if (doubled) g.fxs.emit("ring", "under", s.x, s.y, {
     w0: still ? radius*1.6 : 18, w1: radius*1.9, color, life: 0.5, delay: 0.11, alpha: 0.72,
   });
-  if (trait === "plague_cloud") {
+  if (hasTrait(trait, "plague_cloud")) {
     g.zones.push({ kind: "plague", credit, superTrait: trait, x: s.x, y: s.y, t: 2, r: radius * 0.55, dps: dmg * 0.35, color: "#b6ff62" });
   }
-  if (g.run && trait === "plague_charge" && hits >= 3) {
+  if (g.run && hasTrait(trait, "plague_charge") && hits >= 3) {
     g.run.ult = Math.min(100, g.run.ult + ULT_CHARGE.spore);
     g.fxs.ring(s.x, s.y, 0xffd460, radius, 10, 0.45);
   }
-  if (g.run && trait === "plague_shield" && hits) {
+  if (g.run && hasTrait(trait, "plague_shield") && hits) {
     const h = g.run.segs[0];
     const max = h.shieldMax ?? 0;
     h.shield = Math.min(max, (h.shield ?? 0) + max * Math.min(hits, 4) * 0.02);
@@ -82,7 +83,7 @@ function starBeam(g: Game, s: Seg, lock: Enemy | null, range: number, dmg: numbe
   for (const sign of [-1, 1]) {
     const dx = x - Math.sin(aim) * sign * 32;
     const dy = y + Math.cos(aim) * sign * 32;
-    if (trait === "star_parallel") {
+    if (hasTrait(trait, "star_parallel")) {
       g.beam(dx, dy, aim, range, 12 * reach, dmg * 0.35, 0, { src: "starbreaker", credit });
       if (zones !== g.zones) return;
       lightRails(g, dx, dy, aim, range);
@@ -92,9 +93,10 @@ function starBeam(g: Game, s: Seg, lock: Enemy | null, range: number, dmg: numbe
   if (zones !== g.zones) return;
   g.explode(target.x, target.y, 118 * reach, dmg * 0.35, "starbreaker", credit);
   if (zones !== g.zones) return;
-  if (trait === "star_remnant") {
+  if (hasTrait(trait, "star_remnant")) {
     g.zones.push({ kind: "starbreaker", credit, x: target.x, y: target.y, r: 118 * reach, t: 2, dps: dmg * 0.35, color: "#e89dff" });
-  } else if (trait === "star_pull") {
+  }
+  if (hasTrait(trait, "star_pull")) {
     const radius = 260 * reach;
     if (!g.settings.reduceMotion) g.fxs.ring(target.x, target.y, 0xc878ff, radius, 10, 0.4);
     // 固定在首次命中位置，主目标死亡或移动不影响这次坍缩。
@@ -107,14 +109,16 @@ function starBeam(g: Game, s: Seg, lock: Enemy | null, range: number, dmg: numbe
       e.kx = e.ky = 0;
       if (d > 0) g.knockEnemy(e, Math.atan2(target.y - e.y, target.x - e.x), Math.min(900, d * 7));
     }
-  } else if (trait === "star_mark" && lock) {
+  }
+  if (hasTrait(trait, "star_mark") && lock) {
     if (!lock.dead) lock.starMarkT = 1.5;
     g.fxs.ring(target.x, target.y, 0xff5da2, 70, target.r, 0.4);
     g.fxs.emit("novaLock", "over", target.x, target.y, {
       w0: target.r * 2.7 + (g.settings.reduceMotion ? 30 : 100), w1: target.r * 2.7 + 29,
       color: 0xff67b4, life: 0.36, delay: lock.dead ? 0.1 : 0,
     });
-  } else if (trait === "star_satellite") {
+  }
+  if (hasTrait(trait, "star_satellite")) {
     const exclude = new Set(lock ? [lock.id] : []);
     for (let i = 0; i < 2; i++) {
       const other = g.nearest(target.x, target.y, 310 * reach, false, exclude);
@@ -133,7 +137,7 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
   const { x, y, aim, superTrait: trait } = s;
   const reach = g.globalArea();
   // 同一轮齐发只锁定一次，侧向弹也沿主炮射向选敌。
-  const guided = id === "cluster" || trait === "dragon_seek";
+  const guided = id === "cluster" || hasTrait(trait, "dragon_seek");
   const guidedId = !guided || g.range ? undefined :
     sight ? aimedTarget(g, s, aim, range, 6, 0.48, true)?.id ?? -1 : target?.id;
   const shot = { src: id, credit: gunCredit(s), dmg, color: WEAPONS[id].color, alpha: 1, superTrait: trait, guidedId };
@@ -155,11 +159,11 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
     case "dragon": {
       const fireball = {
         ...shot, spd: 410, life: range / 410, r: 12, flame: true, aoe: 48 * reach,
-        homing: trait === "dragon_seek", burn: trait === "dragon_burn" ? 3 : 0,
+        homing: hasTrait(trait, "dragon_seek"), burn: hasTrait(trait, "dragon_burn") ? 3 : 0,
       };
-      const n = trait === "dragon_fan" ? 9 : DRAGON_VOLLEY;
+      const n = hasTrait(trait, "dragon_fan") ? 9 : DRAGON_VOLLEY;
       for (let i = 0; i < n; i++) g.spawnBullet(x, y, aim + (i - (n - 1) / 2) * 0.125, fireball);
-      if (trait === "dragon_back") {
+      if (hasTrait(trait, "dragon_back")) {
         for (const side of [-1, 0, 1]) g.spawnBullet(x, y, aim + Math.PI + side * 0.18, fireball);
       }
       return true;
@@ -168,11 +172,11 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
       iceBeams(g, s, target ?? impactPoint(s,sight,aim,range), range, dmg, reach);
       return true;
     case "cluster": {
-      const twin = trait === "cluster_twin";
+      const twin = hasTrait(trait, "cluster_twin");
       for (const angle of twin ? [-0.72, 0.72] : [0]) {
         g.spawnBullet(x, y, aim + angle, {
           ...shot, color: angle < 0 ? "#54eefe" : shot.color, spd: 375, life: Math.max(2.6, range / 375 + 0.5), r: 12, homing: true, aoe: CLUSTER.blast * reach,
-          dmg: twin ? dmg * 0.7 : dmg, burn: trait === "cluster_fire" ? 3 : 0,
+          dmg: twin ? dmg * 0.7 : dmg, burn: hasTrait(trait, "cluster_fire") ? 3 : 0,
         });
       }
       return true;
@@ -180,16 +184,16 @@ export function fireSuper(g: Game, s: Seg, id: WeaponId, target: Enemy | null, r
     case "thousand": {
       // 八方刃阵扩展的是护身阵，折返攻击始终发出六片飞刃。
       const n = 6;
-      const chillOnce = trait === "blade_frost" ? new Set<number>() : undefined;
+      const chillOnce = hasTrait(trait, "blade_frost") ? new Set<number>() : undefined;
       const returnChill = chillOnce ? new Set<number>() : undefined;
-      const tone = trait === "blade_frost" ? 0x70ebff : trait === "blade_arc" ? 0x85adff : 0xd483ff;
-      if (trait === "blade_vortex") {
+      const tone = hasTrait(trait, "blade_frost") ? 0x70ebff : hasTrait(trait, "blade_arc") ? 0x85adff : 0xd483ff;
+      if (hasTrait(trait, "blade_vortex")) {
         g.fxs.emit("wbRotor", "under", x, y, { w0: 30, w1: 165, vr: g.settings.reduceMotion ? 0 : 4, life: 0.4, color: tone });
       } else g.fxs.ring(x, y, tone, 24, range, 0.35, trait ? 0.52 : 1);
       for (let i = 0; i < n; i++) {
         g.spawnBullet(x, y, aim + (i / n) * TAU, {
           ...shot, spd: 460, r: 16 * reach, life: Math.max(2.6, range / 200 + 1), pierce: 99, boomer: true, out: range, trav: 0, returnSegId: s.id,
-          freeze: trait === "blade_frost" ? 0.7 : 0, chillOnce, returnChill, arc: trait === "blade_arc" ? 2 : 0,
+          freeze: hasTrait(trait, "blade_frost") ? 0.7 : 0, chillOnce, returnChill, arc: hasTrait(trait, "blade_arc") ? 2 : 0,
         });
       }
       return true;

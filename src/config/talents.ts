@@ -17,11 +17,12 @@ function talent(group: MetaGroup, name: string, desc: string, step: number, unit
 export const TALENTS = {
   headShield: talent("armor", "蛇头蓝盾", "蛇头基础护盾上限提高，可叠加武器提供的蓝盾", 5, " 点", 5, 30, 30),
   shieldAmp: talent("armor", "电容阵列", "各节护盾回充速度", 10, "%", 3, 45, 40),
-  fastReset: talent("armor", "稳压回路", "各节受击后，护盾回充等待缩短", 0.1, " 秒", 3, 55, 45),
+  fastReset: talent("armor", "稳压回路", "各节受击后，护盾回充等待缩短", 0.15, " 秒", 3, 55, 45),
   bodyArmor: talent("armor", "蛇身护甲", "从第 2 章起，每节蛇身额外获得护甲，抵消每次受击伤害", 1, " 点", 3, 60, 50),
   bodyShield: talent("armor", "蛇身蓝盾", "从第 2 章起，每章提高每节蛇身的护盾上限，最多叠 3 次", 2, " 点/章", 3, 50, 45),
   bodyHealth: talent("armor", "蛇身生命", "从第 2 章起，每章提高每节蛇身的生命上限，最多叠 3 次", 4, " 点/章", 3, 45, 40),
   precision: talent("fire", "弱点识别", "非持续伤害的暴击率提高", 3, " 个百分点", 3, 65, 50),
+  traitReserve: talent("fire", "额外特性点", "每级开局多 1 个特性点。在紫钻特性站消耗，每点选择一种特性。", 1, " 点", 3, 80, 80),
   rapidFeed: talent("fire", "高速供弹", "主副炮攻速提高，环刃转得更快，轰炸机加快装填", 5, "%", 6, 30, 20),
   critBoost: talent("fire", "致命一击", "提高暴击伤害倍率，基础 200%，满级 230%", 6, " 个百分点", 5, 25, 20),
   tailDrive: talent("fire", "尾刃传动", "尾刃接触和尾技伤害", 10, "%", 3, 35, 30),

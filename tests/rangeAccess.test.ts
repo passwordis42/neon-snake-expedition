@@ -6,10 +6,10 @@ import { TAIL_IDS } from "../src/gameplay/tail";
 import { defaultSave } from "../src/save/migrate";
 
 describe("测试场装备授权", () => {
-  it("新档仅有三把主武器和双月尾刃，集齐配方不视为合成", () => {
+  it("新档仅有五把主武器和双月尾刃，集齐配方不视为合成", () => {
     const save = defaultSave();
     const available = rangeAccess(save,false);
-    expect(available.weapons).toEqual(["blaster","shotgun","tesla"]);
+    expect(available.weapons).toEqual(["blaster","shotgun","tesla","mine","boomerang"]);
     expect(available.tails).toEqual(["blade"]);
     expect(available.supers).toEqual([]);
     save.evos.stormgun = true;
@@ -20,7 +20,7 @@ describe("测试场装备授权", () => {
     const save = defaultSave();
     save.stats.bestWave = 9;
     save.weaponPoints = 1;
-    expect(rangeAccess(save,false).base).toEqual(["blaster","shotgun","tesla"]);
+    expect(rangeAccess(save,false).base).toEqual(["blaster","shotgun","tesla","mine","boomerang"]);
     expect(researchWeapon(save,"laser")).toBe(true);
     save.tailResearch = ["hook","aegis"];
     const available = rangeAccess(save,false);
@@ -37,6 +37,6 @@ describe("测试场装备授权", () => {
     expect(full.supers).toEqual(EVOS.map(e => e.to));
     expect(full.tails).toEqual(TAIL_IDS);
     expect(save).toEqual(defaultSave());
-    expect(rangeAccess(save,false).weapons).toHaveLength(3);
+    expect(rangeAccess(save,false).weapons).toHaveLength(5);
   });
 });

@@ -15,8 +15,8 @@ import { ramDamage, ramEnergyCost, ramKnock } from "../src/gameplay/ram";
 import { RAM } from "../src/config/movement";
 
 describe("机甲核心芯片", () => {
-  it("正好 25 枚且 ID 唯一", () => {
-    expect(CHIP_IDS).toHaveLength(25);
+  it("正好 26 枚且 ID 唯一", () => {
+    expect(CHIP_IDS).toHaveLength(26);
     expect(new Set(CHIP_IDS).size).toBe(CHIP_IDS.length);
     for (const id of CHIP_IDS) expect(CHIPS[id].id).toBe(id);
   });
@@ -24,7 +24,7 @@ describe("机甲核心芯片", () => {
   it("不重复抽取已拥有芯片", () => {
     const owned = CHIP_IDS.slice(0, -2);
     const left = availableChips(owned);
-    expect(left).toEqual(["edge_core", "auto_attack"]);
+    expect(left).toEqual(["trait_core", "auto_attack"]);
     expect(availableChips([...owned, ...left])).toHaveLength(0);
   });
 
