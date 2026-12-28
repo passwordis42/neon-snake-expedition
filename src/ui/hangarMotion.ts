@@ -181,11 +181,12 @@ export function mountHangar(panel: HTMLElement) {
     }
   }
   return (id: SnakeId) => {
+    const returning = !stage.dataset.snake && panel.dataset.returning === "true";
     stage.dataset.snake = id;
     panel.style.setProperty("--ion", optics[id].tint);
     panel.style.setProperty("--iris", optics[id].iris);
     hero.src = heroArt(id);
-    start = performance.now();
+    start = performance.now() - (returning ? 600 : 0);
     ctx?.clearRect(0, 0, 960, 540);
     if (!reduced()) {
       const layer = stage.parentElement!;
@@ -195,7 +196,7 @@ export function mountHangar(panel: HTMLElement) {
         volt:"translate(15%, -8%) scale(1.4)", frost:"translateY(-6%) scale(1.16)",
         midas:"rotate(4deg) scale(1.45)",
       };
-      layer.animate?.([
+      if (!returning) layer.animate?.([
         {transform:approach[id],opacity:.21},
         {transform:"translateX(-.4%) scale(1.02)",opacity:1,offset:.65},
         {transform:"none",opacity:1},

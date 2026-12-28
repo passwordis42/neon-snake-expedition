@@ -2,7 +2,10 @@ import type { SaveData } from "../save/migrate";
 import { SNAKES, SNAKE_IDS, type SnakeId } from "../config/snakes";
 import { WEAPONS } from "../config/weapons";
 import { assetUrl } from "../assets/assetUrl";
-import { missingSignature, signatureGoal } from "../gameplay/hangar";
+import { arsenalFor, startingWeapons } from "../gameplay/arsenal";
+import { openSockets } from "../gameplay/chipKit";
+import { missingSignature, permanentKit, signatureGoal } from "../gameplay/hangar";
+import { TAILS } from "../gameplay/tail";
 import { snakeRoleOf } from "../gameplay/r14";
 import { snakeIcon, svgIcon } from "./icons";
 import { heroArt, mountHangar } from "./hangarMotion";
@@ -73,11 +76,25 @@ export function launchStage() {
 }
 
 export function roster() {
-  return `<div class="snake-cards" id="snakeCards" role="group" aria-label="选择机甲蛇">${SNAKE_IDS.map(id =>
+  return `<div class="bay-loadout" role="group" aria-label="新局装配"></div>
+    <div class="snake-cards" id="snakeCards" role="group" aria-label="选择机甲蛇">${SNAKE_IDS.map(id =>
     `<button class="snake-card" data-act="char" data-arg="${id}" aria-label="${SNAKES[id].name}">
       <img class="snake-portrait" alt="" src="${heroArt(id)}" width="960" height="540" decoding="async"/>
       <span class="snake-badge"></span><span class="nm">${SNAKES[id].name}</span>
     </button>`).join("")}</div>`;
+}
+
+/** 与新局共用起始武器选择逻辑，机体偏好的型号可能还没研发。 */
+export function loadoutSummary(data: SaveData, id: SnakeId, resume: boolean) {
+  const [weapon] = startingWeapons(SNAKES[id].startWeapons, arsenalFor(data));
+  const kit = permanentKit(data);
+  const slots = openSockets(kit);
+  const entry = (icon: "weapons" | "tails" | "chips", label: string, value: string) =>
+    `<span>${bayIcon(icon)}${label}<b title="${value}">${value}</b></span>`;
+  return `${resume ? "<em>新局</em>" : ""}
+    ${entry("weapons", "初始武器", WEAPONS[weapon].name)}
+    ${entry("tails", "尾武", TAILS[data.equippedTail].name)}
+    ${entry("chips", "芯片", slots ? `${kit.chips.length} / ${slots}` : "未解锁")}`;
 }
 
 function dossier(data: SaveData, id: SnakeId) {
@@ -100,6 +117,7 @@ function bindLaunchBay(panel: HTMLElement, data: SaveData) {
   const light = mountHangar(panel);
   const cards = [...panel.querySelectorAll<HTMLButtonElement>(".snake-card")];
   const summary = panel.querySelector<HTMLElement>("#snakeSummary")!;
+  const loadout = panel.querySelector<HTMLElement>(".bay-loadout")!;
   const start = panel.querySelector<HTMLButtonElement>(".start-btn")!;
   const endless = panel.querySelector<HTMLButtonElement>(".endless-btn");
   const caption = start.querySelector<HTMLElement>(".launch-label")!;
@@ -119,6 +137,7 @@ function bindLaunchBay(panel: HTMLElement, data: SaveData) {
     summary.innerHTML = dossier(data, id);
     panel.querySelector<HTMLElement>(".bay-funds span")!.textContent = String(data.souls);
     const resume = panel.dataset.resumeChar as SnakeId | undefined;
+    loadout.innerHTML = loadoutSummary(data, id, !!resume);
     const locked = !data.chars[id];
     start.disabled = locked;
     if (endless) endless.disabled = locked;

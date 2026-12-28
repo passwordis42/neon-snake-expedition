@@ -2,6 +2,7 @@ import { assetUrl } from "../assets/assetUrl";
 import type { AudioBus, BgmTrack } from "../engine/audio";
 import { guardDialogClick } from "../engine/input";
 import { audioUrl } from "../engine/music";
+import { playBayMotion } from "./bayMotion";
 import { closeGameDialog, showGameDialog } from "./gameDialog";
 import { OST_GROUPS, OST_TRACKS, type OstTrack } from "./ostCatalog";
 
@@ -213,10 +214,20 @@ export function showOst(bus: AudioBus) {
     }
   };
   document.addEventListener("visibilitychange", background);
-  button("back").onclick = () => closeGameDialog(panel);
+  const dismiss = () => {
+    if (panel.classList.contains("leaving")) return;
+    const { opacity, transform } = getComputedStyle(panel);
+    panel.classList.add("leaving");
+    const exit = playBayMotion(panel, [{opacity,transform}, {opacity:0,transform:"translateY(18px)"}], 155, "ease-in");
+    const finish = () => closeGameDialog(panel);
+    if (exit) exit.finished.then(finish, finish);
+    else finish();
+  };
+  button("back").onclick = dismiss;
+  panel.oncancel = e => { e.preventDefault(); dismiss(); };
   panel.onkeydown = e => {
     e.stopPropagation();
-    if (e.code === "Escape") { e.preventDefault(); closeGameDialog(panel); }
+    if (e.code === "Escape") { e.preventDefault(); dismiss(); }
   };
   panel.onclose = () => {
     ++revision;
@@ -229,5 +240,6 @@ export function showOst(bus: AudioBus) {
   };
   renderTracks();
   showGameDialog(panel);
+  playBayMotion(panel, [{opacity:0,transform:"translateY(28px)"}, {opacity:1,transform:"none"}], 270);
   select(current, session.autoplay);
 }
