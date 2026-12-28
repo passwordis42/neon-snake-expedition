@@ -4,69 +4,114 @@
 .settle-panel .settle-research { display:block; width:100%; margin:6px 0; font-size:16px; padding:10px; }
 .weapon-credit { color:var(--cyan-soft); font-size:14px; margin:3px 0; }
 .cx-unseen button { padding:6px 12px; margin:8px 0 0; font-size:14px; }
-.lab-panel[data-tab="weapons"] { --pad:22px; padding:0 var(--pad) 18px; width:min(900px,96vw); text-align:left; }
-.lab-panel[data-tab="weapons"] .evo-sticky {
-  top:0; margin:0 calc(0px - var(--pad)) 12px; padding:14px var(--pad) 10px;
-  grid-template-columns:1fr auto auto; gap:8px 14px;
-  background:linear-gradient(120deg,#111a2e,#0b0d16 70%); border-bottom:1px solid #445067;
+
+/* 主武器与近战研发共用选型区、武器特写与单独的确认键。 */
+.weapon-lab,.tail-lab {
+  display:grid; grid-template-columns:minmax(0,1.38fr) minmax(0,1fr); gap:17px 32px; align-items:start;
+  line-height:1.55; font-size:15px;
 }
-.lab-panel[data-tab="weapons"] .evo-sticky h2 { font-size:32px; line-height:1; }
-.lab-panel[data-tab="weapons"] .evo-sticky .sub { grid-area:1/2; color:var(--acid); font-size:16px; font-weight:700; }
-.lab-panel[data-tab="weapons"] .evo-back { grid-area:1/3; font-size:13px; padding:9px 15px; margin-right:6px; }
-.lab-panel[data-tab="weapons"] .lab-tabs {margin:0}
-.weapon-lab {display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:12px 22px; font-size:14px; line-height:1.55;}
-.weapon-lab p,.weapon-lab h3 { margin:0; }
-.wl-intro {grid-column:1/-1; color:var(--text-2)}
-.wl-intro b {color:var(--acid)}
-.wl-choices h3 { display:flex; justify-content:space-between; align-items:center; font-size:16px; margin-bottom:8px; }
-.wl-choices h3 b {font-family:monospace; color:var(--cyan-soft); font-size:15px}
-.wl-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin-bottom:16px}
-.wl-grid button {
-  font-size:13px; letter-spacing:0; display:flex; flex-direction:column; align-items:center;
-  gap:4px; padding:7px 0; color:var(--text); background:var(--ink-2); border:1px solid #343e55;
-  clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);
+.wl-intro,.tail-lab-intro { grid-column:1/-1; margin:0; }
+.wl-intro b,.tail-lab-intro b { color:var(--iris); }
+.tail-lab-intro { display:flex; align-items:center; gap:12px; }
+.tail-lab-intro b { white-space:nowrap; }
+.wl-grid,.tail-models {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px;
 }
-.wl-grid button:hover,.wl-grid button[aria-pressed=true] {border-color:var(--tone);color:white; background:linear-gradient(150deg,#20364a,#101c29);box-shadow:inset 0 -3px var(--tone)}
-.wl-grid .shop-ico {width:44px;height:44px}
-.wl-grid span {line-height:1.2}
-.weapon-lab .wl-next { margin-bottom:15px; padding:14px 12px; background:var(--ink-2); border-left:2px solid #62758e; color:var(--text-2); }
-.wl-preview {
-  padding:16px; align-self:start; position:sticky; top:144px; background:linear-gradient(145deg,#18263b,#101420);
-  border-top:3px solid var(--tone); display:grid; gap:12px; scroll-margin-top:145px;
+.wl-grid { margin-bottom:20px; }
+.tail-models { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.wl-grid button,.tail-models button {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+  min-width:0; padding:10px 2px; letter-spacing:0; font-size:14px; line-height:1.35;
+  color:var(--text); background:linear-gradient(155deg,#1a2032,#111523); --cut:8px;
 }
-.wl-art { display:flex; align-items:center; gap:12px; }
-.wl-art .shop-ico {width:82px;height:82px;flex-shrink:0}
-.wl-art h3 { font-size:23px; line-height:1.3; color:white; }
-.wl-art span { color:var(--tone); font-weight:bold; }
-.wl-preview small { display:block; font-size:13px; line-height:1.45; color:var(--text-2); }
-.wl-tip { color:var(--cyan-soft); padding:10px; background:#040c1866; border-left:2px solid var(--tone); }
-.wl-preview button {width:100%;font-size:16px; padding:12px 2px}
-.wl-preview button:disabled { background:#303a50; color:#b6bdd7; opacity:1 }
-@media(max-width:740px) {
-  .lab-panel[data-tab="weapons"] {--pad:13px}
-  .wl-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
-  .wl-art .shop-ico {width:60px;height:60px}
-  .wl-art h3 {font-size:20px}
-  .weapon-lab {column-gap:10px}
+.wl-grid .shop-ico,.tail-models svg { width:56px; height:56px; margin:0; }
+.tail-models svg { width:clamp(58px,6vw,87px); height:auto; aspect-ratio:1; }
+.wl-grid button[aria-pressed=true],.tail-models button[aria-pressed=true],
+.lab-panel :is(.wl-grid,.tail-models) button:hover:enabled {
+  color:white;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--tone) 19%,#101322),#111420);
+  box-shadow:inset 0 -3px var(--tone),inset 0 0 0 1px color-mix(in srgb,var(--tone) 64%,transparent);
 }
-@media(max-width:610px){
-  .lab-panel[data-tab="weapons"] .evo-sticky {padding-top:10px; gap:8px; margin-bottom:8px}
-  .lab-panel[data-tab="weapons"] .evo-sticky h2 { font-size:24px }
-  .lab-panel[data-tab="weapons"] .evo-sticky .sub { font-size:14px }
-  .lab-panel[data-tab="weapons"] .evo-back { padding:8px 10px }
-  .lab-panel .lab-tabs { gap:4px }
-  .lab-panel .lab-tabs button { font-size:13px; padding:8px 0; min-width:0; white-space:nowrap; letter-spacing:0 }
-  .weapon-lab {grid-template-columns:1fr; font-size:13px;gap:9px}
-  .wl-preview {grid-row:2;position:static;gap:7px;padding:10px 12px;scroll-margin-top:115px}
-  .wl-art {gap:10px}
-  .wl-art .shop-ico {width:56px;height:56px}
-  .wl-tip {padding:6px 9px}
-  .wl-preview button {padding:10px 0}
-  .wl-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:10px}
-  .wl-grid button {font-size:12px}
-  .wl-grid .shop-ico {width:38px;height:38px}
-  .wl-preview small { font-size:12px }
-  .wl-choices h3 {font-size:14px; margin-bottom:5px}
+.tail-model.gated svg { opacity:.68; filter:saturate(.53); }
+.tail-model small { display:block; margin-top:3px; color:var(--text-2); font-size:12px; font-weight:500; }
+.tail-model.known small { color:var(--cyan-soft); }
+.tail-model.equipped small { color:var(--iris); font-weight:700; }
+.tail-model.ready small { color:var(--acid); }
+.wl-next { color:var(--text-2); margin:0 0 20px; font-size:14px; }
+.wl-preview,.tail-design {
+  --model:114px; --inset:20px;
+  display:grid; gap:13px; align-self:start; position:sticky; top:calc(var(--sticky) + 12px);
+  padding:var(--inset); min-width:0; color:#e3e9f8;
+  background:
+    radial-gradient(ellipse at 14% 12%,color-mix(in srgb,var(--tone) 11%,transparent),transparent 65%),
+    linear-gradient(125deg,#151b2e,#0e1322);
+  clip-path:var(--notch); --cut:14px;
 }
-@media(max-width:375px){.wl-grid {grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-height:510px){.wl-preview{position:static;scroll-margin-top:110px}.weapon-credit {font-size:12px}}
+.wl-art,.tail-design-hero { display:flex; align-items:center; gap:18px; }
+.lab-state { color:var(--tone); font:700 14px/1.2 var(--font-sans); }
+.lab-model {
+  width:var(--model); height:var(--model); flex:none; position:relative;
+  display:grid; place-items:center; isolation:isolate;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--tone) 18%,transparent),transparent);
+}
+.lab-model::before,.lab-model::after {
+  content:""; position:absolute; inset:2%; border:1px dashed color-mix(in srgb,var(--tone) 45%,transparent);
+  border-radius:50%; z-index:-1;
+}
+.lab-model::after {
+  inset:10%; border-style:solid; border-color:color-mix(in srgb,var(--tone) 26%,transparent);
+  border-top-color:var(--tone); border-bottom-color:var(--tone); transform:rotate(-42deg);
+}
+.lab-model .shop-ico,.lab-model svg { width:71%; height:71%; margin:0; filter:drop-shadow(0 4px 7px #03051896); }
+.lab-panel :is(.wl-art,.tail-design-hero) h3 {
+  margin:3px 0; color:white; font:900 italic clamp(24px,2.3vw,34px)/1.22 var(--font-sans);
+}
+.lab-panel :is(.wl-preview,.tail-design) p { margin:0; }
+.lab-panel :is(.wl-preview,.tail-design) small { display:block; font-size:13px; line-height:1.4; color:var(--text-2); }
+.tail-design p b { color:var(--tone); margin-right:9px; }
+.lab-panel .wl-preview > button.alt { color:var(--cyan-soft); background:#153545; }
+.lab-panel .wl-preview > button.alt:hover { color:#080a13; background:var(--cyan); }
+.lab-notes { border-top:var(--rule); font-size:14px; color:var(--text-2); }
+.lab-notes summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; color:var(--text); cursor:pointer; list-style:none; }
+.lab-notes summary::-webkit-details-marker { display:none; }
+.lab-notes summary::after { content:""; width:7px; height:7px; margin-right:4px; border:solid var(--iris); border-width:0 2px 2px 0; transform:rotate(45deg); }
+.lab-notes[open] summary::after { transform:rotate(225deg); }
+.lab-notes:not([open]) { margin-bottom:calc(6px - var(--inset)); }
+@media(max-width:970px),(max-height:690px) {
+  .weapon-lab,.tail-lab { gap:12px; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); font-size:14px; }
+  .wl-preview,.tail-design { --inset:14px; --model:82px; gap:10px; }
+  .wl-art,.tail-design-hero { gap:12px; }
+  .wl-grid,.tail-models { gap:6px; }
+  .wl-grid button,.tail-models button { padding:7px 2px; font-size:12px; gap:4px; }
+  .wl-grid .shop-ico,.tail-models svg { width:44px; height:44px; }
+}
+@media(max-width:730px) {
+  .wl-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:610px) and (orientation:portrait),(max-width:535px) {
+  .weapon-lab,.tail-lab { grid-template-columns:minmax(0,1fr); gap:13px; }
+  .wl-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .wl-preview,.tail-design { grid-row:2; position:static; --model:76px; }
+  .wl-grid .shop-ico { width:41px; height:41px; }
+  .tail-models button { font-size:13px; }
+  .wl-choices h3 { margin-top:4px; }
+  .lab-panel :is(.wl-preview,.tail-design) small { font-size:12px; }
+  .tail-lab-intro { gap:8px; }
+}
+@media(max-width:370px) {
+  .weapon-lab,.tail-lab { font-size:13px; }
+  .wl-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .wl-preview,.tail-design { --inset:12px; --model:62px; gap:8px; }
+  .wl-grid .shop-ico { width:38px; height:38px; }
+}
+@media(max-height:660px) { .wl-preview,.tail-design { position:static; } }
+@media(orientation:landscape) and (max-height:540px) {
+  .weapon-lab,.tail-lab { gap:7px 12px; line-height:1.4; font-size:13px; }
+  .tail-models svg,.wl-grid .shop-ico { width:clamp(28px,9vh,42px); height:clamp(28px,9vh,42px); }
+  .wl-grid button,.tail-models button { padding:4px 1px; gap:1px; }
+  .tail-model small { font-size:11px; margin:0; }
+  .wl-preview,.tail-design { --model:55px; --inset:10px; gap:7px; }
+  .lab-panel :is(.wl-art,.tail-design-hero) h3 { font-size:20px; margin:1px 0; }
+  .lab-state,.lab-panel :is(.wl-preview,.tail-design) small { font-size:12px; }
+  .lab-panel .lab-body :is(.wl-preview,.tail-design) > button { min-height:44px; font-size:14px; }
+}

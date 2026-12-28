@@ -5,6 +5,7 @@ import { chipMaterials, stackOf } from "../gameplay/chipFusion";
 import { chipEffect, type Grade } from "../gameplay/chipKit";
 import type { SaveData } from "../save/migrate";
 import { chipIcon } from "./chipIcons";
+import { playBayMotion } from "./bayMotion";
 
 const shortName = (id: ChipId) => CHIPS[id].name.replace(/芯片$/, "");
 
@@ -58,7 +59,13 @@ export function handleChipFusion(g: Game, act: string, arg: string) {
   const grade = Number(button.dataset.grade) as Grade;
   if (act === "chipFuseOpen") {
     if (!CHIP_IDS.includes(id) || ![0,1,2].includes(grade) || !stackOf(d,id)[grade]) return;
+    const sheet = lab ? card.closest<HTMLElement>(".inspect-layer") : null;
+    const top = sheet?.getBoundingClientRect().top;
     card.innerHTML = fusionPanel(d,id,grade);
+    if (sheet && top !== undefined) {
+      const delta = top - sheet.getBoundingClientRect().top;
+      playBayMotion(sheet,[{transform:`translateY(${delta}px)`,opacity:.65},{transform:"none",opacity:1}],210);
+    }
     card.scrollTop = 0;
     card.querySelector<HTMLButtonElement>(".chip-materials button")?.focus({preventScroll:true});
     return;

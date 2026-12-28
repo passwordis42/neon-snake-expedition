@@ -41,3 +41,40 @@
   #inspectLayer .inspect-card .inspect-title {margin-bottom:6px}
   .inspect-metrics {margin:6px 0}
 }
+
+/* 只调整机库内点开的芯片详情，悬停、暂停和补给站布局保持独立。 */
+#inspectLayer.lab-inspection {
+  background:linear-gradient(#05071061,#060713be);
+  -webkit-tap-highlight-color:transparent;
+}
+#inspectLayer.lab-inspection .inspect-layer { width:min(420px,100%); }
+#inspectLayer.lab-inspection .inspect-card {
+  --fill:linear-gradient(126deg,#161e30,#0d101f); --edge:#99cfff40;
+  font-size:14px; color:var(--text-2);
+}
+#inspectLayer.lab-inspection .inspect-title b { font:900 italic 22px/1.4 var(--font-sans); }
+#inspectLayer.lab-inspection .inspect-close {
+  height:44px; min-width:44px; font-size:13px; background:#a7c8ff14; color:var(--text);
+}
+#inspectLayer.lab-inspection .inspect-close:hover { color:var(--cyan); }
+#inspectLayer.lab-inspection .inspect-line { color:var(--text); text-align:left; }
+#inspectLayer.lab-inspection :is(.chip-fuse,.inspect-equip) { min-height:44px; font-size:15px; }
+@media (orientation:portrait) and (max-width:760px) {
+  #inspectLayer.lab-inspection {
+    align-items:end; padding:var(--safe-top) var(--safe-right) 0 var(--safe-left);
+  }
+  #inspectLayer.lab-inspection .inspect-layer { width:100%; }
+  #inspectLayer.lab-inspection .inspect-card {
+    background:linear-gradient(120deg,#171e32,#0b0e1b 74%); border:0; clip-path:none;
+    border-top:1px solid #a0d8ff45;
+    padding:18px 5vw calc(20px + var(--safe-bottom)); max-height:calc(var(--safe-height) + var(--safe-bottom) - 16px);
+  }
+  #inspectLayer.lab-inspection .inspect-close { top:13px; right:5vw; }
+}
+@media(max-height:600px) {
+  #inspectLayer.lab-inspection .inspect-card { font-size:12px; line-height:1.4; }
+  #inspectLayer.lab-inspection .inspect-title b { font-size:19px; }
+}
+@media(max-height:480px) {
+  #inspectLayer.lab-inspection .inspect-layer:has(.chip-materials) { width:min(580px,100%); }
+}

@@ -68,7 +68,6 @@ import { ENEMY, enemyPool, scaleDmg, scaleHp } from "../config/enemies";
 import { META, supplySlots } from "../config/meta";
 import { bodyDefense, syncBodyDefense, type BodyDefense } from "../gameplay/bodyDefense";
 import { cacheDue, talentValue, type TalentId } from "../config/talents";
-import { treeMarkup, treeNav, wireTree } from "../ui/talentTree";
 import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supplyTarget, rollGun, grantMod, collectCopy, type GunCard } from "../gameplay/armament";
 import { HullFx } from "./hullFx";
 import { bladeOuterRadius } from "../gameplay/weaponArea";
@@ -83,7 +82,7 @@ import { dealSupply, skipsAfterRefresh, type ShopSkips, trackedMissing, trackedR
 import { castTail, drawTail, drawTailAttacks, resetTail, tailSkillState, tickTail } from "./tailBlade";
 import { CHIP_RULES, CHIPS, hasChip, type ChipId } from "../config/chips";
 import { loadKit, missingSignature, permanentKit, saveKit } from "../gameplay/hangar";
-import { hangarChips, hangarTails, labNav, LAB_TABS, type LabTab } from "../ui/hangar";
+import { renderLab, LAB_TABS, type LabTab } from "../ui/hangar";
 import { researchedTails } from "../gameplay/tailResearch";
 import { BUILD, chipEffect, chipPower, equippedGrade, pendingChips, confirmChipGrades, equipChip, linksWeapon, switchChip, utilityDamageMul, type ChipBag, type ChipDrop } from "../gameplay/chipKit";
 import { collectChip, dropChip, recoverBossChips } from "./chipLoot";
@@ -122,7 +121,6 @@ import { mulberry32 } from "../gameplay/r8";
 import { arsenalFor, KILL_MILESTONES, startingWeapons } from "../gameplay/arsenal";
 import { codexPage, selectCodexEntry, type CodexTab } from "../ui/codex";
 import { arsenalNoticeHtml } from "../ui/arsenal";
-import { weaponLab } from "../ui/weaponLab";
 import { BRACE, GAS, ROCK } from "../config/caves";
 import { caveAt, layoutRocks, type Cave, type RockLayout } from "../gameplay/caves";
 import { coilPose, createRig, finishCoil, moveCoil, moveStrike, resetCoil, shieldBullet, shieldContact, shieldCovers, shieldTake, stepCoil, striking, underShield, aimLocked } from "./coilControl";
@@ -5905,24 +5903,13 @@ export class Game {
 
   showMeta(tab: LabTab = "tree", selected?: string, unlockedNow = false): void {
     if (this.inspectHtml) this.hideInspect();
-    const prev = document.querySelector<HTMLElement>(".lab-panel");
-    const scroll = prev?.dataset.tab === tab ? prev.scrollTop : 0;
-    if (prev?.dataset.tab !== tab) this.chipTarget = null;
+    const overlay = $("overlay");
+    if (overlay.querySelector<HTMLElement>(".lab-panel")?.dataset.tab !== tab) this.chipTarget = null;
     this.state = "menu";
     this.evoOpen = true;
     this.audio.playBgm("S01");
-    const d = this.save.data;
-    const body = tab === "chips" ? hangarChips(d, this.chipTarget)
-      : tab === "tails" ? hangarTails(d, selected)
-      : tab === "weapons" ? weaponLab(d, selected, unlockedNow)
-      : treeMarkup(d);
-    $("overlay").innerHTML = `<div class="panel evo-panel lab-panel" data-tab="${tab}"><div class="evo-sticky">
-      <h2>${LAB_TABS[tab]}</h2><button class="alt evo-back" data-act="menu">返回<span class="kbd-hint">（Esc）</span></button>
-      ${labNav(tab,d)}${tab === "tree" ? treeNav() : ""}</div>${body}</div>`;
-    const panel = document.querySelector<HTMLElement>(".lab-panel")!;
-    if (tab === "tree") wireTree(panel, prev?.dataset.talentBranch);
+    const panel = renderLab(overlay, this.save.data, tab, this.chipTarget, selected, unlockedNow);
     if (tab === "weapons") this.paintShopIcons();
-    panel.scrollTop = this.chipTarget ? 0 : scroll;
     if (tab === "tails" && unlockedNow) {
       // 双击研发不能顺带替换出战中的尾武。
       const equip = panel.querySelector<HTMLButtonElement>('[data-act="equipTail"]');
@@ -5931,9 +5918,9 @@ export class Game {
         window.setTimeout(() => { equip.disabled = false; }, 400);
       }
     }
-    if (tab === "weapons" && selected) {
+    if (selected && (tab === "weapons" || tab === "tails")) {
       // 窄屏的详情排在清单上方，选择靠下的型号后把详情带回可视区。
-      const preview = panel.querySelector<HTMLElement>(".wl-preview")!;
+      const preview = panel.querySelector<HTMLElement>(".wl-preview,.tail-design")!;
       const header = panel.querySelector<HTMLElement>(".evo-sticky")!;
       if (preview.getBoundingClientRect().top < header.getBoundingClientRect().bottom) panel.scrollTop = 0;
       // 双击解锁时，第二击不能意外跳转到刚替换上的测试场按钮。
@@ -6559,7 +6546,7 @@ export class Game {
     else if (act === "labTab" && Object.hasOwn(LAB_TABS, arg) && !this.range &&
       ((this.state === "menu" && document.querySelector(".menu-panel,.lab-panel,.codex-panel")) ||
        (arg === "weapons" && this.run?.settled && document.querySelector(".settle-panel")))) {
-      this.showMeta(arg as LabTab);
+      if (document.querySelector<HTMLElement>(".lab-panel")?.dataset.tab !== arg) this.showMeta(arg as LabTab);
     } else if (["viewWeapon","researchWeapon","testWeapon"].includes(act) && this.state === "menu" &&
       !this.range && (!this.run || this.run.settled) && document.querySelector(".lab-panel .weapon-lab")) {
       const id = arg as WeaponId;
@@ -9525,6 +9512,12 @@ export class Game {
     this.inspectHtml=`<div class="inspect-layer" role="${fromHover?"tooltip":"dialog"}" ${fromHover?"":'aria-modal="true" aria-label="物品详情"'}>${html}${close}</div>`;
     layer.className=fromHover?"inspect-hover":"inspect-pinned";
     layer.innerHTML=this.inspectHtml;
+    if (kind === "chip" && !fromHover && this.state === "menu" && document.querySelector(".lab-panel .chip-kit")) {
+      layer.classList.add("lab-inspection");
+      playBayMotion(layer.querySelector<HTMLElement>(".inspect-layer")!, [
+        {opacity:0,transform:"translateY(25px)"}, {opacity:1,transform:"none"},
+      ], 210);
+    }
     if (fromHover && anchor) positionHint(layer,anchor);
     else if (!fromHover) layer.querySelector<HTMLButtonElement>(".inspect-close")?.focus({preventScroll:true});
   }
