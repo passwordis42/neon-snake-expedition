@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("稀有金币磁铁单波只掉一次，拾取后屏外金币一并结算，不吸其他道具或后续金币", async ({page}) => {
+test("稀有全场磁铁单波只掉一次，拾取后屏外金币和经验球一并结算，不吸其他道具或后续金币", async ({page}) => {
   const shown = await page.evaluate(() => {
     const g = window.__NS.game, h = g.run!.segs[0];
     const kill = (roll:number) => {
@@ -37,7 +37,7 @@ test("稀有金币磁铁单波只掉一次，拾取后屏外金币一并结算�
       g.killEnemy(e);
       return g.pickups.filter(p=>p.kind==="magnet").length;
     };
-    const counts = [kill(.005), kill(.00499), kill(0)];
+    const counts = [kill(.006), kill(.00599), kill(0)];
     g.pickups = g.pickups.filter(p=>p.kind === "magnet");
     g.enemies = [];
     g.renderHud();
@@ -85,32 +85,62 @@ test("稀有金币磁铁单波只掉一次，拾取后屏外金币一并结算�
   expect(stats.awarded).toEqual(stats.reference);
   expect(stats.awarded[0]).toBe(56);
   expect(stats.later).toEqual(stats.reference);
-  expect(stats).toMatchObject({left:["apple","crate","gem","relic"], moving:3, ended:0, newCoins:1, newMagnets:0});
+  expect(stats).toMatchObject({left:["apple","crate","relic"], moving:3, ended:0, newCoins:1, newMagnets:0});
 });
 
 test("异界磁铁只吸当前地图，减弱动态时即时入账，空场无额外奖励", async ({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game, r=g.run!, h=r.segs[0];
     g.settings.reduceMotion=true;
-    g.pickups.push({x:140,y:40,kind:"coin",v:100});
+    g.pickups.push({x:140,y:40,kind:"coin",v:100}, {x:150,y:50,kind:"gem",v:3});
     g.enterPocket("treasure","combat");
     g.flight.skip();
     const old=r.gold;
+    g.pickups.push({x:h.x+400,y:h.y,kind:"gem",v:2});
+    const parts = g.pickups.filter(p=>p.kind==="gem").reduce((n,p)=>n+p.v,0);
     const expected=g.pickups.filter(p=>p.kind==="coin").reduce((n,p)=>n+p.v,0);
     const use=()=>{
       g.pickups.push({x:h.x,y:h.y,kind:"magnet",v:1});
       g.updatePickups(0);
       return r.gold-old;
     };
-    const gain=use(), again=use();
+    const gain=use(), again=use(), score=r.challengeScore;
     g.renderWorld();
     g.app.render();
     const moving=g.actorLayer.children.some(s=>s.visible && "texture" in s && s.texture===g.registry.get("pickups/coin"));
     g.enemies=[];
     g.pocket!.returnT=0;
     g.exitPocket();
-    return {expected,gain,again,moving,main:g.pickups.map(p=>[p.kind,p.v])};
+    return {expected,gain,again,moving,score,parts,main:g.pickups.map(p=>[p.kind,p.v])};
   });
   expect(result.expected).toBeGreaterThan(0);
-  expect(result).toMatchObject({gain:result.expected,again:result.expected,moving:false,main:[["coin",100]]});
+  expect(result).toMatchObject({gain:result.expected,again:result.expected,moving:false,score:result.parts,main:[["coin",100],["gem",3]]});
+});
+
+test("全场磁铁先结算金币与带加成的经验，长节不回血，连续升级按顺序选卡", async ({page}) => {
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game, r = g.run!, h = r.segs[0];
+    r.gold = 3;
+    r.perks.scholar = 1;
+    g.save.data.meta.xp = 1;
+    h.hp = 12;
+    g.pickups = [
+      { x:3000, y:1900, kind:"coin", v:6 },
+      { x:0, y:0, kind:"gem", v:18 },
+      { x:3100, y:100, kind:"gem", v:18, pull:true },
+      { x:h.x, y:h.y, kind:"magnet", v:1 },
+    ];
+    g.updatePickups(0);
+    return { pending:r.pendingLv, level:r.level, xp:r.xp, daily:r.challengeScore,
+      hp:h.hp, max:h.maxHp, body:r.segs.length-1, left:g.pickups.length };
+  });
+  // 36 点基础经验经智慧与学者加成后为 45，前两级分别需要 20 和 23。
+  expect(result).toEqual({ pending:2, level:3, xp:2, daily:45, hp:12, max:30, body:6, left:0 });
+  await expect(page.locator(".xp-reward .forge-gold")).toContainText("持有 9 金币");
+  for (const pending of [1,0]) {
+    await page.locator("[data-act=lvSkip]").click();
+    await expect.poll(()=>page.evaluate(()=>window.__NS.game.run!.pendingLv)).toBe(pending);
+  }
+  await expect(page.locator(".xp-reward")).toBeHidden();
+  expect(await page.evaluate(()=>window.__NS.game.state)).toBe("play");
 });

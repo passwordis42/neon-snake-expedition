@@ -37,7 +37,10 @@ test("教学允许单指依次操作，盘踞需右侧按键，拖出松手才�
   const cdp = await page.context().newCDPSession(page);
   const w = page.viewportSize()!.width, h = page.viewportSize()!.height;
   const left = [w * .18, h * .65], right = [w * .82, h * .65];
-  const push = [left[0] + 78, left[1]], aim = [right[0], right[1] - 50];
+  // 教学沿用战场左杆行程，推到新外圈的 96% 加 1 像素即可完成加速。
+  const baseRadius = h > w ? (w <= 340 ? 50 : Math.min(71, Math.max(56, w * .16)))
+    : Math.min(65, Math.max(54, h * .16));
+  const push = [left[0] + (baseRadius + 3) * .96 + 1, left[1]], aim = [right[0], right[1] - 50];
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...points: number[][]) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x,y],i) => ({ id:i+1, x, y })) });
   await touch("touchStart", left);

@@ -3,7 +3,7 @@ import { headingFromKeys } from "../gameplay/movement";
 /** 进入和退出阈值分开，手指在分界附近轻微抖动时不会反复触发。 */
 export const STICK = { boost: .96, cruise: .78 };
 /** 只增加左杆外圈半径，单位为 CSS 像素。练习场和实战共用。 */
-export const MOVE_RING_EXTRA = 6;
+export const MOVE_RING_EXTRA = 3;
 /** 相对按下位置计算，避免拇指自然抖动触发冲刺。单位为 CSS 像素。 */
 export const TOUCH_COIL_DEAD = 18;
 

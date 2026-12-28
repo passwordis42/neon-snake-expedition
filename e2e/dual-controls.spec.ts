@@ -257,7 +257,7 @@ test("左杆轻点、停住和回中只控制移动，靠近外圈仍能巡航�
   const base = await finger(page, "#stick", 1);
   const baseRadius = (await page.locator("#stick").boundingBox())!.width / 2;
   const radius = (await page.locator("#stick .stick-ring").boundingBox())!.width / 2;
-  expect(radius).toBeCloseTo(baseRadius + 6, 1);
+  expect(radius).toBeCloseTo(baseRadius + 3, 1);
   const move = async (fraction: number) => {
     await cdp.send("Input.dispatchTouchEvent", { type:"touchMove", touchPoints:[
       { ...base, x:base.x + Math.round(radius * fraction) },
@@ -269,7 +269,9 @@ test("左杆轻点、停住和回中只控制移动，靠近外圈仍能巡航�
   await cdp.send("Input.dispatchTouchEvent", { type:"touchStart", touchPoints:[base] });
   expect(await advance(page, 30)).toMatchObject({ phase:"idle", boost:false, coiling:false });
   expect(await move(.92)).toMatchObject({ boost:false, phase:"idle" });
-  expect(await move(baseRadius / radius)).toMatchObject({ boost:false, phase:"idle" });
+  // 实际输入取整。在新阈值两侧各留 1 像素，验证缩小外圈后的触发距离。
+  expect(await move(.96 - 1 / radius)).toMatchObject({ boost:false, phase:"idle" });
+  expect(await move(.96 + 1 / radius)).toMatchObject({ boost:true, phase:"idle" });
   expect(await move(1)).toMatchObject({ boost:true, phase:"idle" });
   expect(await move(.85)).toMatchObject({ boost:true });
   expect(await move(.75)).toMatchObject({ boost:false });
