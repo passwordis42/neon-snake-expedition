@@ -150,6 +150,31 @@ test("桌面和竖屏的选角、出击和设置按钮首屏可点", async ({pag
   }).map(el => el.className))).toEqual([]);
 });
 
+test("机库横屏缩放到接近方形时，原画覆盖顶边和右边，光效跟随原画", async ({page}, info) => {
+  test.skip(!["desktop", "mobile-portrait"].includes(info.project.name));
+  await page.locator(".menu-hero").evaluate((img: HTMLImageElement) => img.decode());
+  await page.locator(".hangar-camera").evaluate(async el => {
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+  });
+  const sizes = info.project.use.hasTouch
+    ? [[844, 390], [1024, 768], [854, 847], [667, 375]]
+    : [[1280, 720], [961, 950], [960, 950], [854, 847], [684, 560], [960, 640], [1280, 720]];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({width, height});
+    await expect.poll(() => page.locator(".hangar-scene").evaluate(scene => {
+      const bounds = scene.getBoundingClientRect();
+      const art = scene.querySelector(".menu-hero")!.getBoundingClientRect();
+      const fx = scene.querySelector(".hangar-fx")!.getBoundingClientRect();
+      return {
+        topGap: Math.max(0, Math.round(art.top - bounds.top)),
+        rightGap: Math.max(0, Math.round(bounds.right - art.right)),
+        proportional: Math.abs(art.width - art.height * 16 / 9) < 1,
+        aligned: art.x === fx.x && art.y === fx.y && art.width === fx.width && art.height === fx.height,
+      };
+    }), {message: `机库 ${width} × ${height}`}).toEqual({topGap:0, rightGap:0, proportional:true, aligned:true});
+  }
+});
+
 // 缩小采样，避免在轮询过程中反复传回整屏图像。
 async function effectFrame(page: Page) {
   return page.locator(".hangar-fx").evaluate((fx: HTMLCanvasElement) => {
