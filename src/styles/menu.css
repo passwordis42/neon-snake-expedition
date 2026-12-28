@@ -1,5 +1,6 @@
 /* 机库 · 舞台只负责绘制，输入与档案始终在独立的前景层。 */
-#overlay.menu-hangar { --gap: 0px; background-color: #080811; }
+/* 抬手后，系统点击高亮可能落在刚刚滑入的另一项。只保留按钮自身的按压反馈。 */
+#overlay.menu-hangar { --gap: 0px; background-color: #080811; -webkit-tap-highlight-color:transparent; }
 .menu-panel {
   --x: clamp(28px,4.7vw,110px);
   --y: clamp(18px,4.4vh,75px);
