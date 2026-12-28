@@ -57,6 +57,42 @@ test("机库手选同品质材料，可取消和改选，确认后升品且不�
   await expect(page.locator(".chip-item")).toHaveCount(2);
 });
 
+test("补给站升品特性扩展芯片只提高上限，卸下后保留已选特性", async ({page}) => {
+  await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.save.data.meta.bag = 1;
+    g.startRun();
+    g.startWave();
+    const r = g.run!;
+    const {x,y} = r.segs[0];
+    r.wave = 10;
+    r.traitPoints = 0;
+    r.traits = {stormgun:["storm_triple","storm_burst"]};
+    Object.assign(r.segs.find(s=>s.weaponId)!,{kind:"ultimate",weaponId:"stormgun",superTrait:"storm_triple"});
+    for (let i=0; i<3; i++) g.collect({kind:"relic",x,y,v:1,chip:{id:"trait_core",grade:2,boss:false}});
+    window.__NS.skipToShop();
+  });
+  const status = () => page.evaluate(() => {
+    const r = window.__NS.game.run!;
+    return [r.chipBag?.trait_core, r.traitPoints, r.segs.find(s=>s.weaponId==="stormgun")?.superTrait, r.traits?.stormgun];
+  });
+  const selected = ["storm_triple","storm_burst"];
+  await page.locator("[data-act=openService]").click();
+  await page.locator('.chip-item[data-arg="trait_core"]').click();
+  await expect(page.locator("#inspectLayer")).toContainText("上限 +1");
+  await page.locator("[data-act=equipChip]").click();
+  expect(await status()).toEqual([2,0,selected,selected]);
+  await page.locator('.chip-port[data-arg="trait_core"]').click();
+  await page.locator("[data-act=chipFuseOpen]").click();
+  await page.locator('[data-arg="trait_core.0"]').click();
+  await page.locator('[data-arg="trait_core.1"]').click();
+  await page.locator("[data-act=chipFuseConfirm]").click();
+  await expect(page.locator("#inspectLayer")).toContainText("上限 +2");
+  expect(await status()).toEqual([3,0,selected,selected]);
+  await page.locator("[data-act=equipChip]").click();
+  expect(await status()).toEqual([3,0,selected[0],selected]);
+});
+
 test("拾得三枚同款，暂停只读，补给站三合一提升实战效果并保存至断点", async ({page}) => {
   await page.evaluate(() => {
     const g = window.__NS.game;

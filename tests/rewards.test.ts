@@ -108,7 +108,7 @@ describe("自动分配升级与清场奖励", () => {
     const after = inspectWeaponCard({id:"carrier",perks:r.perks});
     expect(+after.dps).toBeGreaterThan(+before.dps);
     expect(+after.range).toBeGreaterThan(+before.range);
-    expect(r).toMatchObject({ gold:8, goldEarned:8, perks:{allDamage:6,allRate:2,allRange:4} });
+    expect(r).toMatchObject({ gold:8, goldEarned:8, perks:{allDamage:6,allRate:3,allRange:4} });
     expect(r.segs[0]).toEqual(gun("carrier"));
   });
 
@@ -129,7 +129,7 @@ describe("自动分配升级与清场奖励", () => {
   it("同步齐射四档按实际百分点叠加，卡面与射速计算一致",()=>{
     const r={segs:[gun("stormgun")],gold:0,goldEarned:0,perks:{} as Record<string,number>};
     const base=inspectWeaponCard({id:"stormgun"}).interval;
-    for (const [roll,amount] of [[0,2],[.8,4],[.975,6],[.995,8]] as const) {
+    for (const [roll,amount] of [[0,3],[.8,6],[.975,10],[.995,15]] as const) {
       const card=bonus(r,"allRate",roll);
       expect(card).toMatchObject({stat:"allRate",amount,desc:`全体攻速 +${amount}%`});
       const prev=r.perks.allRate??0;

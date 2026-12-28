@@ -71,7 +71,7 @@ function visibleTargets(g: Scene, head: Point): Target[] {
   if (g.phase === "rest" || g.phase === "return") add("supply", g.station, g.run?.pendingRift ? "盘踞进入" + POCKETS[g.run.pendingRift].name : "开始下一波");
   if (g.traitPad && g.run) {
     const ready=eligibleGuns(g.run).length>0;
-    add("trait", g.traitPad, ready ? "特性站 · 进入升级" : "特性点已存 · 待合体", ready ? undefined : "#bba8cf");
+    add("trait", g.traitPad, ready ? "特性站 · 进入升级" : "特性点已存", ready ? undefined : "#bba8cf");
   }
   if (g.repairPad && g.run) add("repair", g.repairPad, bayLabel(g.run, g.repairPad));
   if (g.liveEvent?.id === "orbital_drop" && !g.liveEvent.done && !g.liveEvent.failed) add("drop", g.liveEvent);

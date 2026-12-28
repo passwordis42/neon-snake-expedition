@@ -14,17 +14,17 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => window.__NS.game.app.ticker.stop());
 });
 
-test("新档只展示三种武器和一套可达成配方，换蛇、试用、伪造抽卡和旧箱子均无法越过进度", async ({ page }) => {
+test("新档只展示五种武器和一套可达成配方，换蛇、试用、伪造抽卡和旧箱子均无法越过进度", async ({ page }) => {
   await openGroup(page, "lab");
   await expect(page.locator('.menu-panel [data-act="labTab"][data-arg="weapons"]')).toContainText("武器研发");
   await openGroup(page, "record");
-  await expect(page.locator(".menu-panel .arsenal-count")).toHaveText("3/20 + 0/12");
+  await expect(page.locator(".menu-panel .arsenal-count")).toHaveText("5/20 + 1/12");
   await page.locator('.menu-panel [data-act="codex"]').click();
   await expect(page.locator(".codex-panel .arsenal-notice")).toContainText("击败第 1 章首领");
   await page.locator(".arsenal-goals summary").click();
   await expect(page.locator(".arsenal-goals")).toContainText("累计击杀");
   await expect(page.locator(".arsenal-goals")).toContainText("破甲专家");
-  await expect(page.locator(".codex-card [data-weapon]")).toHaveCount(3);
+  await expect(page.locator(".codex-card [data-weapon]")).toHaveCount(5);
   await expect(page.locator(".codex-panel")).not.toContainText("冰霜射线");
   await page.locator('[data-act="codexTab"][data-arg="triads"]').click();
   await expect(page.locator(".codex-card")).toHaveCount(1);
@@ -71,7 +71,7 @@ test("新档只展示三种武器和一套可达成配方，换蛇、试用、�
   expect(result.gold).toBe(500);
   expect(result.xp).toBe(0);
   expect(result.details).toBe("");
-  expect(result.offers).toEqual(["blaster", "shotgun", "tesla"]);
+  expect(result.offers).toEqual(["blaster", "boomerang", "mine", "shotgun", "tesla"]);
   expect(result.weapons).toHaveLength(2);
   expect(result.weapons).toContain("blaster");
   expect(result.weapons.every(id => result.offers.includes(id))).toBe(true);
@@ -105,7 +105,7 @@ test("首章无伤且击杀达标，首领仅给一点；货架、断点和下�
     window.__NS.skipToShop();
     return waves;
   });
-  for (const pool of roster) expect(pool).toEqual(["blaster","shotgun","tesla"]);
+  for (const pool of roster) expect(pool).toEqual(["blaster","shotgun","tesla","mine","boomerang"]);
   await expect(page.locator('.shop-offer[data-arg="frost"]')).toHaveCount(0);
   const checkpoint = await page.evaluate(() => {
     const g = window.__NS.game;
@@ -144,11 +144,12 @@ test("旧存档曾合成的武器仍受图鉴规则约束，陨石伤害不能�
   expect(report).toContain("技能与机关");
 });
 
-test("仅三款主炮时，每站首排三至五卡不缺货、不重牌，满装可强化", async({page})=>{
+test("旧断点仅三款主炮时，每站首排三至五卡不缺货、不重牌，满装可强化", async({page})=>{
   const bad=await page.evaluate(()=>{
     const g=window.__NS.game;
     g.startRun();
     const r=g.run!;
+    r.arsenal=["blaster","shotgun","tesla"];
     g.save.data.stats.bestWave=0;
     let seed=921;
     g.shopRng=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2**32);

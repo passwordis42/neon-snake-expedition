@@ -14,7 +14,7 @@ const utilities = ["luck", "gold", "armor", "magnet", "scholar", "cruise", "hull
 type Boost = typeof globalBuffs[number] | typeof utilities[number] | "medicTwin";
 const effects: Record<Boost, { name: string; icon: string; values: readonly number[]; cap?: number; text: (v: number) => string }> = {
   allDamage: { name: "火力联动", icon: "thunder", values: [6,10,15,22], text: n => `全体伤害 +${n}%` },
-  allRate: { name: "同步齐射", icon: "rapid", values: DRAFT.speedBonus, text: n => `全体攻速 +${n}%` },
+  allRate: { name: "同步齐射", icon: "rapid", values: DRAFT.attackRate, text: n => `全体攻速 +${n}%` },
   allRange: { name: "远距瞄准", icon: "eagle", values: [4,6,10,14], text: n => `全体射程 +${n}%` },
   allArea: { name: "广域覆盖", icon: "blast", values: [6,10,15,22], text: n => `全体攻击范围 +${n}%` },
   luck: { name: "幸运校准", icon: "midas", values: [1,2,3,4], cap: DRAFT.luckCap, text: n => `幸运 +${n}` },
@@ -143,8 +143,8 @@ export function rewardSummary(perks: Perks): string {
   return rewardItems(perks).map(item => item.description).join(" · ");
 }
 
-export function drawTraits(id: WeaponId, rng: () => number): SuperTrait[] {
-  const pool = [...superTraits(id)];
+export function drawTraits(id: WeaponId, rng: () => number, learned: readonly string[] = []): SuperTrait[] {
+  const pool = superTraits(id).filter(t => !learned.includes(t.id));
   const choices: SuperTrait[] = [];
   while (pool.length && choices.length < 3) choices.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
   return choices;

@@ -88,7 +88,7 @@ export class OpeningRoute {
       for(const p of coins)g.pickups.push({...p,kind:"coin",v:1,sideCoin:true});
       const a=Math.atan2(coins[0].y-head.y,coins[0].x-head.x);
       const guard=offset(coins[coins.length-1],a,104);
-      if(free(g,guard) && g.spawnEnemy("grunt",false,guard))g.spawnAcc--;
+      if(free(g,guard))g.spawnEnemy("grunt",false,guard,true);
       return;
     }
     if(this.tailLesson||g.waveT<3 ||g.waveT>11 || !tailSkillState(g).ready || !r.tail)return;
@@ -96,15 +96,14 @@ export class OpeningRoute {
     const spots=[-.55,0,.55].map(a=>offset(s,back+a,reach+81));
     if(spots.some(p=>!free(g,p)||!clearPath(g.terrain,s.x,s.y,p.x,p.y,16)||
       r.segs.some(b=>Math.hypot(b.x-p.x,b.y-p.y)<b.radius+46)))return;
-    this.tailLesson=true;
     for (const [i,p] of spots.entries()) {
-      const e=g.spawnEnemy("grunt",false,p);
+      const e=g.spawnEnemy("grunt",false,p,true);
       if(!e)continue;
       this.followers.set(e,(i-1)*.55);
-      g.spawnAcc--;
     }
     if(!this.followers.size)return;
-    this.until=r.runT+2.1;
+    this.tailLesson=true;
+    this.until=r.runT+3.8;
     this.previous=r.runT;
     if(g.isTouchUi())g.pushCombatToast("lesson","身后有追兵 · 点尾技反击");
     else g.showBanner("身后有追兵 · 右键反击");
@@ -117,7 +116,8 @@ export class OpeningRoute {
     const tail=r.segs.at(-1)!;
     const mark=offset(tail,tail.ang+Math.PI+angle,tailStats(r.tail,r.segs.length-1).reach*.92);
     const d=Math.hypot(mark.x-e.x,mark.y-e.y);
-    if(d>280 || !clearPath(g.terrain,e.x,e.y,mark.x,mark.y,e.r)){this.followers.delete(e);return false;}
+    if(d>280)return false;
+    if(!clearPath(g.terrain,e.x,e.y,mark.x,mark.y,e.r)){this.followers.delete(e);return false;}
     const fraction=Math.min(1,342*dt*slow/Math.max(1,d));
     e.x+=(mark.x-e.x)*fraction;
     e.y+=(mark.y-e.y)*fraction;

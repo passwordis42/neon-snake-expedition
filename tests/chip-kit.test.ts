@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CHIP_IDS, minChipGrade, type ChipId } from "../src/config/chips";
 import type { Run } from "../src/engine/Game";
-import { chooseDrop, chipEffect, chipPower, equipChip, restoreKit, rollGrade, socketsAt, utilityDamageMul } from "../src/gameplay/chipKit";
+import { chooseDrop, chipEffect, chipPower, confirmChipGrades, equipChip, linksWeapon, restoreKit, rollGrade, socketsAt, traitCapacity, utilityDamageMul } from "../src/gameplay/chipKit";
+import { BASE_WEAPON_IDS, EVOS } from "../src/config/weapons";
 import { dailyModsOf } from "../src/gameplay/r10";
 import { mulberry32 } from "../src/gameplay/r8";
 
@@ -93,15 +94,49 @@ describe("机甲芯片背包", () => {
     expect(equipChip(r,"auto_attack",null)).toBe("applied");
     expect(utilityDamageMul(r)).toBe(1.1);
   });
+  it("特性扩展仅在史诗及以上进入候选，匹配每种终极武器", () => {
+    const r = kit();
+    r.chipBag = Object.fromEntries(CHIP_IDS.filter(id => id !== "trait_core").map(id => [id,3]));
+    for (const roll of [.99, .2]) expect(chooseDrop(r,[],true,()=>roll).id).not.toBe("trait_core");
+    expect(chooseDrop(r,[],true,()=>.05)).toEqual({id:"trait_core",grade:2,boss:true});
+    expect(chooseDrop(r,[],false,()=>0)).toEqual({id:"trait_core",grade:3,boss:false});
+    for (const {to} of EVOS) expect(linksWeapon("trait_core",to)).toBe(true);
+    for (const id of BASE_WEAPON_IDS) expect(linksWeapon("trait_core",id)).toBe(false);
+  });
+  it("特性扩展只提高上限，升品待确认时沿用旧品质，卸下恢复单特性", () => {
+    const r = kit();
+    r.traitPoints = 3;
+    r.chipBag = {trait_core:1};
+    expect(equipChip(r,"trait_core",null)).toBe("invalid");
+    r.chipBag.trait_core = 2;
+    expect(traitCapacity(r)).toBe(1);
+    expect(equipChip(r,"trait_core",null)).toBe("applied");
+    expect(traitCapacity(r)).toBe(2);
+    r.chipBag.trait_core = 3;
+    r.chipInUse = {trait_core:2};
+    restoreKit(r);
+    expect(traitCapacity(r)).toBe(2);
+    confirmChipGrades(r);
+    expect(traitCapacity(r)).toBe(3);
+    expect(utilityDamageMul(r)).toBe(1);
+    expect(chipEffect("trait_core",2)).toContain("上限 +1");
+    expect(chipEffect("trait_core",3)).toContain("上限 +2");
+    expect(equipChip(r,"trait_core",null)).toBe("applied");
+    expect(traitCapacity(r)).toBe(1);
+    expect(r.traitPoints).toBe(3);
+  });
   it("优先匹配在用武器，地上未拾取的也不重复，全图鉴后已装配芯片也能升品", () => {
     const r = kit();
     r.chipBag = {};
     expect(chooseDrop(r,[],true,()=>0)).toEqual({ id:"blast_core",grade:3,boss:true });
     const rng = mulberry32(1991);
     const pending: ChipId[] = [];
-    for (let i = 0; i < CHIP_IDS.length-1; i++) pending.push(chooseDrop(r,pending,false,rng).id);
-    expect(new Set(pending).size).toBe(CHIP_IDS.length-1);
-    expect(pending).not.toContain("auto_attack");
+    const normal = CHIP_IDS.filter(id => minChipGrade(id) === 0);
+    for (let i = 0; i < normal.length; i++) pending.push(chooseDrop(r,pending,false,()=>.5+rng()*.5).id);
+    expect(new Set(pending)).toEqual(new Set(normal));
+    const epic = chooseDrop(r,pending,true,()=>.05);
+    expect(epic).toEqual({id:"trait_core",grade:2,boss:true});
+    pending.push(epic.id);
     expect(chooseDrop(r,pending,true,()=>0)).toEqual({id:"auto_attack",grade:3,boss:true});
     r.chipBag = Object.fromEntries(CHIP_IDS.map(i => [i,3]));
     r.chipBag!.heat_core = 1;

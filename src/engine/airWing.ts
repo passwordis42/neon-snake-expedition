@@ -1,3 +1,4 @@
+import { hasTrait } from "../gameplay/superTraits";
 import { gunCredit } from "../gameplay/damageLedger";
 import { CARRIER_BOMB } from "../config/ultimate";
 import { FLIGHT } from "../config/flight";
@@ -322,7 +323,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
   const color = WEAPONS[id].color;
   if (id === "kestrel" || carrier) {
     const linked = id === "kestrel" && g.run!.triads.some(p => p.active && p.ev.a === id);
-    for (const side of trait === "carrier_escort" ? [-3, -1, 1, 3] : [-1, 1]) {
+    for (const side of hasTrait(trait, "carrier_escort") ? [-3, -1, 1, 3] : [-1, 1]) {
       const escort = Math.abs(side) > 1;
       const offset = escort ? Math.sign(side) * ESCORT_OFFSET : side * (carrier ? 8 : 5);
       const tip = escort ? 13 - MOUNTS.carrier.muzzle : 0;
@@ -346,7 +347,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
     const drop = (offset: number, r: number, blast: number, delay: number) =>
       g.zones.push({ kind: id, credit, color, superTrait: trait, x: t.x - Math.sin(aim) * offset, y: t.y + Math.cos(aim) * offset, r, blast, t: delay, dps: 0, airDrop: { x, y, duration: delay } });
     drop(0, radius, dmg * CARRIER_BOMB, 0.42);
-    if (trait === "carrier_carpet") {
+    if (hasTrait(trait, "carrier_carpet")) {
       // 在投弹轴铺开两道平行的金色导航线，与敌方红色打击预警区分。
       const a = aim + Math.PI / 2;
       for (const side of [-1, 1]) {
@@ -357,7 +358,7 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
     }
   }
   if (id === "kite" || carrier) {
-    const arc = trait === "carrier_chain", cage = trait === "carrier_cage";
+    const arc = hasTrait(trait, "carrier_chain"), cage = hasTrait(trait, "carrier_cage");
     g.fxs.bolt(x, y, t.x, t.y, arc ? 0xb69aff : cage ? 0x69eaff : carrier ? 0xfff5b0 : 0xbac7ff, carrier ? 4.3 : 3);
     if (arc) {
       // 八路电网由首个命中点向外张开。跳跃本身仍由 chain 按实际命中的目标绘制。
@@ -368,7 +369,8 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
           life: 0.33, color: i % 2 ? 0xb481ff : 0xc9e3ff, alpha: 0.92,
         });
       }
-    } else if (cage) {
+    }
+    if (cage) {
       const size = 2.7 * (t.r + 13);
       g.fxs.emit("wbLock", "over", t.x, t.y, {
         w0: size * (g.settings.reduceMotion ? 1 : 1.58), w1: size, life: t.boss ? 0.36 : 1.2, color: 0x71f8ff,
@@ -377,8 +379,8 @@ function firePayload(g: Game, s: Seg, id: AircraftId, range: number, dmg: number
         rot: TAU / 12, vr: g.settings.reduceMotion ? 0 : -1, w0: size * 0.7, w1: size*1.2, life: 0.42, color: 0x36acff,
       });
     }
-    g.hurtEnemy(t, dmg, { src: id, credit, slow: power * 0.8, freeze: trait === "carrier_cage" ? 1.2 : 0, chill: 2, fromX: x, fromY: y, syn });
-    g.chain(t, trait === "carrier_chain" ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id, undefined, reach, credit);
+    g.hurtEnemy(t, dmg, { src: id, credit, slow: power * 0.8, freeze: hasTrait(trait, "carrier_cage") ? 1.2 : 0, chill: 2, fromX: x, fromY: y, syn });
+    g.chain(t, hasTrait(trait, "carrier_chain") ? 8 : carrier ? 4 : 2, dmg * (carrier ? 0.25 : 0.5), id, undefined, reach, credit);
   }
 }
 
@@ -414,7 +416,7 @@ export function drawAirStrike(g: Game, z: Game["zones"][number]): void {
     g.fxs.draw("sporeCell", "over", x, y, aim, 29, 29, 0xafff66);
     return;
   }
-  if (z.superTrait === "carrier_carpet") {
+  if (hasTrait(z.superTrait, "carrier_carpet")) {
     g.fxs.draw("wbLock", "under", z.x, z.y, 0, r*1.8, r*1.8, 0xffd83d, 0.82);
     g.fxs.draw("streak", "over", x, y, aim, g.settings.reduceMotion ? 20 : 50, 12, 0xffcc33, 0.85, 1);
     g.fxs.draw("wbPod", "body", x, y, aim, 31, 24, 0xffed91);

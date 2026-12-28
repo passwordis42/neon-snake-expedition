@@ -19,7 +19,8 @@ test("十二种终极武器的 60 项特性分别改变弹道、命中、场地�
     g.terrain.barrels = [];
     g.lootRng = () => 0.99;
     const r = g.run!;
-    const s = r.segs.find(v => v.weaponId)!;
+    const mount = r.segs.findIndex(v => v.weaponId);
+    const original = r.segs[mount];
     const head = r.segs[0];
     const grunt = g.spawnEnemy("grunt")!;
     const syn = { dmgMul: 1, cdMul: 1, rangeMul: 1, armor: 0, superconduct: false, detonate: false, overload: 0 };
@@ -28,14 +29,16 @@ test("十二种终极武器的 60 项特性分别改变弹道、命中、场地�
     g.beam = (...args) => { beams++; beam(...args); };
     g.explode = (...args) => { blasts++; explode(...args); };
 
-    function fires(gun: WeaponId, trait: string, roll = 0) {
+    function fires(gun: WeaponId, trait: string, roll = 0, extra: string[] = []) {
+      // 每次换武器使用新挂架，避免上一轮母舰飞行状态继续锁定已替换的测试靶。
+      const s = r.segs[mount] = { ...original };
       g.runRng = () => roll;
       beams = blasts = 0;
       g.bullets = [];
       g.zones = [];
       r.ult = 0;
       Object.assign(head, { shield: 10, shieldMax: 100 });
-      Object.assign(s, { x: head.x, y: head.y, kind: "ultimate", weaponId: gun, superTrait: trait });
+      Object.assign(s, { x: head.x, y: head.y, kind: "ultimate", weaponId: gun, superTrait: extra.length ? [trait,...extra] : trait });
       g.enemies = Array.from({ length: 9 }, (_, i) => ({
         ...grunt, id: 1000 + i, x: s.x + 100, y: s.y + i * 80, r: 22,
         hp: 1e6, maxHp: 1e6, armT: 0, elite: false, affix: undefined,
@@ -62,6 +65,26 @@ test("十二种终极武器的 60 项特性分别改变弹道、命中、场地�
         for (let n = 0; n < frames; n++) g.updateBullets(1 / 60);
       };
 
+      // 三项需在同一轮攻击中同时生效，且不能重复发射整轮基础攻击。
+      if (extra.length) switch (gun) {
+        case "sunwheel": return shots.length === 3 && shots.every(b => b.r===36 && b.boomer);
+        case "arcrail": return beams===2 && blasts===1 && g.zones.some(z=>z.kind==="arcrail" && z.dps>0);
+        case "acidrain": return g.zones.length===7 && Math.abs(g.zones[0].blast! / g.zones[1].blast! - 1.8/.65) < 1e-5;
+        case "stormgun": return shots.length===3 && shots.every(b=>b.arc===4 && b.split===2);
+        case "dragon": return shots.length===12 && shots.every(b=>b.homing) && shots.filter(b=>b.vx<0).length===3;
+        case "zero": return beams===4 && shots.length===8 && g.bullets.filter(b=>b.enemy).length===3;
+        case "cluster":
+          fly(13);
+          return g.zones.length===11 && g.zones.some(z=>z.clusterFx?.echo) && g.zones.some(z=>z.clusterFx?.target);
+        case "thousand":
+          if (first.freeze!==.7 || first.arc!==2) return false;
+          fly(40);
+          return g.zones.filter(z=>z.kind==="thousand").length===6;
+        case "starbreaker": return target.starMarkT===1.5 && g.zones.some(z=>z.dps>0) && g.zones.some(z=>z.t===.4);
+        case "plague": return r.ult===9 && head.shield===18 && g.zones.some(z=>z.kind==="plague" && z.dps>0);
+        case "carrier": return shots.length===4 && g.zones.length===3 && g.enemies[8].hp<target.maxHp;
+        case "valkyrie": return head.shield===13 && target.freezeT===1 && g.enemies[3].hp<target.maxHp;
+      }
       switch (trait) {
         case "sun_center": return shots.length === 3 && shots[2].dmg === first.dmg*.65;
         case "sun_wide": return shots.length === 2 && shots.every(b=>b.r===36);
@@ -171,6 +194,15 @@ test("十二种终极武器的 60 项特性分别改变弹道、命中、场地�
     }
     const failed = pool.filter(({ gun, trait }) => !fires(gun, trait)).map(p => p.trait);
     if (!fires("stormgun", "storm_burst", 0.14999) || !fires("stormgun", "storm_burst", 0.15)) failed.push("storm_burst_threshold");
+    const combos: [WeaponId,string,string,string][] = [
+      ["sunwheel","sun_center","sun_wide","sun_return"], ["arcrail","rail_cross","rail_core","rail_residue"],
+      ["acidrain","acid_carpet","acid_cross","acid_focus"], ["stormgun","storm_triple","storm_chain","storm_split"],
+      ["dragon","dragon_fan","dragon_seek","dragon_back"], ["zero","zero_guard","zero_cross","zero_shards"],
+      ["cluster","cluster_swarm","cluster_outer","cluster_echo"], ["thousand","blade_frost","blade_arc","blade_vortex"],
+      ["starbreaker","star_remnant","star_pull","star_mark"], ["plague","plague_shield","plague_charge","plague_cloud"],
+      ["carrier","carrier_escort","carrier_chain","carrier_carpet"], ["valkyrie","val_freeze","val_leech","val_arc"],
+    ];
+    for (const [gun,first,b,c] of combos) if (!fires(gun,first,0,[b,c])) failed.push(gun + "_combo");
     return failed;
   }, pool);
   expect(failed).toEqual([]);

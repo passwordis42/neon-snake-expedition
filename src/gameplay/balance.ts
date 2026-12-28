@@ -71,7 +71,7 @@ function estimateGold(wave: number, duration: number, boss: boolean, elite: numb
     const base = ENEMY[type].gold;
     return sum + w * ((1 - elite) * coinDropChance(base, wave, false) + elite * coinDropChance(base, wave, true));
   }, 0) / weight;
-  // 按实际投放节拍估算能及时清怪的场景。小队平均约三名，另计教学群。
+  // 普通波按原节拍近似玩家的清怪速度。实际补员取决于击杀，另计教学群。
   const director = createDirector();
   let count = wave === 0 ? TUTORIAL.ramPack + 2 : 0;
   for (let t = 0.25; t <= duration; t += 0.25) {

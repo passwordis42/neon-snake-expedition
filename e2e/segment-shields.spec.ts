@@ -64,7 +64,7 @@ test("一枚敌弹只命中一个身节，先扣盾，破盾溢出才扣该节�
   expect(data.head).toEqual([30, 10]);
   expect(data.max).toBe(5);
   expect(data.before).toEqual(data.after);
-  expect(data.blocked).toEqual({ shots: 0, shield: 2, hpLoss: 0, shieldFx: true, hitFx: false, delay: 4 });
+  expect(data.blocked).toEqual({ shots: 0, shield: 2, hpLoss: 0, shieldFx: true, hitFx: false, delay: 6 });
   expect(data.invulnerable).toEqual(data.blocked);
   expect(data.broken).toMatchObject({ shots: 0, shield: 0, hpLoss: 7, hitFx: true, shieldFx: true });
 });
@@ -125,7 +125,7 @@ test("近战命中单节，范围爆炸最多命中最近两个身体节，核�
   expect(data.protected).toBe(true);
 });
 
-test("实战中受击会重新计时，四秒后受损节开始回充，不改变其他节", async ({ page }) => {
+test("实战中受击会重新计时，六秒后受损节开始回充，不改变其他节", async ({ page }) => {
   const data = await page.evaluate(() => {
     const g = window.__NS.game;
     const { segs } = g.run!;
@@ -140,13 +140,18 @@ test("实战中受击会重新计时，四秒后受损节开始回充，不改�
     g.hurtSeg(tail, 3);
     const wait = tick(30);
     g.hurtSeg(tail, 7);
-    const reset = tick(240);
+    const reset = tick(360);
     const charging = tick(15);
-    return { wait, reset, charging, other: segs.slice(0, -1).every(s => s.shield === s.shieldMax) };
+    const delays = [0,1,2,3].map(level => {
+      g.save.data.meta.fastReset = level;
+      return g.shieldDelay();
+    });
+    return { wait, reset, charging, delays, other: segs.slice(0, -1).every(s => s.shield === s.shieldMax) };
   });
   expect(data.wait).toBe(2);
   expect(data.reset).toBeCloseTo(0);
   expect(data.charging).toBeCloseTo(5 * .25 / 6);
+  expect(data.delays).toEqual([6,5.85,5.7,5.55]);
   expect(data.other).toBe(true);
 });
 

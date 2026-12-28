@@ -7,6 +7,24 @@ import { defaultSave, parseV3 } from "../src/save/migrate";
 import type { Run } from "../src/engine/Game";
 
 describe("芯片三合一", () => {
+  it("特性扩展拒绝低于史诗的库存，可用两枚史诗材料升至传奇并保留已装配状态", () => {
+    const d=parseV3({version:3,meta:{bag:1},chipStacks:{trait_core:[2,3,0,0]},chipLoadout:["trait_core"]});
+    expect(d.chipStacks.trait_core).toEqual([0,0,0,0]);
+    expect(d.chipLoadout).toEqual([]);
+    storeChip(d,"trait_core",1);
+    expect(d.chipVault.trait_core).toBeUndefined();
+    storeChip(d,"trait_core",2);
+    d.chipLoadout=["trait_core"];
+    storeChip(d,"ram_shock",2);
+    storeChip(d,"cryo_core",2);
+    const next = fuseChips(d,"trait_core",2,["ram_shock","cryo_core"])!;
+    const saved=parseV3(JSON.parse(JSON.stringify(next)));
+    expect(saved.chipLoadout).toEqual(["trait_core"]);
+    expect(saved.chipVault).toEqual({trait_core:3});
+    expect(saved.chipStacks.trait_core).toEqual([0,0,0,1]);
+    expect(chipMaterials(saved,"trait_core")).toEqual([]);
+  });
+
   it("自动攻击只保留合法传奇，重复掉落入库，三合一不能合出或消耗", () => {
     const d=parseV3({version:3,meta:{bag:1},chipVault:{auto_attack:0,ram_shock:0},chipLoadout:["auto_attack"]});
     expect(d.chipVault).toEqual({ram_shock:0});

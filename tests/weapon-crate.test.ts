@@ -11,8 +11,8 @@ describe("武器箱按开局武器库和拾取时的空位结算", () => {
   it("已有型号、试用和超级武器不会出现在新武器池", () => {
     const segs = [...starter.segs, { ...gun("shotgun", 2), trial: true }];
     const arsenal: WeaponId[] = [...STARTERS, "stormgun", "tesla"];
-    for (const rng of [first, () => 0.999]) {
-      expect(rollWeaponCrate({ segs, arsenal, perks: {} }, true, 0, rng)).toEqual({ k: "new", id: "tesla" });
+    for (const [index,id] of ["tesla","mine","boomerang"].entries()) {
+      expect(rollWeaponCrate({ segs, arsenal, perks: {} }, true, 0, () => (index + .5) / 3)).toEqual({ k: "new", id });
     }
   });
   it("满装或拿齐时强化已有武器，不消耗升级卡次数", () => {

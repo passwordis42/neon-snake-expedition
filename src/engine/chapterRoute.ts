@@ -93,26 +93,24 @@ export class ChapterEncounter {
       const clear=(p:Point)=>p.x>64 && p.x<ARENA.width-64 && p.y>64 && p.y<ARENA.height-64 &&
         !wallAt(g.terrain,p.x,p.y,34) && !caveAt(g.terrain,p.x,p.y) && !wallBetween(g.terrain,h.x,h.y,p.x,p.y);
       if(!clear(start) || ![point(95,-105),point(95,105)].some(clear)) return false;
-      const e=g.spawnEnemy(type,false,start);
+      const e=g.spawnEnemy(type,false,start,true);
       if(!e)return false;
-      if(dist(start.x,start.y,e.x,e.y)<5){
-        const aim=w===2 ? 0.98 : 0.76;
-        e.mind={phase:"aim",t:aim,cd:0,a:a+Math.PI,n:0,lessonAim:aim};
-      }
+      // 仍从外围入场，进入可见的突进距离再开始教学前摇。
+      e.mind={phase:"chase",t:0,cd:0,a:a+Math.PI,n:0,lessonAim:w===2 ? 0.98 : 0.76};
     } else if(w===5 && type!=="shielder") {
       // 首只举盾卫之后，用一个原有散兵名额演示锁头，不增加当波上限。
       if(!g.spawnEnemy("headhunter")) return false;
     } else if(w===7 && type==="tank" && g.terrain.barrels.length>=2) {
       const rear=g.terrain.barrels[1];
       if(rear.dead || dist(h.x,h.y,rear.x,rear.y)>480)return false;
-      if(!g.spawnEnemy(type,false,{x:rear.x+40,y:rear.y}))return false;
+      if(!g.spawnEnemy(type,false,{x:rear.x+40,y:rear.y},true))return false;
     } else if(w===13 && type==="charger") {
-      if(!g.spawnEnemy(type,false,{x:h.x-Math.cos(r.heading)*345,y:h.y-Math.sin(r.heading)*345}))return false;
+      if(!g.spawnEnemy(type,false,{x:h.x-Math.cos(r.heading)*345,y:h.y-Math.sin(r.heading)*345},true))return false;
     } else if(w===16 && type==="sniperE"){
       const tower=g.hazards.find(h=>h.kind==="tower" && h.hp);
       if(!tower)return false;
       const p=center(tower), a=Math.atan2(p.y-h.y,p.x-h.x);
-      if(!g.spawnEnemy(type,false,{x:h.x+Math.cos(a)*450,y:h.y+Math.sin(a)*450}))return false;
+      if(!g.spawnEnemy(type,false,{x:h.x+Math.cos(a)*450,y:h.y+Math.sin(a)*450},true))return false;
     } else return false;
     this.used=true;
     return true;

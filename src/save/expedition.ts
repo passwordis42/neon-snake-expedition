@@ -14,8 +14,9 @@ import { RIFT_POCKETS, ROUTE_IDS, type RouteId } from "../config/r4";
 import { BOMBER } from "../config/bomber";
 import { WEAPONS, BASE_WEAPON_IDS, MAX_WEAPON_LEVEL, type WeaponId } from "../config/weapons";
 import { SUPPORT_IDS } from "../gameplay/support";
-import { arsenalFor, STARTERS } from "../gameplay/arsenal";
-import { superTraits } from "../gameplay/superTraits";
+import { restoreArsenal } from "../gameplay/arsenal";
+import { traitCapacity } from "../gameplay/chipKit";
+import { validTraits, syncTraitLoadout } from "../gameplay/superTraits";
 import { hasRange, ORBIT_CAP } from "../gameplay/weaponArea";
 import { normalizeGunLevel } from "../gameplay/weaponMods";
 import { normalizeBody } from "../gameplay/bodyCapacity";
@@ -61,9 +62,7 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
         Object.values(r.crateLog).some(x=>!x || !Number.isSafeInteger(x.picked) || x.picked<0 ||
           !Number.isSafeInteger(x.spawned) || x.spawned<x.picked)))delete r.crateLog;
     // 进行中的远征使用出发时的武器清单，旧档第一次恢复时建立快照。
-    const permanent = arsenalFor(save);
-    const unlocked = Array.isArray(r.arsenal)
-      ? permanent.filter(id => STARTERS.includes(id) || r.arsenal!.includes(id)) : permanent;
+    const unlocked = restoreArsenal(save, r.arsenal);
     r.arsenal = unlocked;
     if (r.shopWave === r.wave && r.shopSkips) r.shopSkips = restoreShopSkips(r.shopSkips, unlocked);
     else delete r.shopSkips;
@@ -175,17 +174,21 @@ export function readCheckpoint(storage: Storage, save: SaveData, key = RESUME_KE
     const traits: NonNullable<Run["traits"]> = {};
     for (const [key, value] of Object.entries(r.traits ?? {})) {
       const id = key as WeaponId;
-      if (Object.hasOwn(WEAPONS, id) && superTraits(id).some(t => t.id === value)) traits[id] = value;
+      if (!Object.hasOwn(WEAPONS, id)) continue;
+      const learned = validTraits(id, value);
+      if (learned) traits[id] = learned;
     }
     for (const s of r.segs) {
       const id = s.weaponId;
       if (id && WEAPONS[id].evo) {
-        if (s.superTrait && superTraits(id).some(t => t.id === s.superTrait)) traits[id] ??= s.superTrait;
-        s.superTrait = traits[id];
-      } else delete s.superTrait;
+        const learned = validTraits(id, s.superTrait);
+        if (learned) traits[id] ??= learned;
+      }
+      delete s.superTrait;
     }
     if (Object.keys(traits).length) r.traits = traits;
     else delete r.traits;
+    syncTraitLoadout(r, traitCapacity(r));
     restoreTraitBank(r);
     r.pendingBranches = [];
     // 旧版分类货架及锁定位置不能当作新版抽卡。保留余额、限购与本波刷新记录。

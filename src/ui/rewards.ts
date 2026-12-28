@@ -1,7 +1,7 @@
 import { RARITY } from "../config/perks";
 import { WEAPONS, type WeaponId } from "../config/weapons";
 import type { BonusCard } from "../gameplay/rewards";
-import type { SuperTrait } from "../gameplay/superTraits";
+import { selectedTraits, type SuperTrait, type TraitSelection } from "../gameplay/superTraits";
 import { perkIcon } from "./perkIcons";
 
 export function bonusHtml(o: BonusCard, i: number, action: string, ult?: { name: string; step: string }): string {
@@ -16,11 +16,12 @@ export function bonusHtml(o: BonusCard, i: number, action: string, ult?: { name:
   </div>`;
 }
 
-export function traitHtml(id: WeaponId, traits: SuperTrait[], points: number, targets: WeaponId[]) {
+export function traitHtml(id: WeaponId, traits: SuperTrait[], points: number, targets: WeaponId[], capacity = 1, current?: TraitSelection) {
+  const active = selectedTraits(id, current);
   const gun = WEAPONS[id];
   return `<div class="panel lv-panel forge-panel trait-panel">
     <h2>终极特性 · ${gun.name}</h2>
-    <div class="sub">选定消耗 1 点，每款仅强化一次<span class="desk-key"> · 按 1 至 3 选择</span></div>
+    <div class="sub">特性 ${active.length}/${capacity} · 每次消耗 1 点${active.length ? " · 已选 " + active.map(t => t.name).join("、") : '<span class="desk-key"> · 按 1 至 3 选择</span>'}</div>
     <div class="lv-tools trait-controls">
       <b>◆ 特性点 ×${points}</b>
       ${targets.length > 1 ? targets.map(target => `<button type="button" data-act="switchTrait" data-arg="${target}" aria-pressed="${target === id}">${WEAPONS[target].name}</button>`).join("") : ""}

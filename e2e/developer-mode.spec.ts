@@ -31,12 +31,12 @@ test("测试场常驻，未验证时不能通过地址、菜单动作或伪造�
   expect(await page.evaluate(() => window.__NS.game.trial)).toBe(false);
   await openGroup(page, "mode");
   await page.locator(".range-entry").click();
-  await expect(page.locator("#rangeWeapon option")).toHaveCount(3);
+  await expect(page.locator("#rangeWeapon option")).toHaveCount(5);
   await expect(page.locator("#rangeTail option")).toHaveCount(1);
   await page.locator("#rangeExit").click();
   await lockedMenu(page);
   await page.goto("/?trial=1&range=1");
-  await expect(page.locator("#rangeWeapon option")).toHaveCount(3);
+  await expect(page.locator("#rangeWeapon option")).toHaveCount(5);
   expect(new URL(page.url()).searchParams.has("trial")).toBe(false);
 });
 
@@ -91,7 +91,7 @@ test("验证只在本标签页生效，关闭后原地址恢复普通靶场，�
   const link = page.url();
   const other = await context.newPage();
   await other.goto(link);
-  await expect(other.locator("#rangeWeapon option")).toHaveCount(3);
+  await expect(other.locator("#rangeWeapon option")).toHaveCount(5);
   await other.goto("/?trial=1");
   await lockedMenu(other);
   await other.close();
@@ -106,7 +106,7 @@ test("验证只在本标签页生效，关闭后原地址恢复普通靶场，�
   await tap('[data-act="settingsBack"]');
   await lockedMenu(page);
   await page.goto(link);
-  await expect(page.locator("#rangeWeapon option")).toHaveCount(3);
+  await expect(page.locator("#rangeWeapon option")).toHaveCount(5);
   await page.goto("/?trial=1");
   await lockedMenu(page);
 });

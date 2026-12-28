@@ -1,3 +1,4 @@
+import { hasTrait, type TraitSelection } from "../gameplay/superTraits";
 import { CLUSTER } from "../config/ultimate";
 import { gunCredit } from "../gameplay/damageLedger";
 import type { Enemy, Game, Seg } from "./Game";
@@ -14,14 +15,14 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
   const { x, y, aim, superTrait: trait } = s;
   const calm = g.settings.reduceMotion;
   const credit = gunCredit(s);
-  const sides = trait === "zero_prism" ? 2 : 1;
+  const sides = hasTrait(trait, "zero_prism") ? 2 : 1;
   const chillOnce = new Set<number>();
-  const mark = trait === "zero_deep" ? dmg * 0.6 : undefined;
+  const mark = hasTrait(trait, "zero_deep") ? dmg * 0.6 : undefined;
   for (let side = -sides; side <= sides; side++) {
     const a = aim + side * 0.24;
     const dx = Math.cos(a), dy = Math.sin(a);
     g.beam(x, y, a, range, 20 * reach, dmg, 1.5, { src: "zero", credit, iceBurst: mark, chillOnce });
-    if (trait === "zero_prism") {
+    if (hasTrait(trait, "zero_prism")) {
       // 五枚有切面的冰棱排成扇面，外侧两路保留蓝紫色的折射轨迹。
       const outer = Math.abs(side) === 2;
       g.fxs.emit("frostSpear", "body", x + dx * 112, y + dy * 112, {
@@ -38,7 +39,7 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
         { w0: mark ? 42 : 30, w1: 4, rot: a, vr: calm ? 0 : side * 3, life: 0.43, color: ice });
     }
   }
-  if (trait === "zero_cross") {
+  if (hasTrait(trait, "zero_cross")) {
     const a = aim + Math.PI / 2;
     g.beam(target.x - Math.cos(a) * range / 2, target.y - Math.sin(a) * range / 2,
       a, range, 16 * reach, dmg * 0.6, 1.5, { src: "zero", credit, chillOnce });
@@ -49,7 +50,8 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
         w0: 31, h0: 26, w1: 48, h1: 40, rot: axis, life: 0.4, vx: calm ? 0 : dx * 200, vy: calm ? 0 : dy * 200,
       });
     }
-  } else if (trait === "zero_shards") {
+  }
+  if (hasTrait(trait, "zero_shards")) {
     g.fxs.emit("iceCrack", "body", target.x, target.y, { w0: 54, w1: 140, life: 0.3 });
     for (let i = 0; i < 8; i++) {
       const a = aim + TAU * i / 8;
@@ -58,7 +60,8 @@ export function iceBeams(g: Game, s: Seg, target: Pick<Enemy,"x"|"y"|"r">, range
         src: "zero", credit, superTrait: trait, spd: 510, dmg: dmg * 0.3, r: 6 * reach, color: "#84eeff", alpha: 1, life: 0.46 * g.globalRange(), freeze: 0.6, chill: 1, chillOnce,
       });
     }
-  } else if (trait === "zero_guard") {
+  }
+  if (hasTrait(trait, "zero_guard")) {
     const r = 150 * reach;
     // 锁定本轮炮口朝向。五块冰甲与判定共用前方半圆，不再画整圈护盾。
     const forwardX = Math.cos(aim), forwardY = Math.sin(aim);
@@ -121,8 +124,8 @@ export function guideCluster(z: Zone) {
   }
 }
 
-export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: number, reach = 1, trait?: string, hitId?: number, credit?: string) {
-  const locked = trait === "cluster_swarm" ? new Set<number>() : undefined;
+export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: number, reach = 1, trait?: TraitSelection, hitId?: number, credit?: string) {
+  const locked = hasTrait(trait, "cluster_swarm") ? new Set<number>() : undefined;
   if (hitId !== undefined) locked?.add(hitId);
   const scatter = (distance: number, delay: number, outer: boolean) => {
     for (let i = 0; i < 5; i++) {
@@ -142,14 +145,16 @@ export function scatterCluster(g: Game, x: number, y: number, aim: number, dmg: 
     }
   };
   scatter(CLUSTER.inner, 0.19, false);
-  if (trait === "cluster_outer") {
+  if (hasTrait(trait, "cluster_outer")) {
     scatter(CLUSTER.outer, 0.48, true);
     g.fxs.ring(x, y, gold, CLUSTER.inner * reach * 0.86, CLUSTER.inner * reach, 0.34, 0.8);
     g.fxs.ring(x, y, 0xffa22f, (g.settings.reduceMotion ? 0.98 : 0.55) * CLUSTER.outer * reach, CLUSTER.outer * reach, 0.66, 0.85);
-  } else if (trait === "cluster_echo") {
+  }
+  if (hasTrait(trait, "cluster_echo")) {
     g.zones.push({ x, y, r: CLUSTER.blast * reach, t: 0.45, dps: 0, blast: dmg * 0.8, color: "#ffe14a", kind: "cluster", credit,
       superTrait: trait, clusterFx: { x0: x, y0: y, duration: 0.45, echo: true } });
-  } else if (trait === "cluster_fire") {
+  }
+  if (hasTrait(trait, "cluster_fire")) {
     // 主弹才点火，子弹药仍是普通破片。
     const n = g.settings.reduceMotion || !g.quality.profile.softGlow ? 4 : 8;
     for (let i = 0; i < n; i++) {
@@ -170,25 +175,26 @@ export function drawClusterShot(g: Game, b: Shot): boolean {
   const { x, y } = b;
   const fx = g.fxs;
   const calm = g.settings.reduceMotion;
-  if (trait === "zero_shards") {
+  if (hasTrait(trait, "zero_shards")) {
     fx.draw("streak", "over", x, y, a, calm ? 32 : 64, 13, ice, 0.9, 1);
     fx.draw("frostSpear", "body", x, y, a, 39, 28, 0xffffff);
     return true;
   }
-  const twin = trait === "cluster_twin";
-  const tint = trait === "cluster_swarm" ? 0x51ffce : trait === "cluster_fire" ? 0xff8128
-    : trait === "cluster_echo" ? 0xd7a9ff : twin && b.color === "#54eefe" ? 0x54eefe : gold;
+  const twin = hasTrait(trait, "cluster_twin");
+  const tint = hasTrait(trait, "cluster_swarm") ? 0x51ffce : hasTrait(trait, "cluster_fire") ? 0xff8128
+    : hasTrait(trait, "cluster_echo") ? 0xd7a9ff : twin && b.color === "#54eefe" ? 0x54eefe : gold;
   const length = calm ? 42 : twin ? 122 : 82;
   const tx = x - dx * 17, ty = y - dy * 17;
   fx.draw("streak", "over", tx, ty, a, length, 26, tint, 0.94, 1);
   fx.draw("streak", "over", tx, ty, a, length * 0.68, 9, 0xfffbdf, 1, 1);
-  if (trait === "cluster_fire") {
+  if (hasTrait(trait, "cluster_fire")) {
     fx.draw("flame5", "body", tx - dx * 24, ty - dy * 24, a - Math.PI / 2, 48, 78, 0xffffff);
-  } else if (trait === "cluster_swarm") {
+  } else if (hasTrait(trait, "cluster_swarm")) {
     for (const side of [-1, 1]) fx.draw("seeker", "body", tx - dy * 14 * side, ty + dx * 14 * side, a, 22, 18, 0xbfffe1);
-  } else if (trait === "cluster_echo") {
+  }
+  if (hasTrait(trait, "cluster_echo")) {
     for (const i of [1, 2]) fx.draw("ring", "over", tx - dx * i * 21, ty - dy * i * 21, a, 15, 26 + i * 10, tint, 0.94);
-  } else if (trait === "cluster_outer") {
+  } else if (hasTrait(trait, "cluster_outer")) {
     for (const side of [-1, 1]) fx.draw("slash", "over", x, y, a + side * Math.PI / 2, 52, 75, gold, 0.96);
   } else if (twin) {
     for (const side of [-1, 1]) fx.draw("streak", "over", x - dy * side * 9, y + dx * side * 9, a, length * 0.72, 8, tint, 1, 1);
@@ -217,7 +223,7 @@ export function drawIceCluster(g: Game): void {
     }
     const dx = z.x - f.x0, dy = z.y - f.y0;
     const angle = Math.atan2(dy, dx);
-    const tint = f.target ? 0x59ffd3 : z.superTrait === "cluster_fire" ? 0xff8d29 : f.outer ? 0xffaf49 : gold;
+    const tint = f.target ? 0x59ffd3 : hasTrait(z.superTrait, "cluster_fire") ? 0xff8d29 : f.outer ? 0xffaf49 : gold;
     const size = f.target ? Math.max(50, f.target.r * 2.7) : z.r * 1.28;
     const marker = f.target ? "targetGate" : "ring";
     fx.draw(marker, "over", z.x, z.y, 0, size, size, tint, f.target ? 1 : 0.55);

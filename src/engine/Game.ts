@@ -20,7 +20,7 @@ import { awardTraitPoint, eligibleGuns, placeTraitStation, traitChoices, TRAIT_R
 import { drawTraitPad, markTraitPad, traitSignal } from "./traitPad";
 import { applyReward, rollRewards, type RewardCard } from "../gameplay/rewards";
 import { collectWeaponCrate, hasFreeMount } from "./weaponCrate";
-import type { SuperTrait } from "../gameplay/superTraits";
+import { hasTrait, packTraits, syncTraitLoadout, traitIds, type SuperTrait, type TraitSelection } from "../gameplay/superTraits";
 import { bonusHtml, traitHtml } from "../ui/rewards";
 import { ChapterEncounter, damageTower, enterGate, gateCue, layoutChapterRoute, routeLesson } from "./chapterRoute";
 import { BAY, repairBay, type RepairPad } from "../gameplay/repairBay";
@@ -84,7 +84,7 @@ import { CHIP_RULES, CHIPS, hasChip, type ChipId } from "../config/chips";
 import { loadKit, missingSignature, permanentKit, saveKit } from "../gameplay/hangar";
 import { renderLab, LAB_TABS, type LabTab } from "../ui/hangar";
 import { researchedTails } from "../gameplay/tailResearch";
-import { BUILD, chipEffect, chipPower, equippedGrade, pendingChips, confirmChipGrades, equipChip, linksWeapon, switchChip, utilityDamageMul, type ChipBag, type ChipDrop } from "../gameplay/chipKit";
+import { BUILD, chipEffect, chipPower, equippedGrade, pendingChips, confirmChipGrades, traitCapacity, equipChip, linksWeapon, switchChip, utilityDamageMul, type ChipBag, type ChipDrop } from "../gameplay/chipKit";
 import { collectChip, dropChip, recoverBossChips } from "./chipLoot";
 import { applyBounty, waveReceipt, type BossSeat } from "../save/rewards";
 import { branchHudLabel, type BranchSlot } from "../config/branches";
@@ -141,7 +141,8 @@ import { coolBarrels, drawStormDragonShot, drawStormDragon, drawLavaBed, dragonI
 import { drawCoil } from "./coilView";
 import { DashWake } from "./dashView";
 import { bossExtra, drawFoeTells, separateFoes, updateFoe, updateStrikes, type FoeMind, type Spiral, type Strike } from "./foes";
-import { createDirector, deployment, pickSquad, squadSpots, type DirectorState } from "../gameplay/director";
+import { perimeterSpawn } from "../gameplay/perimeterSpawn";
+import { createDirector, deployment, reinforcementSlots, pickSquad, squadSpots, type DirectorState } from "../gameplay/director";
 import { BOSS_EXTRA, FOE, DRAFT, HOTBARREL_RATE, PACTS, THREAT, threatDmg, threatHp, weaponSlots, xpToLevel, type PactId } from "../config/threat";
 import type { CombatToastKind, FirstToastKind } from "../config/r14";
 import { Tactics, type FoeNav } from "./tactics";
@@ -444,7 +445,7 @@ export interface Seg {
   weaponId: WeaponId | null;
   weaponLv: number;
   mods?: WeaponMods;
-  superTrait?: string;
+  superTrait?: TraitSelection;
   guardT?: number;
   barrelHeat?: number;
   barrelGrace?: number;
@@ -615,7 +616,7 @@ interface Bullet {
   chill?: number;
   special?: number;
   specialRange?: number;
-  superTrait?: string;
+  superTrait?: TraitSelection;
   bounce?: number;
   linked?: boolean;
   arc?: number;
@@ -692,7 +693,7 @@ interface Zone {
   airDrop?: { x: number; y: number; duration: number };
   clusterFx?: ClusterFx;
   rift?: RiftCombo;
-  superTrait?: string;
+  superTrait?: TraitSelection;
   blast?: number;
   x: number;
   y: number;
@@ -765,7 +766,8 @@ export interface Run {
   /** 首波免费强化的随机种子。沿用旧档字段，v9.8.0 已在开场领过的局没有此值。 */
   openingDraft?: number;
   reward?: { seed: number; boss: boolean; hyper: boolean; luck: number; pocketReturn?: "fight" | "rest" };
-  traits?: Partial<Record<WeaponId, string>>;
+  traits?: Partial<Record<WeaponId, TraitSelection>>;
+  traitBonus?: number;
   traitPoints?: number;
   traitSeed?: number;
   arsenal?: WeaponId[];
@@ -879,7 +881,7 @@ export class Game {
 
   get traitPad() {
     const r = this.run;
-    return r?.traitPoints && r.wave >= WAVES_PER_CH && !this.pocket && !this.range ? this.traitStation : null;
+    return r?.traitPoints && !this.pocket && !this.range ? this.traitStation : null;
   }
   readonly hullFx = new HullFx();
   strikes: Strike[] = [];
@@ -1844,7 +1846,6 @@ export class Game {
       if ((s.hpLag || s.hp) > s.hp) s.hpLag = Math.max(s.hp, (s.hpLag || s.hp) - dt * s.maxHp * 0.55);
       else s.hpLag = s.hp;
     }
-    if (R.wave < 2) this.openingRoute.tick(this,dt);
     this.signals.sync(this);
     this.tickTutorial(dt);
     this.bannerT = Math.max(0, this.bannerT - dt);
@@ -1998,7 +1999,7 @@ export class Game {
     for (const s of this.run!.segs) {
       tickWing(this, s, dt);
       if (s.weaponId === "carrier") tickCarrierGuard(this, s, dt);
-      if (s.weaponId === "stormgun" && s.superTrait === "storm_triple") coolBarrels(s, dt);
+      if (s.weaponId === "stormgun" && hasTrait(s.superTrait, "storm_triple")) coolBarrels(s, dt);
     }
   }
 
@@ -2093,7 +2094,7 @@ export class Game {
   tickBlades(s: Seg, index: number, dmgMul: number, speed = BASE_ATTACK_RATE * relayRate(this.run!.segs, index) * GRADES[s.grade ?? 0].rate / weaponTuning(s).cd): void {
     const br = weaponTuning(s);
     const copies = s.twin ? 2 : 1;
-    const expanded = s.weaponId === "thousand" && s.superTrait === "blade_extra";
+    const expanded = s.weaponId === "thousand" && hasTrait(s.superTrait, "blade_extra");
     const n = expanded ? 8 : copies * bladeCount(s.weaponId || "blade", Math.min(s.weaponLv, FUSION_LEVEL), br.blades);
     const def = WEAPONS[s.weaponId!];
     const reach = br.rangeMul * this.globalRange();
@@ -2353,7 +2354,7 @@ export class Game {
     else this.fxs.sparks(x, y, feel.color, 14, r * 5);
   }
 
-  chain(src: Enemy, n: number, dmg: number, weapon = "tesla", trait?: string, area = this.globalArea(), credit?: string): void {
+  chain(src: Enemy, n: number, dmg: number, weapon = "tesla", trait?: TraitSelection, area = this.globalArea(), credit?: string): void {
     const arc = chipPower(this.run, "arc_core");
     n += arc;
     dmg *= 1 + arc * BUILD.jumpDamage / 100;
@@ -2372,9 +2373,9 @@ export class Game {
       }
       if (!best) break;
       used.add(best.id);
-      if (trait === "storm_chain") stormJump(this, cur, best);
+      if (hasTrait(trait, "storm_chain")) stormJump(this, cur, best);
       else if (weapon === "stormgun" && trait) {
-        const tint = trait === "storm_burst" ? 0xffaa42 : trait === "storm_split" ? 0xe989ff : trait === "storm_bounce" ? 0x48ffb2 : 0x83edff;
+        const tint = hasTrait(trait, "storm_burst") ? 0xffaa42 : hasTrait(trait, "storm_split") ? 0xe989ff : hasTrait(trait, "storm_bounce") ? 0x48ffb2 : 0x83edff;
         this.fxs.bolt(cur.x, cur.y, best.x, best.y, tint, 1.65, 0.13);
       } else this.fxs.bolt(cur.x, cur.y, best.x, best.y, feelOf(weapon).color, 2.6);
       this.hurtEnemy(best, dmg, { src: weapon, credit, fromX: cur.x, fromY: cur.y });
@@ -2403,7 +2404,7 @@ export class Game {
       for (const e of this.enemies) {
         if (e.dead || !touchesEnemy(e, b.x, b.y, radius)) continue;
         this.ignite(e, b.burn, b.dmg * 0.25, b.src, b.credit);
-        if (b.superTrait === "dragon_burn") {
+        if (hasTrait(b.superTrait, "dragon_burn")) {
           if ((e.brandT ?? 0) <= 2.85) this.fxs.emit("drakeBrand","body",e.x,e.y,{w0:16,w1:40,life:0.28,color:0xff9a42});
           e.brandT = b.burn;
         }
@@ -2411,14 +2412,14 @@ export class Game {
     }
     if (b.src === "cluster") scatterCluster(this, b.x, b.y, Math.atan2(b.vy, b.vx), b.dmg, b.aoe! / CLUSTER.blast, b.superTrait, hitId, b.credit);
     if (b.flame && b.superTrait) dragonImpact(this, b);
-    if (b.flame) this.zones.push({ credit:b.credit, superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: b.superTrait === "dragon_wake" ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon", side: "player" });
+    if (b.flame) this.zones.push({ credit:b.credit, superTrait: b.superTrait, x: b.x, y: b.y, r: b.aoe!, t: hasTrait(b.superTrait, "dragon_wake") ? 3 : 1.6, dps: b.dmg * 0.36, color: "#ff7a22", kind: "dragon", side: "player" });
   }
 
   spawnBullet(
     x: number,
     y: number,
     a: number,
-    o: { credit?: string; lob?: Lob; jet?: Bullet["jet"]; returnChill?: Set<number>; chillOnce?: Set<number>; chill?: number; special?: number; specialRange?: number; superTrait?: string; linked?: boolean; arc?: number; bounce?: number; freeze?: number; spd: number; dmg: number; r: number; color: string; alpha: number; life: number; pierce?: number; homing?: boolean; guidedId?: number; aoe?: number; flame?: boolean; orb?: boolean; boomer?: boolean; out?: number; trav?: number; returnSegId?: number; slow?: number; enemy?: boolean; split?: number; burn?: number; src?: string; critRate?: number; critDmg?: number },
+    o: { credit?: string; lob?: Lob; jet?: Bullet["jet"]; returnChill?: Set<number>; chillOnce?: Set<number>; chill?: number; special?: number; specialRange?: number; superTrait?: TraitSelection; linked?: boolean; arc?: number; bounce?: number; freeze?: number; spd: number; dmg: number; r: number; color: string; alpha: number; life: number; pierce?: number; homing?: boolean; guidedId?: number; aoe?: number; flame?: boolean; orb?: boolean; boomer?: boolean; out?: number; trav?: number; returnSegId?: number; slow?: number; enemy?: boolean; split?: number; burn?: number; src?: string; critRate?: number; critDmg?: number },
   ): void {
     if (o.enemy) {
       const enemyShots = this.bullets.reduce((n, b) => n + (b.enemy ? 1 : 0), 0);
@@ -2496,8 +2497,8 @@ export class Game {
           b.ret = true;
           b.hit.clear();
           b.chillOnce = b.returnChill; // 同轮飞刃分去、回两个阶段累积，每个阶段每个目标只结算一次。
-          if (b.superTrait === "blade_return") b.dmg *= 1.6;
-          if (b.superTrait === "blade_vortex") {
+          if (hasTrait(b.superTrait, "blade_return")) b.dmg *= 1.6;
+          if (hasTrait(b.superTrait, "blade_vortex")) {
             const radius = 74 * this.globalArea();
             this.fxs.ring(b.x, b.y, 0xd483ff, 10, radius, 0.35);
             this.zones.push({ credit:b.credit, x: b.x, y: b.y, r: radius, t: 1, dps: b.dmg * 0.8, color: b.color, kind: "thousand" });
@@ -2586,14 +2587,14 @@ export class Game {
             if (b.src === "boomerang" && b.ret && b.special) hookEnemy(this, b, e);
             if (b.src === "frost") frostRing(this, b, e);
             if (b.arc) {
-              if (b.superTrait === "storm_chain") stormImpact(this, b);
+              if (hasTrait(b.superTrait, "storm_chain")) stormImpact(this, b, "storm_chain");
               this.chain(e, b.arc, b.dmg * (b.src === "stormgun" ? 0.65 : 0.45), b.src, b.superTrait, undefined, b.credit);
               b.arc = 0;
             }
             this.tryStormBurst(b);
             if (b.burn) this.ignite(e, b.burn, b.dmg * 0.25, b.src, b.credit);
             if (b.split) {
-              if (b.superTrait === "storm_split") stormImpact(this, b);
+              if (hasTrait(b.superTrait, "storm_split")) stormImpact(this, b, "storm_split");
               for (let k = 0; k < b.split; k++) {
                 this.spawnBullet(b.x, b.y, Math.atan2(b.vy, b.vx) + (k - (b.split - 1) / 2) * 0.4, { spd: 420, dmg: b.dmg * 0.45, r: 3, color: b.color, alpha: 0.8, life: 0.35, src: b.src, credit:b.credit, superTrait: b.superTrait });
                 this.bullets[this.bullets.length - 1].hit.add(e.id);
@@ -2610,7 +2611,7 @@ export class Game {
               if (target) {
                 const a = Math.atan2(target.y - b.y, target.x - b.x);
                 const speed = Math.hypot(b.vx, b.vy);
-                if (b.superTrait === "storm_bounce") stormImpact(this, b, target);
+                if (hasTrait(b.superTrait, "storm_bounce")) stormImpact(this, b, "storm_bounce", target);
                 b.bounce--;
                 b.vx = Math.cos(a) * speed;
                 b.vy = Math.sin(a) * speed;
@@ -2664,7 +2665,7 @@ export class Game {
           z.t = 0;
         }
       } else {
-        const slow = z.superTrait === "acid_slow" ? 1 : z.kind === "poison" && z.special ? 1.5 * z.special : undefined;
+        const slow = hasTrait(z.superTrait, "acid_slow") ? 1 : z.kind === "poison" && z.special ? 1.5 * z.special : undefined;
         if (z.side !== "enemy") {
           for (const e of this.enemies) if (!e.dead && dist(e.x, e.y, z.x, z.y) < z.r + e.r) this.hurtEnemy(e, z.dps * liveDt, { dot: true, src: z.kind, credit:z.credit, slow });
         }
@@ -2691,8 +2692,8 @@ export class Game {
 
   /** 爆炸弹芯只判定首次碰撞，保留原本的电弧和穿透。 */
   private tryStormBurst(b: Bullet): void {
-    if (b.superTrait === "storm_burst" && !b.hit.size && this.runRng() < STORM_BURST_CHANCE) {
-      stormImpact(this, b);
+    if (hasTrait(b.superTrait, "storm_burst") && !b.hit.size && this.runRng() < STORM_BURST_CHANCE) {
+      stormImpact(this, b, "storm_burst");
       this.explode(b.x, b.y, 68 * this.globalArea(), b.dmg * 0.8, "stormgun", b.credit);
     }
   }
@@ -3418,26 +3419,31 @@ export class Game {
     e.skillWarn = 0;
   }
 
-  spawnEnemy(type: string, elite = false, pos?: { x: number; y: number }): Enemy | null {
+  spawnEnemy(type: string, elite = false, pos?: { x: number; y: number }, fromEdge = !pos): Enemy | null {
     const D = ENEMY[type];
     if (!D || !this.run || this.phase === "cleanup" || this.phase === "return") return null;
     if (this.range ? this.enemies.length >= RANGE_TARGET_CAP : !canSpawnFoe(this.run.wave, type, this.enemies)) return null;
     const h = this.run.segs[0];
-    const a = this.spawnRng() * Math.PI * 2;
-    const raw = pos || { x: clamp(h.x + Math.cos(a) * (420 + this.spawnRng() * 200), 40, ARENA.width - 40), y: clamp(h.y + Math.sin(a) * (420 + this.spawnRng() * 200), 40, ARENA.height - 40) };
-    const safe = this.range ? { ...raw, telegraph:false } : pickSafeSpawn(
-      raw,
-      (i) => {
-        const ang = this.spawnRng() * Math.PI * 2;
-        const rad = 460 + i * 18;
-        return { x: clamp(h.x + Math.cos(ang) * rad, 40, ARENA.width - 40), y: clamp(h.y + Math.sin(ang) * rad, 40, ARENA.height - 40) };
-      },
-      { headX: h.x, headY: h.y, body: this.run.segs.map((s) => ({ x: s.x, y: s.y, radius: s.radius })), enemyR: D.r },
-    );
-    const p = openGround(this.terrain, safe.x, safe.y, D.r + 6);
-    const w = this.run.wave;
-    // 不附带重力场、死亡分裂等可能波及蛇身的精英招式。
     if (type === "headhunter") elite = false;
+    const radius = D.r * (elite ? ELITE.radiusMul : 1);
+    // 增援和编队在镜头外入场。原地分裂、测试靶有自己的坐标，保留原有安全检查。
+    let p: { x: number; y: number };
+    let telegraph = false;
+    if (fromEdge && !this.range) {
+      const edge = perimeterSpawn(this, radius, pos);
+      if (!edge) return null;
+      p = edge;
+      telegraph = edge.telegraph;
+    } else {
+      const raw = pos ?? { x: h.x + 460, y: h.y };
+      const safe = this.range ? { ...raw, telegraph:false } : pickSafeSpawn(raw, i => {
+        const ang = this.spawnRng() * Math.PI * 2, rad = 460 + i * 18;
+        return { x: clamp(h.x + Math.cos(ang) * rad, 40, ARENA.width - 40), y: clamp(h.y + Math.sin(ang) * rad, 40, ARENA.height - 40) };
+      }, { headX: h.x, headY: h.y, body: this.run.segs, enemyR: radius });
+      p = openGround(this.terrain, safe.x, safe.y, radius + 6);
+      telegraph = safe.telegraph;
+    }
+    const w = this.run.wave;
     const traits = assignEliteTraits({ wave: w, heat: this.run.heat, elite });
     const affix = traits.r3[0];
     const mods = affix ? ELITE_MODS[affix] : null;
@@ -3451,7 +3457,7 @@ export class Game {
       maxHp: hp,
       spd: D.spd * capEnemySpdMul((mods ? mods.spd : 1) * campaignSpdMul(w) * (isEndlessWave(w) ? endlessSpdMul(w) : 1)),
       dmg: D.dmg * scaleDmg(w) * threatDmg(w) * (mods ? mods.dmg : 1) * heatMods(this.run.heat).enemyDmg,
-      r: D.r * (elite ? ELITE.radiusMul : 1),
+      r: radius,
       color: D.color,
       xp: D.xp * THREAT.xpPerKill,
       gold: D.gold,
@@ -3472,7 +3478,7 @@ export class Game {
       affix2: traits.r3[1],
       mutators: traits.r11,
       fireMul: mods ? mods.fire : 1,
-      armT: safe.telegraph ? SPAWN_SAFE.telegraph : 0,
+      armT: telegraph ? SPAWN_SAFE.telegraph : 0,
       shieldHp: mods?.shield ? hp * mods.shield : 0,
       shieldMax: mods?.shield ? hp * mods.shield : 0,
       shieldIdle: 0,
@@ -3913,7 +3919,7 @@ export class Game {
     R.shopUndo = null;
     this.shopSel = -1;
     this.checkEvolve();
-    main.superTrait = R.traits?.[ev.to];
+    syncTraitLoadout(R, traitCapacity(R));
     this.save.data.evos[ev.to] = true;
     this.save.persist();
     this.syncBody();
@@ -4565,16 +4571,32 @@ export class Game {
     }
     this.waveT += dt;
     const w = this.run.wave;
+    // 开场教学和事件优先占用本波名额，避免普通增援抢光追兵的位置。
+    if (w < 2) this.openingRoute.tick(this, dt);
     const beat = deployment(this.director, w, this.waveT, dt);
-    this.spawnAcc += campaignSpawnRate(w) * beat.rate * (this.blood > 0 ? 1.35 : 1) * dt;
-    if (beat.squad) this.spawnSquad();
-    while (this.spawnAcc >= 1) {
-      this.spawnAcc--;
-      // 限额已满就放弃本次投放，不补刷、不追加血量或精英。
-      if (!canSpawnFoe(w, "grunt", this.enemies)) continue;
+    // 事件敌人先使用空位。首领随从保留原本的间歇节拍，普通战斗按存活缺口补员。
+    this.updateR4Events(dt);
+    const bossWave = isBossWave(w);
+    let slots: number;
+    if (bossWave) {
+      this.spawnAcc += campaignSpawnRate(w) * beat.rate * (this.blood > 0 ? 1.35 : 1) * dt;
+      slots = Math.floor(this.spawnAcc);
+      this.spawnAcc -= slots;
+    } else {
+      if (beat.squad) this.director.pendingSquad = true;
+      slots = reinforcementSlots(w, this.waveT, this.enemies);
+      if (slots && this.director.pendingSquad) {
+        this.director.pendingSquad = false;
+        this.spawnSquad();
+        slots = reinforcementSlots(w, this.waveT, this.enemies);
+      }
+    }
+    // 不循环等待空地。极端视野或地形下，本帧找不到安全位置就留到下一帧。
+    for (let i = 0; i < slots; i++) {
+      if (!canSpawnFoe(w, "grunt", this.enemies)) break;
       const type = this.director.opening ? enemyPool(w)[0][0] : this.rollEnemy(w);
       const elite = !this.director.opening && this.runRng() < this.eliteRate();
-      if (!this.chapterEncounter.deploy(this,type,elite)) this.spawnEnemy(type,elite);
+      if (!this.chapterEncounter.deploy(this,type,elite) && !this.spawnEnemy(type,elite)) break;
       this.director.opening = false;
     }
     this.crateT -= dt;
@@ -4587,7 +4609,6 @@ export class Game {
         this.dropCrate(at.x, at.y, "timed");
       }
     }
-    this.updateR4Events(dt);
     if (this.blood > 0) this.blood -= dt;
     if (this.dailyMods().appleDrop) {
       this.run.appleDropT -= dt;
@@ -4617,7 +4638,7 @@ export class Game {
       const e = this.spawnEnemy(roster[i], !!squad.elite && i === 0, {
         x: clamp(h.x + Math.cos(p.a) * p.d, 50, ARENA.width - 50),
         y: clamp(h.y + Math.sin(p.a) * p.d, 50, ARENA.height - 50),
-      });
+      }, true);
       if (e) e.armT = Math.max(e.armT || 0, 0.45);
     });
     if (this.enemies.length === before) return;
@@ -5105,7 +5126,10 @@ export class Game {
     }
     if (!point) {
       this.run.openingDraft = Math.floor(this.runRng() * 0x100000000);
-      this.run.traitPoints = 0;
+      // 点数是本局余额，扩展芯片只影响同一把武器的可用特性数。
+      this.run.traitBonus = this.range ? 0 : this.talent("traitReserve");
+      this.run.traitPoints = this.run.traitBonus;
+      if (this.run.traitBonus) this.run.traitSeed = this.run.openingDraft;
     }
     loadKit(this.save.data, this.run);
     this.trail.reset(segs[0].x, segs[0].y);
@@ -5273,7 +5297,7 @@ export class Game {
   private prepareTraitStation(): void {
     const r = this.run;
     this.traitStationVisited = false;
-    this.traitStation = r?.traitPoints && r.wave >= WAVES_PER_CH && !this.range && !this.pocket
+    this.traitStation = r?.traitPoints && !this.range && !this.pocket
       ? placeTraitStation(this.terrain, r.wave, this.hazards, this.gizmos) : null;
   }
 
@@ -5287,7 +5311,8 @@ export class Game {
         this.run.reward || this.phase === "return" || !this.canAdvanceWave()) return;
     this.traitStationVisited = true;
     if (!eligibleGuns(this.run).length) {
-      this.showBanner("特性点已保留 · 先合成未强化的终极武器");
+      this.showBanner(this.run.segs.some(s => s.weaponId && WEAPONS[s.weaponId].evo)
+        ? "特性点已保留 · 当前武器的特性槽已满" : "特性点已保留 · 先合成终极武器");
       return;
     }
     this.clearCombatInput();
@@ -5303,7 +5328,7 @@ export class Game {
     const choices = traitChoices(r, gun.weaponId);
     this.traitOffer = { gun, choices };
     $("overlay").classList.remove("hidden", "play");
-    $("overlay").innerHTML = traitHtml(gun.weaponId, choices, r.traitPoints, guns.map(s => s.weaponId));
+    $("overlay").innerHTML = traitHtml(gun.weaponId, choices, r.traitPoints, guns.map(s => s.weaponId), traitCapacity(r), gun.superTrait);
     this.syncTouchChrome();
     this.paintShopIcons();
   }
@@ -5322,23 +5347,27 @@ export class Game {
     if (!r?.traitPoints || !this.traitPad || !offer || this.state !== "ui" || overlayHidden() || !document.querySelector(".trait-panel")) return;
     const { gun, choices } = offer;
     const id = gun.weaponId;
-    if (!id || gun.superTrait || r.traits?.[id] || !r.segs.includes(gun) || !choices.some(t => t.id === key)) return;
-    gun.superTrait = key;
-    (r.traits ??= {})[id] = key;
+    if (!id || !eligibleGuns(r).some(s => s === gun) || !choices.some(t => t.id === key)) return;
+    const previous = traitIds(r.traits?.[id] ?? gun.superTrait);
+    if (previous.includes(key)) return;
+    const learned = packTraits([...previous, key])!;
+    (r.traits ??= {})[id] = learned;
+    syncTraitLoadout(r, traitCapacity(r));
     r.traitPoints--;
     // 续玩从波初重来，只更新波初已有的终极武器。波内刚合成的武器和该笔消耗一起回退。
     if (!r.daily) {
       const checkpoint = this.save.resume(r.endless);
       const saved = checkpoint?.run;
-      if (checkpoint && saved?.wave === r.wave && saved.traitPoints && !saved.traits?.[id] &&
-          saved.segs.some(s => s.weaponId === id)) {
-        (saved.traits ??= {})[id] = key;
+      if (checkpoint && saved?.wave === r.wave && saved.traitPoints &&
+          traitIds(saved.traits?.[id]).length === previous.length && saved.segs.some(s => s.weaponId === id)) {
+        (saved.traits ??= {})[id] = learned;
+        syncTraitLoadout(saved, traitCapacity(saved));
         saved.traitPoints--;
         if (!this.save.checkpoint(checkpoint)) this.showBanner("本机空间不足，特性未能存档");
       }
     }
     this.audio.evo();
-    this.offerTrait();
+    this.offerTrait(eligibleGuns(r).some(s => s === gun) ? id : undefined);
   }
 
   private finishWaveReward(): void {
@@ -5848,6 +5877,8 @@ export class Game {
     const endless = this.save.resume(true);
     const canContinue = this.save.hasProgress;
     const resumeHint = this.trial ? "独立试玩 · 刷新即清空" : point ? (["victory","firstClear","waveReward","trait"].includes(point.stage) ? STAGES[point.stage] : "第 " + (point.run.wave + 1) + " 波 · " + STAGES[point.stage]) : canContinue ? "保留解锁 · 从首波出发" : "";
+    const known = this.unlockedWeapons();
+    const recipes = EVOS.filter(ev => ingredients(ev).every(id => known.includes(id))).length;
     const endlessOpen = !!endless || st.wins > 0 || st.bestWave >= 20;
     $("overlay").innerHTML = `<div class="panel menu-panel" data-resume-char="${point?.run.char || ""}">
       ${launchStage()}
@@ -5880,7 +5911,7 @@ export class Game {
           <button class="tail-entry" data-act="labTab" data-arg="tails">${bayIcon("tails")}近战研发<small>${point ? "下局 " : ""}${TAILS[this.save.data.equippedTail].name}</small></button>
           <button data-act="labTab" data-arg="chips">${bayIcon("chips")}芯片背包${this.save.data.chipUnread.length ? " · " + this.save.data.chipUnread.length : ""}</button>
           <button class="daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
-          <button data-act="codex">${bayIcon("codex")}进化图鉴<span class="arsenal-count" aria-hidden="true">${this.unlockedWeapons().length}/${BASE_WEAPON_IDS.length} + ${EVOS.filter(e => this.save.data.evos[e.to]).length}/${EVOS.length}</span></button>
+          <button data-act="codex" aria-label="进化图鉴 · 基础武器 ${known.length}/${BASE_WEAPON_IDS.length} · 已开放配方 ${recipes}/${EVOS.length}">${bayIcon("codex")}进化图鉴<span class="arsenal-count" aria-hidden="true">${known.length}/${BASE_WEAPON_IDS.length} + ${recipes}/${EVOS.length}</span></button>
           <button data-act="achs">${bayIcon("achs")}成就勋章</button>
         </nav>
       </div>
@@ -6890,6 +6921,7 @@ export class Game {
       if (this.phase !== "rest" || this.state !== "ui" || this.shopView !== "service" ||
           !document.querySelector(".station-service") || !pendingChips(this.run).length) return;
       confirmChipGrades(this.run);
+      syncTraitLoadout(this.run, traitCapacity(this.run));
       this.audio.confirm();
       this.chipTip = null;
       this.renderShop();
@@ -7026,7 +7058,7 @@ export class Game {
       }
     }
     for (const z of this.zones) {
-      if (z.rift || z.kind.startsWith("mine:") || z.clusterFx || z.kind === "starbreaker" || z.superTrait === "plague_cloud") continue;
+      if (z.rift || z.kind.startsWith("mine:") || z.clusterFx || z.kind === "starbreaker" || hasTrait(z.superTrait, "plague_cloud")) continue;
       this.weaponArt(isWeaponZone(z));
       if (z.kind === "dragon" && z.superTrait) { drawLavaBed(this, z); continue; }
       if (z.airDrop || z.kind === "harrier" || z.kind === "carrier") {
@@ -8572,7 +8604,7 @@ export class Game {
     if (this.run.eliteZone && eliteChance(this.run.wave, this.run.heat) <= 0) {
       const h = this.run.segs[0];
       this.showBanner("精英小队接近");
-      for (let i = 0; i < 3; i++) this.spawnEnemy("grunt", true, { x: h.x + 260, y: h.y - 80 + i * 50 });
+      for (let i = 0; i < 3; i++) this.spawnEnemy("grunt", true, { x: h.x + 260, y: h.y - 80 + i * 50 }, true);
     }
   }
 
@@ -8778,6 +8810,8 @@ export class Game {
     if (!this.run || this.run.wave < 2 || isBossWave(this.run.wave) || this.eventTried) return;
     this.eventDelay -= dt;
     if (this.eventDelay > 0) return;
+    // 满员时给下一次击杀留出事件抽取窗口，不抢位、不额外塞怪。
+    if (this.eventDelay > -3 && !canSpawnFoe(this.run.wave, "grunt", this.enemies)) return;
     this.eventTried = true;
     // 每波只抽一次，前两波不插入任务，第三、四波只开放赏金合约。
     if (this.run.wave + 1 < EVENT_RULES.minWave || this.waveEventFired || this.bounty) return;
@@ -8800,7 +8834,7 @@ export class Game {
     if (id === "energy_surge") this.surgeT = EVENT_RULES.surgeDur;
     if (id === "bounty_hunter") {
       const type = encounter(this.run.wave).foes.elite_commander ? "elite_commander" : "grunt";
-      const e = this.spawnEnemy(type, true, { x: h.x + 260, y: h.y });
+      const e = this.spawnEnemy(type, true, { x: h.x + 260, y: h.y }, true);
       if (e) {
         e.bounty = true;
         e.hp = ENEMY.tank.hp * scaleHp(this.run.wave) * bountyHpMulFor(this.run.wave) * heatMods(this.run.heat).enemyHp;
@@ -8811,7 +8845,7 @@ export class Game {
     }
     if (id === "medic_convoy") {
       for (let i = 0; i < EVENT_RULES.medicCount; i++) {
-        const e = this.spawnEnemy("medicDrone", false, { x: 80, y: 200 + i * 80 });
+        const e = this.spawnEnemy("medicDrone", false, { x: 80, y: 200 + i * 80 }, true);
         if (e) {
           e.convoy = true;
           e.spd = 140;
@@ -10093,7 +10127,7 @@ export class Game {
         this.spawnEnemy("grunt", false, {
           x: clamp(h.x + Math.cos(a) * TUTORIAL.ramAhead - Math.sin(a) * side, 60, ARENA.width - 60),
           y: clamp(h.y + Math.sin(a) * TUTORIAL.ramAhead + Math.cos(a) * side, 60, ARENA.height - 60),
-        });
+        }, true);
       }
       const pack = this.enemies.slice(before);
       if (!trained && pack.length) this.report("ramLesson");
@@ -10107,7 +10141,7 @@ export class Game {
       const h = this.run.segs[0];
       for (const off of [-0.5, 0.5]) {
         const a = this.run.heading + off;
-        this.spawnEnemy("grunt", false, { x: clamp(h.x + Math.cos(a) * TUTORIAL.coilAhead, 60, ARENA.width - 60), y: clamp(h.y + Math.sin(a) * TUTORIAL.coilAhead, 60, ARENA.height - 60) });
+        this.spawnEnemy("grunt", false, { x: clamp(h.x + Math.cos(a) * TUTORIAL.coilAhead, 60, ARENA.width - 60), y: clamp(h.y + Math.sin(a) * TUTORIAL.coilAhead, 60, ARENA.height - 60) }, true);
       }
       this.tutorialHint = trained ? "" : this.isTouchUi() ? "轻点右侧盘踞键收身躲弹" : "轻点 F 收身，长按至箭头亮起再松开冲刺";
     } else if (this.coil.lesson === "active" && this.tutorialT >= TUTORIAL.coilAt + TUTORIAL.coilHint) {

@@ -113,7 +113,7 @@ export const GAIN = {
   flightSpeed: [15, 24, 36, 50],
   chillRate: [35, 50, 75, 100],
   damage: [14, 22, 34, 50],
-  rate: [4, 6.4, 9.6, 14.4],
+  rate: DRAFT.attackRate,
   range: [8, 14, 22, 32],
   area: [15, 25, 40, 60],
 };
@@ -121,7 +121,7 @@ export const GAIN = {
 function bonuses(stat: Upgrade, tier: Tier): WeaponMods {
   if (stat === "special") return { damage: 0, rate: 0, range: 0, special: 1 };
   if (stat === "variant") return { damage: 0, rate: 0, range: 0, variant: tier === 3 ? 4 : 3 };
-  if (stat === "focus") return { damage: GAIN.damage[tier] / 2, range: 0, rate: DRAFT.speedBonus[tier] };
+  if (stat === "focus") return { damage: GAIN.damage[tier] / 2, range: 0, rate: GAIN.rate[tier] };
   return { damage: 0, range: 0, rate: 0, [stat]: GAIN[stat][tier] };
 }
 

@@ -41,7 +41,7 @@ test("武器点只扣所选的一件，新远征使用研发结果，续玩保�
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
   await openGroup(page, "record");
-  await expect(page.locator(".menu-panel .arsenal-count")).toHaveText("4/20 + 0/12");
+  await expect(page.locator(".menu-panel .arsenal-count")).toHaveText("6/20 + 1/12");
   await closeGroup(page);
   const result = await page.evaluate(() => {
     const g=window.__NS.game;
@@ -55,7 +55,7 @@ test("武器点只扣所选的一件，新远征使用研发结果，续玩保�
   });
   expect(result.points).toBe(0);
   expect(result.owned).toEqual(["kestrel"]);
-  expect(result.resume).toEqual(["blaster","shotgun","tesla"]);
+  expect(result.resume).toEqual(["blaster","shotgun","tesla","mine","boomerang"]);
   expect(result.before).toEqual([...result.resume,"kestrel"]);
   expect(result.after).toEqual(result.before);
 });

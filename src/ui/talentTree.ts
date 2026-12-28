@@ -14,7 +14,7 @@ const symbols: Record<string,string> = {
   hp:"core-head", headShield:"armor-shield", armor:"armor-shield", slots:"seg-normal", revive:"repair-apple", shieldAmp:"res-superconduct", fastReset:"coil",
   bodyArmor:"seg-guard", bodyShield:"armor-shield", bodyHealth:"repair-wrench",
   dmg:"wp-pulse", armory:"wp-shotgun", choice:"ctrl-radar", precision:"wp-sniper", tailDrive:"wp-sawblade", ramCore:"wp-maul",
-  rapidFeed:"evo-gatling", critBoost:"evo-arcrail", ultBoost:"evo-starbreaker", coilStrike:"wp-shockwave",
+  traitReserve:"score-crystal", rapidFeed:"evo-gatling", critBoost:"evo-arcrail", ultBoost:"evo-starbreaker", coilStrike:"wp-shockwave",
   medicPower:"wp-kestrel", killCharge:"evo-sunwheel",
   tailRate:"wp-sawwing", tailHaste:"evo-stormblade",
   ult:"ult", cruiseDrive:"dash", dashGuard:"armor-shield", dynamo:"wp-tesla", rudder:"wp-boomerang", breach:"wp-missile", battery:"score-crystal",

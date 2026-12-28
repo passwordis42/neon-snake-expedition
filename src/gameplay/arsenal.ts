@@ -10,15 +10,14 @@ type Milestone = { id: WeaponId; minWave?: number } & (
   | { type: "achievement"; achievement: AchievementId }
 );
 
-export const STARTERS: readonly WeaponId[] = ["blaster", "shotgun", "tesla"];
+const ORIGINAL_STARTERS: readonly WeaponId[] = ["blaster", "shotgun", "tesla"];
+export const STARTERS: readonly WeaponId[] = [...ORIGINAL_STARTERS, "mine", "boomerang"];
 export const MILESTONES: readonly Milestone[] = [
   { id: "frost", type: "boss", goal: 1 },
-  { id: "mine", type: "clear", goal: 6 },
   { id: "flamer", type: "kills", minWave: 7, goal: 250 },
   { id: "blade", type: "achievement", minWave: 8, achievement: "flawless_wave" },
   { id: "laser", type: "clear", goal: 9 },
   { id: "missile", type: "boss", goal: 2 },
-  { id: "boomerang", type: "clear", goal: 12 },
   { id: "sniper", type: "achievement", minWave: 13, achievement: "armor_break" },
   { id: "plasma", type: "kills", minWave: 14, goal: 900 },
   { id: "shockwave", type: "boss", goal: 3 },
@@ -66,6 +65,15 @@ export function parseUnlockedWeapons(ids: unknown): WeaponId[] {
 
 export function arsenalFor(save: Pick<SaveData,"unlockedWeapons">): WeaponId[] {
   return [...STARTERS, ...parseUnlockedWeapons(save.unlockedWeapons)];
+}
+
+/** 旧断点只补全原来的三件。新赠型号从下次出发加入，已研发并带入本局的仍按原顺序保留。 */
+export function restoreArsenal(save: Pick<SaveData,"unlockedWeapons">, snapshot: unknown): WeaponId[] {
+  const permanent = arsenalFor(save);
+  if (!Array.isArray(snapshot)) return permanent;
+  const pool = new Set(ORIGINAL_STARTERS);
+  for (const id of snapshot) if (permanent.includes(id)) pool.add(id);
+  return [...pool];
 }
 
 export function researchWeapon(save: SaveData, id: WeaponId): boolean {

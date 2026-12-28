@@ -533,7 +533,7 @@ export class WeaponRange {
     el("Hint").textContent = s.superTrait === "zero_deep" && enemies.every(e=>e.rangeDummy) ? "刷普通怪测试击杀冰爆"
       : s.superTrait === "star_pull" && (this.stationary || enemies.every(e=>e.rangeDummy)) ? "开启敌人行动，刷普通怪看牵引"
       : s.superTrait === "plague_charge" && enemies.length < 3 ? "一次刷 3 个以上的目标看回能"
-      : ["storm_chain","storm_bounce","blade_arc","cluster_swarm","star_satellite","carrier_chain"].includes(s.superTrait ?? "") && enemies.length < 2 ? "多刷几个目标看连锁攻击"
+      : ["storm_chain","storm_bounce","blade_arc","cluster_swarm","star_satellite","carrier_chain"].includes(typeof s.superTrait === "string" ? s.superTrait : "") && enemies.length < 2 ? "多刷几个目标看连锁攻击"
       : this.weapon === "blade" ? "选择适配距离，目标会出现在外圈刃轨上"
       : this.weapon === "mine" ? "地雷在尾节附近触发"
       : s.superTrait === "carrier_guard" || s.superTrait === "zero_guard" ? "点「发射敌弹」测试拦截"
