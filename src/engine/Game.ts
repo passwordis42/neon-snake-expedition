@@ -3575,10 +3575,9 @@ export class Game {
       if (d < 26) {
         this.pickups.splice(i, 1);
         this.collect(p);
-        // 磁铁一次移除全部金币，旧索引已失效，剩余物件留到下一帧。
-        if (p.kind === "magnet") break;
-        // 合体或升级弹窗期间暂缓其余掉落，防止已展示的卡牌目标被另一个箱子改变。
+        // 吸取经验可能触发选卡，此时不能同帧进入异界或祭坛。批量移除后也要放弃旧索引。
         if (this.assembly.active || this.state !== "play") return;
+        if (p.kind === "magnet") break;
       }
     }
     for (let i = this.portals.length - 1; i >= 0; i--) {
@@ -3646,15 +3645,23 @@ export class Game {
     if (R.pendingLv > 0 && this.state === "play") this.openLevelUp();
   }
 
+  /** 蓝色零件兼作经验球。先结算原始生长值，再加经验和排队选卡。 */
+  collectGem(value: number): number {
+    const r = this.run!;
+    const gain = value * (1 + 0.1 * this.save.meta("xp") + 0.15 * (r.perks.scholar || 0));
+    r.score += value;
+    r.challengeScore = (r.challengeScore || 0) + gain;
+    this.audio.experience();
+    this.tryGrow();
+    const xp = gain * (this.hasPact("greed") ? 1.25 : 1);
+    this.addWeaponXp(xp);
+    return xp;
+  }
+
   collect(p: Pickup): void {
     const R = this.run!;
     if (p.kind === "gem") {
-      const gain = p.v * (1 + 0.1 * this.save.meta("xp") + 0.15 * (R.perks.scholar || 0));
-      R.score += p.v;
-      R.challengeScore = (R.challengeScore || 0) + gain;
-      this.audio.experience();
-      this.tryGrow();
-      this.addWeaponXp(gain * (this.hasPact("greed") ? 1.25 : 1));
+      this.collectGem(p.v);
     } else if (p.kind === "magnet") {
       this.coinMagnet.collect(this);
     } else if (p.kind === "coin") {

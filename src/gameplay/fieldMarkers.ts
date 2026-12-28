@@ -12,7 +12,7 @@ import type { ScreenBox } from "./camera";
 
 const labels = {
   sideCoins: ["侧路金币", "#ffdc66", 18],
-  magnet: ["金币磁铁", "#ffe177", VISUAL.magnetWidth / 2],
+  magnet: ["全场磁铁", "#ffe177", VISUAL.magnetWidth / 2],
   apple: ["回血苹果", "#66ffac", VISUAL.appleWidth / 2],
   crate: ["武器箱", "#ffda36", VISUAL.crateWidth / 2],
   drop: [`装备空投 · 停留${EVENT_RULES.dropHold}秒`, "#80fff1", 36],

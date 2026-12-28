@@ -2,9 +2,9 @@ import { mulberry32 } from "../gameplay/r8";
 import { openGround } from "../gameplay/terrain";
 import type { Enemy, Game } from "./Game";
 
-const CHANCE = 0.005;
+const CHANCE = 0.006;
 const MAX_TRAILS = 16;
-type Point = { x: number; y: number };
+type Point = { x: number; y: number; gem: boolean };
 
 export class CoinMagnet {
   // 每日挑战按日期复现。独立随机序列不改变暴击、金币或芯片的判定。
@@ -28,24 +28,31 @@ export class CoinMagnet {
 
   collect(g: Game): void {
     const r = g.run!, head = r.segs[0], before = r.gold;
-    const coins = g.pickups.filter(p => p.kind === "coin");
-    g.pickups = g.pickups.filter(p => p.kind !== "coin");
-    // 逐枚沿用逆序拾取结算，保留小数、侧路统计和机甲被动。转场或选卡只能中断动画。
-    for (let i = coins.length - 1; i >= 0; i--) g.collect(coins[i]);
+    const items = g.pickups.filter(p => p.kind === "coin" || p.kind === "gem");
+    g.pickups = g.pickups.filter(p => p.kind !== "coin" && p.kind !== "gem");
+    // 金币逐枚倒序结算（含侧路、小数和被动）。经验最后一次结算，保证选卡读到完整余额与长度。
+    let parts = 0;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const p = items[i];
+      if (p.kind === "gem") parts += p.v;
+      else g.collect(p);
+    }
+    const xp = parts ? g.collectGem(parts) : 0;
     this.sweep = undefined;
-    if (!g.settings.reduceMotion && coins.length) {
-      const n = Math.min(MAX_TRAILS, coins.length);
+    if (!g.settings.reduceMotion && items.length) {
+      const n = Math.min(MAX_TRAILS, items.length);
       const points = Array.from({ length: n }, (_, i) => {
-        const coin = coins[Math.floor(i * coins.length / n)];
-        const dx = coin.x - head.x, dy = coin.y - head.y;
+        const item = items[Math.floor(i * items.length / n)];
+        const dx = item.x - head.x, dy = item.y - head.y;
         const k = Math.min(1, 370 / Math.max(1, Math.hypot(dx, dy) * g.zoom));
-        return { x: head.x + k * dx, y: head.y + k * dy };
+        return { x: head.x + k * dx, y: head.y + k * dy, gem: item.kind === "gem" };
       });
       this.sweep = { start: r.runT, terrain: g.terrain, points };
       g.fxs.ring(head.x, head.y, 0xffda59, 78, 24, .32, .8);
     }
     g.audio.pick();
-    g.showBanner(coins.length ? `金币磁铁 · +${r.gold - before} 金币` : "金币磁铁 · 场内暂无金币");
+    const summary = [xp && `+${Number(xp.toFixed(2))} 经验`, r.gold > before && `+${r.gold - before} 金币`].filter(Boolean);
+    g.showBanner(`全场磁铁 · ${summary.join(" · ") || "暂无经验球和金币"}`);
   }
 
   draw(g: Game): void {
@@ -63,8 +70,8 @@ export class CoinMagnet {
       const k = 1 - u * u, arc = Math.sin(u * Math.PI) * .08;
       const x = h.x + dx * k - dy * arc, y = h.y + dy * k + dx * arc;
       const fade = Math.min(1, (1 - u) * 4);
-      g.fxs.draw("streak", "over", x, y, Math.atan2(dy, dx), 40 * u, 4, 0xffd244, .65 * fade);
-      g.sprites.put("goldSweep" + i, "pickups/coin", x, y, u * 3, 17, fade, true);
+      g.fxs.draw("streak", "over", x, y, Math.atan2(dy, dx), 40 * u, 4, point.gem ? 0x59e5ff : 0xffd244, .65 * fade);
+      g.sprites.put("magnetSweep" + i, point.gem ? "pickups/gem" : "pickups/coin", x, y, u * 3, 17, fade, true);
     }
   }
 }

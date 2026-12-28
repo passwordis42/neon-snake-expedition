@@ -10,17 +10,17 @@ function field() {
     touchTutorial: { active: false }, pickups: [], terrain: emptyTerrain(),
     settings: { reduceMotion: false }, audio: { pick: vi.fn() },
     sprites: { put: vi.fn() }, fxs: { draw: vi.fn(), ring: vi.fn() }, zoom: 1,
-    collect: vi.fn(), showBanner: vi.fn(),
+    collect: vi.fn(), collectGem: vi.fn((value:number)=>value * 1.1), showBanner: vi.fn(),
   } as unknown as Game;
 }
 
-describe("金币磁铁", () => {
-  it("单次概率 0.5%，同一波主图与异界共用上限，未拾取时不再叠放", () => {
+describe("全场磁铁", () => {
+  it("单次概率 0.6%，同一波主图与异界共用上限，未拾取时不再叠放", () => {
     const g = field(), magnet = new CoinMagnet();
-    magnet.roll = () => .005;
+    magnet.roll = () => .006;
     magnet.drop(g, grunt);
     expect(g.pickups).toHaveLength(0);
-    magnet.roll = () => .00499;
+    magnet.roll = () => .00599;
     magnet.drop(g, grunt);
     expect(g.pickups[0]).toMatchObject({ kind: "magnet" });
     g.run!.wave++;
@@ -67,5 +67,25 @@ describe("金币磁铁", () => {
     g.terrain = emptyTerrain();
     magnet.draw(g);
     expect(g.sprites.put).toHaveBeenCalledTimes(16);
+  });
+
+  it("经验球与金币混合吸取，屏外经验合并结算，苹果、武器箱和芯片留在原处", () => {
+    const g = field(), magnet = new CoinMagnet();
+    const at = { x:3000, y:100, v:1 };
+    g.pickups = [
+      { ...at, kind:"gem", v:3.5 }, { ...at, kind:"coin" }, { ...at, kind:"apple" },
+      { ...at, kind:"gem", v:1.5, pull:true }, { ...at, kind:"crate" }, { ...at, kind:"relic" },
+    ];
+    magnet.collect(g);
+    expect(g.collect).toHaveBeenCalledOnce();
+    expect(g.collectGem).toHaveBeenCalledOnce();
+    expect(g.collectGem).toHaveBeenCalledWith(5);
+    expect(g.showBanner).toHaveBeenCalledWith("全场磁铁 · +5.5 经验");
+    expect(g.pickups.map(p=>p.kind)).toEqual(["apple","crate","relic"]);
+    g.run!.runT += .2;
+    magnet.draw(g);
+    expect(vi.mocked(g.sprites.put).mock.calls.map(args => args[1])).toEqual(["pickups/gem","pickups/coin","pickups/gem"]);
+    magnet.collect(g);
+    expect(g.collectGem).toHaveBeenCalledOnce();
   });
 });
