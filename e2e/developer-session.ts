@@ -1,3 +1,4 @@
+import { openGroup } from "./menu-helpers";
 import { test, expect, type Page } from "@playwright/test";
 
 declare const process: { env: { NEON_DEV_PASSWORD?: string } };
@@ -15,5 +16,6 @@ export async function unlockFromMenu(page: Page) {
   await expect(page.locator('[data-act="setDeveloper"]')).toHaveAttribute("aria-pressed","true");
   await page.locator('[data-act="settingsBack"]').click();
   // 测试场常驻，只有独立远征入口可以作为开发者模式已生效的凭据。
+  await openGroup(page, "mode");
   await expect(page.locator(".trial-entry")).toBeVisible();
 }

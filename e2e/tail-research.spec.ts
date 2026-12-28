@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
 import { TAILS } from "../src/gameplay/tail";
@@ -31,6 +32,7 @@ test("机库可预览九把尾武，波次与蛇魂双重限制。过关不会�
     g.save.persist();
     g.showMenu();
   });
+  await openGroup(page, "lab");
   await page.locator(lab).click();
   await expect(page.locator(".tail-model")).toHaveCount(9);
   await expect(page.locator(".tail-model.known")).toHaveCount(1);
@@ -59,6 +61,7 @@ test("机库可预览九把尾武，波次与蛇魂双重限制。过关不会�
   await page.evaluate(() => window.__NS.game.dispatchAct("researchTail","hook"));
   await page.reload();
   await ready(page);
+  await openGroup(page, "lab");
   await page.locator('.menu-panel [data-act="meta"]').click();
   await page.locator('.lab-tabs [data-arg="tails"]').click();
   await expect(page.locator(".tail-model.known")).toHaveCount(2);
@@ -81,6 +84,7 @@ test("机库可预览九把尾武，波次与蛇魂双重限制。过关不会�
 
 test("补给扩容局外升级两次，卡位 3 → 4 → 5，刷新页面后仍保留", async ({ page }) => {
   await page.evaluate(() => { window.__NS.game.save.data.souls = 160; });
+  await openGroup(page, "lab");
   await page.locator('.menu-panel [data-act="meta"]').click();
   const node = page.locator(".evo-node").filter({ has:page.locator(supply) });
   for (const count of [3,4,5]) {
@@ -105,6 +109,7 @@ test("装配尾武可持久保存，新局只带该型号，选回双月尾刃�
     g.save.persist();
     g.showMenu();
   });
+  await openGroup(page, "lab");
   await expect(page.locator(lab)).toContainText("双月尾刃");
   await page.locator(lab).click();
   await page.locator('.tail-model[data-arg="saber"]').click();
@@ -115,7 +120,9 @@ test("装配尾武可持久保存，新局只带该型号，选回双月尾刃�
   await expect(page.locator(equip)).toBeDisabled();
   await page.reload();
   await ready(page);
+  await openGroup(page, "lab");
   await expect(page.locator(lab)).toContainText("流光长刀");
+  await closeGroup(page);
   const start = await page.evaluate(()=>{
     const g=window.__NS.game;
     g.startRun();
@@ -124,6 +131,7 @@ test("装配尾武可持久保存，新局只带该型号，选回双月尾刃�
     return tail;
   });
   expect(start).toMatchObject({id:"saber",unlocked:["saber"],power:0,reach:0});
+  await openGroup(page, "lab");
   await page.locator(lab).click();
   await expect(page.locator(".tail-design h3")).toHaveText("流光长刀");
   await page.locator('.tail-model[data-arg="blade"]').click();
@@ -143,6 +151,7 @@ test("局外装配和扩容只进入新开远征，继续游戏沿用出发时�
     g.save.checkpoint({stage:"wave",run:g.run!});
     g.showMenu();
   });
+  await openGroup(page, "lab");
   await page.locator(lab).click();
   await page.locator('.tail-model[data-arg="aegis"]').click();
   await page.locator(buy).click();
@@ -151,7 +160,9 @@ test("局外装配和扩容只进入新开远征，继续游戏沿用出发时�
   await page.locator(supply).click();
   await page.reload();
   await ready(page);
+  await openGroup(page, "lab");
   await expect(page.locator(lab)).toContainText("下局 棱镜盾");
+  await closeGroup(page);
   await page.locator('.menu-panel [data-act="start"]').click();
   const result = await page.evaluate(() => {
     const g = window.__NS.game;
@@ -181,6 +192,7 @@ test("近战天赋可分别升级，重载后机库、出击改装和暂停详�
   }
   await page.reload();
   await ready(page);
+  await openGroup(page, "lab");
   await page.locator(lab).click();
   await expect(page.locator(".tail-design")).toContainText("间隔 0.308 秒");
   await expect(page.locator(".tail-design")).toContainText("双月横斩 · 2.53 秒");

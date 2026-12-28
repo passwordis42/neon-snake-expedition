@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { unlockFromMenu } from "./developer-session";
 import { expect, test, type Page } from "@playwright/test";
 import type { Game } from "../src/engine/Game";
@@ -91,7 +92,9 @@ test("有续档时试用未解锁武器，切后台和刷新后仍从原来的�
   expect(await snapshot(page)).toEqual(original);
   await exitRange(page);
   expect(await snapshot(page)).toEqual(original);
+  await openGroup(page, "record");
   await expect(page.locator(".arsenal-count")).toHaveText("3/20 + 0/12");
+  await closeGroup(page);
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();
   expect(await page.evaluate(() => {
@@ -101,7 +104,7 @@ test("有续档时试用未解锁武器，切后台和刷新后仍从原来的�
   })).toEqual([1, 137, { damage: 14, rate: 16, range: 8, variant: 3 }, 87, 1, 249, { blast_core: 2 }]);
 });
 
-test("空档直达测试场，击杀、暂停和离场不会创建存档或续档", async ({ page }) => {
+test("空档直达测试场，击杀、暂停和离场不会创建存档或续档", async ({ page, isMobile }) => {
   await page.goto("/");
   await unlockFromMenu(page);
   await page.goto("/?range=1");
@@ -124,5 +127,7 @@ test("空档直达测试场，击杀、暂停和离场不会创建存档或续�
   await exitRange(page);
   expect(await snapshot(page)).toEqual(empty);
   await expect(page.locator(".start-btn")).toContainText("新游戏");
-  await expect(page.getByRole("button", { name: "继续游戏" })).toBeDisabled();
+  const resume = page.getByRole("button", { name: "继续游戏", exact: true });
+  if (isMobile) await expect(resume).toBeHidden();
+  else await expect(resume).toBeDisabled();
 });

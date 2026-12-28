@@ -1,3 +1,4 @@
+import { openGroup } from "./menu-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { MILESTONES } from "../src/gameplay/arsenal";
 import type { Game } from "../src/engine/Game";
@@ -70,7 +71,8 @@ test("机体与芯片档案区分已装配、已取得和未取得，隐藏未�
     d.meta.bag=1;
     d.chipLoadout=["cryo_core"];
   });
-  await page.locator('.menu-actions [data-act="codex"]').click();
+  await openGroup(page, "record");
+  await page.locator('.menu-panel [data-act="codex"]').click();
   await selectTab(page,"chips");
   await expect(page.locator(".cx-strip")).toContainText("已取得 2/25");
   await expect(page.locator('.cx-item[data-arg="cryo_core"]')).toContainText("已装配");
@@ -98,7 +100,8 @@ test("六个分类能查到末项，窄屏可收起详情，翻页后返回键�
     d.achievements.flawless_wave.unlocked=true;
     d.achievements.armor_break.unlocked=true;
   },MILESTONES.map(m=>m.id));
-  await page.locator('.menu-actions [data-act="codex"]').click();
+  await openGroup(page, "record");
+  await page.locator('.menu-panel [data-act="codex"]').click();
   for(const [tab,n] of Object.entries({weapons:20,triads:12,chips:25,snakes:5,enemies:24,bosses:5})){
     await selectTab(page,tab);
     const items=page.locator(".cx-item");

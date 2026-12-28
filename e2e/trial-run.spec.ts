@@ -1,3 +1,4 @@
+import { openGroup, closeGroup } from "./menu-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { CAMPAIGN, WAVES_PER_CH } from "../src/config/campaign";
 import { CHIP_IDS } from "../src/config/chips";
@@ -99,7 +100,9 @@ test("空档试玩满天赋和全装备，断点只在同页保留，刷新清�
   await page.locator(".trial-row [data-act=exitTrial]").click();
   await page.waitForURL(url => !url.searchParams.has("trial"));
   await ready(page);
+  await openGroup(page, "mode");
   await expect(page.locator(".trial-entry")).toBeVisible();
+  await closeGroup(page);
   await expect(page.locator(".start-btn")).toContainText("新游戏");
   await verifyIsolation(page,original);
 });
@@ -153,6 +156,7 @@ test("已有普通断点时，全解锁远征连续结算四章不改变正式�
   })).toEqual([true,2,true,null]);
   await verifyIsolation(page,original);
   await page.locator(".settle-panel [data-act=menu]").first().click();
+  await openGroup(page, "mode");
   await page.locator("[data-act=exitTrial]").click();
   await page.waitForURL(url => !url.searchParams.has("trial"));
   await ready(page);
