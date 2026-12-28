@@ -2,6 +2,7 @@
 
 import { CAMPAIGN, WAVES_PER_CH, chapterOf } from "../config/campaign";
 import { encounter } from "../config/encounters";
+import { SOUL_REWARD_MULTIPLIER } from "../config/souls";
 import { MOVE } from "../config/movement";
 import { ELITE_AFFIXES, type EliteAffix } from "../config/r3";
 import {
@@ -237,7 +238,7 @@ export function bountyReward(rng: () => number = Math.random): { gold: number; s
   const souls = BOUNTY.soulMin + Math.floor(rng() * (BOUNTY.soulMax - BOUNTY.soulMin + 1));
   return {
     gold: Math.max(BOUNTY.goldMin, Math.min(BOUNTY.goldMax, gold)),
-    souls: Math.max(BOUNTY.soulMin, Math.min(BOUNTY.soulMax, souls)),
+    souls: Math.max(BOUNTY.soulMin, Math.min(BOUNTY.soulMax, souls)) * SOUL_REWARD_MULTIPLIER,
   };
 }
 

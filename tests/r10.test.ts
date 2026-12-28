@@ -66,7 +66,7 @@ describe("R10 每日挑战、地形机关与详情速查", () => {
     expect(dailyRng("2026-12-22")()).not.toBe(dailyRng("2026-12-23")());
   });
 
-  it("旧档缺 daily 字段时补默认，首通 200 蛇魂每日限领 1 次", () => {
+  it("旧档缺 daily 字段时补默认，首通 400 蛇魂每日限领 1 次", () => {
     const storage = new Mem();
     storage.setItem(SAVE_KEY_V3, JSON.stringify({ version: 3, souls: 40, meta: {}, chars: { neon: true }, char: "neon", sound: true, stats: {}, evos: {} }));
     const data = loadAndMigrate(storage);
@@ -91,7 +91,7 @@ describe("R10 每日挑战、地形机关与详情速查", () => {
     const nextDay = applyDailyRecord(again.save, "2026-12-23", 3, 200, 40);
     expect(nextDay.firstClear).toBe(true);
     expect(nextDay.save.totalDays).toBe(2);
-    expect(DAILY_RULES.firstClearSouls).toBe(200);
+    expect(DAILY_RULES.firstClearSouls).toBe(400);
     expect(DAILY_RULES.heat).toBe(0);
     const mods = dailyModsOf(["ram_surge", "shop_limit"]);
     expect(mods.ramMul).toBeCloseTo(1.6);

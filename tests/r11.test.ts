@@ -12,6 +12,7 @@ import {
 } from "../src/config/r11";
 import {
   assignEliteTraits,
+  bountyReward,
   bumpBounty,
   canSplitCore,
   collectGrazeThreats,
@@ -116,10 +117,9 @@ describe("R11 精英突变、赏金合约、擦弹与平衡", () => {
     expect(BOUNTY.duration).toBe(20);
     const b = createBounty(1, () => 0);
     expect(b.max).toBe(20);
-    expect(b.gold).toBeGreaterThanOrEqual(6);
-    expect(b.gold).toBeLessThanOrEqual(10);
-    expect(b.souls).toBeGreaterThanOrEqual(15);
-    expect(b.souls).toBeLessThanOrEqual(25);
+    expect(b).toMatchObject({gold: 6, souls: 30});
+    expect(bountyReward(() => 0.5)).toEqual({gold: 8, souls: 40});
+    expect(bountyReward(() => 0.999)).toEqual({gold: 10, souls: 50});
     const mid = tickBounty(b, 5);
     expect(mid.t).toBeCloseTo(15);
     const fail = tickBounty({ ...b, progress: 1 }, 20);

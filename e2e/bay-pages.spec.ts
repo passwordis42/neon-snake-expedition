@@ -122,7 +122,7 @@ test("机库二级页 · 领取勋章后更新余额，图鉴可转到武器研�
   await press(page.locator('.ach-filters [data-arg="done"]'));
   await expect(page.locator(".ach-row")).toHaveCount(1);
   await press(page.locator("[data-act=claimAchs]"));
-  await expect(page.locator(".lab-funds b")).toHaveText(String(balance + 40));
+  await expect(page.locator(".lab-funds b")).toHaveText(String(balance + 80));
   await expect(page.locator("[data-act=claimAchs]")).toBeDisabled();
   await press(page.locator(".lab-tabs [data-act=codex]"));
   await press(page.locator('.codex-panel [data-act=labTab][data-arg=weapons]'));

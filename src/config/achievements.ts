@@ -1,5 +1,7 @@
 /** R5：16 项里程碑成就 */
 
+import { SOUL_REWARD_MULTIPLIER } from "./souls";
+
 export type AchievementId =
   | "first_win"
   | "ram_master"
@@ -27,7 +29,7 @@ export interface AchievementDef {
   evo: number;
 }
 
-export const ACHIEVEMENTS: AchievementDef[] = [
+const BASE_ACHIEVEMENTS: AchievementDef[] = [
   { id: "first_win", name: "初次胜利", desc: "击败机械巨蟒，完成四章主线", goal: 1, souls: 40, evo: 1 },
   { id: "ram_master", name: "撞击大师", desc: "单局用冲刺撞击击破 30 名敌兵", goal: 30, souls: 50, evo: 1 },
   { id: "full_fire", name: "火力全开", desc: "激活任意流派 6 件套羁绊", goal: 1, souls: 45, evo: 1 },
@@ -45,6 +47,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "campaign_bosses", name: "四章猎首", desc: "累计击败 4 名章节首领", goal: 4, souls: 40, evo: 1 },
   { id: "hyper_core", name: "超维猎手", desc: "击败无尽强化首领并取得超维核心", goal: 1, souls: 90, evo: 2 },
 ];
+
+export const ACHIEVEMENTS: AchievementDef[] = BASE_ACHIEVEMENTS.map(def => ({
+  ...def, souls: def.souls * SOUL_REWARD_MULTIPLIER,
+}));
 
 export const ACHIEVEMENT_IDS: AchievementId[] = ACHIEVEMENTS.map((a) => a.id);
 

@@ -1,5 +1,6 @@
 /** R10：每日挑战词条、四章可交互机关与详情速查 */
 
+import { SOUL_REWARD_MULTIPLIER } from "./souls";
 import type { SnakeId } from "./snakes";
 
 export type DailyAffixTone = "positive" | "challenge";
@@ -43,7 +44,7 @@ export const DAILY_AFFIX_BY_ID: Record<DailyAffixId, DailyAffixDef> = Object.fro
 
 export const DAILY_RULES = {
   heat: 0,
-  firstClearSouls: 200,
+  firstClearSouls: 200 * SOUL_REWARD_MULTIPLIER,
   ramMul: 1.6,
   chipDropMul: 2,
   dashCdMul: 0.6,
