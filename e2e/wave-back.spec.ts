@@ -124,3 +124,58 @@ test("从每日挑战波次页返回机库不会覆盖原有普通远征",async(
     return [r.daily,r.runId,r.char,r.wave,r.gold];
   })).toEqual([false,before.campaign!.id,"neon",6,147]);
 });
+
+async function enterBattle(page:Page, isMobile:boolean) {
+  await expect(page.locator(".wave-go")).toBeEnabled({timeout:8000});
+  await press(page,isMobile,".wave-go");
+  await expect(page.locator(".wave-intro")).toBeHidden();
+  await expect.poll(()=>page.evaluate(()=>{
+    const g=window.__NS.game;
+    return g.state==="play" && g.run?.wave===0 && g.waveT>0.1 && g.app.stage.visible;
+  }),{timeout:5000}).toBe(true);
+}
+
+test("带有传送门或祭坛的对局结束后，返回机库再开首波，战斗仍能推进",async({page,isMobile})=>{
+  const errors:string[]=[];
+  page.on("pageerror", error=>errors.push(error.message));
+  await page.goto("/");
+  await page.waitForFunction(()=>window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  for(const scene of ["gate","altar"]) {
+    await page.evaluate(kind=>{
+      const g=window.__NS.game;
+      if(kind==="gate") {
+        g.startRun();
+        g.run!.wave=10;
+        g.buildArena(2);
+        g.startWave();
+      } else {
+        g.settings.reduceMotion=false;
+        const head=g.run!.segs[0];
+        g.altars.push({x:head.x+60,y:head.y,life:12});
+      }
+      g.runEnd(false);
+    },scene);
+    await press(page,isMobile,".settle-panel .evo-back");
+    await expect(page.locator(".menu-panel")).toBeVisible();
+    // 让机库至少经历一次实际绘制。同步 showMenu / startRun 会绕过旧局的空引用。
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    expect(errors).toEqual([]);
+    await press(page,isMobile,".menu-panel .start-btn");
+    await enterBattle(page,isMobile);
+    expect(errors).toEqual([]);
+  }
+});
+
+test("同蛇再来一局在布置战场时停帧，前台能自行恢复并开战",async({page,isMobile})=>{
+  await openHangar(page);
+  await page.evaluate(()=>{
+    const g=window.__NS.game;
+    g.startRun();
+    g.startWave();
+    g.runEnd(false);
+  });
+  await press(page,isMobile,'.settle-actions [data-act="retrySame"]');
+  await expect(page.locator(".wave-intro")).toBeVisible();
+  await enterBattle(page,isMobile);
+  expect(await page.evaluate(()=>window.__NS.game.terrainView.ready)).toBe(true);
+});

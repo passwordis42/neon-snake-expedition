@@ -1619,7 +1619,7 @@ export class Game {
     if (this.state === "play" && this.quality.sample(frameMs, !this.range && !this.trial)) this.applyQuality();
     this.hitstop.gate = Math.max(0, this.hitstop.gate - real);
     // 开战后只留很小的预算补冰面，开战前尽快把水面画完
-    this.terrainView.step(this.state === "play" ? 1.5 : 7);
+    if (this.run) this.terrainView.step(this.state === "play" ? 1.5 : 7);
     if (this.goLocked) this.syncAssetBar();
     if (this.warmJobs.length) this.tickWarm();
     if (this.range) {
@@ -4933,6 +4933,7 @@ export class Game {
   }
 
   startRun(point?: Checkpoint | null, directEndless = false): void {
+    this.app.stage.visible = true;
     this.clearDispatch();
     this.dispatch.start(this.save.data.dispatchRead);
     this.recent = [];
@@ -5424,6 +5425,22 @@ export class Game {
     </div>`;
     this.waveGateUntil = performance.now() + WAVE_GATE_MS;
     this.syncAssetBar();
+    if (this.goLocked) this.watchWaveIntro($("overlay").querySelector<HTMLButtonElement>(".wave-go")!);
+  }
+
+  /** 只监看本次开战页。帧回调中断时，不能依靠它自己推进地形或检查加载超时。 */
+  private watchWaveIntro(go: HTMLButtonElement): void {
+    const lastFrame = this.last;
+    window.setTimeout(() => {
+      if (!go.isConnected || !go.disabled || this.state !== "ui" || !this.run) return;
+      if (!document.hidden && this.last === lastFrame) {
+        // Pixi 的 started 在帧异常后仍可能为 true，需要重新申请动画帧。
+        this.app.ticker.stop();
+        this.app.ticker.start();
+        this.syncAssetBar();
+      }
+      if (go.disabled) this.watchWaveIntro(go);
+    }, 1000);
   }
 
   private leaveWaveIntro(): void {
@@ -5861,6 +5878,12 @@ export class Game {
     document.getElementById("fusionBanner")?.classList.add("hidden");
     this.state = "menu";
     this.run = null;
+    this.app.stage.visible = false;
+    this.clearFieldThreats();
+    this.enemies = [];
+    this.altars = [];
+    this.portals = [];
+    this.pickups = [];
     this.evoOpen = false;
     this.showPlayChrome(false);
     this.hideMicroGuide();
@@ -7035,6 +7058,8 @@ export class Game {
   }
 
   renderWorld(): void {
+    // 机库仍要预热资源和更新界面，但旧战场的传送门、祭坛和武器特效依赖当前对局。
+    if (!this.run) return;
     const chapter = this.terrain.chapter;
     this.ensureFloor(chapter);
     const shakeNow = shakeAmp(this.settings.shake, this.shake);
