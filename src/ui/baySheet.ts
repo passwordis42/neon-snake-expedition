@@ -5,15 +5,16 @@ import { bayMotion, playBayMotion } from "./bayMotion";
 const groups = {
   lab:    { title: "机库整备", icon: "tools", actions: ["meta", "labTab"] },
   mode:   { title: "远征模式", icon: "compass", actions: ["daily", "endlessHome", "range", "trial"] },
-  record: { title: "个人档案", icon: "archive", actions: ["codex", "achs"] },
+  record: { title: "个人档案", icon: "archive", actions: ["archive", "codex", "achs"] },
 } as const;
 const tabs = Object.keys(groups) as (keyof typeof groups)[];
 type Group = keyof typeof groups | "skills";
 
-export function bayShortcuts(unread: number) {
+export function bayShortcuts(unread: number, records = 0) {
   return `<nav class="bay-shortcuts" aria-label="机库功能">${tabs.map(key => {
     const { icon, title } = groups[key];
-    const hint = key === "lab" && unread ? `<i class="bay-unread" aria-label="${unread} 枚新芯片"></i>` : "";
+    const hint = key === "lab" && unread ? `<i class="bay-unread" aria-label="${unread} 枚新芯片"></i>`
+      : key === "record" && records ? `<i class="bay-unread line-dot" aria-label="${records} 份未读档案"></i>` : "";
     return `<button class="bay-toggle" data-act="bayGroup" data-group="${key}" data-arg="${key}"
       aria-haspopup="dialog">${bayIcon(icon)}${title}${hint}</button>`;
   }).join("")}</nav>`;
