@@ -15,10 +15,15 @@ function intersects(a: ScreenBox, b: ScreenBox) {
 }
 
 // 固定屏幕尺寸，避开蛇头、随身血条和先显示的受击数字。
-function place(x:number, y:number, gap:number, height:number, width:number, g:Game, busy:ScreenBox[]) {
+function place(x:number, y:number, gap:number, height:number, width:number, g:Game, busy:ScreenBox[], head:boolean) {
   const cx = clamp(x, width/2+3, g.viewW-width/2-3);
   const offsets = [[cx,y-gap-height],[cx,y+gap],[x-gap-width/2,y-height/2],
     [x+gap+width/2,y-height/2],[cx,y-gap-height-24],[cx,y+gap+24]];
+  const bars = head && g.headVitals.bounds;
+  if (bars) {
+    const top = (bars.top+bars.bottom-height)/2;
+    offsets.unshift([bars.right+4+width/2,top],[bars.left-4-width/2,top]);
+  }
   for (const [mid,dy] of offsets) {
     const left=Math.round(mid-width/2), top=Math.round(dy);
     const box={ left, top, right:left+width, bottom:top+height };
@@ -46,20 +51,24 @@ export class SegmentHits {
       shield+=last.shield;
       hp+=last.hp;
     }
-    this.hits.unshift({part,at,shield,hp,broken:shield>0 && !part.shield,down:part.hp<=0});
+    // 范围攻击常同时扫过数节。先给蛇头排位，后来的蛇身数字不能挤掉它。
+    const index = this.hits[0]?.part.kind==="head" ? 1 : 0;
+    this.hits.splice(index,0,{part,at,shield,hp,broken:shield>0 && !part.shield,down:part.kind!=="head" && part.hp<=0});
     if(this.hits.length>LIMIT) this.hits.pop();
   }
 
   draw(g:Game, layer:HTMLElement) {
     if (!this.hits.length) return;
     const r=g.run;
-    if (!r || g.range || g.state!=="play") { this.clear(); return; }
+    if (!r || g.range || (g.state!=="play" && g.state!=="dying")) { this.clear(); return; }
     const z=g.zoom, h=r.segs[0];
     const hx=g.world.x+h.x*z, hy=g.world.y+h.y*z, hr=h.radius*z+3;
     const busy:ScreenBox[]=[{left:hx-hr,top:hy-hr,right:hx+hr,bottom:hy+hr}];
     if(g.headVitals.bounds) busy.push(g.headVitals.bounds);
     let used=0;
-    while (this.hits.length && r.runT-this.hits[this.hits.length-1].at>=LIFE) this.hits.pop();
+    for(let i=this.hits.length-1; i>=0; i--) {
+      if(r.runT-this.hits[i].at>=LIFE) this.hits.splice(i,1);
+    }
     for (const hit of this.hits) {
       const s=hit.part, age=r.runT-hit.at, x=g.world.x+s.x*z, y=g.world.y+s.y*z;
       if(x<0 || x>g.viewW || y<0 || y>g.viewH) continue;
@@ -72,7 +81,7 @@ export class SegmentHits {
       const height=hit.shield && hit.hp ? 40 : 20;
       // 用蛇头半径留出纵向间距，蛇节跟到头侧时数字不会突然跳到左边。
       const gap=Math.max(radius+3,hr+4);
-      const box=place(x,y,gap,height,nums?(hit.broken || hit.down ? 80 : 64):40,g,busy);
+      const box=place(x,y,gap,height,nums?(hit.broken || hit.down ? 80 : 64):40,g,busy,s===h);
       if(!box) continue;
       busy.push(box);
       let label=this.labels[used++];
@@ -89,6 +98,7 @@ export class SegmentHits {
       const hpText=hit.hp ? lost+(nums?" −"+amount(hit.hp):"") : "";
       if(sh.textContent!==shieldText) sh.textContent=shieldText;
       if(hp.textContent!==hpText) hp.textContent=hpText;
+      label.classList.toggle("head-loss",s===h);
       label.hidden=false;
       label.style.width=(box.right-box.left)+"px";
       label.style.opacity=String(Math.min(1,(LIFE-age)*4));

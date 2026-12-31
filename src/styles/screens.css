@@ -282,3 +282,37 @@
 .evo-node[data-meta="slots"]:focus { outline:2px solid var(--cyan-soft); outline-offset:2px; }
 .station-service .chip-apply { display:grid; gap:3px; width:100%; padding:9px 15px; white-space:normal; }
 .station-service .chip-apply small { font:600 12px/1.4 var(--font-sans); color:inherit; }
+
+/* 结算说明保持战报在原位，短屏只滚动正文。 */
+dialog.repair-rules[open] {
+  position:fixed; inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  margin:auto; padding:0; width:min(550px,calc(100% - var(--safe-left) - var(--safe-right) - 24px));
+  max-height:calc(var(--safe-height) - 24px); color:var(--text); text-align:left;
+  display:flex; flex-direction:column; overflow:hidden; --fill:var(--ink-0); --edge:#395263;
+}
+.repair-rules::backdrop { background:#020510c9; }
+.repair-rules header {
+  flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:14px 20px; border-bottom:1px solid var(--line); background:var(--ink-1);
+}
+.repair-rules h2 { margin:0; display:flex; align-items:center; gap:10px; color:var(--cyan); font-size:30px; }
+.repair-rules button { margin:0; min-height:42px; padding:8px 14px; touch-action:manipulation; }
+.repair-body { overflow:auto; overscroll-behavior:contain; padding:18px 20px 12px; touch-action:pan-y; scrollbar-width:thin; }
+.repair-body dl:first-child { display:grid; grid-template-columns:.85fr 1.2fr 1.1fr; background:var(--ink-2); }
+.repair-body dl:first-child div { padding:10px 0; text-align:center; }
+.repair-body dl:first-child div+div { border-left:1px solid var(--line); }
+.repair-body dl:first-child dt { font-size:13px; color:var(--text-2); }
+.repair-body dl:first-child dd { margin-top:3px; font:700 23px/1.2 var(--font-num); color:var(--acid); }
+.repair-body dl:first-child div:first-child dd { color:var(--cyan-soft); }
+.repair-body p,.repair-methods { color:var(--text-2); font-size:14px; line-height:1.55; margin-top:10px; }
+.repair-methods div { display:grid; grid-template-columns:6em 1fr; gap:10px; border-top:1px solid var(--line); padding:12px 0; }
+.repair-methods dt { font-weight:700; color:var(--text); }
+@media (max-width:520px), (max-height:480px) {
+  .repair-rules header { padding:7px 14px; }
+  .repair-rules h2 { font-size:24px; gap:6px; }
+  .repair-rules button { font-size:13px; padding:8px 10px; }
+  .repair-body { padding:12px 14px; }
+  .repair-body dl:first-child dt { font-size:12px; }
+  .repair-body dl:first-child dd { font-size:19px; }
+  .repair-methods div { padding:9px 0; gap:5px; grid-template-columns:5.4em 1fr; }
+}

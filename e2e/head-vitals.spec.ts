@@ -144,3 +144,59 @@ test("供弹、双机维修、击破充能与超载核心在实战结算生效",
   expect(got.charged).toBe(3);
   expect(got.ult).toBe(4680);
 });
+
+test("蛇头受击分开显示实际扣盾与失血，无敌期不重复，致命一击不计溢出",async({page})=>{
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!, [h]=r.segs;
+    g.settings.dmgNumbers=true;
+    const read=()=>{
+      g.renderWorld();
+      const tag=document.querySelector<HTMLElement>(".head-loss:not([hidden])")!;
+      const b=tag.getBoundingClientRect(), v=g.headVitals.bounds;
+      return {
+        text:Array.from(tag.children,el=>el.textContent),hp:h.hp,shield:h.shield,
+        inside:b.left>=0 && b.top>=0 && b.right<=innerWidth && b.bottom<=innerHeight,
+        overlaps:!!v && b.left<v.right && b.right>v.left && b.bottom>v.top && b.top<v.bottom,
+      };
+    };
+    const hit=(n:number)=>{
+      r.runT+=.55; h.invuln=0;
+      g.hurtSeg(h,n);
+    };
+    hit(16); g.hurtSeg(h,16); const shield=read();
+    hit(16); const split=read();
+    hit(16); const hp=read();
+    hit(99); const fatal=read();
+    const state=g.state;
+    g.runEnd(false);
+    return {shield,split,hp,fatal,state,remaining:document.querySelectorAll(".seg-loss:not([hidden])").length};
+  });
+  expect(result.shield).toMatchObject({text:["盾 −8",""],hp:30,shield:2});
+  expect(result.split).toMatchObject({text:["破盾 −2","血 −6"],hp:24,shield:0});
+  expect(result.hp).toMatchObject({text:["","血 −8"],hp:16,shield:0});
+  expect(result.fatal.text).toEqual(["","血 −16"]);
+  expect(result.state).toBe("dying");
+  expect(result.remaining).toBe(0);
+  for(const tag of [result.shield,result.split,result.hp,result.fatal]){
+    expect(tag.inside && !tag.overlaps).toBe(true);
+  }
+});
+
+test("范围伤害优先保留蛇头，濒死过载按保留 1 血计算，遵守数字开关",async({page})=>{
+  const result=await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!, [h]=r.segs;
+    for(let i=0;i<4;i++)g.addNormal();
+    r.chips.push("last_stand"); g.settings.dmgNumbers=true;
+    h.invuln=0; g.hurtSeg(h,99);
+    for(const s of r.segs.slice(1)){ s.invuln=0; g.hurtSeg(s,1); }
+    const tags=()=>{
+      g.renderWorld();
+      return Array.from(document.querySelectorAll(".head-loss:not([hidden]) span"),el=>el.textContent);
+    };
+    const visible=tags();
+    g.settings.dmgNumbers=false; const quiet=tags();
+    r.runT+=1.2;
+    return {hp:h.hp,visible,quiet,expired:tags()};
+  });
+  expect(result).toEqual({hp:1,visible:["破盾 −10","血 −29"],quiet:["破盾","血"],expired:[]});
+});
