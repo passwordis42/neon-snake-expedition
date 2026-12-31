@@ -17,6 +17,7 @@ import { bayShortcuts, closeBaySheet, openBaySheet } from "../ui/baySheet";
 import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/launchBay";
 import { showOst } from "../ui/ostPlayer";
 import { closeGameDialog } from "../ui/gameDialog";
+import { openRepairRules } from "../ui/repairRules";
 import { gunCredit } from "../gameplay/damageLedger";
 import { pauseDamage } from "../ui/pauseDamage";
 import { recordDamage, damageSummary } from "../gameplay/damageReport";
@@ -1484,7 +1485,7 @@ export class Game {
     };
     bindDualStick(this);
     window.addEventListener("keydown", (e) => {
-      if (document.querySelector(".line-archive[open]")) return;
+      if (document.querySelector(".line-archive[open], .repair-rules[open]")) return;
       if (this.assembly.active || (e.repeat && (/^Digit/.test(e.code) || e.code === "KeyR"))) return;
       if (this.inspectHtml && e.code==="Escape") {
         e.preventDefault();
@@ -1501,6 +1502,8 @@ export class Game {
           return;
         }
       }
+      // 键盘选中结算按钮时，交给按钮本身处理 Enter，不能同时触发再来一局。
+      if (ctx === "settle" && e.code === "Enter" && e.target instanceof HTMLButtonElement) return;
       const action = resolveHotkey(ctx, e.code);
       if (e.code === "KeyE" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) {
         this.useTailSkill();
@@ -3130,7 +3133,7 @@ export class Game {
       if (broken && head && s.hp > .28 * s.maxHp) this.report("shield");
     }
     if (dealt <= 0) {
-      if (!head) this.segmentHits.record(s, this.run.runT, shieldLoss, 0);
+      this.segmentHits.record(s, this.run.runT, shieldLoss, 0);
       return;
     }
     const hpBefore = s.hp;
@@ -3152,6 +3155,8 @@ export class Game {
     this.triggerHitstop(0.045);
     this.run.waveHurt = true;
     this.onHeadChipHit(s);
+    // 濒死芯片保留的生命没有损失，复活补给和溢出伤害也不计入本次扣血。
+    this.segmentHits.record(s, this.run.runT, shieldLoss, hpBefore - Math.max(0, s.hp));
     this.audio.hurt();
     if (this.run.char === "ember") {
       if (s.hp > 0) this.report("passive_ember");
@@ -6487,7 +6492,7 @@ export class Game {
           ${this.dpsReportHtml()}
         </div>
       </div>
-      <div class="settle-actions"><button data-act="meta">进化树</button><button class="gold" data-act="retrySame">同蛇再来一局<span class="hotkey-cap inline">Enter</span></button><button class="alt" data-act="repairRule">查看修复规则</button><button class="alt copy-report" data-act="copyReport" id="copyReportBtn">复制战报</button><button class="alt" data-act="menu">返回机库</button></div></div>`;
+      <div class="settle-actions"><button data-act="meta">进化树</button><button class="gold" data-act="retrySame">同蛇再来一局<span class="hotkey-cap inline">Enter</span></button><button class="alt" data-act="repairRule" aria-haspopup="dialog">查看修复规则</button><button class="alt copy-report" data-act="copyReport" id="copyReportBtn">复制战报</button><button class="alt" data-act="menu">返回机库</button></div></div>`;
     this.lastReportText = this.buildBattleReport();
     this.syncBgm();
   }
@@ -10336,7 +10341,8 @@ export class Game {
   }
 
   showRepairRule(): void {
-    this.showBanner(`尾刃接触伤敌，点尾技出招一次。各节停伤 ${this.shieldDelay()} 秒开始回盾。吃苹果修复离线装备，也可到补给站一键修复。`);
+    const button = document.querySelector<HTMLButtonElement>('.settle-panel [data-act="repairRule"]');
+    if (button) openRepairRules(button, this.shieldDelay(), this.settings.reduceMotion);
   }
 
   exposeDebug(): void {
