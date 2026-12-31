@@ -1,3 +1,10 @@
+/** 蛇头轻击的护甲收益递减。前四分之一按点扣除，剩余护甲折算到未减免的伤害上。 */
+export function headImpact(raw: number, armor: number): number {
+  if (armor <= raw / 4 || raw <= 1) return Math.max(1, raw - armor);
+  const remaining = raw * 0.75;
+  return Math.max(1, remaining ** 2 / (remaining + armor - raw / 4));
+}
+
 type Bonuses = Record<string,number>;
 type Life = {hp:number; maxHp:number; shield?:number; shieldMax?:number};
 export const CRUISE_CAP = 15;

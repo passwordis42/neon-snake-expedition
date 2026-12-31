@@ -46,7 +46,7 @@ describe("跨系统成长核对", () => {
         }
       }
     }
-    expect(totals).toEqual({tree: 12297, bag: 762});
+    expect(totals).toEqual({tree: 23323, bag: 762});
   });
 
   it("五台机甲的新档、满进化与超载两级逐一核对，起始武器遵守研发限制", () => {
@@ -158,7 +158,7 @@ const rewardValues = {
   salvage:[1,2,3,5], safety:[8,12,18,25], ultpower:[1,1,1,1], medicTwin:[1,1,1,1],
 } satisfies Record<BonusCard["stat"],number[]>;
 const caps = { luck:5, armor:5, magnet:4, scholar:5, cruise:15, hull:36, reservoir:30,
-  nanoflow:80, repairYield:60, recharge:60, salvage:8, safety:30, ultpower:2 };
+  nanoflow:80, repairYield:60, recharge:60, salvage:5, safety:30, ultpower:2 };
 
 function sampleBonuses(grade: Grade, perks: Record<string, number> = {}, medicTwin = false) {
   const segs = [

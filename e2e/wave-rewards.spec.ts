@@ -210,7 +210,9 @@ test("全体增益实际强化终极火力、射程和射速，护甲减伤",asy
     h.invuln=0;g.hurtSeg(h,20);
     return {gain:prev.map((n,i)=>Math.round(1000*(next[i]/n-1))/10), loss:before-h.shield!,lv:s.weaponLv};
   });
-  expect(out).toEqual({gain:[10,6,2.8],loss:7,lv:1});
+  expect(out).toMatchObject({gain:[10,6,2.8],lv:1});
+  // 增加 3 点护甲后，20 点轻击先扣 5，余下 8 点护甲仍降低伤害。
+  expect(out.loss).toBeCloseTo(15 ** 2 / 23, 8);
 });
 
 test("首领清场卡达标后合体，进补给站不强制选择，下一波到特性站才能升级", async ({page, isMobile}) => {

@@ -66,13 +66,13 @@ describe("远征天赋", () => {
     })).toEqual([0,10,20,30,30]);
   });
 
-  it("进化树按每级原价的 75% 四舍五入，芯片页和老档已购等级保持原样",()=>{
+  it("成长和火力保留第一级价格，芯片页和老档已购等级保持原样",()=>{
     const node=(id:string)=>META.find(m=>m.id===id)!;
     const costs=(id:string)=>Array.from({length:node(id).max}, (_,lv)=>node(id).cost(lv));
-    expect(costs("luck")).toEqual([26,53,79,105,131]);
-    expect(costs("dmg")).toEqual([30,56,83,109,135]);
+    expect(costs("luck")).toEqual([26,176,326,476,626]);
+    expect(costs("dmg")).toEqual([30,210,390,570,750]);
     expect(costs("supply")).toEqual([38,75]);
-    expect(costs("revive")).toEqual([188]);
+    expect(costs("revive")).toEqual([450]);
     expect(costs("bag")).toEqual([12]);
     expect(costs("sockets")).toEqual([50,100,150,200,250]);
     expect(node("luck").display?.(5)).toBe("+30%");

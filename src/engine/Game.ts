@@ -4,7 +4,7 @@ import { openArchive } from "../ui/lineArchive";
 import { waveOpen, waveAfter, bossAfter } from "../gameplay/lineRadio";
 import { OVERCHARGE, ULT_CHARGE } from "../config/ultCharge";
 import { BASE_ATTACK_RATE, nextWeaponCooldown } from "../config/attackSpeed";
-import { cruiseBonus, CRUISE_CAP, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
+import { cruiseBonus, CRUISE_CAP, headImpact, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
 import { highChance, luckBonus } from "../gameplay/rewardOdds";
 import { DamageSignals, drawShieldBreak, restartLevel } from "./damageSignals";
 import { ALTAR, type AltarResult } from "../gameplay/altar";
@@ -149,7 +149,7 @@ import { DashWake } from "./dashView";
 import { bossExtra, drawFoeTells, separateFoes, updateFoe, updateStrikes, type FoeMind, type Spiral, type Strike } from "./foes";
 import { perimeterSpawn } from "../gameplay/perimeterSpawn";
 import { createDirector, deployment, reinforcementSlots, pickSquad, squadSpots, type DirectorState } from "../gameplay/director";
-import { BOSS_EXTRA, FOE, DRAFT, HOTBARREL_RATE, PACTS, THREAT, threatDmg, threatHp, weaponSlots, xpToLevel, type PactId } from "../config/threat";
+import { BOSS_EXTRA, FOE, DRAFT, HOTBARREL_RATE, PACTS, THREAT, threatDmg, threatHp, weaponSlots, levelCost, transferXp, type PactId } from "../config/threat";
 import type { CombatToastKind, FirstToastKind } from "../config/r14";
 import { Tactics, type FoeNav } from "./tactics";
 import { TerrainMap } from "./terrainMap";
@@ -727,6 +727,7 @@ export interface Run {
   score: number;
   xp: number;
   level: number;
+  campaignCurve?: boolean;
   pendingLv: number;
   pacts: PactId[];
   rerolls: number;
@@ -3110,7 +3111,7 @@ export class Game {
     if (striking(this) || (from !== GAS && shieldCovers(this, s.x, s.y, dmg, from))) return;
     const head = s.kind === "head";
     const armor = this.save.meta("armor") + (this.run.perks.armor || 0) + s.armor + (s.bodyDefense?.armor ?? 0) + this.run.nanoArmor * ENDLESS_SHOP.nano.armor + (this.hasPact("bulwark") ? 5 : 0);
-    let dealt = Math.max(1, dmg - armor);
+    let dealt = head && !ground && this.run.campaignCurve && !this.run.endless ? headImpact(dmg, armor) : Math.max(1, dmg - armor);
     if (s.brace) dealt *= BRACE.mul;
     // 在护甲后、蓝盾吸收前结算，穿盾的部分不会再次减伤。
     if (this.dashHeld) dealt *= (100 - this.talent("dashGuard")) / 100;
@@ -3705,8 +3706,8 @@ export class Game {
   addWeaponXp(amount: number): void {
     const R = this.run!;
     R.xp += amount;
-    while (R.xp >= xpToLevel(R.level)) {
-      R.xp -= xpToLevel(R.level);
+    while (R.xp >= levelCost(R)) {
+      R.xp -= levelCost(R);
       R.level++;
       R.pendingLv++;
     }
@@ -4908,7 +4909,7 @@ export class Game {
       // 武器点在击破时入账。异界回程给经验，不推进主线，也不发特性点。
       this.run!.reward = { seed: Math.floor(this.runRng() * 0x100000000), boss: true,
         hyper: false, luck: this.save.meta("luck"), pocketReturn: plan.phase };
-      this.addWeaponXp(xpToLevel(this.run!.level));
+      this.addWeaponXp(levelCost(this.run!));
     }
     // 战区裂隙回程直接开始新波。深渊首领奖励等强化与合体完成后再开战。
     if (plan.startWave && !this.run.reward) this.startWave();
@@ -5097,6 +5098,7 @@ export class Game {
       score: 0,
       xp: 0,
       level: 1,
+      campaignCurve: !directEndless && !this.range,
       pendingLv: 0,
       pacts: [],
       rerolls: DRAFT.rerolls,
@@ -5335,7 +5337,7 @@ export class Game {
     const gained = this.recordsEnabled() && this.settings.battleText && !reward.pocketReturn
       ? archiveOf(this.save.data).unlocked.length - this.archiveBefore : 0;
     const completed=reward.pocketReturn==="fight" ? r.wave : Math.max(0,r.wave-1);
-    this.waveOpts = rollRewards(r.segs,r.perks,reward.luck,3,true,mulberry32(reward.seed),completed);
+    this.waveOpts = rollRewards(r.segs,r.perks,reward.luck,3,true,mulberry32(reward.seed),completed,!!r.campaignCurve);
     const odds = cardOdds(reward.luck,true,r.perks.luck,completed);
     const coins = r.wave===1 && !reward.pocketReturn ? r.routeGold??0 : 0;
     const ready = r.gold>=shopWeaponPrice(r.wave,r.heat,r.shopDiscount) && !this.armoryFull() && hasFreeMount(this);
@@ -6180,7 +6182,7 @@ export class Game {
 
   rollLevelOpts(n: number): RewardCard[] {
     const r = this.run!;
-    return rollRewards(r.segs, r.perks, this.save.meta("luck"), n, false, this.runRng,r.wave);
+    return rollRewards(r.segs, r.perks, this.save.meta("luck"), n, false, this.runRng,r.wave,!!r.campaignCurve);
   }
 
   addPerk(id: string): void {
@@ -7095,10 +7097,13 @@ export class Game {
       this.run.heat = clampHeat(Number(arg));
     } else if (act === "heatGo" && this.run && document.querySelector(".transfer-panel")) {
       const r = this.run;
+      const previousXp = r.xp;
+      r.xp = transferXp(r);
       r.endless = true;
       if (!r.daily) {
         if (!this.save.checkpoint({ run:r, stage:"wave" }) || this.save.resume(true)?.run.runId !== r.runId) {
           r.endless = false;
+          r.xp = previousXp;
           document.querySelector(".transfer-panel [role=status]")!.textContent = "无法写入无尽断点，普通远征仍保留。";
           return;
         }
@@ -7774,7 +7779,7 @@ export class Game {
         <div class="hud-res">
           <span class="res-gold" title="金币">${svgIcon("gold", 13)} ${R.gold}</span>
           ${R.daily ? `<span class="res-score" title="挑战分">${svgIcon("score-crystal", 13)} ${Math.floor(R.challengeScore || 0)}</span>`
-            : `<span class="res-score res-xp" title="经验 ${Math.floor(R.xp)} / ${xpToLevel(R.level)}" style="--xp:${barPct(100 * R.xp / xpToLevel(R.level))}%">${svgIcon("score-crystal", 13)} Lv.${R.level}</span>`}
+            : `<span class="res-score res-xp" title="经验 ${Math.floor(R.xp)} / ${levelCost(R)}" style="--xp:${barPct(100 * R.xp / levelCost(R))}%">${svgIcon("score-crystal", 13)} Lv.${R.level}</span>`}
         </div>
         <div class="chip-tray">${R.pacts.map((id) => `<span class="pact-slot" title="${PACTS[id].gain}；${PACTS[id].cost}">${PACTS[id].name}</span>`).join("")}${tray}</div>
         ${this.traitPad ? traitSignal(head, this.traitPad, R.traitPoints!, eligibleGuns(R).length > 0) : ""}

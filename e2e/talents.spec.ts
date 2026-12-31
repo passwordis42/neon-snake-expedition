@@ -61,12 +61,13 @@ test("全部显示五组，点分类只显示该组，滚动、跨组定位与�
 });
 
 test("筛选后购买保持分组和滚动位置，满级与重载均保留，窄屏不会横向溢出",async({page})=>{
-  await page.evaluate(()=>{
+  const budget=TALENTS.cruiseDrive.cost(0)+TALENTS.cache.cost(0)+META.find(m=>m.id==="xp")!.cost(3);
+  await page.evaluate(souls=>{
     const g=window.__NS.game;
-    g.save.data.souls=196;
+    g.save.data.souls=souls;
     g.save.data.meta.xp=3;
     g.showMeta();
-  });
+  },budget);
   await expect(page.locator(".talent-grid .evo-node")).toHaveCount(treeNodes.length);
   expect(await page.evaluate(()=>{
     const panel=document.querySelector(".lab-panel")!;

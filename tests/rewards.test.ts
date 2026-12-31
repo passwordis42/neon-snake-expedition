@@ -10,8 +10,8 @@ const gun = (weaponId: WeaponId, id = 1) => ({ weaponId, id, weaponLv: 1, hp: 40
 // 固定品质，扫过首抽区间寻找指定卡，数值测试不依赖候选池中每张卡的具体位置。
 function bonus(r: { segs: ReturnType<typeof gun>[]; perks: Record<string, number> },
   stat: BonusCard["stat"], roll:number, clear=false, wave=0) {
-  for (let i=0; i<100; i++) {
-    const rolls = [(i+0.5)/100, roll];
+  for (let i=0; i<2000; i++) {
+    const rolls = [(i+0.5)/2000, roll];
     const [card] = rollRewards(r.segs,r.perks,0,3,clear,()=>rolls.shift() ?? 0,wave);
     if (card.k !== "wup" && card.stat===stat) return card;
   }
