@@ -5,19 +5,18 @@ import { bayMotion, playBayMotion } from "./bayMotion";
 const groups = {
   lab:    { title: "机库整备", icon: "tools", actions: ["meta", "labTab"] },
   mode:   { title: "远征模式", icon: "compass", actions: ["daily", "endlessHome", "range", "trial"] },
-  record: { title: "个人档案", icon: "archive", actions: ["archive", "codex", "achs"] },
+  record: { title: "个人战绩", icon: "archive", actions: ["codex", "achs"] },
 } as const;
 const tabs = Object.keys(groups) as (keyof typeof groups)[];
 type Group = keyof typeof groups | "skills";
 
-export function bayShortcuts(unread: number, records = 0) {
+export function bayShortcuts(unread: number, archiveButton: string) {
   return `<nav class="bay-shortcuts" aria-label="机库功能">${tabs.map(key => {
     const { icon, title } = groups[key];
-    const hint = key === "lab" && unread ? `<i class="bay-unread" aria-label="${unread} 枚新芯片"></i>`
-      : key === "record" && records ? `<i class="bay-unread line-dot" aria-label="${records} 份未读档案"></i>` : "";
+    const hint = key === "lab" && unread ? `<i class="bay-unread" aria-label="${unread} 枚新芯片"></i>` : "";
     return `<button class="bay-toggle" data-act="bayGroup" data-group="${key}" data-arg="${key}"
       aria-haspopup="dialog">${bayIcon(icon)}${title}${hint}</button>`;
-  }).join("")}</nav>`;
+  }).join("")}${archiveButton}</nav>`;
 }
 
 // 抽屉复用机库控件，切回桌面时按原顺序归位。内容区滚动与拖动手柄互不争抢。

@@ -22,7 +22,7 @@ const pages = {
 } as const;
 type Page = keyof typeof pages;
 type Group = typeof pages[Page][0];
-const titles = { record:"个人档案", mode:"远征模式", settings:"设置" };
+const titles = { record:"个人战绩", mode:"远征模式", settings:"设置" };
 const tabs = {
   record: [["codex","codex","进化图鉴"], ["achs","achs","成就勋章"]],
   mode: [["heatModal","compass","远征热度"], ["daily","daily","每日挑战"]],

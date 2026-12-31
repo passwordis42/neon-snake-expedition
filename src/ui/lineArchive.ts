@@ -21,8 +21,8 @@ export function openArchive(getState: () => ArchiveState, read: (id: string) => 
   dialog.innerHTML = `
     <header class="la-head">
       <span class="la-mark" aria-hidden="true">9</span>
-      <div><small>LINHAI　/　2179</small><h2 id="line-archive-title">九号线档案</h2></div>
-      <button type="button" class="la-close" aria-label="关闭九号线档案" autofocus>
+      <div><small>LINHAI　/　2179</small><h2 id="line-archive-title">档案馆</h2></div>
+      <button type="button" class="la-close" aria-label="关闭档案馆" autofocus>
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="m4 4 14 14M18 4 4 18" stroke="currentColor" stroke-width="2"/></svg>
       </button>
     </header>
@@ -55,7 +55,10 @@ export function openArchive(getState: () => ArchiveState, read: (id: string) => 
         <span>${names[key]}${items.some(unread) ? '<i aria-label="有未读"></i>' : ''}</span>
         <small>${count}/${items.length}</small></button>`;
     }).join("");
-    index.innerHTML = files.map((p, i) => {
+    const poster = `<img class="la-poster" src="${assetUrl("line-nine/cover.webp")}" alt="高架桥上，零号机护送九号线驶过临海环城" decoding="async">`;
+    const preface = shelf === "story" ? `<div class="la-preface">${poster}<strong>九号线协议</strong>
+      <span>城在下沉。护送九号线，带幸存者突围。</span></div>` : "";
+    index.innerHTML = preface + files.map((p, i) => {
       const open = available(p);
       const known = state.seen.includes(p.id);
       const status = open ? unread(p) ? "未读" : "已读" : known ? "已接触" : shelf === "story" ? "未解锁" : "未发现";
@@ -68,7 +71,7 @@ export function openArchive(getState: () => ArchiveState, read: (id: string) => 
     if (!file) {
       const next = files.find(unread) ?? files.find(available);
       pane.innerHTML = `<div class="la-cover">
-        <img class="la-poster" src="${assetUrl("line-nine/cover.webp")}" alt="高架桥上，零号机护送九号线驶过临海环城" decoding="async">
+        ${poster}
         <h3>九号线协议</h3><p>停运六年的九号线申请出城。<br>载客为零，过桥时却重了四吨。</p>
         ${next ? `<button type="button" data-file="${files.indexOf(next)}">${unread(next) ? "开始阅读" : "查看记录"}　${number(files.indexOf(next))} ${chevron}</button>` : "<p>选择左侧条目，查看解锁条件。</p>"}
       </div>`;

@@ -1,4 +1,4 @@
-/* 手机机库：出击与机体在首屏，整备、模式和档案按需展开。 */
+/* 手机机库的整备、模式与战绩各有抽屉，第四项直接打开档案馆。 */
 .bay-shortcuts, .identity .bay-toggle { display:none; }
 @media (max-width:960px), (max-height:540px), (orientation:portrait), (pointer:coarse), (hover:none) {
   .menu-panel {
@@ -56,7 +56,7 @@
   .snake-badge { width:20px; height:20px; }
   .snake-badge .ico { width:13px; height:13px; }
   .menu-actions { margin-top:clamp(17px,3.4vh,38px); gap:clamp(12px,2.4vh,25px); }
-  .bay-shortcuts { display:grid; grid-template-columns:repeat(3,1fr); }
+  .bay-shortcuts { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
   .bay-shortcuts .bay-toggle {
     position:relative; display:flex; align-items:center; justify-content:center; gap:9px;
     flex-direction:column; padding:0; height:clamp(56px,8.2vh,80px); font-size:clamp(13px,3.5vw,17px);
@@ -96,11 +96,12 @@
 @media (orientation:landscape) and (max-width:960px), (orientation:landscape) and (max-height:540px),
        (orientation:landscape) and (pointer:coarse), (orientation:landscape) and (hover:none) {
   .menu-panel {
-    --x:clamp(15px,3.5vw,36px); --y:clamp(11px,4vh,25px);
+    --x:clamp(15px,3.5vw,36px); --y:clamp(6px,var(--safe-height) * .05 - 10px,25px);
+    padding-block:var(--y);
     grid-template-areas:"title info" "actions info"; grid-template-columns:32% minmax(0,1fr);
     grid-template-rows:minmax(48px,1fr) auto; column-gap:6%;
   }
-  .menu-panel .title-row { width:min(96%,49vh); }
+  .menu-panel .title-row { width:min(96%,var(--safe-height) * .49); }
   .hangar-brand { display:none; }
   .menu-panel h1 small { font-size:clamp(12px,3.6vh,19px); }
   .hangar-camera {
@@ -119,10 +120,10 @@
   .snake-cards { margin-top:8px; gap:6px; }
   .snake-card { height:clamp(46px,15.5vh,99px); }
   .unlock-note { font-size:12px; margin:0 0 8px; }
-  .menu-actions { margin:0; gap:clamp(8px,3vh,20px); }
-  .bay-shortcuts { grid-template-columns:1fr; }
+  .menu-actions { margin:0; gap:clamp(4px,var(--safe-height) * .04 - 8px,20px); }
+  .bay-shortcuts { grid-auto-flow:row; grid-template-columns:1fr; }
   .bay-shortcuts .bay-toggle {
-    height:clamp(44px,12.8vh,63px); padding:0 5%; flex-direction:row;
+    height:clamp(44px,var(--safe-height) * .12,63px); padding:0 5%; flex-direction:row;
     justify-content:flex-start; gap:13px; font-size:clamp(14px,3.7vh,17px);
     background:linear-gradient(90deg,#bac8ff0f,transparent);
   }
@@ -130,11 +131,16 @@
   .bay-shortcuts .bay-toggle::after { content:""; width:7px; height:7px; border:solid var(--text-3); border-width:2px 2px 0 0; transform:rotate(45deg); margin-left:auto; }
   .bay-shortcuts .bay-icon { width:21px; height:21px; }
   .bay-unread { position:static; }
-  .menu-panel .start-btn { min-height:clamp(50px,14vh,70px); font-size:clamp(18px,5.3vh,24px); padding:6px 9%; }
+  .menu-panel .start-btn { min-height:clamp(50px,var(--safe-height) * .14,70px); font-size:clamp(18px,5.3vh,24px); padding:6px 9%; }
   .start-btn small { font-size:11px; margin-top:3px; }
   .start-btn .bay-icon { width:21px; height:21px; }
   .start-btn .asset-bar em { font-size:10px; right:5%; }
   .launch-options { order:0; }
+}
+@media (orientation:landscape) and (max-height:365px) {
+  .menu-panel .title-row { width:min(95%,40vh); }
+  .menu-actions { gap:4px; }
+  .menu-panel .start-btn { min-height:46px; padding-block:4px; }
 }
 
 /* 机库保持同一镜头。前景操作退场，机甲和下方菜单向相反方向让出空间。 */

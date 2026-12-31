@@ -308,7 +308,7 @@ export function codexContent(g:Game,tab:CodexTab,skins:Parameters<typeof enemyIn
     <div class="cx-body"><div class="cx-list">${entries.map(e=>card(e,e===selected)).join("")}${progress ?? ""}</div></div>`;
 }
 
-// 战斗暂停独立返回到暂停页。机库则把 codexContent 挂到个人档案共用导航下。
+// 战斗暂停独立返回到暂停页。机库则把 codexContent 挂到个人战绩共用导航下。
 export function codexPage(g:Game,tab:CodexTab,skins:Parameters<typeof enemyIndex>[0]) {
   return `<section class="panel codex-panel" data-index-tab="${tab}">
     <header><h2>进化图鉴</h2><button class="alt" data-act="${g.run?"pauseBack":"menu"}">返回<span class="kbd-hint">（Esc）</span></button></header>

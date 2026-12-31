@@ -7,7 +7,7 @@ import { R14_TOAST } from "../src/config/r14";
 
 test.beforeEach(learnedControls);
 
-const WEBP_COUNT = 172 + 17; // 既有贴图 + 12 章、3 位人类、封面和首页缩略图
+const WEBP_COUNT = 172 + 45 + 1; // 既有贴图、每篇档案的独立插画和档案馆封面
 
 function watchFailedRequests(page: Page, notFound: string[]) {
   page.on("requestfailed", req => {

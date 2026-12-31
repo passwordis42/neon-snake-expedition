@@ -50,6 +50,7 @@ const paths = {
   tools: "M12 2l9 5v10l-9 5-9-5V7zM8 10l4-2 4 2v4l-4 2-4-2zM3 7l5 3m8 0 5-3m-9 9v6",
   compass: "M20 12a8 8 0 1 1-8-8m3 5 6-6-3 11-4-1-5 5-3-3 5-5-1-4z",
   archive: "M5 3h11l3 3v15H5zM9 8h4m-4 4h6m-6 4h6",
+  library: "M2 8l10-6 10 6v1H2zM5 12v5m4.6-5v5m4.8-5v5m4.6-5v5M4 19h16M2 22h20",
   info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.5",
   close: "M5 5l14 14M19 5L5 19",
   ost: "M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4",
