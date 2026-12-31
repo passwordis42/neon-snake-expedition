@@ -231,3 +231,67 @@ test("干扰场只降低圈内武器射速，蛇头进入不会让远处尾炮�
   expect(data.head).toMatchObject({ tail: false, head: true });
   expect(data.tail.delta / data.head.delta).toBeCloseTo(0.4);
 });
+
+test("首波装甲节碰撞在命中处显示实扣值，穿盾分色，保护期不重复，随移动消隐",async({page})=>{
+  const hit=await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!, h=r.segs[0], s=r.segs[1];
+    Object.assign(s,{kind:"heavy",armor:2,hp:42,maxHp:42,shield:8,shieldMax:8,radius:20,
+      x:h.x-90,y:h.y,invuln:0,brace:false});
+    Object.assign(g.cam,{x:h.x-50,y:h.y});
+    g.settings.dmgNumbers=true;
+    const e=g.spawnEnemy("grunt")!;
+    Object.assign(e,{x:s.x,y:s.y,armT:0,spd:0});
+    const frame=()=>{
+      g.renderWorld();
+      const tags=[...document.querySelectorAll<HTMLElement>(".seg-loss:not([hidden])")];
+      const el=tags[0], bounds=el?.getBoundingClientRect();
+      return {count:tags.length,txt:el && [...el.children].map(c=>c.textContent),left:bounds?.left,
+        inside:bounds && bounds.left>=0 && bounds.right<=innerWidth && bounds.top>=0 && bounds.bottom<=innerHeight,
+        colors:el && [...el.children].map(c=>getComputedStyle(c).color),hp:s.hp,shield:s.shield};
+    };
+    g.updateEnemies(1/60);
+    const shield=frame();
+    g.hurtSeg(s,100);
+    const immune=frame();
+    s.x+=24;
+    const moved=frame();
+    g.time+=1;r.runT+=1;s.invuln=0;e.x=s.x;
+    g.updateEnemies(1/60);
+    const through=frame();
+    g.settings.dmgNumbers=false;
+    const quiet=frame();
+    r.runT+=1.2;
+    return {shield,immune,moved,through,quiet,expired:frame().count};
+  });
+  expect(hit.shield).toMatchObject({count:1,inside:true,txt:["盾 −4.9",""],hp:42});
+  expect(hit.shield.shield).toBeCloseTo(3.112);
+  expect(hit.immune.txt).toEqual(hit.shield.txt);
+  expect(hit.moved.left!).toBeGreaterThan(hit.shield.left!);
+  expect(hit.through).toMatchObject({count:1,inside:true,txt:["破盾 −3.1","血 −1.8"],shield:0});
+  expect(hit.through.hp).toBeCloseTo(40.224);
+  expect(hit.through.colors![0]).not.toBe(hit.through.colors![1]);
+  expect(hit.quiet.txt).toEqual(["破盾","血"]);
+  expect(hit.expired).toBe(0);
+});
+
+test("碎裂只报真实损失，连续命中按节累计，返回机库及重开不留上局数字",async({page})=>{
+  const marks=await page.evaluate(()=>{
+    const g=window.__NS.game, r=g.run!, h=r.segs[0], a=r.segs[1], b=r.segs[2];
+    g.settings.dmgNumbers=true;
+    Object.assign(g.cam,{x:h.x-60,y:h.y});
+    Object.assign(a,{x:h.x-90,shield:0,hp:2,brace:false});
+    Object.assign(b,{x:h.x-144,shield:5,brace:false});
+    g.hurtSeg(b,1); b.invuln=0; r.runT+=.21; g.hurtSeg(b,2);
+    g.hurtSeg(a,90);
+    g.renderWorld();
+    const labels=()=>[...document.querySelectorAll<HTMLElement>(".seg-loss:not([hidden])")].map(el=>el.innerText);
+    const active=labels();
+    g.showPlayChrome(false);
+    const hidden=labels();
+    g.startRun();g.startWave();g.renderWorld();
+    return {active,hidden,reset:labels()};
+  });
+  expect(marks.active.sort()).toEqual(["盾 −3","碎裂 −2"].sort());
+  expect(marks.hidden).toEqual([]);
+  expect(marks.reset).toEqual([]);
+});

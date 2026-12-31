@@ -1,40 +1,14 @@
 import { isBossWave } from "../config/campaign";
-import { ARENA } from "../config/movement";
-import { SPAWN_SAFE } from "../config/r15";
-import { dist, TAU } from "../gameplay/math";
+import { dist } from "../gameplay/math";
 import { POCKET_GOAL, pocketDestination, RIFT } from "../gameplay/pocketFlow";
 import { BAY, bayPreview } from "../gameplay/repairBay";
-import { wallAt, wallBetween } from "../gameplay/terrain";
-import type { Game } from "./Game";
+import type { Enemy, Game } from "./Game";
 
-/** 清场一段时间后，每次只召回一只落在远处或隔墙的敌人。原怪保留血量、状态和掉落。 */
-export function recallStraggler(g: Game): void {
-  const run = g.run!;
-  const h = run.segs[0];
-  if (h.cover) return;
-  const e = g.enemies.find((e) => !e.dead && !e.boss && e.mind?.phase !== "latched" &&
-    (dist(h.x, h.y, e.x, e.y) > 510 || wallBetween(g.terrain, h.x, h.y, e.x, e.y)));
-  if (!e) return;
-  const bearing = Math.atan2(e.y - h.y, e.x - h.x);
-  for (let i = 0; i < 16; i++) {
-    const angle = bearing + (i * TAU) / 16;
-    const x = h.x + Math.cos(angle) * 250;
-    const y = h.y + Math.sin(angle) * 250;
-    if (x < 60 || x > ARENA.width - 60 || y < 60 || y > ARENA.height - 60) continue;
-    if (wallAt(g.terrain, x, y, e.r + 6) || wallBetween(g.terrain, h.x, h.y, x, y)) continue;
-    if (run.segs.some((s) => dist(s.x, s.y, x, y) < s.radius + e.r + SPAWN_SAFE.pad)) continue;
-    if (g.enemies.some((o) => !o.dead && o !== e && dist(o.x, o.y, x, y) < o.r + e.r)) continue;
-    g.fxs.ring(e.x, e.y, 0xffd24a, 42, 4, 0.25);
-    e.x = x;
-    e.y = y;
-    e.armT = SPAWN_SAFE.telegraph;
-    e.nav = e.mind = e.charger = undefined;
-    e.kx = e.ky = e.charge = e.windup = 0;
-    if (e.trail) e.trail.length = 0;
-    for (const s of e.segs ?? []) Object.assign(s, { x, y });
-    g.fxs.ring(x, y, 0xffd24a, 4, 48, SPAWN_SAFE.telegraph);
-    return;
-  }
+/** 只决定是否沿寻路方向追赶。位移、减速和碰墙仍由战斗循环按帧处理。 */
+export function cleanupPursuit(e: Enemy, distance: number): boolean {
+  if (e.boss || e.charge || e.mind?.phase === "latched" || e.mind?.phase === "fuse" ||
+      e.mind?.phase === "leap" || e.type === "ghost") return false;
+  return e.type === "goldbug" || e.type === "summoner" || distance > 320 || e.nav?.clear === false;
 }
 
 /** 指向最近敌人或中央补给站。放在计时器内，手机不用展开小地图也能跟随。 */
