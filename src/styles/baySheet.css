@@ -230,7 +230,8 @@ dialog.bay-sheet[open] {
   background:linear-gradient(90deg,#bddcff14,transparent); color:var(--iris); box-shadow:none;
 }
 .bay-content .bay-nav .trial-entry { color:var(--acid); }
-.bay-content .start-btn { width:100%; margin-bottom:6px; }
+.bay-content .campaign-actions { margin-bottom:6px; }
+.bay-content .reset-save { order:1; width:100%; min-height:44px; color:var(--rose-soft); font-size:13px; }
 .bay-new-run { padding-top:clamp(12px,2.6vh,24px); }
 .bay-new-run h3 {
   display:flex; align-items:center; justify-content:space-between; margin:0 0 6px;

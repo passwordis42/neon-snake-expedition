@@ -18,6 +18,7 @@ import { bayIcon, launchLogo, launchStage, roster, showMachine } from "../ui/lau
 import { showOst } from "../ui/ostPlayer";
 import { closeGameDialog } from "../ui/gameDialog";
 import { openRepairRules } from "../ui/repairRules";
+import { openCampaignRestart } from "../ui/restartCampaign";
 import { gunCredit } from "../gameplay/damageLedger";
 import { pauseDamage } from "../ui/pauseDamage";
 import { recordDamage, damageSummary } from "../gameplay/damageReport";
@@ -841,7 +842,7 @@ const isWeaponZone = (z: Zone) => z.side === undefined || z.side === "player";
 const DIRECT_FIRE = new Set<WeaponId>(["blaster", "shotgun", "flamer", "dragon", "frost", "sniper", "stormgun", "missile", "cluster", "sunwheel"]);
 
 /** 要用到渲染器的操作，渲染器就绪前先记下，就绪后补做 */
-const ENGINE_ACTS = new Set(["start", "confirmNew", "dailyStart", "endlessHome", "practiceSticks"]);
+const ENGINE_ACTS = new Set(["start", "restartCampaign", "confirmNew", "dailyStart", "endlessHome", "practiceSticks"]);
 const WAVE_GATE_MS = 15000;
 
 /** 条形宽度保留一位小数，看不出的变化不去碰 DOM */
@@ -1485,7 +1486,7 @@ export class Game {
     };
     bindDualStick(this);
     window.addEventListener("keydown", (e) => {
-      if (document.querySelector(".line-archive[open], .repair-rules[open]")) return;
+      if (document.querySelector(".line-archive[open], .repair-rules[open], .restart-dialog[open]")) return;
       if (this.assembly.active || (e.repeat && (/^Digit/.test(e.code) || e.code === "KeyR"))) return;
       if (this.inspectHtml && e.code==="Escape") {
         e.preventDefault();
@@ -5961,11 +5962,35 @@ export class Game {
   private campaignButton(point: Checkpoint | null, locked = false): string {
     const title = this.trial ? (point ? "继续试玩" : "全解锁出击") : point ? "继续主线" : "开始主线";
     const hint = this.trial ? "独立试玩 · 刷新即清空"
-      : point ? SNAKES[point.run.char].name + " · " + (point.stage === "wave" ? "波次 " + waveLabel(point.run.wave) : STAGES[point.stage])
+      : point ? '<span class="resume-pilot">' + SNAKES[point.run.char].name + " · </span>" + (point.stage === "wave" ? "波次 " + waveLabel(point.run.wave) : STAGES[point.stage])
       : waveLabel(0) + " · " + CHAPTERS[0].name;
-    return `<button class="start-btn" data-act="start" data-hot="1" ${locked ? "disabled" : ""}>
+    const restart = point && point.stage !== "victory" && !this.trial;
+    return `<div class="campaign-actions${restart ? " can-restart" : ""}">
+      <button class="start-btn" data-act="start" data-hot="1" ${locked ? "disabled" : ""}>
       <span class="launch-label">${locked ? "机体未解锁<small>请返回选择已解锁机体</small>" : title + "<small>" + hint + "</small>"}</span>
-      <span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>`;
+      <span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>
+      ${restart ? `<button class="restart-btn" data-act="restartCampaign" aria-haspopup="dialog" ${locked ? "disabled" : ""}>${bayIcon("restart")}重新开始</button>` : ""}
+    </div>`;
+  }
+
+  private restartCampaign(): void {
+    const panel = document.querySelector<HTMLElement>(".menu-panel, .heat-modal");
+    const button = panel?.querySelector<HTMLButtonElement>(".restart-btn");
+    const pilot = this.save.data.char;
+    if (!panel || !button || button.disabled || this.state !== "menu" || this.trial || this.range ||
+        !this.engineReady || panel.dataset.preview !== pilot || !this.save.data.chars[pilot]) return;
+    const restart = this.save.prepareCampaignRestart();
+    if (!restart) { this.showMenu(); return; }
+    openCampaignRestart(button, restart.point, pilot, () => {
+      if (!button.isConnected || button.disabled || this.state !== "menu" ||
+          panel.dataset.preview !== pilot || this.save.data.char !== pilot || !this.save.data.chars[pilot] ||
+          !restart.discard()) return false;
+      // 不触发本局结算，也不经过无尽切换。装配、协议和热度按新主线读取。
+      this.dailyPending = null;
+      this.evoOpen = false;
+      this.startRun();
+      return true;
+    });
   }
 
   showMenu(): void {
@@ -6032,7 +6057,7 @@ export class Game {
         </div>
         <div class="save-actions">
           ${this.campaignButton(point)}
-          ${this.trial ? '<button class="alt" data-act="exitTrial">退出试玩</button>' : this.save.hasProgress ? '<button class="alt" data-act="newGame">重置存档</button>' : ""}
+          ${this.trial ? '<button class="alt" data-act="exitTrial">退出试玩</button>' : ""}
         </div>
         <div class="launch-options">${this.heatCapsuleHtml()}<span class="launch-pilot"></span></div>
         <nav class="bay-nav" aria-label="远征整备">
@@ -6053,6 +6078,7 @@ export class Game {
         <div class="sub menu-help desk-help">鼠标指向即射击　<kbd>WASD</kbd> 移动　<kbd>Shift</kbd> 加速　<kbd>F</kbd> 盘踞冲刺　<kbd>右键/E</kbd> 尾技　<kbd>Q</kbd> 大招</div>
         <div class="sub menu-help touch-help">左杆推到外圈加速。自动攻击可切换，右半屏滑动瞄准。<br>按住盘踞，拖动选方向，蓄满松手冲刺。点尾技出招，点按大招释放。</div>
         ${this.gloryBarHtml()}
+        ${!this.trial && this.save.hasProgress ? '<button class="reset-save" data-act="newGame">重置全部存档</button>' : ""}
         <div class="stats"><span>远征 <b>${st.runs}</b></span><span>通关 <b>${st.wins}</b></span><span>最远 <b>${st.bestWave}</b></span><span>首领 <b>${st.bosses}</b></span><span>击杀 <b>${st.kills}</b></span></div>
       </div>
     </div>`;
@@ -6622,7 +6648,7 @@ export class Game {
 
   onAct(act: string, arg: string): void {
     if (this.flight.active || this.assembly.active || this.touchTutorial.active) return;
-    if (this.state === "menu" && document.querySelector(".bay-sheet.leaving")) return;
+    if (this.state === "menu" && document.querySelector(".bay-sheet.leaving, .restart-dialog[open]")) return;
     if (!this.engineReady && ENGINE_ACTS.has(act)) {
       this.queuedAct = { act, arg };
       return;
@@ -6686,7 +6712,7 @@ export class Game {
       if (!SNAKE_IDS.includes(id) || !panel || this.state !== "menu") return;
       const data = this.save.data;
       // 渲染器尚在初始化时，不能把上一次点击排队的出击带到另一台机体。
-      if (this.queuedAct?.act === "start" || this.queuedAct?.act === "endlessHome") this.queuedAct = null;
+      if (this.queuedAct?.act === "start" || this.queuedAct?.act === "restartCampaign" || this.queuedAct?.act === "endlessHome") this.queuedAct = null;
       if (act === "unlockSnake") {
         if (panel.dataset.preview !== id || data.chars[id] || missingSignature(data, id) || data.souls < SNAKES[id].cost) return;
         data.souls -= SNAKES[id].cost;
@@ -6700,6 +6726,8 @@ export class Game {
       if (act === "unlockSnake") this.showMenu();
       else showMachine(panel, data, id);
       this.audio.playBgm("S01");
+    } else if (act === "restartCampaign") {
+      this.restartCampaign();
     } else if ((act === "start" || act === "endlessHome") && this.state === "menu") {
       const panel = document.querySelector<HTMLElement>(act === "start" ? ".menu-panel, .heat-modal" : ".menu-panel");
       const data = this.save.data;
@@ -6711,13 +6739,13 @@ export class Game {
     }
     else if (act === "newGame" && !this.trial && this.state === "menu" && document.querySelector(".menu-panel")) {
       $("overlay").innerHTML = `<div class="panel reset-panel" role="alertdialog" aria-labelledby="reset-title">
-        <h2 id="reset-title">重置本机存档？</h2>
+        <h2 id="reset-title">重置全部存档？</h2>
         <div class="sub">本机的远征进度、角色、进化、武器解锁、背包、工坊和成就都会清空，且无法撤销。音量和操作设置会保留。</div>
         <button class="alt" data-act="menu">取消</button>
         <button data-act="confirmNew">清空存档并开始</button>
         <div role="status"></div></div>`;
       document.querySelector<HTMLButtonElement>(".reset-panel .alt")?.focus();
-    } else if (act === "confirmNew" && this.state === "menu" && document.querySelector(".reset-panel")) {
+    } else if (act === "confirmNew" && !this.trial && this.state === "menu" && document.querySelector(".reset-panel #reset-title")) {
       if (!this.save.resetProgress()) {
         document.querySelector(".reset-panel [role=status]")!.textContent = "浏览器无法写入存档，请检查本地存储权限。";
         return;

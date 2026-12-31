@@ -61,6 +61,7 @@ const paths = {
   codex: "M3 5l9-2 9 2v15l-9-2-9 2zM12 3v15M6 9l3-1m6 0 3 1",
   achs: "M7 3h10v5q0 6-5 7-5-1-5-7zM7 5H3q0 6 5 6m9-6h4q0 6-5 6M12 15v5m-5 1h10",
   chips: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3",
+  restart: "M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7",
   arrow: "M3 5l7 7-7 7M12 5l7 7-7 7",
 };
 export function bayIcon(key: keyof typeof paths) {
@@ -120,6 +121,7 @@ function bindLaunchBay(panel: HTMLElement, data: SaveData) {
   const summary = panel.querySelector<HTMLElement>("#snakeSummary")!;
   const loadout = panel.querySelector<HTMLElement>(".bay-loadout")!;
   const start = panel.querySelector<HTMLButtonElement>(".start-btn")!;
+  const restart = panel.querySelector<HTMLButtonElement>(".restart-btn");
   const endless = panel.querySelector<HTMLButtonElement>(".endless-btn");
   const caption = start.querySelector<HTMLElement>(".launch-label")!;
   const original = caption.innerHTML;
@@ -141,6 +143,7 @@ function bindLaunchBay(panel: HTMLElement, data: SaveData) {
     loadout.innerHTML = loadoutSummary(data, id, !!resume);
     const locked = !data.chars[id];
     start.disabled = locked;
+    if (restart) restart.disabled = locked;
     if (endless) endless.disabled = locked;
     caption.innerHTML = locked ? "机体未解锁<small>请选择已解锁机体</small>" : original;
     panel.querySelector<HTMLElement>(".launch-pilot")!.textContent =
