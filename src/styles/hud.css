@@ -282,6 +282,14 @@ html.touch-ui #coilBtn[data-mode=drained] {--rim:#99837a; color:#ffbe8d; --face:
 
 /* 飘字与提示 */
 #dmgLayer { position: absolute; inset: 0; z-index: 11; pointer-events: none; overflow: hidden; }
+/* 己方损失压在白色对敌数字上方。双行仅用于一次命中既破盾又扣血。 */
+.seg-loss {
+  position:absolute; left:0; top:0; z-index:1; pointer-events:none; text-align:center;
+  font:800 13px/20px var(--font-num), sans-serif; white-space:nowrap;
+  background:rgba(5,10,23,.93); clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px);
+}
+.seg-loss span:not(:empty) { display:block; color:#87eeff; box-shadow:inset 3px 0 #31d9ff; }
+.seg-loss span:last-child:not(:empty) { color:#ff9b9e; box-shadow:inset 3px 0 #ff496a; }
 .dmg-num { position: absolute; font: 700 17px/1 var(--font-num); text-shadow: 0 0 3px #000, 0 1px 0 #000; }
 .dmg-num.crit { font-family: var(--font-display); font-weight: 400; font-size: 32px; color: var(--acid); text-shadow: 0 0 2px #000, 2px 2px 0 var(--rose); }
 

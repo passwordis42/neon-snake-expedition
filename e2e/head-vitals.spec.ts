@@ -41,19 +41,19 @@ test("受击亮起随身血盾，移动跟随，回满隐去，危血保持可�
     return {start,safe,shield,hurt,charging,hidden,low:frame()};
   });
   expect(got.start.shown||got.safe.shown||got.hidden.shown).toBe(false);
-  expect(got.shield).toMatchObject({shown:true,numbers:["4","30"],inside:true});
-  expect(got.hurt).toMatchObject({shown:true,numbers:["0","25"],inside:true});
+  expect(got.shield).toMatchObject({shown:true,numbers:["2","30"],inside:true});
+  expect(got.hurt).toMatchObject({shown:true,numbers:["0","22"],inside:true});
   expect(got.hurt.left!-got.shield.left!).toBeCloseTo(48,0);
   expect(got.charging.alpha).toBeCloseTo(.78);
   expect(got.low).toMatchObject({shown:true,numbers:["10","5"],inside:true});
 });
 
-test("初始蛇头 10 甲，首波爬虫每次至少造成 1 点伤害，不回复时第 40 次击毁",async({page})=>{
+test("初始蛇头 10 甲，首波爬虫轻击按递减护甲结算，不回复时第 11 次击毁",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game, [h,s]=g.run!.segs;
     const init=[h.hp,h.shield,h.armor,s.hp,s.shield,s.armor];
     const e=g.spawnEnemy("grunt")!;
-    const hits=Array.from({length:40},()=>{
+    const hits=Array.from({length:11},()=>{
       h.invuln=0;
       g.hurtSeg(h,e.dmg,"爬虫");
       return {hp:h.hp,shield:h.shield,state:g.state};
@@ -62,10 +62,14 @@ test("初始蛇头 10 甲，首波爬虫每次至少造成 1 点伤害，不回�
   });
   expect(result.init).toEqual([30,10,10,48,5,0]);
   expect(result.dmg).toBeCloseTo(9.84);
-  expect(result.hits[0]).toMatchObject({hp:30,shield:9});
-  expect(result.hits[9]).toMatchObject({hp:30,shield:0});
-  expect(result.hits[38]).toMatchObject({hp:1,state:"play"});
-  expect(result.hits[39].state).toBe("dying");
+  const loss=7.38**2 / (7.38+10-2.46);
+  expect(result.hits[0].hp).toBe(30);
+  expect(result.hits[0].shield).toBeCloseTo(10-loss);
+  expect(result.hits[2].shield).toBe(0);
+  expect(result.hits[2].hp).toBeCloseTo(40-3*loss);
+  expect(result.hits[9].hp).toBeCloseTo(40-10*loss);
+  expect(result.hits[9].state).toBe("play");
+  expect(result.hits[10].state).toBe("dying");
 });
 
 test("精英接触和敌弹在蛇头只扣一次基础护甲，蛇身伤害不变",async({page})=>{
@@ -87,8 +91,9 @@ test("精英接触和敌弹在蛇头只扣一次基础护甲，蛇身伤害不�
     }
     return {elite:tank.elite,incoming:tank.dmg,contact,head:h.maxHp-h.hp,body:s.maxHp-s.hp};
   });
-  expect(data).toMatchObject({elite:true,head:6,body:16});
-  expect(data.contact).toBeCloseTo(data.incoming-10);
+  expect(data).toMatchObject({elite:true,head:8,body:16});
+  const raw=data.incoming;
+  expect(data.contact).toBeCloseTo(raw>=40 ? raw-10 : (.75*raw)**2/(.5*raw+10));
 });
 
 test("蛇头独立进化，装枪增盾，合体只收回两份护盾，读档不重叠",async({page})=>{
@@ -126,7 +131,9 @@ test("供弹、双机维修、击破充能与超载核心在实战结算生效",
       g.killEnemy(e);
     }
     const charged=r.ult;
-    g.enemies=[];g.cutin=null;g.ultFx=null;g.state="play";Math.random=()=>.5;
+    g.enemies=[];g.cutin=null;g.ultFx=null;g.state="play";
+    // 暴击使用开局时保存的 lootRng 引用。这里仅验证非暴击的基础伤害。
+    Object.assign(g,{lootRng:()=>.5});
     const enemy=Object.assign(g.spawnEnemy("grunt")!,g.cam,{hp:10000,maxHp:10000,armT:0});
     r.perks.ultpower=2;r.ult=100;g.tryUlt();
     return {cd,stack,damage,charged,ult:10000-enemy.hp};

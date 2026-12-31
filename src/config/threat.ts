@@ -86,7 +86,7 @@ export const FOE = {
   shooter: { burstFrom: 10, burst: 2, gap: 0.25, lead: 0.45 },
   sniper: { lock: 1.15, freeze: 0.32, speed: 920, dmg: 1.35 },
   tank: { range: 150, warn: 0.85, r: 138, rest: 3.1 },
-  ghost: { every: 3.8, fade: 0.4, ahead: 210, side: 0.7 },
+  ghost: { every: 3.8, fade: 0.4, ahead: 210, side: 0.7, minRange: 170, maxRange: 320, maxStep: 210 },
   leech: { drain: 5, shake: 0.32, dmg: 0.4 },
   mortar: { near: 340, far: 560, every: 5.2, warn: 1.35, r: 64, gap: 0.22 },
   jammer: { near: 170, far: 230, r: 200, rate: 0.4 },

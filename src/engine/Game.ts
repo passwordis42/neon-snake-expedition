@@ -39,7 +39,7 @@ import { paintFormation, segmentName, unitIcon } from "../ui/workbench";
 import { stationAlert, stationHtml, offerDetails, type StationView } from "../ui/station";
 import { Application, Container, RendererType, Sprite, Texture } from "pixi.js";
 import { LayeredSpriteRegistry } from "../assets/LayeredSpriteRegistry";
-import { clearanceHud, recallStraggler } from "./clearance";
+import { clearanceHud, cleanupPursuit } from "./clearance";
 import { tickRift, type RiftCombo } from "./valkyrie";
 import { CLUSTER, STORM_BURST_CHANCE } from "../config/ultimate";
 import { addChill, blizzard, chillSpeed, controlImmune, tickChill, type ChillState } from "../gameplay/chill";
@@ -156,6 +156,7 @@ import { TerrainMap } from "./terrainMap";
 import { TerrainView, type TerrainActor } from "./terrainView";
 import { ArenaView } from "./arenaView";
 import { FieldMarkers } from "./fieldMarkers";
+import { SegmentHits } from "./segmentHits";
 import { HeadVitals } from "./headVitals";
 import { VITALS } from "../gameplay/headVitals";
 import { drawMount, drawOrbitBlades, MOUNTS } from "./weaponView";
@@ -1056,12 +1057,12 @@ export class Game {
   hints = new HintLayer();
   readonly fieldMarkers = new FieldMarkers();
   readonly headVitals = new HeadVitals();
+  private readonly segmentHits = new SegmentHits();
   time = 0;
   waveT = 0;
   clearBonus = 0;
   /** 仅用于主线与无尽波；异界的返航倒计时由 pocket.returnT 管理。 */
   pickupT?: number;
-  private recallT = 0;
   private stationDismissed = false;
   private stationHold = 0;
   waveDur = 40;
@@ -3116,10 +3117,11 @@ export class Game {
     // 在护甲后、蓝盾吸收前结算，穿盾的部分不会再次减伤。
     if (this.dashHeld) dealt *= (100 - this.talent("dashGuard")) / 100;
     s.shieldDelay = this.shieldDelay();
-    const protectedHit = (s.shield || 0) > 0;
+    const shieldBefore = s.shield || 0;
     if (!ground) s.invuln = head ? heatMods(this.run.heat).headInvuln : SEG[s.kind === "support" ? "normal" : s.kind].invuln;
     dealt = absorbShield(s, dealt);
-    if (protectedHit) {
+    const shieldLoss = shieldBefore - (s.shield || 0);
+    if (shieldLoss > 0) {
       const broken = !s.shield;
       s.shieldFlash = broken ? 0.35 : 0.18;
       this.fxs.ring(s.x, s.y, broken ? 0xb9edff : 0x42deff, s.radius, s.radius + (broken ? 22 : 10), s.shieldFlash);
@@ -3127,13 +3129,18 @@ export class Game {
       this.audio.shieldHit(broken,head);
       if (broken && head && s.hp > .28 * s.maxHp) this.report("shield");
     }
-    if (dealt <= 0) return;
+    if (dealt <= 0) {
+      if (!head) this.segmentHits.record(s, this.run.runT, shieldLoss, 0);
+      return;
+    }
+    const hpBefore = s.hp;
     s.hpLag = s.hpLag ?? s.hp;
     s.hp -= dealt;
     s.flash = 0.14;
     this.fxs.sparks(s.x, s.y, 0xff5d78, head ? 9 : 4, 260);
     this.fxs.flash(s.x, s.y, 0xff3355, head ? 96 : 48, 0.13);
     if (!head) {
+      this.segmentHits.record(s, this.run.runT, shieldLoss, Math.min(hpBefore, dealt));
       if (s.hp <= 0) this.breakSeg(s);
       else this.audio.bodyHit();
       return;
@@ -3288,8 +3295,8 @@ export class Game {
       const rawSpd = e.spd * slowMul * frenzyMul * (this.surgeT > 0 ? EVENT_RULES.surgeEnemySpd : 1) * (this.run.nextWaveBlackMarket ? 1.18 : 1) * this.dailyMods().enemySpdMul * (this.hasPact("hunter") ? 1.14 : 1);
       const sp = fieldSpeed(field, e) * (e.boss ? rawSpd : Math.min(rawSpd, baseSpd * 1.45)) * (pool && !iced ? WATER.enemyMul : 1);
       e.rushT = Math.max(0, (e.rushT || 0) - dt);
-      if (this.phase === "cleanup" && !e.boss && (e.type === "goldbug" || e.type === "summoner" ||
-        (d > 320 && !e.charge && e.mind?.phase !== "latched" && e.mind?.phase !== "fuse"))) {
+      const pursuing = this.phase === "cleanup" && cleanupPursuit(e, d);
+      if (pursuing) {
         // 最后一批远程怪、逃跑的甲虫和召唤师也会沿寻路方向进入射程。
         e.x += ux * sp * dt;
         e.y += uy * sp * dt;
@@ -3311,7 +3318,8 @@ export class Game {
         e.x += ux * sp * dt;
         e.y += uy * sp * dt;
       }
-      this.tactics.keepRoom(this, e);
+      // 离群重甲按实际半径绕岩，额外的贴岩保护距离会将它反复推出寻路通道。
+      if (!pursuing) this.tactics.keepRoom(this, e);
       this.collideEnemyWalls(e, dt, sp, ux, uy);
       e.x = clamp(e.x, 20, ARENA.width - 20);
       e.y = clamp(e.y, 20, ARENA.height - 20);
@@ -4516,19 +4524,13 @@ export class Game {
     this.phase = "cleanup";
     this.pickupT = undefined;
     this.spawnAcc = 0;
-    this.recallT = 6;
     this.portals = [];
     this.altars = [];
   }
 
   /** 原波和异界共用清场规则，隔墙和离群的敌人仍要实际击败。 */
-  private fieldCleared(dt: number): boolean {
-    if (!this.enemies.some(e => !e.dead)) return true;
-    if ((this.recallT -= dt) <= 0) {
-      recallStraggler(this);
-      this.recallT = 0.6;
-    }
-    return false;
+  private fieldCleared(): boolean {
+    return !this.enemies.some(e => !e.dead);
   }
 
   /** 保留掉落物和玩家移动，清除上一场战斗的威胁。 */
@@ -4603,7 +4605,7 @@ export class Game {
     this.checkWaveDeadline(dt);
     if (this.phase === "cleanup") {
       if (!this.canResolveField()) return;
-      if (!this.fieldCleared(dt)) {
+      if (!this.fieldCleared()) {
         this.pickupT = undefined;
         return;
       }
@@ -4851,7 +4853,7 @@ export class Game {
       this.report("retreat");
     }
     if (this.phase === "cleanup") {
-      const clear = this.fieldCleared(dt);
+      const clear = this.fieldCleared();
       if (clear && this.pocket.returnT === undefined) {
         this.clearFieldThreats();
         if (!this.pocket.retreat) {
@@ -5056,6 +5058,7 @@ export class Game {
     this.fusionShow = null;
     this.fusionBannerT = 0;
     document.getElementById("fusionBanner")?.classList.add("hidden");
+    this.segmentHits.clear();
     this.signals = new DamageSignals();
     this.openingRoute = new OpeningRoute();
     this.tutorialStarted = false;
@@ -5537,6 +5540,7 @@ export class Game {
   }
 
   startWave(): void {
+    this.segmentHits.clear();
     if (!this.run) return;
     this.freshIntro = false;
     // 略过转场或快速清场后，不让上一波排队的教学遮掉新机关或首领预警。
@@ -5902,6 +5906,7 @@ export class Game {
   }
 
   showPlayChrome(on: boolean): void {
+    if (!on) this.segmentHits.clear();
     $("hud").classList.toggle("hidden", !on);
     $("pauseBtn").classList.toggle("hidden", !on);
     $("soundBtn").classList.toggle("hidden", !on);
@@ -7419,6 +7424,7 @@ export class Game {
   drawFloats(): void {
     const layer = document.getElementById("dmgLayer");
     if (!layer) return;
+    this.segmentHits.draw(this, layer);
     for (let i = this.floatEls.length; i < this.floats.length; i++) {
       const el = document.createElement("div");
       layer.appendChild(el);

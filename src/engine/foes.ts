@@ -257,27 +257,41 @@ function tank(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number)
   }
 }
 
-function ghost(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number, d: number): void {
+/** 幽灵只在近身交战时短跳。起手和落地都按真实蛇头位置检查，避免追踪到冲刺后的远端。 */
+function ghostLanding(g: Game, e: Enemy) {
+  const h = g.run!.segs[0];
+  const cfg = FOE.ghost;
+  if (g.phase !== "fight" || g.tactics.lost || h.cover) return;
+  const range = dist(e.x, e.y, h.x, h.y);
+  if (range <= cfg.minRange || range > cfg.maxRange) return;
+  const a = g.run!.heading + (e.id % 2 ? 1 : -1) * cfg.side;
+  const x = clamp(h.x + Math.cos(a) * cfg.ahead, 40, ARENA.width - 40);
+  const y = clamp(h.y + Math.sin(a) * cfg.ahead, 40, ARENA.height - 40);
+  if (dist(e.x,e.y,x,y) > cfg.maxStep || dist(h.x,h.y,x,y) <= cfg.minRange) return;
+  return {x,y};
+}
+
+function ghost(g: Game, e: Enemy, dt: number, sp: number, ux: number, uy: number): void {
   const m = mindOf(e);
   m.cd -= dt;
   if (m.phase === "fade") {
     m.t -= dt;
-    if (m.t <= 0) {
-      m.phase = "chase";
-      m.cd = FOE.ghost.every;
-      const a = g.run!.heading + (e.id % 2 ? 1 : -1) * FOE.ghost.side;
-      const h = g.run!.segs[0];
-      e.x = clamp(h.x + Math.cos(a) * FOE.ghost.ahead, 40, ARENA.width - 40);
-      e.y = clamp(h.y + Math.sin(a) * FOE.ghost.ahead, 40, ARENA.height - 40);
+    const landing = ghostLanding(g,e);
+    if (landing && m.t > 0) return;
+    m.phase = "chase";
+    m.cd = FOE.ghost.every;
+    if (landing) {
+      e.x = landing.x;
+      e.y = landing.y;
       e.armT = 0.35;
       g.fxs.ring(e.x, e.y, 0xd8d8ff, 60, 14, 0.3, 0.9);
       g.fxs.smoke(e.x, e.y, 0xb8b8ff, 5, 26, 0.4, 0.5);
+      return;
     }
-    return;
   }
   e.x += ux * sp * dt;
   e.y += uy * sp * dt;
-  if (m.cd <= 0 && d > 170 && !g.tactics.lost) {
+  if (m.cd <= 0 && ghostLanding(g,e)) {
     m.phase = "fade";
     m.t = FOE.ghost.fade;
     g.fxs.smoke(e.x, e.y, 0xb8b8ff, 6, 28, 0.4, 0.5);
@@ -406,7 +420,7 @@ export function updateFoe(g: Game, e: Enemy, dt: number, sp: number, ux: number,
       tank(g, e, dt, sp, ux, uy);
       return true;
     case "ghost":
-      ghost(g, e, dt, sp, ux, uy, d);
+      ghost(g, e, dt, sp, ux, uy);
       return true;
     case "leech":
       leech(g, e, dt, sp, ux, uy);
