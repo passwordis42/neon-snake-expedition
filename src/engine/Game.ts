@@ -1,3 +1,5 @@
+import { FOE_SKIN } from "../config/foeSkin";
+import { storyIntro } from "../ui/lineArtwork";
 import { archiveOf, clearMilestone, launch, register, unreadCount } from "../gameplay/archive";
 import { openArchive } from "../ui/lineArchive";
 import { waveOpen, waveAfter, bossAfter } from "../gameplay/lineRadio";
@@ -830,13 +832,6 @@ export interface Run {
   shopUndo: { tail?: TailRig; purchaseWave?: number; segs: Seg[]; gold: number; buys: number; offers: SupplyCard[] } | null;
 }
 
-/** 新敌人沿用现有贴图，用染色区分 */
-const FOE_SKIN: Record<string, { tex: string; tint: number }> = {
-  leech: { tex: "worm", tint: 0xff6cf0 },
-  mortar: { tex: "shielder", tint: 0xffa04a },
-  jammer: { tex: "medicDrone", tint: 0xb08cff },
-};
-
 const WEAPON_OPACITY = .5;
 const isWeaponZone = (z: Zone) => z.side === undefined || z.side === "player";
 
@@ -936,7 +931,7 @@ export class Game {
     return `<button type="button" class="line-entry" data-act="archive" aria-haspopup="dialog">${bayIcon("archive")}九号线档案<small class="line-count">${count || ""}</small></button>`;
   }
 
-  private showArchive(): void {
+  private showArchive(fromHomeStory = false): void {
     if (this.trial || this.range || !document.querySelector(".menu-panel,.pause-panel,.settle-panel,.wave-reward,.line-win")) return;
     const state = () => archiveOf(this.save.data);
     openArchive(state, id => {
@@ -951,7 +946,7 @@ export class Game {
       if (!count) dot?.remove();
       else dot?.setAttribute("aria-label", count + " 份未读档案");
       document.querySelectorAll(".line-gain").forEach(el => el.textContent = "九号线档案　›");
-    }, document.querySelector(".line-gain") ? state().unlocked.slice(this.archiveBefore) : []);
+    }, fromHomeStory ? ["story1"] : document.querySelector(".line-gain") ? state().unlocked.slice(this.archiveBefore) : []);
   }
 
   private dispatch = new Dispatch(mulberry32(Date.now()));
@@ -5995,7 +5990,7 @@ export class Game {
     const known = this.unlockedWeapons();
     const recipes = EVOS.filter(ev => ingredients(ev).every(id => known.includes(id))).length;
     const endlessOpen = !!endless || st.wins > 0 || st.bestWave >= 20;
-    $("overlay").innerHTML = `<div class="panel menu-panel" data-resume-char="${point?.run.char || ""}">
+    $("overlay").innerHTML = `<div class="panel menu-panel${this.trial ? "" : " with-story"}" data-resume-char="${point?.run.char || ""}">
       ${launchStage()}
       <div class="hangar-tools">
         <div class="bay-funds" title="蛇魂">${svgIcon("soul",21)}<span></span></div>
@@ -6003,6 +5998,7 @@ export class Game {
         <button data-act="settings" type="button" aria-label="设置">${bayIcon("settings")}设置</button>
       </div>
       ${launchLogo()}
+      ${this.trial ? "" : storyIntro()}
       <section class="menu-file" aria-label="机体档案">
         <div class="snake-summary" id="snakeSummary" aria-live="polite"></div>
         ${roster()}
@@ -6639,8 +6635,8 @@ export class Game {
       }
       return;
     }
-    if (act === "archive") {
-      this.showArchive();
+    if (act === "archive" || act === "storyIntro") {
+      this.showArchive(act === "storyIntro");
       return;
     }
     if (act === "ost") {

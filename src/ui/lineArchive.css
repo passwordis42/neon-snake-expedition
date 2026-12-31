@@ -63,7 +63,6 @@ dialog.line-archive[open] {
   background: repeating-linear-gradient(transparent 0 27px, #8ff4f207 27px 28px),
               repeating-linear-gradient(90deg, transparent 0 27px, #8ff4f207 27px 28px);
 }
-.la-cover > svg { color: var(--cyan); width: min(82%, 388px); max-height: 38%; }
 .la-cover h3, .la-prose h3 { font-size: clamp(23px, 3vw, 30px); color: var(--text); margin: 16px 0; line-height: 1.35; }
 .la-cover p { font-size: 14px; color: var(--text-2); margin-bottom: 20px; }
 .la-cover button {
@@ -100,4 +99,61 @@ dialog.line-archive[open] {
   .la-shelves button { flex-direction: row; min-height: 40px; gap: 10px; }
   .la-prose { padding: 15px 25px; }
   .la-prose h3 { margin: 8px 0; }
+}
+
+/* 档案图版 */
+.la-cover { position:relative; isolation:isolate; text-align:center; justify-content:flex-end; padding:0 20px clamp(24px,6vh,60px); }
+.la-cover .la-poster {
+  position:absolute; z-index:-2; top:0; width:100%; height:72%; object-fit:cover; object-position:55% center;
+  mask-image:linear-gradient(black 49%, transparent);
+}
+.la-cover h3 { margin:0 0 12px; font-weight:900; letter-spacing:.12em; text-shadow:0 1px 12px #060812; }
+.la-cover p { color:#dce7f2; font-size:16px; line-height:1.7; }
+.la-cover button { min-height:44px; }
+.line-archive .la-illustration {
+  position:relative; display:grid; grid-template-columns:minmax(0,1fr); place-items:center; width:100%; margin:0 0 1.35em;
+  overflow:hidden; cursor:zoom-in; background:#0a111c; clip-path:var(--notch-br);
+}
+.la-illustration img { width:100%; height:auto; display:block; aspect-ratio:826/462; object-fit:contain; }
+.la-illustration.la-boss img { aspect-ratio:2; }
+.la-illustration svg {
+  position:absolute; bottom:9px; right:9px; width:32px; height:32px; padding:7px;
+  color:white; background:#030912b8;
+}
+.la-illustration:hover svg { background:#13334d; color:var(--cyan); }
+.line-archive .la-enemy {
+  min-height:152px; padding:10px;
+  background:radial-gradient(circle,#28425866,transparent 65%),
+    repeating-linear-gradient(#71e7ff0c 0 1px,transparent 1px 18px),
+    repeating-linear-gradient(90deg,#71e7ff0c 0 1px,transparent 1px 18px),#09111f;
+}
+.la-enemy > :is(img,.cx-tinted) { width:clamp(108px,20vh,152px); height:auto; }
+.la-enemy img { aspect-ratio:1; }
+.la-zoom[open] {
+  position:fixed; inset:0; width:100%; height:100%; height:100dvh; max-width:none; max-height:none;
+  margin:0; padding:0; border:none; background:#020510fa; overflow:hidden;
+}
+.la-zoom::backdrop { background:#020510; }
+.la-zoom .la-illustration, .la-zoom .la-illustration:hover:not(:disabled) {
+  height:100%; margin:0; background:transparent; clip-path:none; padding:0; cursor:zoom-out;
+}
+.la-zoom .la-illustration:not(.la-enemy) img { position:absolute; inset:0; height:100%; }
+.la-zoom .la-enemy > :is(img,.cx-tinted) { width:min(72vmin,440px); }
+.la-zoom .la-illustration svg {
+  top:calc(env(safe-area-inset-top) + 12px); right:calc(env(safe-area-inset-right) + 12px); width:44px; height:44px; padding:12px;
+}
+@media (max-width:760px) {
+  .la-prose .la-illustration { width:calc(100% + 28px); margin-inline:-14px; }
+}
+/* 横屏短窗保留开篇正文。点图仍可查看完整画幅。 */
+@media (min-width:761px) and (min-height:541px) {
+  .la-prose { padding-block:clamp(15px,3vh,30px); padding-inline:clamp(22px,3vw,36px); }
+  .la-prose h3 { margin:7px 0 9px; }
+  .la-prose .la-illustration:not(.la-enemy) img { height:clamp(148px,31vh,288px); object-fit:cover; }
+  .la-prose .la-illustration { margin-bottom:16px; }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  .la-prose .la-illustration { float:left; width:39%; margin:5px 18px 10px 0; }
+  .la-prose .la-intro { margin-bottom:8px; }
+  .la-prose p { font-size:15px; line-height:1.75; }
 }

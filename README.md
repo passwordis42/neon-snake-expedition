@@ -1,12 +1,14 @@
 # 赛博蛇 · 武装远征
 
-[在线试玩](https://passwordis42.github.io/neon-snake-expedition/) · [v9.47.0 更新记录](CHANGELOG.md) · [成长曲线实测](docs/balance-947.md) · [12 把终极武器平衡实测](docs/balance-938.md) · [武器点、研发界面与盘踞火力](docs/weapon-points-934.md) · [逐件伤害与天赋筛选](docs/damage-933.md) · [暂停背包、品质合体与天赋表](docs/progression-932.md) · [装备图、战术补给与每章概率](docs/build-931.md) · [P2 体验改动与实测](docs/review-930.md) · [P0 / P1 修复记录](docs/review-929.md) · [九种近战武器与补给](docs/melee.md) · [武器专属改装](docs/weapon-specials.md) · [终极武器特性](#终极武器特性)
+[在线试玩](https://passwordis42.github.io/neon-snake-expedition/) · [v9.48.0 更新记录](CHANGELOG.md) · [成长曲线实测](docs/balance-947.md) · [12 把终极武器平衡实测](docs/balance-938.md) · [武器点、研发界面与盘踞火力](docs/weapon-points-934.md) · [逐件伤害与天赋筛选](docs/damage-933.md) · [暂停背包、品质合体与天赋表](docs/progression-932.md) · [装备图、战术补给与每章概率](docs/build-931.md) · [P2 体验改动与实测](docs/review-930.md) · [P0 / P1 修复记录](docs/review-929.md) · [九种近战武器与补给](docs/melee.md) · [武器专属改装](docs/weapon-specials.md) · [终极武器特性](#终极武器特性)
 
 驾驶机甲蛇穿过四章、20 波机械敌群。普通节发射副炮，武器节提供主力火力。要躲过一排子弹，可以轻点盘踞把尾巴收起来，也可以蓄力冲出包围。
 
 ## 九号线协议
 
 临海环城正在下沉。凌晨三点十七分，停运六年的九号线申请出城。它报的是空车，过秤却重了四吨。驾驶机械蛇沿检修线突围，先把这一车人从回炉线上救下来。
+
+电脑和手机首页均可点击「九号线协议 · 故事背景」直达图文序章。12 篇故事和 3 位人类角色各有新插画，其余 30 篇档案采用游戏中的机体、敌机和首领图像。点击插画可展开大图，再点一次或按 Esc 返回原文。
 
 从电脑机库的「九号线档案」或手机「个人档案 → 九号线档案」进入，暂停时也能阅读。12 篇故事随出击、清场和胜利开放，最后一篇需要完成无尽第 5 波。20 种敌机初遇显示识别信息，击破后开放正文。5 位首领需完成对应正式首领波。8 篇人物小传随机体出击或剧情节点开启。新附记会重新提示未读。
 

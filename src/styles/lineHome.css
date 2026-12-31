@@ -1,0 +1,90 @@
+/* 首页故事引子保留单独的行，避免和机体技能、续局提示互相遮挡。 */
+.menu-panel.with-story {
+  grid-template-areas:"title info" "story info" "actions info" "foot foot";
+  grid-template-rows:max-content max-content minmax(max-content,1fr) auto;
+}
+.menu-panel.with-story .title-row { margin-bottom:clamp(14px,2.7vh,38px); }
+.menu-panel .story-intro {
+  grid-area:story; position:relative; isolation:isolate; align-self:start; overflow:hidden;
+  min-width:0; min-height:44px; margin:0 0 clamp(12px,2vh,26px); padding:11px 12px 12px 14px;
+  background:#0c1626; color:#fff; box-shadow:inset 3px 0 var(--cyan); text-align:left; letter-spacing:0;
+  font:500 clamp(13px,1vw,16px)/1.55 var(--font-sans); white-space:normal;
+  text-shadow:0 1px 4px #03050d; touch-action:manipulation;
+}
+.story-intro img {
+  position:absolute; right:0; top:0; z-index:-1; height:100%; width:52%; object-fit:cover;
+  mask-image:linear-gradient(to right,transparent,#0002 24%,#0006 50%,black 84%);
+}
+.menu-panel .story-intro:hover:not(:disabled) { color:white; background:#12253c; box-shadow:inset 3px 0 var(--acid); }
+.story-lead { display:flex; align-items:center; gap:12px; margin-bottom:3px; }
+.story-lead b { letter-spacing:.1em; font:800 1.25em/1.4 var(--font-sans); }
+.story-lead small { display:flex; align-items:center; gap:6px; font:600 .95em/1.45 var(--font-sans); color:var(--cyan-soft); }
+.story-lead small::after {
+  content:""; width:.46em; height:.46em; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:rotate(45deg);
+}
+.story-hook, .story-brief { color:#e4eaf5; }
+.story-brief { display:none; }
+.menu-panel.bay-expanded .story-intro { visibility:hidden; }
+@media (min-width:961px) and (min-height:541px) and (orientation:landscape) and (hover:hover) and (pointer:fine) {
+  .menu-panel.with-story .title-row { width:min(100%,43vh); }
+  @media (max-height:930px) {
+    .menu-panel.with-story { --y:2.8vh; padding-bottom:1.9vh; }
+    .menu-panel.with-story .title-row { margin-bottom:12px; }
+    .menu-panel.with-story .hangar-brand { margin-bottom:5px; }
+    .menu-panel .story-intro { padding-block:7px; margin-bottom:12px; font-size:13px; }
+    .menu-panel.with-story .bay-nav { gap:1px 10px; padding-top:4px; }
+    .menu-panel.with-story .bay-nav button { min-height:clamp(31px,4.9vh,38px); }
+    .menu-panel.with-story .menu-foot { margin-top:15px; padding-top:10px; }
+  }
+  @media (max-height:715px) {
+    .menu-panel.with-story .hangar-brand { display:none; }
+    .menu-panel.with-story .title-row { width:38vh; }
+    .menu-panel.with-story .bay-protocol { margin-bottom:8px; }
+    .menu-panel.with-story .heat-capsule { height:31px; }
+    .menu-panel.with-story .start-btn { min-height:54px; }
+  }
+  @media (max-height:615px) {
+    .menu-panel.with-story .title-row { margin-bottom:8px; width:34vh; }
+    .menu-panel.with-story .menu-foot { margin-top:9px; padding-top:7px; }
+    .menu-panel .story-intro { padding-block:4px; margin-bottom:8px; }
+    .menu-panel .story-hook { display:none; }
+    .menu-panel .story-brief { display:block; }
+    .menu-panel .story-lead { margin:0; }
+    .menu-panel.with-story .bay-nav button { min-height:29px; }
+  }
+}
+@media (orientation:portrait) {
+  .menu-panel.with-story {
+    grid-template-areas:"title" "story" "info" "actions";
+    grid-template-rows:minmax(70px,1fr) auto auto auto;
+  }
+  .menu-panel.with-story .title-row { margin:0; }
+  .menu-panel .story-intro {
+    background:#091223e8; font-size:clamp(13px,3.45vw,17px);
+    padding-block:9px; margin-bottom:clamp(10px,1.6vh,22px);
+  }
+  @media (max-height:670px) {
+    .menu-panel .story-intro { padding-block:6px; font-size:12px; margin-bottom:6px; }
+  }
+}
+@media (orientation:landscape) and (max-width:960px), (orientation:landscape) and (max-height:540px),
+       (orientation:landscape) and (pointer:coarse), (orientation:landscape) and (hover:none) {
+  .menu-panel.with-story {
+    grid-template-areas:"title info" "story info" "actions info";
+    grid-template-rows:auto minmax(44px,1fr) auto;
+  }
+  .menu-panel.with-story .title-row { margin:0; }
+  .menu-panel .story-intro { margin:0; align-self:center; font-size:clamp(12px,1.5vw,15px); padding:6px 4px 6px 9px; }
+  .story-lead { gap:9px; margin:0; }
+  .story-hook { display:none; }
+  .story-brief { display:block; }
+  .story-intro img { opacity:.6; }
+  .menu-panel.with-story .menu-actions { gap:6px; }
+  .menu-panel.with-story .launch-options:has(.launch-pilot:empty) { display:none; }
+  @media (max-height:420px) {
+    .menu-panel.with-story .title-row { width:min(95%,42vh); }
+    .menu-panel.with-story .bay-shortcuts .bay-toggle { height:44px; }
+    .menu-panel.with-story { --y:2.5vh; }
+    .menu-panel .story-intro { padding-block:4px; }
+  }
+}

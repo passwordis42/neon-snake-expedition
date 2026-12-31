@@ -1,3 +1,5 @@
+import { assetUrl } from "../assets/assetUrl";
+import { illustration } from "./lineArtwork";
 import { closeGameDialog, showGameDialog } from "./gameDialog";
 import { pages, type RecordPage, type Shelf } from "../config/lineNine";
 import type { ArchiveState } from "../gameplay/archive";
@@ -66,15 +68,8 @@ export function openArchive(getState: () => ArchiveState, read: (id: string) => 
     if (!file) {
       const next = files.find(unread) ?? files.find(available);
       pane.innerHTML = `<div class="la-cover">
-        <svg viewBox="0 0 328 116" fill="none" stroke="currentColor" aria-hidden="true">
-          <path opacity=".35" d="M1 94h326M1 103h326M30 114l12-20h21l-12 20m200 0 12-20h21l-12 20M45 61V20h6v41M48 25h260M38 39h18m220 0h18m-11 22V20h6v41"/>
-          <path d="M10 60h225q19 0 37 15l12 10H10z" fill="currentColor" fill-opacity=".1" stroke-width="2"/>
-          <path stroke-width="9" stroke-dasharray="17 4" d="M17 71h215"/><path d="M240 65h12l17 11h-20z" fill="currentColor"/>
-          <path d="M10 81h269M1 47h115l9-9h79l9 9h114" opacity=".55"/>
-          <circle cx="164" cy="39" r="23" fill="#0a1b29" stroke-width="3"/>
-          <path d="M170 38a7 7 0 1 1-14 0 7 7 0 1 1 14 0v4c0 8-4 10-11 10" stroke-width="3"/>
-        </svg>
-        <h3>九号线协议</h3><p>列车带走的人，蛇节带回的名字。</p>
+        <img class="la-poster" src="${assetUrl("line-nine/cover.webp")}" alt="高架桥上，零号机护送九号线驶过临海环城" decoding="async">
+        <h3>九号线协议</h3><p>停运六年的九号线申请出城。<br>载客为零，过桥时却重了四吨。</p>
         ${next ? `<button type="button" data-file="${files.indexOf(next)}">${unread(next) ? "开始阅读" : "查看记录"}　${number(files.indexOf(next))} ${chevron}</button>` : "<p>选择左侧条目，查看解锁条件。</p>"}
       </div>`;
       return;
@@ -91,7 +86,7 @@ export function openArchive(getState: () => ArchiveState, read: (id: string) => 
         <small>09　/　${names[shelf]}档案　·　${number(i)}</small>
         <h3 id="la-title">${open || known ? file.title : shelf === "story" ? "尚未解锁" : "尚未发现"}</h3>
         ${file.intro && (open || known) ? `<p class="la-intro">${file.intro}</p>` : ""}
-        ${open ? "" : "<h4>解锁条件</h4>"}
+        ${open ? illustration(file) : "<h4>解锁条件</h4>"}
         ${body.map(t => `<p>${t}</p>`).join("")}
         ${notes.length ? "<h4>后续记录</h4>" + notes.map(n => `<p>${n.text}</p>`).join("") : ""}
       </article>
@@ -116,10 +111,37 @@ export function openArchive(getState: () => ArchiveState, read: (id: string) => 
     else row?.focus({ preventScroll: true });
   }
 
+  // Leave the article in place so closing the full-size view preserves scroll position.
+  function viewArt(button: HTMLButtonElement) {
+    const zoom = document.createElement("dialog");
+    zoom.className = "la-zoom";
+    zoom.setAttribute("aria-label", selected!.title + "插画");
+    const close = button.cloneNode(true) as HTMLButtonElement;
+    close.setAttribute("aria-label", "收起插画");
+    close.removeAttribute("aria-haspopup");
+    close.querySelector("svg")!.innerHTML = '<path d="m3 3 12 12M3 15 15 3"/>';
+    zoom.append(close);
+    zoom.onclick = e => { e.stopPropagation(); closeGameDialog(zoom); };
+    zoom.onkeydown = e => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); if (!e.repeat) closeGameDialog(zoom); }
+    };
+    zoom.onclose = () => { zoom.remove(); button.focus({preventScroll:true}); };
+    dialog.append(zoom);
+    showGameDialog(zoom);
+  }
+
+  dialog.addEventListener("error", e => {
+    if (e.target instanceof HTMLImageElement) {
+      // A slow or failed art request must never block the text or pagination.
+      (e.target.closest(".la-illustration") ?? e.target).remove();
+    }
+  }, true);
   dialog.onclick = e => {
     const target = e.target as HTMLElement;
     if (target.closest(".la-close")) return closeGameDialog(dialog);
     const button = target.closest<HTMLButtonElement>("button");
+    if (button?.classList.contains("la-illustration")) return viewArt(button);
     if (button?.dataset.shelf) {
       shelf = button.dataset.shelf as Shelf;
       selected = undefined;
@@ -146,7 +168,7 @@ export function openArchive(getState: () => ArchiveState, read: (id: string) => 
     onClose();
     if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
   };
-  refresh();
+  if (!latest) refresh();
   document.body.append(dialog);
   showGameDialog(dialog);
   if (latest) show(latest);
