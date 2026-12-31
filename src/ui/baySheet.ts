@@ -33,15 +33,12 @@ function sheetContent(panel: HTMLElement, body: HTMLElement, key: Group) {
   if (key === "skills") move("#snakeSummary .spec-line");
   else {
     // 移动同一个出击按钮，保留所选机体、锁定状态、存档位置和加载进度。
-    if (key === "mode") move(".save-actions .start-btn");
+    if (key === "mode") move(".save-actions .campaign-actions");
     const nav = document.createElement("nav");
     nav.className = "bay-nav";
     body.append(nav);
     for (const act of groups[key].actions) move(`.menu-actions .bay-nav [data-act="${act}"]`, nav);
-    if (key === "record") {
-      move(".menu-foot");
-      move('[data-act="newGame"]');
-    }
+    if (key === "record") move(".menu-foot");
     if (key === "mode") {
       move('[data-act="exitTrial"]');
       const setup = document.createElement("section");

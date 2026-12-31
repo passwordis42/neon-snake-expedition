@@ -23,6 +23,7 @@ function checkpoint(parts:Partial<Seg>[], version=7, nanoArmor=0, perks:Record<s
   const storage={
     getItem:(k:string)=>data.get(k)??null,
     setItem:(k:string,v:string)=>{data.set(k,v);},
+    removeItem:(k:string)=>{data.delete(k);},
   } as Storage;
   return {storage,read:()=>readCheckpoint(storage,save)};
 }
@@ -134,6 +135,58 @@ describe("远征断点的攻速调整",()=>{
   });
 });
 
+describe("重新开始主线",()=>{
+  function saved() {
+    const {storage}=checkpoint([{}]);
+    const data=defaultSave();
+    data.stats.runs=9;
+    data.souls=234;
+    data.meta.luck=2;
+    storage.setItem(SAVE_KEY_V3,JSON.stringify(data));
+    return {storage,mgr:new SaveManager(storage)};
+  }
+
+  it("只移除确认的主线断点，长期进度和无尽存档逐字节不变",()=>{
+    const {storage,mgr}=saved();
+    const other=mgr.resume(false)!;
+    Object.assign(other.run,{wave:24,endless:true});
+    expect(mgr.checkpoint(other)).toBe(true);
+    const profile=storage.getItem(SAVE_KEY_V3),endless=storage.getItem(ENDLESS_KEY);
+    const action=mgr.prepareCampaignRestart()!;
+    expect(action.point.stage).toBe("waveReward");
+    expect(action.discard()).toBe(true);
+    expect(action.discard()).toBe(false);
+    expect(mgr.prepareCampaignRestart()).toBeNull();
+    expect(storage.getItem(SAVE_KEY_V3)).toBe(profile);
+    expect(storage.getItem(ENDLESS_KEY)).toBe(endless);
+    expect(mgr.resume(true)?.run.wave).toBe(24);
+  });
+
+  it.each([RESUME_KEY,SAVE_KEY_V3])("确认期间 %s 已更新时保留新版本",key=>{
+    const {storage,mgr}=saved();
+    const action=mgr.prepareCampaignRestart()!;
+    const newer=storage.getItem(key)+" ";
+    storage.setItem(key,newer);
+    expect(action.discard()).toBe(false);
+    expect(storage.getItem(key)).toBe(newer);
+    expect(mgr.resume(false)).not.toBeNull();
+  });
+
+  it.each(["refuse","throw"])("删除受阻时不允许开新局 · %s",mode=>{
+    const {storage,mgr}=saved();
+    storage.removeItem=()=>{ if(mode==="throw") throw new Error("denied"); };
+    expect(mgr.prepareCampaignRestart()?.discard()).toBe(false);
+    expect(mgr.resume(false)).not.toBeNull();
+  });
+
+  it("胜利待结算时不能放弃",()=>{
+    const {mgr}=saved();
+    expect(mgr.checkpoint({...mgr.resume(false)!,stage:"victory"})).toBe(true);
+    expect(mgr.prepareCampaignRestart()).toBeNull();
+    expect(mgr.resume(false)?.stage).toBe("victory");
+  });
+});
+
 describe("旧无尽断点迁移", () => {
   it.each(["ok","quota","invalid"])("副本写入后才释放原键，失败后仍可续关 · %s", (failure) => {
     const { storage, read } = checkpoint([{}]);
@@ -155,6 +208,7 @@ describe("旧无尽断点迁移", () => {
       write(key,val);
     };
     const mgr = new SaveManager(storage);
+    expect(mgr.prepareCampaignRestart()).toBeNull();
     expect(mgr.resume(false)).toBeNull();
     expect(mgr.resume(true)?.run).toMatchObject({wave:29,runId:9,endless:true});
     expect(storage.getItem(RESUME_KEY)).toBe(failure === "ok" ? "" : original);

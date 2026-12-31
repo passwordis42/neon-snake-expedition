@@ -81,6 +81,25 @@ export class SaveManager {
     try { this.storage?.removeItem(endless ? ENDLESS_KEY : RESUME_KEY); } catch { /* 禁用本地存储仍可结算 */ }
   }
 
+  /** 只允许放弃确认时看到的主线。其他标签页有新进度、存储受限时都不启动新局。 */
+  prepareCampaignRestart() {
+    const storage = this.storage;
+    if (!storage || this.legacyEndless) return null;
+    try {
+      const snapshot = storage.getItem(RESUME_KEY);
+      const profile = storage.getItem(SAVE_KEY_V3);
+      const point = this.resume(false);
+      if (!snapshot || !point || point.stage === "victory") return null;
+      return { point, discard: () => {
+        try {
+          if (storage.getItem(RESUME_KEY) !== snapshot || storage.getItem(SAVE_KEY_V3) !== profile) return false;
+          storage.removeItem(RESUME_KEY);
+          return storage.getItem(RESUME_KEY) === null;
+        } catch { return false; }
+      }};
+    } catch { return null; }
+  }
+
   resetProgress(): boolean {
     if (!this.storage) return false;
     const fresh = defaultSave();
