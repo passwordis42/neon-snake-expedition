@@ -104,10 +104,19 @@ export class Dispatch {
     return [...(full.length ? full : [this.pick("victory_repeat")]), this.pick(`return_${pilot}`)];
   }
 
-  station(w: number, hp: number, gold: number, rift: boolean): Line[] {
-    const recap = recaps[w];
+  // Use a distinct namespace so old players can hear the rewritten dialogue.
+  dialogue(slot: "before" | "after", wave: number, lines: Line[]): Line[] {
+    if (!lines.length || wave > 45) return lines;
+    const key = `nine-${slot}-${wave}`;
+    if (this.read.has(key)) return [];
+    this.read.add(key);
+    return lines;
+  }
+
+  station(w: number, hp: number, gold: number, rift: boolean, afterReward = false): Line[] {
+    const recap = afterReward ? undefined : recaps[w];
     const story = recap && !this.read.has(recap[0]) ? this.once(recap[1]) : [];
-    const key = chapters[w];
+    const key = afterReward ? undefined : chapters[w];
     if (key) story.push(...this.once(key));
     if (w === 1 && !rift && hp > .28) story.push(this.pick("map0", this.read.has("story_act1_w02") ? 1 : 0));
     if (w > 0 && w < CAMPAIGN && w % WAVES_PER_CH === 0) {

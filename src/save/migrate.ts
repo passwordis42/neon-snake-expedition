@@ -1,3 +1,4 @@
+import { parseArchive, type ArchiveState } from "../gameplay/archive";
 import { parseReceipts, type Receipts } from "./rewards";
 import type { WeaponId } from "../config/weapons";
 import { eligibleWeapons, parseUnlockedWeapons } from "../gameplay/arsenal";
@@ -64,6 +65,7 @@ export interface SaveData {
   ramEver: boolean;
   guideDone: boolean;
   dispatchRead?: string[];
+  archive?: ArchiveState;
   daily: DailySave;
   selectedProtocol: ProtocolId;
   migratedFrom?: "v2";
@@ -273,8 +275,9 @@ export function parseV3(raw: unknown): SaveData {
     bestRank: s.bestRank === "S" || s.bestRank === "A" || s.bestRank === "B" ? s.bestRank : "",
     ramEver: s.ramEver === true || achievements.ram_master?.unlocked === true,
     guideDone: s.guideDone === true,
+    archive: parseArchive(s.archive),
     dispatchRead: Array.isArray(s.dispatchRead)
-      ? [...new Set(s.dispatchRead.filter(id => typeof id === "string" && id.length <= 48))].slice(0, 64)
+      ? [...new Set(s.dispatchRead.filter(id => typeof id === "string" && id.length <= 48))].slice(0, 128)
       : undefined,
     daily: parseDailySave(s.daily),
     selectedProtocol: parseProtocolId(s.selectedProtocol),

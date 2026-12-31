@@ -1,3 +1,6 @@
+import { archiveOf, clearMilestone, launch, register, unreadCount } from "../gameplay/archive";
+import { openArchive } from "../ui/lineArchive";
+import { waveOpen, waveAfter, bossAfter } from "../gameplay/lineRadio";
 import { OVERCHARGE, ULT_CHARGE } from "../config/ultCharge";
 import { BASE_ATTACK_RATE } from "../config/attackSpeed";
 import { cruiseBonus, CRUISE_CAP, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
@@ -913,6 +916,41 @@ export class Game {
   readonly range: WeaponRange | null;
   save: SaveManager;
   audio = new AudioBus();
+  private archiveBefore = 0;
+
+  private recordsEnabled(): boolean {
+    return !this.range && !this.trial && !!this.run && !this.run.daily && !this.run.settled;
+  }
+
+  private recordEnemy(type: string, killed: boolean): void {
+    // Persist only first contact and first kill, even if the run ends before rewards.
+    if (this.recordsEnabled() && register(archiveOf(this.save.data), "enemy:" + type, killed)) this.save.persist();
+  }
+
+  private archiveButton(): string {
+    if (this.trial || this.range) return "";
+    const count = unreadCount(archiveOf(this.save.data));
+    return `<button type="button" class="line-entry" data-act="archive" aria-haspopup="dialog">${bayIcon("archive")}九号线档案<small class="line-count">${count || ""}</small></button>`;
+  }
+
+  private showArchive(): void {
+    if (this.trial || this.range || !document.querySelector(".menu-panel,.pause-panel,.settle-panel,.wave-reward,.line-win")) return;
+    const state = () => archiveOf(this.save.data);
+    openArchive(state, id => {
+      const a = state();
+      if (!a.unlocked.includes(id) || a.read.includes(id)) return;
+      a.read.push(id);
+      if (!this.save.persist()) this.showBanner("本机空间不足，阅读进度暂未保存");
+    }, () => {
+      const count = unreadCount(state());
+      document.querySelectorAll(".line-count").forEach(el => el.textContent = count ? String(count) : "");
+      const dot = document.querySelector(".line-dot");
+      if (!count) dot?.remove();
+      else dot?.setAttribute("aria-label", count + " 份未读档案");
+      document.querySelectorAll(".line-gain").forEach(el => el.textContent = "九号线档案　›");
+    }, document.querySelector(".line-gain") ? state().unlocked.slice(this.archiveBefore) : []);
+  }
+
   private dispatch = new Dispatch(mulberry32(Date.now()));
   private arrival?: Call;
   private recent: Line[] = [];
@@ -971,7 +1009,11 @@ export class Game {
     if (this.stationWave !== r.wave) {
       this.stationWave = r.wave;
       const head = r.segs[0];
-      const lines = this.dispatch.station(r.wave, head.hp / head.maxHp, r.gold, !!r.pendingRift);
+      // Keep the train conversation on a readable screen. Live warnings keep the HUD.
+      const next = r.wave + 1;
+      const lines = r.daily ? [] : this.dispatch.dialogue("before", next,
+        waveOpen(next, r.char, r.segs.some(s => s.kind === "ultimate")));
+      if (!lines.length) lines.push(...this.dispatch.station(r.wave, head.hp / head.maxHp, r.gold, !!r.pendingRift, true));
       if (this.resumedBrief) lines.unshift(...this.dispatch.intro(r.wave, true, false));
       this.resumedBrief = false;
       this.stationText = this.story(lines);
@@ -1440,6 +1482,7 @@ export class Game {
     };
     bindDualStick(this);
     window.addEventListener("keydown", (e) => {
+      if (document.querySelector(".line-archive[open]")) return;
       if (this.assembly.active || (e.repeat && (/^Digit/.test(e.code) || e.code === "KeyR"))) return;
       if (this.inspectHtml && e.code==="Escape") {
         e.preventDefault();
@@ -2921,6 +2964,7 @@ export class Game {
   killEnemy(e: Enemy, src?: string): void {
     if (e.dead) return;
     e.dead = true;
+    if (!e.boss && !(e.type === "bomber" && e.mind?.n === 1 && e.mind.phase === "fuse")) this.recordEnemy(e.type, true);
     if (e.iceBurst) onIceDeath(this, e);
     if (e.infection?.src === "plague") {
       this.fxs.ring(e.x, e.y, 0xb6ff62, 12, 85, 0.42);
@@ -3495,6 +3539,7 @@ export class Game {
       e.mutators = (e.mutators || []).slice(0, Math.max(0, (this.run.heat >= 7 ? 2 : 1) - (e.affix ? 1 : 0)));
     }
     this.enemies.push(e);
+    this.recordEnemy(type, false);
     return e;
   }
 
@@ -4879,6 +4924,12 @@ export class Game {
     this.run.wavesCleared++;
     this.repairPad = null;
     this.stationDismissed = false;
+    if (this.recordsEnabled()) {
+      const a = archiveOf(this.save.data);
+      // Keep the gate battle distinct from the victory scene after reward selection.
+      if (this.run.wave + 1 === CAMPAIGN) register(a, "boss:3", true);
+      else clearMilestone(a, this.run.wave + 1);
+    }
     this.save.data.stats.bestWave = Math.max(this.save.data.stats.bestWave, this.run.wave + 1);
     if (this.run.endless || this.run.wave + 1 >= 21) {
       this.save.data.stats.endlessBest = Math.max(this.save.data.stats.endlessBest, this.run.wave + 1);
@@ -4935,6 +4986,7 @@ export class Game {
   startRun(point?: Checkpoint | null, directEndless = false): void {
     this.app.stage.visible = true;
     this.clearDispatch();
+    this.archiveBefore = archiveOf(this.save.data).unlocked.length;
     this.dispatch.start(this.save.data.dispatchRead);
     this.recent = [];
     this.stationWave = -1;
@@ -5255,8 +5307,15 @@ export class Game {
     this.state = "ui";
     this.phase = reward.boss ? "rest" : "return";
     this.clearDispatch();
-    const outcome = reward.boss && !reward.pocketReturn && this.settings.battleText
-      ? this.story(this.dispatch.bossClear(r.wave, r.char)) : "";
+    let outcome = "";
+    if (!reward.pocketReturn && this.settings.battleText && !r.daily) {
+      const lines = this.dispatch.dialogue("after", r.wave,
+        reward.boss ? bossAfter(r.wave, r.char) : waveAfter(r.wave, r.char));
+      const report = reward.boss ? this.dispatch.bossClear(r.wave, r.char) : [];
+      outcome = this.story([...report.slice(0, lines.length ? 1 : 2), ...lines]);
+    }
+    const gained = this.recordsEnabled() && this.settings.battleText && !reward.pocketReturn
+      ? archiveOf(this.save.data).unlocked.length - this.archiveBefore : 0;
     const completed=reward.pocketReturn==="fight" ? r.wave : Math.max(0,r.wave-1);
     this.waveOpts = rollRewards(r.segs,r.perks,reward.luck,3,true,mulberry32(reward.seed),completed);
     const odds = cardOdds(reward.luck,true,r.perks.luck,completed);
@@ -5266,6 +5325,7 @@ export class Game {
     $("overlay").classList.remove("hidden", "play");
     $("overlay").innerHTML = `<div class="panel lv-panel forge-panel wave-reward">
       <h2>第 ${r.wave} 波 · 清场奖励</h2>
+      ${gained > 0 ? `<button type="button" class="line-gain" data-act="archive">新增档案 × ${gained}　›</button>` : ""}
       ${outcome}
       ${reward.boss && !this.trial ? `<div class="weapon-credit">武器点余额 ${this.save.data.weaponPoints} · 回机库研发新武器</div>` : ""}
       ${reward.boss && !reward.pocketReturn && r.wave < CAMPAIGN && r.traitPoints ? `<div class="trait-credit">◆ 特性点 +1 · 已存 ${r.traitPoints} 点 · 合体后前往地图紫钻处升级</div>` : ""}
@@ -5408,6 +5468,7 @@ export class Game {
     const controls = touch ? (this.touchTutorial.learned ? "" : "首次出击可跟随触屏练习。")
       : "鼠标指向即射击 · WASD 移动 · Shift 加速 · F 盘踞 · 右键/E 尾技 · Q 大招";
     const coilHelp = touch || w !== 0 ? "" : "轻点 F 收身，长按至箭头出现再松开冲刺。";
+    const firstSortie = w === 0 && this.recordsEnabled() && !archiveOf(this.save.data).unlocked.includes("story2");
     const brief = this.settings.battleText ? this.story(this.dispatch.intro(w, this.resumedBrief, !!this.run.daily)) : "";
     this.resumedBrief = false;
     if (brief && !this.run.daily) this.save.persist();
@@ -5415,6 +5476,7 @@ export class Game {
     $("overlay").innerHTML = `<div class="panel wave-intro">
       <div class="wave-kicker">${this.trial ? "全解锁试玩 · " : ""}${this.run.daily ? "今日挑战 · " : ""}${w >= CAMPAIGN ? "无尽模式" : "第 " + (Math.floor(w / WAVES_PER_CH) + 1) + " 章"} · ${CHAPTERS[chapterOf(w)].name}</div>
       <h2 class="wave-title">${boss ? "首领战 " + BOSSES[bossKindFor(w)].name : "波次 " + waveLabel(w)}</h2>
+      ${firstSortie && brief ? '<div class="line-prologue"><b>临海环城　2179 年</b>海堤决口，整座城正在下沉。为阻止人类撤离后停堆断电，深渊之眼封锁了全城。三个月后，一列地铁亮起绿灯。</div>' : ""}
       ${brief}
       <div class="sub wave-copy">${w === 0 && controls ? controls + "<br>" : ""}${boss ? "首领区仅一座维修台。绿圈内盘踞启动，花 12 金，金币不足时消耗 30% 大招。" : "守住 " + waveDuration(w) + " 秒后停止刷怪。"}清场后有 ${WAVE_PICKUP_SECONDS} 秒拾取掉落，再领取强化。 ${coilHelp}${w === 0 && !touch ? `<br>尾刃接触伤敌，不占槽、不会损坏。各节停伤 ${this.shieldDelay()} 秒后回盾。` : ""}</div>
       ${this.arsenalNotice()}
@@ -5468,6 +5530,12 @@ export class Game {
     }
     if (this.run.wave >= CAMPAIGN) this.run.endless = true;
     this.refreshBodyDefense();
+    if (this.recordsEnabled()) {
+      const a = archiveOf(this.save.data);
+      this.archiveBefore = a.unlocked.length;
+      launch(a, this.run.char, this.run.endless);
+      if (isBossWave(this.run.wave)) register(a, "boss:" + bossKindFor(this.run.wave), false);
+    }
     this.savePoint("wave");
     this.terrainView.finish();
     const w = this.run.wave;
@@ -5528,7 +5596,7 @@ export class Game {
     this.syncBgm();
     this.clearDispatch();
     this.dispatch.begin(this.run.segs[0].hp / this.run.segs[0].maxHp);
-    this.arrival = opening(w, this.run.route, this.run.char);
+    this.arrival = w === CAMPAIGN && !this.run.daily ? "endless" : opening(w, this.run.route, this.run.char);
     // 首领预警先出，随后再教本章机关。触屏只占用统一提示位。
     const lesson=routeLesson[w];
     if (lesson && (this.isTouchUi() || isBossWave(w)))this.pushCombatToast("lesson",lesson);
@@ -5917,7 +5985,7 @@ export class Game {
         ${roster()}
       </section>
       <div class="menu-actions">
-        ${bayShortcuts(this.save.data.chipUnread.length)}
+        ${bayShortcuts(this.save.data.chipUnread.length, this.trial ? 0 : unreadCount(archiveOf(this.save.data)))}
         <div class="bay-protocol">${this.protocolBarHtml()}
           <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
         </div>
@@ -5937,6 +6005,7 @@ export class Game {
           <button class="daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
           <button data-act="codex" aria-label="进化图鉴 · 基础武器 ${known.length}/${BASE_WEAPON_IDS.length} · 已开放配方 ${recipes}/${EVOS.length}">${bayIcon("codex")}进化图鉴<span class="arsenal-count" aria-hidden="true">${known.length}/${BASE_WEAPON_IDS.length} + ${recipes}/${EVOS.length}</span></button>
           <button data-act="achs">${bayIcon("achs")}成就勋章</button>
+          ${this.archiveButton()}
         </nav>
       </div>
       <div class="menu-foot">
@@ -5956,7 +6025,11 @@ export class Game {
         const help = hangar.querySelector<HTMLElement>(this.isTouchUi() ? ".touch-help" : ".desk-help");
         if (!help?.offsetHeight || help.closest(".bay-sheet")) return;
         const original = help.innerHTML;
-        const line = this.dispatch.pick("hangar_idle");
+        const w = archiveOf(this.save.data).wave;
+        const line = w >= 20 ? {speaker:"司机",text:"我去接下一班。靠窗的位子给你们留着。"}
+          : w >= 15 ? {speaker:"调度台",text:"沿线各站都开了灯。谁能接下一段？"}
+          : w >= 5 ? {speaker:"机务",text:"那块检修模块还在闪，我再读一遍。"}
+          : this.dispatch.pick("hangar_idle");
         help.textContent = line.speaker + "　" + line.text;
         window.setTimeout(() => { if (help.isConnected) help.innerHTML = original; }, 4400);
       }, 30000);
@@ -6295,12 +6368,18 @@ export class Game {
     this.state = "ui";
     this.clearDispatch();
     if (!resumed) this.save.data.stats.wins++;
-    const ending = this.settings.battleText && this.run ? this.story(this.dispatch.victory(this.run.char)) : "";
+    if (this.recordsEnabled()) {
+      const a = archiveOf(this.save.data);
+      clearMilestone(a, CAMPAIGN);
+      register(a, "story11", true);
+    }
+    const ending = this.settings.battleText && this.run && !this.run.daily ? this.story(this.dispatch.victory(this.run.char)) : "";
     this.savePoint("victory");
     this.save.persist();
     $("overlay").classList.remove("hidden");
-    $("overlay").innerHTML = `<div class="panel"><h1>远征胜利</h1><div class="sub">四位首领已被击败。</div>
+    $("overlay").innerHTML = `<div class="panel line-win"><h1>远征胜利</h1><div class="sub">四位首领已被击败。</div>
       ${ending}
+      ${this.recordsEnabled() ? this.archiveButton() : ""}
       <button data-act="settle">结算远征</button><button class="gold" data-act="endless">进入无尽模式</button></div>`;
   }
 
@@ -6451,6 +6530,7 @@ export class Game {
       <div class="pause-scroll">
         ${pauseBuild(this)}
         <div class="pause-extra">
+          ${this.archiveButton()}
           ${this.settings.battleText && this.recent.length ? `<details class="pause-log"><summary>九号线 · 最近通讯（${this.recent.length}）</summary>${dispatchHtml(this.recent)}</details>` : ""}
           <details><summary>操作说明</summary>${this.ctrlHelpHtml()}</details>
         </div>
@@ -6533,6 +6613,10 @@ export class Game {
         this.queuedAct = null;
         openBaySheet(panel, arg);
       }
+      return;
+    }
+    if (act === "archive") {
+      this.showArchive();
       return;
     }
     if (act === "ost") {
@@ -6978,7 +7062,7 @@ export class Game {
       this.state = "ui";
       const prior = !this.run.daily && this.save.resume(true);
       $("overlay").innerHTML = `<div class="panel transfer-panel"><h2>远征热度</h2>
-        ${this.settings.battleText ? this.logLines([this.dispatch.pick("endless")]) : ""}
+        ${this.settings.battleText ? this.logLines([{speaker:"司机",text:"道岔边那条大蛇，把炮管挪开了。咱们回去接人。"}]) : ""}
         <div class="sub">当前远征热度 Heat ${this.run.heat}</div>
         ${prior ? `<div class="sub">携带本次阵容将替换现有无尽进度（${SNAKES[prior.run.char].name} · 无尽 ${prior.run.wave - CAMPAIGN + 1}）。</div>` : ""}
         <button class="alt" data-act="backVictory">返回结算</button>
@@ -9169,7 +9253,6 @@ export class Game {
     this.run.wave = 20;
     this.refreshBodyDefense();
     this.depart();
-    if (this.settings.battleText) this.arrival = "endless";
   }
 
   hotkeyContext(): HotkeyContext {
