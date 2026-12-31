@@ -238,7 +238,7 @@ test("首波装甲节碰撞在命中处显示实扣值，穿盾分色，保护�
     Object.assign(s,{kind:"heavy",armor:2,hp:42,maxHp:42,shield:8,shieldMax:8,radius:20,
       x:h.x-90,y:h.y,invuln:0,brace:false});
     Object.assign(g.cam,{x:h.x-50,y:h.y});
-    g.settings.dmgNumbers=true;
+    g.settings.hitFeedback="numbers"; g.settings.dmgNumbers=true;
     const e=g.spawnEnemy("grunt")!;
     Object.assign(e,{x:s.x,y:s.y,armT:0,spd:0});
     const frame=()=>{
@@ -277,7 +277,7 @@ test("首波装甲节碰撞在命中处显示实扣值，穿盾分色，保护�
 test("碎裂只报真实损失，连续命中按节累计，返回机库及重开不留上局数字",async({page})=>{
   const marks=await page.evaluate(()=>{
     const g=window.__NS.game, r=g.run!, h=r.segs[0], a=r.segs[1], b=r.segs[2];
-    g.settings.dmgNumbers=true;
+    g.settings.hitFeedback="numbers"; g.settings.dmgNumbers=true;
     Object.assign(g.cam,{x:h.x-60,y:h.y});
     Object.assign(a,{x:h.x-90,shield:0,hp:2,brace:false});
     Object.assign(b,{x:h.x-144,shield:5,brace:false});

@@ -22,10 +22,10 @@ const pages = {
 } as const;
 type Page = keyof typeof pages;
 type Group = typeof pages[Page][0];
-const titles = { record:"个人战绩", mode:"远征模式", settings:"设置" };
+const titles = { record:"个人战绩", mode:"模式选择", settings:"设置" };
 const tabs = {
   record: [["codex","codex","进化图鉴"], ["achs","achs","成就勋章"]],
-  mode: [["heatModal","compass","远征热度"], ["daily","daily","每日挑战"]],
+  mode: [["heatModal","compass","主线难度"], ["daily","daily","每日挑战"]],
   settings: [["controls","tools","操作"], ["display","settings","画面"], ["sound","ost","声音"]],
 } as const;
 
@@ -92,8 +92,11 @@ export function renderBayPage(overlay: HTMLElement, d: SaveData, page: Page, htm
   const [group, name, heading] = pages[page];
   let panel = overlay.querySelector<HTMLElement>(`.bay-page[data-group="${group}"]`);
   if (!panel) {
+    const preview = overlay.querySelector<HTMLElement>(".menu-panel")?.dataset.preview;
     overlay.innerHTML = shell(group);
     panel = overlay.firstElementChild as HTMLElement;
+    // 从每日页切回难度页也要保留锁定机体的预览状态。
+    if (group === "mode" && preview) panel.dataset.preview = preview;
     panel.style.setProperty("--lab-fallback", heroBackground(d.char));
     if (page === "settings") {
       panel.addEventListener("scroll", function () { followSettings(this); }, { passive:true });
@@ -146,7 +149,7 @@ export function heatContent(d: SaveData) {
   }).join("");
   return `<section class="heat-panel">
     <div class="bay-summary"><div class="heat-head">${r34Icon("heat_flame",24)} Heat ${cur}<span>蛇魂 +${HEAT_LEVELS[cur].soul}%</span></div>
-      <small>已解锁至 Heat ${max} · 新远征生效</small></div>
+      <small>仅新局生效 · 续局不变</small></div>
     <div class="heat-grid">${rows}</div></section>`;
 }
 

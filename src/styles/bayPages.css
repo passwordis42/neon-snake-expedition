@@ -53,7 +53,14 @@
 .ach-row.done .ach-reward b { color:var(--acid); }
 .ach-reward { font-size:13px; color:#97a4c2; }
 
-/* 热度 */
+/* 热度选择后可直接开战，续局仍使用断点里的热度。 */
+.heat-modal .start-btn {
+  display:flex; align-items:center; justify-content:space-between; width:100%; padding:10px 18px;
+  min-height:54px; margin-bottom:14px; font:900 20px/1.12 var(--font-sans); text-align:left;
+  background:var(--acid); color:var(--ink-0); clip-path:var(--notch-br);
+}
+.heat-modal .start-btn:disabled { background:var(--ink-2); color:var(--text-2); }
+.heat-modal .start-btn .bay-icon { width:22px; height:22px; }
 .heat-head { display:flex; align-items:center; gap:10px; color:var(--amber); font:700 24px/1.3 var(--font-num); }
 .heat-head span { font:600 15px/1.4 var(--font-sans); color:var(--text); }
 .bay-page .heat-chip,.bay-page .heat-chip:disabled {

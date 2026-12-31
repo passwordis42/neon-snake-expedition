@@ -2,8 +2,32 @@ import type { Game, Seg } from "./Game";
 import type { ScreenBox } from "../gameplay/camera";
 import { clamp } from "../gameplay/math";
 
-const LIFE = 1.15, STACK = .28, LIMIT = 4;
+const LIFE = 1.15, PULSE = .36, STACK = .28, LIMIT = 4;
 type Hit = { part: Seg; at: number; shield: number; hp: number; broken: boolean; down: boolean };
+
+// 特效贴着命中节的外缘。蓝弧向外散开，红色尖角向内收，不遮住机体。
+function drawPulse(g:Game, hit:Hit, age:number) {
+  const {x,y,radius}=hit.part, pen=g.headMark, px=1/g.zoom;
+  const alpha=1-age/PULSE, motion=g.settings.reduceMotion ? 0 : alpha*alpha;
+  // 破盾已有 drawShieldBreak 的碎片。脱落或停机的节不再绘制碎片，补两道短弧。
+  if(hit.shield && (!hit.broken || hit.down)) {
+    const r=radius+(9-6*motion)*px, span=hit.broken ? .34 : .9;
+    for(const a of [-Math.PI/2,Math.PI/2]) {
+      g.strokeArc(pen,x,y,r,a-span,a+span,{width:2.5*px,color:0x55e5ff,alpha});
+    }
+  }
+  if(hit.hp) {
+    const inner=radius+(1+5*motion)*px, outer=inner+8*px, half=3*px;
+    const count=g.fxs.density<.5 ? 2 : 4;
+    for(let i=0;i<count;i++) {
+      const a=Math.PI/4+i*2*Math.PI/count, c=Math.cos(a), s=Math.sin(a);
+      pen.moveTo(x+inner*c,y+inner*s)
+        .lineTo(x+outer*c-half*s,y+outer*s+half*c)
+        .lineTo(x+outer*c+half*s,y+outer*s-half*c).closePath();
+    }
+    pen.fill({color:0xff405f,alpha});
+  }
+}
 
 function amount(n: number) {
   // 只对显示值取整，微量扣减不能显示成 -0。
@@ -61,14 +85,20 @@ export class SegmentHits {
     if (!this.hits.length) return;
     const r=g.run;
     if (!r || g.range || (g.state!=="play" && g.state!=="dying")) { this.clear(); return; }
+    const effects=g.settings.hitFeedback==="fx";
+    for(let i=this.hits.length-1; i>=0; i--) {
+      if(r.runT-this.hits[i].at >= (effects ? PULSE : LIFE)) this.hits.splice(i,1);
+    }
+    if(effects) {
+      for(const label of this.labels) label.hidden=true;
+      for(const hit of this.hits) drawPulse(g,hit,r.runT-hit.at);
+      return;
+    }
     const z=g.zoom, h=r.segs[0];
     const hx=g.world.x+h.x*z, hy=g.world.y+h.y*z, hr=h.radius*z+3;
     const busy:ScreenBox[]=[{left:hx-hr,top:hy-hr,right:hx+hr,bottom:hy+hr}];
     if(g.headVitals.bounds) busy.push(g.headVitals.bounds);
     let used=0;
-    for(let i=this.hits.length-1; i>=0; i--) {
-      if(r.runT-this.hits[i].at>=LIFE) this.hits.splice(i,1);
-    }
     for (const hit of this.hits) {
       const s=hit.part, age=r.runT-hit.at, x=g.world.x+s.x*z, y=g.world.y+s.y*z;
       if(x<0 || x>g.viewW || y<0 || y>g.viewH) continue;

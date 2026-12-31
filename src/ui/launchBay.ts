@@ -144,7 +144,7 @@ function bindLaunchBay(panel: HTMLElement, data: SaveData) {
     if (endless) endless.disabled = locked;
     caption.innerHTML = locked ? "机体未解锁<small>请选择已解锁机体</small>" : original;
     panel.querySelector<HTMLElement>(".launch-pilot")!.textContent =
-      resume ? `续局 · ${SNAKES[resume].name}` : locked ? `已装配 · ${SNAKES[data.char].name}` : "";
+      locked ? `已装配 · ${SNAKES[data.char].name}` : resume && resume !== id ? `下局使用 · ${SNAKES[id].name}` : "";
     cards.forEach((button, i) => {
       const model = SNAKE_IDS[i], equipped = model === data.char;
       const owned = !!data.chars[model];

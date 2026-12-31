@@ -47,6 +47,19 @@ describe("R5 成就、设置、粒子池与 V5 资源键", () => {
     expect(loadSettings(storage)).toEqual({...updated, translucentWeapons:false});
   });
 
+  it("新旧手机设置采用受击特效，保留飘字偏好和独立的伤害数字开关", () => {
+    let raw: string | null = null;
+    const storage = { getItem: () => raw, setItem: (_key:string, value:string) => { raw=value; } };
+    expect(loadSettings(storage, "fx").hitFeedback).toBe("fx");
+    expect(loadSettings(storage).hitFeedback).toBe("numbers");
+    raw = JSON.stringify({visibilityVersion:1, dmgNumbers:false});
+    const mobile = loadSettings(storage, "fx");
+    expect(mobile).toMatchObject({hitFeedback:"fx", dmgNumbers:false});
+    persistSettings({...mobile,hitFeedback:"numbers"}, storage);
+    expect(loadSettings(storage,"fx")).toMatchObject({hitFeedback:"numbers", dmgNumbers:false});
+    expect(parseSettings({hitFeedback:"bad"},"fx").hitFeedback).toBe("fx");
+  });
+
   it("旧设置默认开启手机自动攻击，明确关闭后保留手动选择", () => {
     expect(parseSettings({}).touchAutoAttack).toBe(true);
     expect(parseSettings({ touchAutoAttack: "bad" }).touchAutoAttack).toBe(true);

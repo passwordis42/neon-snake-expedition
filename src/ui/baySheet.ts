@@ -4,7 +4,7 @@ import { bayMotion, playBayMotion } from "./bayMotion";
 
 const groups = {
   lab:    { title: "机库整备", icon: "tools", actions: ["meta", "labTab"] },
-  mode:   { title: "远征模式", icon: "compass", actions: ["daily", "endlessHome", "range", "trial"] },
+  mode:   { title: "模式选择", icon: "compass", actions: ["daily", "endlessHome", "range", "trial"] },
   record: { title: "个人战绩", icon: "archive", actions: ["codex", "achs"] },
 } as const;
 const tabs = Object.keys(groups) as (keyof typeof groups)[];
@@ -32,10 +32,8 @@ function sheetContent(panel: HTMLElement, body: HTMLElement, key: Group) {
   }
   if (key === "skills") move("#snakeSummary .spec-line");
   else {
-    if (key === "mode") {
-      move(".bay-protocol");
-      move(".heat-capsule");
-    }
+    // 移动同一个出击按钮，保留所选机体、锁定状态、存档位置和加载进度。
+    if (key === "mode") move(".save-actions .start-btn");
     const nav = document.createElement("nav");
     nav.className = "bay-nav";
     body.append(nav);
@@ -44,7 +42,15 @@ function sheetContent(panel: HTMLElement, body: HTMLElement, key: Group) {
       move(".menu-foot");
       move('[data-act="newGame"]');
     }
-    if (key === "mode") move('[data-act="exitTrial"]');
+    if (key === "mode") {
+      move('[data-act="exitTrial"]');
+      const setup = document.createElement("section");
+      setup.className = "bay-new-run";
+      setup.innerHTML = "<h3>新局设置<small>续局沿用原设置</small></h3>";
+      body.append(setup);
+      move(".bay-protocol", setup);
+      move(".heat-capsule", setup);
+    }
   }
   return () => {
     for (const [slot, el] of slots) slot.replaceWith(el);
