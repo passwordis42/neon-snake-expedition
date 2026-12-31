@@ -73,7 +73,7 @@ test("五种机体可逐一预览，锁定时不能用原机体出击，选回�
   if (info.project.use.hasTouch) await cards.first().tap();
   else await cards.first().click();
   await expect(start).toBeEnabled();
-  await expect(start).toContainText("新游戏");
+  await expect(start).toContainText("开始主线");
   await start.click();
   expect(await page.evaluate(() => window.__NS.game.run?.char)).toBe("neon");
   await expect(page.locator(".hangar-fx")).toHaveCount(0);
@@ -127,8 +127,9 @@ test("续局标明断点机体，切换装配不替换局内角色", async ({pag
   await page.keyboard.press("Digit1");
   await expect(page.locator(".menu-panel")).toBeVisible();
   await page.locator('.snake-card[data-arg="ember"]').click();
-  await expect(page.locator(".start-btn")).toContainText("继续游戏");
-  await expect(page.locator(".launch-pilot")).toContainText("续局 · 霓虹零号机");
+  await expect(page.locator(".start-btn")).toContainText("继续主线");
+  await expect(page.locator(".start-btn")).toContainText("霓虹零号机 · 波次 1-3");
+  await expect(page.locator(".launch-pilot")).toContainText("下局使用");
   await page.locator(".start-btn").click();
   expect(await page.evaluate(() => {
     const g = window.__NS.game;
@@ -314,10 +315,10 @@ test("进化树保留成长与芯片入口，角色须先合成专属超级武�
     const d = g.save.data;
     return [d.char, d.souls, g.armorySlots(), g.save.meta("luck")];
   });
-  expect(result).toEqual(["ember",790,4,1]);
+  expect(result).toEqual(["ember",850 - 105 - 26,4,1]);
 });
 
-test("旧远征断点的高品芯片迁到本地，继续游戏沿用机库新装配", async ({page}) => {
+test("旧远征断点的高品芯片迁到本地，继续主线沿用机库新装配", async ({page}) => {
   await page.evaluate(() => {
     const g = window.__NS.game;
     g.startRun();

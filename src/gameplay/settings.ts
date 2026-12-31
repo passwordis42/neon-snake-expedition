@@ -18,7 +18,7 @@ function asShake(v: unknown): ShakeLevel {
   return v === "gentle" || v === "off" || v === "standard" ? v : "standard";
 }
 
-export function parseSettings(raw: unknown): GameSettings {
+export function parseSettings(raw: unknown, feedback = DEFAULT_SETTINGS.hitFeedback): GameSettings {
   const s = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
     quality: s.quality === "high" || s.quality === "medium" || s.quality === "low" ? s.quality : "auto",
@@ -30,6 +30,7 @@ export function parseSettings(raw: unknown): GameSettings {
     shake: asShake(s.shake),
     hitstop: s.hitstop !== false,
     dmgNumbers: s.dmgNumbers !== false,
+    hitFeedback: s.hitFeedback === "fx" || s.hitFeedback === "numbers" ? s.hitFeedback : feedback,
     enemyOutline: s.enemyOutline !== false,
     translucentWeapons: s.translucentWeapons !== false,
     turnFeel: s.turnFeel === "agile" ? "agile" : "standard",
@@ -38,12 +39,12 @@ export function parseSettings(raw: unknown): GameSettings {
   };
 }
 
-export function loadSettings(storage: StorageLike = localStorage): GameSettings {
+export function loadSettings(storage: StorageLike = localStorage, feedback = DEFAULT_SETTINGS.hitFeedback): GameSettings {
   try {
     const raw = storage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return parseSettings(null, feedback);
     const saved = JSON.parse(raw);
-    const settings = parseSettings(saved);
+    const settings = parseSettings(saved, feedback);
     // v9.38 会把两个默认关闭项一并写入。迁移一次，之后保留玩家各自的开关。
     if (!saved?.visibilityVersion) {
       settings.enemyOutline = DEFAULT_SETTINGS.enemyOutline;
@@ -52,7 +53,7 @@ export function loadSettings(storage: StorageLike = localStorage): GameSettings 
     }
     return settings;
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return parseSettings(null, feedback);
   }
 }
 

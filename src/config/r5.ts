@@ -91,6 +91,7 @@ export interface GameSettings {
   shake: ShakeLevel;
   hitstop: boolean;
   dmgNumbers: boolean;
+  hitFeedback: "fx" | "numbers";
   enemyOutline: boolean;
   translucentWeapons: boolean;
   turnFeel: TurnFeelSetting;
@@ -108,6 +109,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   shake: "standard",
   hitstop: true,
   dmgNumbers: true,
+  hitFeedback: "numbers",
   enemyOutline: true,
   translucentWeapons: true,
   turnFeel: "standard",

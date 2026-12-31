@@ -72,7 +72,7 @@ test("有续档时试用未解锁武器，切后台和刷新后仍从原来的�
   const original = await snapshot(page);
   expect(original[1]).toBeTruthy();
   expect(original[2]).toBeTruthy();
-  await expect(page.locator(".start-btn")).toContainText("第 2 波");
+  await expect(page.locator(".start-btn")).toContainText("波次 1-2");
   await unlockFromMenu(page);
   await page.locator('[data-act="range"]').click();
   await page.waitForURL(url => url.searchParams.get("range") === "1");
@@ -104,7 +104,7 @@ test("有续档时试用未解锁武器，切后台和刷新后仍从原来的�
   })).toEqual([1, 137, { damage: 14, rate: 16, range: 8, variant: 3 }, 87, 1, 249, { blast_core: 2 }]);
 });
 
-test("空档直达测试场，击杀、暂停和离场不会创建存档或续档", async ({ page, isMobile }) => {
+test("空档直达测试场，击杀、暂停和离场不会创建存档或续档", async ({ page }) => {
   await page.goto("/");
   await unlockFromMenu(page);
   await page.goto("/?range=1");
@@ -126,8 +126,7 @@ test("空档直达测试场，击杀、暂停和离场不会创建存档或续�
   expect(await snapshot(page)).toEqual(empty);
   await exitRange(page);
   expect(await snapshot(page)).toEqual(empty);
-  await expect(page.locator(".start-btn")).toContainText("新游戏");
+  await expect(page.locator(".start-btn")).toContainText("开始主线");
   const resume = page.getByRole("button", { name: "继续游戏", exact: true });
-  if (isMobile) await expect(resume).toBeHidden();
-  else await expect(resume).toBeDisabled();
+  await expect(resume).toHaveCount(0);
 });

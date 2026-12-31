@@ -12,18 +12,17 @@ async function ready(page: Page) {
 }
 test.beforeEach(async ({ page }) => ready(page));
 
-test("旧档继续继承战绩，新游戏必须确认才会清除历史、解锁和本局", async ({ page, isMobile }) => {
-  await expect(page.locator(".start-btn")).toContainText("新游戏");
+test("旧档继承战绩且无断点时开始主线，只有确认重置才清除历史和解锁", async ({ page }) => {
+  await expect(page.locator(".start-btn")).toContainText("开始主线");
   const resume = page.getByRole("button", { name: "继续游戏", exact: true });
-  if (isMobile) await expect(resume).toBeHidden();
-  else await expect(resume).toBeDisabled();
+  await expect(resume).toHaveCount(0);
   await page.evaluate(() => {
     localStorage.removeItem("neonSnakeArmed_v3");
     localStorage.setItem("neonSnakeArmed_v2",JSON.stringify({chars:{ember:true},char:"ember",souls:88,stats:{runs:4,bestWave:10,kills:500}}));
     localStorage.setItem("unrelated","保留");
   });
   await ready(page);
-  await expect(page.locator(".start-btn")).toContainText("继续游戏");
+  await expect(page.locator(".start-btn")).toContainText("开始主线");
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();
   expect(await page.evaluate(()=>window.__NS.game.run?.char)).toBe("ember");
@@ -92,7 +91,7 @@ test("清场后保留随机战区和已购物品，战斗中刷新回到本波�
     return state;
   })).toEqual([74,1,offers,1]);
   await ready(page);
-  await expect(page.locator(".start-btn")).toContainText("第 2 波 · 波初");
+  await expect(page.locator(".start-btn")).toContainText("波次 1-2");
   await page.locator(".start-btn").click();
   await expect(page.locator(".wave-intro")).toBeVisible();
   expect(await page.evaluate(()=>{

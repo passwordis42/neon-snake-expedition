@@ -1152,7 +1152,7 @@ export class Game {
   surgeT = 0;
   evoOpen = false;
   codexTab: CodexTab = "weapons";
-  settings: GameSettings = loadSettings();
+  settings: GameSettings = loadSettings(undefined, isTouchUiHint() ? "fx" : "numbers");
   quality = new Quality();
   engineReady = false;
   waveGateUntil = 0;
@@ -5957,6 +5957,17 @@ export class Game {
     }, 450);
   }
 
+  /** 只有主线断点能续局。永久战绩、解锁和独立的无尽存档都不改变这个入口。 */
+  private campaignButton(point: Checkpoint | null, locked = false): string {
+    const title = this.trial ? (point ? "继续试玩" : "全解锁出击") : point ? "继续主线" : "开始主线";
+    const hint = this.trial ? "独立试玩 · 刷新即清空"
+      : point ? SNAKES[point.run.char].name + " · " + (point.stage === "wave" ? "波次 " + waveLabel(point.run.wave) : STAGES[point.stage])
+      : waveLabel(0) + " · " + CHAPTERS[0].name;
+    return `<button class="start-btn" data-act="start" data-hot="1" ${locked ? "disabled" : ""}>
+      <span class="launch-label">${locked ? "机体未解锁<small>请返回选择已解锁机体</small>" : title + "<small>" + hint + "</small>"}</span>
+      <span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>`;
+  }
+
   showMenu(): void {
     const returning = this.state === "menu" && !!bayPage($("overlay"));
     this.freshIntro = false;
@@ -5999,8 +6010,6 @@ export class Game {
     const st = this.save.data.stats;
     const point = this.save.resume(false);
     const endless = this.save.resume(true);
-    const canContinue = this.save.hasProgress;
-    const resumeHint = this.trial ? "独立试玩 · 刷新即清空" : point ? (["victory","firstClear","waveReward","trait"].includes(point.stage) ? STAGES[point.stage] : "第 " + (point.run.wave + 1) + " 波 · " + STAGES[point.stage]) : canContinue ? "保留解锁 · 从首波出发" : "";
     const known = this.unlockedWeapons();
     const recipes = EVOS.filter(ev => ingredients(ev).every(id => known.includes(id))).length;
     const endlessOpen = !!endless || st.wins > 0 || st.bestWave >= 20;
@@ -6022,8 +6031,8 @@ export class Game {
           <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
         </div>
         <div class="save-actions">
-          <button class="start-btn" data-act="start" data-hot="1"><span class="launch-label">${this.trial ? (point ? "继续试玩" : "全解锁出击") : point ? "继续游戏" : endless ? "普通远征" : canContinue ? "继续游戏" : "新游戏"}${resumeHint ? `<small>${resumeHint}</small>` : ""}</span><span class="asset-bar hidden" aria-hidden="true"><i></i><em></em></span>${bayIcon("arrow")}</button>
-          ${this.trial ? '<button class="alt" data-act="exitTrial">退出试玩</button>' : canContinue ? '<button class="alt" data-act="newGame">重置存档</button>' : '<button class="alt" disabled>继续游戏</button>'}
+          ${this.campaignButton(point)}
+          ${this.trial ? '<button class="alt" data-act="exitTrial">退出试玩</button>' : this.save.hasProgress ? '<button class="alt" data-act="newGame">重置存档</button>' : ""}
         </div>
         <div class="launch-options">${this.heatCapsuleHtml()}<span class="launch-pilot"></span></div>
         <nav class="bay-nav" aria-label="远征整备">
@@ -6692,9 +6701,10 @@ export class Game {
       else showMachine(panel, data, id);
       this.audio.playBgm("S01");
     } else if ((act === "start" || act === "endlessHome") && this.state === "menu") {
-      const preview = document.querySelector<HTMLElement>(".menu-panel")?.dataset.preview;
+      const panel = document.querySelector<HTMLElement>(act === "start" ? ".menu-panel, .heat-modal" : ".menu-panel");
       const data = this.save.data;
-      if (preview !== data.char || !data.chars[data.char]) return;
+      if (panel?.dataset.preview !== data.char || !data.chars[data.char]) return;
+      this.evoOpen = false;
       this.chooseExpedition(act === "endlessHome");
     } else if (act === "playSlot" && this.state === "menu" && document.querySelector(".switch-panel")) {
       this.playSlot(arg === "endless");
@@ -6816,6 +6826,11 @@ export class Game {
       this.showSettings(this.settingsFrom);
     } else if (act === "setHitstop") {
       this.settings.hitstop = !this.settings.hitstop;
+      this.applySettings();
+      this.showSettings(this.settingsFrom);
+    } else if (act === "setHitFeedback") {
+      this.settings.hitFeedback = arg === "numbers" ? "numbers" : "fx";
+      this.segmentHits.clear();
       this.applySettings();
       this.showSettings(this.settingsFrom);
     } else if (act === "setDmg") {
@@ -8412,14 +8427,17 @@ export class Game {
   heatCapsuleHtml(): string {
     const cur = clampHeat(this.save.data.heat);
     const soul = HEAT_LEVELS[cur]?.soul || 0;
-    return `<button type="button" class="alt heat-capsule" data-act="heatModal">${r34Icon("heat_flame", 14)} 远征热度 · Heat ${cur} <span>+${soul}% 蛇魂</span></button>`;
+    return `<button type="button" class="alt heat-capsule" data-act="heatModal">${r34Icon("heat_flame", 14)} 难度 · 热度 ${cur} <span>+${soul}% 蛇魂</span></button>`;
   }
 
   showHeatModal(): void {
     this.state = "menu";
     this.evoOpen = true;
     $("overlay").classList.remove("hidden", "play");
-    renderBayPage($("overlay"), this.save.data, "heatModal", heatContent(this.save.data));
+    const preview = $("overlay").querySelector<HTMLElement>(".menu-panel, .bay-page")?.dataset.preview;
+    const button = this.campaignButton(this.save.resume(false), preview !== this.save.data.char);
+    renderBayPage($("overlay"), this.save.data, "heatModal", button + heatContent(this.save.data));
+    this.syncAssetBar();
   }
 
   medalImg(key: string, cls: string, alt: string): string {
@@ -9198,6 +9216,7 @@ export class Game {
       <div class="set-row set-quality"><span>画质${this.settings.quality === "auto" ? `（当前${QUALITY_NAME[this.quality.level]}）` : ""}</span>${(["auto", "high", "medium", "low"] as const).map((q) => `<button class="${this.settings.quality === q ? "set-on" : "set-off"}" data-act="setQuality" data-arg="${q}">${QUALITY_NAME[q]}</button>`).join("")}</div>
       <div class="set-row"><span>屏幕震动</span><button class="${this.settings.shake === "off" ? "set-on" : "set-off"}" data-act="setShake" data-arg="off">关闭</button><button class="${this.settings.shake === "gentle" ? "set-on" : "set-off"}" data-act="setShake" data-arg="gentle">轻柔</button><button class="${this.settings.shake === "standard" ? "set-on" : "set-off"}" data-act="setShake" data-arg="standard">标准</button></div>
       <div class="set-row"><span>顿帧 Hitstop</span><button class="${this.settings.hitstop ? "set-on" : "set-off"}" data-act="setHitstop">${this.settings.hitstop ? "开启" : "关闭"}</button></div>
+      <div class="set-row"><span>受击反馈</span><button class="${this.settings.hitFeedback === "fx" ? "set-on" : "set-off"}" data-act="setHitFeedback" data-arg="fx">仅特效</button><button class="${this.settings.hitFeedback === "numbers" ? "set-on" : "set-off"}" data-act="setHitFeedback" data-arg="numbers">飘字</button></div>
       <div class="set-row"><span>伤害数字</span><button class="${this.settings.dmgNumbers ? "set-on" : "set-off"}" data-act="setDmg">${this.settings.dmgNumbers ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>敌人红色描边</span><button aria-label="敌人红色描边" aria-pressed="${this.settings.enemyOutline}" class="${this.settings.enemyOutline ? "set-on" : "set-off"}" data-act="setEnemyOutline">${this.settings.enemyOutline ? "开启" : "关闭"}</button></div>
       <div class="set-row"><span>己方攻击半透明</span><button aria-label="己方攻击半透明" aria-pressed="${this.settings.translucentWeapons}" class="${this.settings.translucentWeapons ? "set-on" : "set-off"}" data-act="setWeaponOpacity">${this.settings.translucentWeapons ? "开启" : "关闭"}</button></div>
@@ -9268,11 +9287,11 @@ export class Game {
     const r = prior.run;
     const progress = r.endless ? "无尽 " + (r.wave - CAMPAIGN + 1)
       : r.wave >= CAMPAIGN ? "主线通关" : "第 " + (r.wave + 1) + " 波";
-    const action = endless ? (marathon ? "继续无尽" : "进入无尽") : "开始普通远征";
+    const action = endless ? (marathon ? "继续无尽" : "进入无尽") : "开始主线";
     $("overlay").innerHTML = `<div role="alertdialog" aria-labelledby="switch-title" class="panel reset-panel switch-panel">
-      <h2 id="switch-title">切换远征模式？</h2>
-      <div class="sub">${SNAKES[r.char].name} · ${progress} · ${STAGES[prior.stage]}<br>两种模式分开保存，切换后可从首页继续。</div>
-      <button data-act="playSlot" data-arg="${endless ? "campaign" : "endless"}">继续原远征</button>
+      <h2 id="switch-title">切换模式？</h2>
+      <div class="sub">${SNAKES[r.char].name} · ${progress} · ${STAGES[prior.stage]}<br>主线和无尽分开保存，切换会保留进度。</div>
+      <button data-act="playSlot" data-arg="${endless ? "campaign" : "endless"}">${endless ? "继续主线" : "继续无尽"}</button>
       <button class="alt" data-act="playSlot" data-arg="${endless ? "endless" : "campaign"}">${action}</button>
       <button class="alt" data-act="menu">取消</button></div>`;
     document.querySelector<HTMLButtonElement>(".switch-panel button")?.focus();

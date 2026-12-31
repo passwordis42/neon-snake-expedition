@@ -148,7 +148,7 @@ test("供弹、双机维修、击破充能与超载核心在实战结算生效",
 test("蛇头受击分开显示实际扣盾与失血，无敌期不重复，致命一击不计溢出",async({page})=>{
   const result=await page.evaluate(()=>{
     const g=window.__NS.game, r=g.run!, [h]=r.segs;
-    g.settings.dmgNumbers=true;
+    g.settings.hitFeedback="numbers"; g.settings.dmgNumbers=true;
     const read=()=>{
       g.renderWorld();
       const tag=document.querySelector<HTMLElement>(".head-loss:not([hidden])")!;
@@ -186,7 +186,7 @@ test("范围伤害优先保留蛇头，濒死过载按保留 1 血计算，遵�
   const result=await page.evaluate(()=>{
     const g=window.__NS.game, r=g.run!, [h]=r.segs;
     for(let i=0;i<4;i++)g.addNormal();
-    r.chips.push("last_stand"); g.settings.dmgNumbers=true;
+    r.chips.push("last_stand"); g.settings.hitFeedback="numbers"; g.settings.dmgNumbers=true;
     h.invuln=0; g.hurtSeg(h,99);
     for(const s of r.segs.slice(1)){ s.invuln=0; g.hurtSeg(s,1); }
     const tags=()=>{

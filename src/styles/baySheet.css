@@ -76,7 +76,7 @@
   .menu-panel .start-btn:disabled { background-image:none; }
   .start-btn small { font-size:12px; margin-top:4px; }
   .launch-options { order:-1; justify-content:center; }
-  .menu-panel[data-resume-char=""] .launch-options { display:none; }
+  .menu-panel[data-resume-char=""] .launch-options, .launch-options:has(.launch-pilot:empty) { display:none; }
   .launch-pilot { font-size:12px; color:var(--text-2); }
 }
 @media (max-width:365px), (max-height:700px) and (orientation:portrait) {
@@ -230,9 +230,16 @@ dialog.bay-sheet[open] {
   background:linear-gradient(90deg,#bddcff14,transparent); color:var(--iris); box-shadow:none;
 }
 .bay-content .bay-nav .trial-entry { color:var(--acid); }
+.bay-content .start-btn { width:100%; margin-bottom:6px; }
+.bay-new-run { padding-top:clamp(12px,2.6vh,24px); }
+.bay-new-run h3 {
+  display:flex; align-items:center; justify-content:space-between; margin:0 0 6px;
+  color:var(--text); font:700 15px/1.4 var(--font-sans);
+}
+.bay-new-run small { font-size:12px; font-weight:400; color:var(--text-2); }
 .bay-content .bay-protocol { margin:0; padding:4px 0 3px; }
 .bay-content .protocol-bar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; height:auto; }
-.bay-content .protocol-kicker { display:block; grid-column:1/-1; margin-bottom:4px; color:var(--text-2); }
+.bay-content .protocol-kicker { display:none; }
 .bay-content .protocol-kicker-short, .bay-content .protocol-ico { display:none; }
 .bay-content .protocol-cap { min-height:44px; padding:0; font-size:15px; background:#1c2031; }
 .bay-content .protocol-cap.sel { background:var(--iris); color:#070913; box-shadow:none; clip-path:var(--notch-br); }
@@ -278,7 +285,6 @@ dialog.bay-sheet[open] {
   .bay-content .menu-foot { padding-top:10px; gap:8px; }
   .bay-content .menu-help { font-size:12px; line-height:1.5; }
   .bay-content .bay-protocol { display:grid; gap:4px; padding-bottom:4px; }
-  .bay-content .protocol-kicker { display:none; }
   .bay-content .protocol-brief { margin-top:2px; font-size:12px; }
 }
 @media (orientation:landscape) and (max-height:345px) {
