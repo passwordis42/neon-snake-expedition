@@ -132,9 +132,24 @@ export const DRAFT = {
 } as const;
 
 export function xpToLevel(level: number): number {
-  // 保留首波节奏。中段减缓门槛增长，满编后渐进回到原曲线，避免高击杀局连续停顿。
+  // 前 8 级维持首波反馈。随后逐级拉开选卡间隔，50 级后按固定增量增长。
+  // 不按出击次数加难度，也不改变零件生长、击杀收益或波末强化。
+  const extra = Math.max(0, level - 8);
+  const ramp = Math.min(extra, 42);
+  return Math.round(16 + level * 3.6 + 0.25 * ramp * (2 * extra - ramp));
+}
+
+/** 旧断点和无尽沿用原经验曲线，主线转入无尽时只折算当前级的进度。 */
+type LevelState = { level: number; campaignCurve?: boolean; endless?: boolean };
+export function levelCost({ level, campaignCurve, endless }: LevelState): number {
+  if (campaignCurve && !endless) return xpToLevel(level);
   const discount = Math.max(0, Math.min((level - 8) * 0.75, 15, (58 - level) * 0.5));
   return Math.round(16 + level * 3.6 - discount);
+}
+
+export function transferXp(run: LevelState & { xp: number }): number {
+  if (!run.campaignCurve || run.endless) return run.xp;
+  return run.xp / levelCost(run) * levelCost({ level: run.level, endless: true });
 }
 
 export interface PactDef {

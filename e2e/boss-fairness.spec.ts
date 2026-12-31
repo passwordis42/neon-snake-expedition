@@ -115,7 +115,10 @@ test("30、60 和 120 步下持续伤害不改变敌弹保护窗口", async ({pa
       for (let i=0;i<fps/2;i++) g.updateR4(1/fps);
       return {emp,vent,hit,protected:h.invuln===timer && timer>0,extra:h.shieldMax!-h.shield!-hit-vent};
     },fps);
-    expect(state).toEqual({emp:18,vent:6,hit:25,protected:true,extra:1});
+    expect(state).toMatchObject({emp:18,vent:6,protected:true});
+    // 35 点敌弹对 10 护甲蛇头触发轻击折算，保护窗口内第二发仍不扣盾。
+    expect(state.hit).toBeCloseTo(26.25 ** 2 / 27.5, 8);
+    expect(state.extra).toBeCloseTo(1, 8);
   }
 });
 

@@ -2,6 +2,7 @@ import { OVERCHARGE, ultPowerText } from "../config/ultCharge";
 import { SCHOLAR_CAP, scholarPercent } from "../config/perks";
 import { canExpandMedic, type RepairMount } from "./support";
 import { ratePoints } from "../config/attackSpeed";
+import { CAMPAIGN } from "../config/campaign";
 import { DRAFT } from "../config/threat";
 import { runLuckStep } from "./rewardOdds";
 import { cruiseBonus, CRUISE_CAP } from "./survival";
@@ -43,10 +44,21 @@ type Perks = Record<string, number>;
 
 type Choice = { k:"wup"; gun:DraftSeg; stat:Upgrade } | { k:BonusCard["k"]; stat:Boost };
 
+/** 主线全体伤害和攻速共享一个随波次增长的参考值，按各自累计值独立降权。
+ * 不降低已领取或新抽到的卡面数值，满级编组仍有完整的候选池。 */
+export function globalCardWeight(stat: string, points: number, wave: number): number {
+  if (wave >= CAMPAIGN || (stat !== "allDamage" && stat !== "allRate")) return 1;
+  const budget = (8 + Math.max(0, wave)) * (stat === "allDamage" ? 2 : 1);
+  const excess = Math.max(0, points - budget) / (stat === "allDamage" ? 10 : 6);
+  return 1 / (1 + 5 * excess ** 2);
+}
+
 // 每件武器的每个有效词条与全体、补给词条一起抽。同一轮无放回，不按类别或位置分配名额。
-export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Perks, luck: number, n: number, waveReward: boolean, rng: () => number, wave=0): RewardCard[] {
+export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Perks, luck: number, n: number, waveReward: boolean, rng: () => number, wave=0, campaignCurve=true): RewardCard[] {
   const pool: Choice[] = [];
   const current=(stat:Boost)=>stat==="cruise"?cruiseBonus(perks):(perks[stat]||0);
+  // 清怪越快，残骸取能触发越频繁。主线仅调整抽卡上限，已有护盾与转入无尽的成长保留。
+  const cap=(stat: Boost) => campaignCurve && wave < CAMPAIGN && stat === "salvage" ? 5 : effects[stat].cap ?? Infinity;
   let guns=0;
   for (const gun of segs) {
     if (!gun.weaponId || !canLevelGun(gun)) continue;
@@ -63,7 +75,7 @@ export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Pe
     pool.push({ k:"global", stat });
   }
   for (const stat of utilities) {
-    if (current(stat) < (effects[stat].cap ?? Infinity)) pool.push({ k:"utility", stat });
+    if (current(stat) < cap(stat)) pool.push({ k:"utility", stat });
   }
   if (segs.some(canExpandMedic)) pool.push({ k:"utility", stat:"medicTwin" });
   const cards: RewardCard[] = [];
@@ -71,6 +83,9 @@ export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Pe
   // 仍然混抽，枪数增加时单件总权重按平方根增长。距离与面积分开生效，降低二者刷屏的概率。
   const perGun=1.75/Math.sqrt(Math.max(1,guns));
   function weight(c:Choice) {
+    if (campaignCurve && c.k === "global" && (c.stat === "allDamage" || c.stat === "allRate")) {
+      return globalCardWeight(c.stat, current(c.stat), wave);
+    }
     const size=["range","area","allRange","allArea"].includes(c.stat);
     return (c.k==="wup" ? perGun : 1)*(size ? .6 : 1);
   }
@@ -89,7 +104,7 @@ export function rollRewards(segs: readonly (DraftSeg & RepairMount)[], perks: Pe
     }
     const { k, stat } = choice;
     const rule = effects[stat];
-    const amount = Math.min(rule.values[tier], (rule.cap ?? Infinity) - current(stat));
+    const amount = Math.min(rule.values[tier], cap(stat) - current(stat));
     const desc=stat==="luck"?`幸运 +${amount} · 本章史诗及以上 +${runLuckStep(wave)*amount} 个百分点`
       :stat==="cruise" && amount<rule.values[tier] ? rule.text(amount)+" · 已达上限"
       :stat==="safety"?`主线清场生命保底 ${current(stat)}% → ${current(stat)+amount}%`:rule.text(amount);

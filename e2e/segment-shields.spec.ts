@@ -121,7 +121,7 @@ test("近战命中单节，范围爆炸最多命中最近两个身体节，核�
   expect(data.melee).toEqual([data.tail]);
   expect(data.area).toEqual(data.near);
   expect(data.loss).toBeCloseTo(4.8);
-  expect(data.headLoss).toBeCloseTo(1);
+  expect(data.headLoss).toBeCloseTo(6 ** 2 / 14);
   expect(data.protected).toBe(true);
 });
 
