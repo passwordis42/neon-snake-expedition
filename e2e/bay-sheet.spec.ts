@@ -10,7 +10,7 @@ test.beforeEach(async ({page}) => {
 async function checkHome(page: Page) {
   const menu = page.locator(".menu-panel");
   await expect(menu.locator(".bay-loadout")).toBeHidden();
-  await expect(menu.locator("button:visible")).toHaveCount(12);
+  await expect(menu.locator("button:visible")).toHaveCount(13);
   await expect(menu.locator(".bay-shortcuts button")).toHaveText(["机库整备", "远征模式", "个人档案"]);
   await expect(menu.locator(".save-actions button:visible")).toHaveCount(1);
   await expect(menu.locator(".start-btn")).toBeVisible();

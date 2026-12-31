@@ -7,6 +7,8 @@ import { R14_TOAST } from "../src/config/r14";
 
 test.beforeEach(learnedControls);
 
+const WEBP_COUNT = 172 + 17; // 既有贴图 + 12 章、3 位人类、封面和首页缩略图
+
 function watchFailedRequests(page: Page, notFound: string[]) {
   page.on("requestfailed", req => {
     const error = req.failure()?.errorText || "failed";
@@ -803,7 +805,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
     expect(webps.length).toBeGreaterThanOrEqual(135);
-    expect(webps.length).toBe(172);
+    expect(webps.length).toBe(WEBP_COUNT);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -905,7 +907,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(172);
+    expect(webps.length).toBe(WEBP_COUNT);
     expect(webps).toEqual(expect.arrayContaining(["zones/zone_elite.webp", "zones/zone_supply.webp", "zones/zone_combat.webp", "zones/zone_mystery.webp", "bg/victory_banner.webp", "bg/defeat_banner.webp"]));
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
@@ -1127,7 +1129,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(172);
+    expect(webps.length).toBe(WEBP_COUNT);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
@@ -1452,7 +1454,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       "webp/medals/medal_bounty.webp",
       "webp/cutins/evo_overdrive_banner.webp",
     ]));
-    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(172);
+    expect(manifest.filter((p) => p.endsWith(".webp")).length).toBe(WEBP_COUNT);
 
     await page.locator(".start-btn").click();
     await page.getByRole("button", { name: "开始" }).click();
@@ -1647,7 +1649,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R13 Boss 深水、补给站双端、全弹窗与 172 资源", async ({ page }, info) => {
+  test("R13 Boss 深水、补给站双端、全弹窗与全部 WebP 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1677,7 +1679,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(172);
+    expect(webps.length).toBe(WEBP_COUNT);
     expect(webps).toEqual(expect.arrayContaining([
       "webp/medals/proto_standard.webp",
       "webp/medals/proto_rush.webp",
@@ -1799,7 +1801,7 @@ test.describe("赛博蛇武装远征 v3", () => {
     await assertClean(page, errors, notFound);
   });
 
-  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与 172 资源", async ({ page }, info) => {
+  test("R14 切屏暂停、复制战报、协议摘要、首页零溢出与全部 WebP 资源", async ({ page }, info) => {
     const errors: string[] = [];
     const notFound: string[] = [];
     page.on("console", (msg) => {
@@ -1844,7 +1846,7 @@ test.describe("赛博蛇武装远征 v3", () => {
       return (await res.json()) as string[];
     });
     const webps = manifest.filter((p) => p.endsWith(".webp"));
-    expect(webps.length).toBe(172);
+    expect(webps.length).toBe(WEBP_COUNT);
     const loaded = await page.evaluate(async (paths) => {
       const out: Record<string, number> = {};
       for (const p of paths) out[p] = (await fetch("assets/" + p)).status;
