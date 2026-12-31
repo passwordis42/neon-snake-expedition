@@ -41,7 +41,7 @@ test("连续开箱只拿本局解锁型号，拿齐后直接强化，经验块�
   });
   expect(result).toEqual({
     weapons: [["blaster", 2], ["shotgun", 1], ["tesla", 1]], free: [0, 0, 0, 0],
-    paused: [1, 1, true], left: 0, arsenal: ["blaster", "shotgun", "tesla"],
+    paused: [1, 1, true], left: 0, arsenal: ["blaster", "shotgun", "tesla", "mine", "boomerang"],
   });
 });
 

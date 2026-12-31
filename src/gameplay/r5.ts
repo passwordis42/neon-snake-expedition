@@ -1,5 +1,9 @@
 import { encounter } from "../config/encounters";
-import { CAMPAIGN } from "../config/campaign";
+import { BOSSES, CAMPAIGN, isBossWave, WAVES_PER_CH } from "../config/campaign";
+import { THREAT } from "../config/threat";
+import { BASE_WEAPON_IDS, LEVEL_DMG, MAX_WEAPON_LEVEL, weaponLevel, type WeaponId } from "../config/weapons";
+import type { Seg } from "../engine/Game";
+import { gunCredit } from "./damageLedger";
 import { ENDLESS_SCALE, ENDLESS_SHOP, ENDLESS_START, HEAT_FAIR, PERF_CAPS } from "../config/r5";
 import type { EliteAffix } from "../config/r3";
 
@@ -56,8 +60,11 @@ export function isEndlessWave(waveIndex: number): boolean {
   return displayedWaveOf(waveIndex) >= ENDLESS_START;
 }
 
+// 只限制生命公式的指数。极长远征的波数、首领轮换与奖励照常推进。
+const ENDLESS_HP_LIMIT = 200;
+
 export function endlessHpMul(waveIndex: number): number {
-  const k = endlessK(waveIndex);
+  const k = Math.min(ENDLESS_HP_LIMIT, endlessK(waveIndex));
   if (k <= 0) return 1;
   return (1 + ENDLESS_SCALE.hpLinear * k) * Math.pow(ENDLESS_SCALE.hpPow, k);
 }
@@ -94,15 +101,24 @@ export function campaignDmgScale(waveIndex: number): number {
   return 1 + 0.06 * waveIndex;
 }
 
+/** 章节生命与伤害增幅分摊到波次。首波保持教学值，每章首领波抵达原有目标。 */
+function campaignFactor(waveIndex: number, stat: "hp" | "dmg"): number {
+  const end = Math.floor(waveIndex / WAVES_PER_CH) * WAVES_PER_CH + WAVES_PER_CH - 1;
+  const start = Math.max(0, end - WAVES_PER_CH);
+  const a = chapterCurveOf(start)[stat];
+  const b = chapterCurveOf(end)[stat];
+  return a + (b - a) * (waveIndex - start) / (end - start);
+}
+
 export function scaleHpR5(waveIndex: number): number {
-  if (waveIndex < CAMPAIGN) return campaignHpScale(waveIndex) * chapterCurveOf(waveIndex).hp;
+  if (waveIndex < CAMPAIGN) return campaignHpScale(waveIndex) * campaignFactor(waveIndex, "hp");
   return campaignHpScale(CAMPAIGN - 1) * chapterCurveOf(CAMPAIGN - 1).hp * endlessHpMul(waveIndex);
 }
 
 export function scaleDmgR5(waveIndex: number): number {
   const raw =
     waveIndex < CAMPAIGN
-      ? campaignDmgScale(waveIndex) * chapterCurveOf(waveIndex).dmg
+      ? campaignDmgScale(waveIndex) * campaignFactor(waveIndex, "dmg")
       : campaignDmgScale(CAMPAIGN - 1) * chapterCurveOf(CAMPAIGN - 1).dmg * (1 + 0.07 * endlessK(waveIndex));
   return capEnemyDmgMul(raw);
 }
@@ -119,6 +135,46 @@ export function isEndlessBossMilestone(waveIndex: number): boolean {
 export function endlessBossMode(waveIndex: number): "dual" | "twin" | null {
   if (!isEndlessBossMilestone(waveIndex)) return null;
   return displayedWaveOf(waveIndex) % 10 === 0 ? "twin" : "dual";
+}
+
+/** 按发射武器的实例归属判定。机甲大招会复用普通弹道，但不带主武器编号。 */
+export function campaignBossWeaponMul(waveIndex: number, credit?: string,
+  mounts?: readonly Pick<Seg, "id" | "mountVersion" | "weaponId" | "weaponLv">[]): number {
+  if (!credit || waveIndex < 0 || waveIndex >= CAMPAIGN || !isBossWave(waveIndex)) return 1;
+  const sep = credit.indexOf(":");
+  if (sep < 1 || !BASE_WEAPON_IDS.includes(credit.slice(0, sep) as WeaponId)) return 1;
+  const standard = THREAT.baseGunBoss[Math.floor(waveIndex / WAVES_PER_CH)];
+  if (waveIndex >= WAVES_PER_CH) return standard;
+  const gun = mounts?.find(s => s.weaponId && gunCredit(s) === credit);
+  if (!gun) return standard;
+  // 首章按已含等级的最终伤害线性增长，Lv1 到 Lv10 从 2.60 升到 2.90。
+  // 在普通武器原本的等级乘区外，只补足差值，避免降档或重复计级。
+  const rank = weaponLevel(gun.weaponLv) - 1;
+  const finalRank = MAX_WEAPON_LEVEL - 1;
+  const end = standard * (1 + LEVEL_DMG * finalRank);
+  const target = THREAT.firstBossLv1 + (end - THREAT.firstBossLv1) * rank / finalRank;
+  return target / (1 + LEVEL_DMG * rank);
+}
+
+/** 本体、一次性盾与双子共用预算。转阶段分身和可选部件不影响击杀条件。 */
+export function bossHealthPool(waveIndex: number, kind: number, heatHpMul = 1) {
+  if (waveIndex < CAMPAIGN) {
+    return { main: BOSSES[kind].hp * THREAT.bossHp[kind] * heatHpMul, shield: 0, twin: 0 };
+  }
+  const last = CAMPAIGN / WAVES_PER_CH - 1;
+  const anchor = BOSSES[last].hp * THREAT.bossHp[last];
+  const step = Math.ceil(Math.min(ENDLESS_HP_LIMIT, endlessK(waveIndex)) / WAVES_PER_CH);
+  const total = anchor * 1.32 ** step * heatHpMul;
+  const mode = endlessBossMode(waveIndex);
+  if (mode === "dual") {
+    const main = total / 1.18;
+    return { main, shield: total - main, twin: 0 };
+  }
+  if (mode === "twin") {
+    const main = total / 1.72;
+    return { main, shield: 0, twin: total - main };
+  }
+  return { main: total, shield: 0, twin: 0 };
 }
 
 export function repairMulCapped(heat: number, shopCost: number): number {
