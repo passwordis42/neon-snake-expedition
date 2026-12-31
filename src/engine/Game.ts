@@ -2,7 +2,7 @@ import { archiveOf, clearMilestone, launch, register, unreadCount } from "../gam
 import { openArchive } from "../ui/lineArchive";
 import { waveOpen, waveAfter, bossAfter } from "../gameplay/lineRadio";
 import { OVERCHARGE, ULT_CHARGE } from "../config/ultCharge";
-import { BASE_ATTACK_RATE } from "../config/attackSpeed";
+import { BASE_ATTACK_RATE, nextWeaponCooldown } from "../config/attackSpeed";
 import { cruiseBonus, CRUISE_CAP, recoveryFloor, regenerate, repairMultiplier, salvageShield } from "../gameplay/survival";
 import { highChance, luckBonus } from "../gameplay/rewardOdds";
 import { DamageSignals, drawShieldBreak, restartLevel } from "./damageSignals";
@@ -75,7 +75,7 @@ import { GRADES, gradeLabel, sameGun, copyCount, canCombine, canUpgradeGun, supp
 import { HullFx } from "./hullFx";
 import { bladeOuterRadius } from "../gameplay/weaponArea";
 import { cardOdds, weaponTuning, variantName, variantRank, type WeaponMods } from "../gameplay/weaponMods";
-import { GALE_DRAIN_DISCOUNT, LEGACY_INTERVAL, LEGACY_RATE, RARITY } from "../config/perks";
+import { GALE_DRAIN_DISCOUNT, LEGACY_INTERVAL, LEGACY_RATE, RARITY, SCHOLAR_CAP, scholarPercent } from "../config/perks";
 import { isAirborne, isAutonomous, MINE_FIELD } from "../config/weapons";
 import { away as bomberAway, bombImpact, sortieHud } from "./bomber";
 import { wingmates, airPose, drawAirStrike, drawMines, fireWing, drawFlightDeck, flightShadow, recallWing, tickWing } from "./airWing";
@@ -100,7 +100,8 @@ import {
   weaponMaxHp,
   type SegKind,
 } from "../config/segments";
-import { SOUL_REWARD_MULTIPLIER } from "../config/souls";
+import { prepareEndlessKit } from "../gameplay/endlessKit";
+import { SOUL_REWARD_MULTIPLIER, waveSoulBase } from "../config/souls";
 import { SNAKES, SNAKE_IDS, ultPower, type SnakeId } from "../config/snakes";
 import {
   BASE_WEAPON_IDS,
@@ -369,7 +370,9 @@ import { dashVisual, gradeRun, isSharpTurn, sparkCount } from "../gameplay/r6";
 import { bumpAchievement, claimAllAchievements } from "../gameplay/achievements";
 import { mergeBlastFloat, mergeFloats, ParticlePool, type DamageFloat } from "../gameplay/particles";
 import {
+  bossHealthPool,
   bountyHpMulFor,
+  campaignBossWeaponMul,
   campaignSpdMul,
   campaignSpawnRate,
   capEnemySpdMul,
@@ -2097,7 +2100,9 @@ export class Game {
       }
       // 鹞式回收整队后才开始装填，飞行、投弹和返航不吃装填冷却。
       if (s.weaponId === "harrier" && bomberAway(s)) continue;
-      s.cd -= dt * rate;
+      const previous = s.cd;
+      const elapsed = dt * rate;
+      s.cd = Math.max(0, previous - elapsed);
       if (s.cd > 0 || (directed && !trigger)) continue;
       const fired = this.fireWeapon(s, i, syn, sight);
       if (fired) {
@@ -2109,7 +2114,7 @@ export class Game {
         }
         this.kickCamera(s.aim + Math.PI, feel.kick);
       }
-      s.cd = fired ? weaponCooldown(s.weaponId, s.weaponLv) * syn.cdMul * br.cd : 0.12;
+      s.cd = fired ? nextWeaponCooldown(previous, elapsed, weaponCooldown(s.weaponId, s.weaponLv) * syn.cdMul * br.cd) : 0.12;
     }
     this.autoFocus ??= auxiliary;
     if (R.perks.drone) {
@@ -2775,6 +2780,22 @@ export class Game {
     return best;
   }
 
+  private damageAfterShield(e: Enemy, dmg: number, opt?: HitOpts): number | null {
+    if ((e.affix === "elite_shield" || e.affix2 === "elite_shield") && (e.shieldHp || 0) > 0) {
+      const next = applyEliteShield(e.shieldHp || 0, dmg, !!(opt?.flame || opt?.explosive || opt?.src === "flamer" || opt?.src === "dragon" || opt?.src === "missile"));
+      // 无尽首领的初始护盾属于击破预算，结算计入实际削除量，穿透部分在下方计入本体。
+      if (e.boss && this.run && !this.range) {
+        const absorbed = (e.shieldHp || 0) - next.shield;
+        recordDamage(this.run, absorbed, absorbed, opt?.src, false, opt?.credit);
+      }
+      e.shieldHp = next.shield;
+      e.shieldIdle = 0;
+      if (!next.leftover && !opt?.dot) this.shieldHit(e, opt);
+      return next.leftover || null;
+    }
+    return dmg;
+  }
+
   hurtEnemy(e: Enemy, dmg: number, opt?: HitOpts): void {
     if (e.dead) return;
     if (opt?.src === "tail_blade") dmg *= 1 + this.talent("tailDrive") / 100;
@@ -2799,16 +2820,9 @@ export class Game {
     if (e.mutators?.includes("mirror_shield")) {
       dmg *= mirrorShieldMul({ enemyAng: e.ang, fromX: opt?.fromX, fromY: opt?.fromY, ex: e.x, ey: e.y, ram: !!opt?.ram });
     }
-    if (e.affix === "elite_shield" && (e.shieldHp || 0) > 0) {
-      const next = applyEliteShield(e.shieldHp || 0, dmg, !!(opt?.flame || opt?.explosive || opt?.src === "flamer" || opt?.src === "dragon" || opt?.src === "missile"));
-      e.shieldHp = next.shield;
-      e.shieldIdle = 0;
-      dmg = next.leftover;
-      if (dmg <= 0) {
-        if (!opt?.dot) this.shieldHit(e, opt);
-        return;
-      }
-    }
+    const remaining = this.damageAfterShield(e, dmg, opt);
+    if (remaining === null) return;
+    dmg = remaining;
     if (e.boss && e.p2 && e.kind === 0 && (e.stunT || 0) > 0) {
       const core = opt?.core;
       if (core && core.parentId === e.id) {
@@ -2822,7 +2836,9 @@ export class Game {
         dmg *= BOSS_P2.beetleCoreVuln;
       } else dmg *= BOSS_P2.beetleStunVuln;
     }
-    if (e.boss) dmg *= bossPartVulnMul(!!e.partVuln);
+    const baseGunMul = e.boss && this.run && !this.range && !this.pocket && !this.trial && !e.rangeDummy
+      ? campaignBossWeaponMul(this.run.wave, opt?.credit, this.run.segs) : 1;
+    if (e.boss) dmg *= bossPartVulnMul(!!e.partVuln) * baseGunMul;
     const vulnerability = e.vulnT > 0 ? (this.run?.char === "frost" ? SNAKE_R6.frostUltVuln : 1.5) : 1;
     dmg *= (e.starMarkT ?? 0) > 0 ? Math.max(1.25, vulnerability) : vulnerability;
     if ((e.plagueSlowT ?? 0) > 0 && (opt?.src === "poison" || opt?.src === "acidrain" || opt?.src === "plague" || (opt?.dot && opt.src === "shockwave"))) dmg *= 1.35;
@@ -2832,7 +2848,11 @@ export class Game {
     if (this.run?.char === "ember" && this.isBurningTarget(e) && opt?.src && (Object.hasOwn(WEAPONS,opt.src) || opt.src === "subgun")) dmg *= 1 + SNAKE_R6.emberBurnBonus;
     if (opt?.syn?.superconduct && (e.slowT > 0 || chillSpeed(e) < 1)) dmg *= superconductMul(chips);
     if (opt?.syn?.detonate && (e.poisonT > 0 || e.infection)) dmg += detonateBonus(chips);
-    const crit = critRoll && dmg > 0;
+    this.applyResolvedHit(e, dmg, critRoll && dmg > 0, opt, cryo, baseGunMul);
+  }
+
+  // 暴击、易伤等倍率已结算。按首领生命上限扣血的大招也共用阶段切换、伤害统计和击杀。
+  private applyResolvedHit(e: Enemy, dmg: number, crit: boolean, opt?: HitOpts, cryo = 0, baseGunMul = 1): void {
     if (e.boss) {
       this.bossHitGate -= 0.016;
       const ratio = e.hp / e.maxHp;
@@ -2865,7 +2885,7 @@ export class Game {
       const amount = opt?.chill ?? (opt?.src === "zero" && !opt.explosive ? 2 : 1);
       if (addChill(e, amount, freeze, opt?.src === "zero") && opt?.iceBurst && !e.boss) e.iceBurst = { credit:opt.credit, damage: opt.iceBurst, left: e.freezeT };
     }
-    if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2, opt?.src, opt?.credit);
+    if (!opt?.dot && linksWeapon("heat_core", opt?.src) && chipPower(this.run, "heat_core")) this.ignite(e, 2, dmg * 0.2 / baseGunMul, opt?.src, opt?.credit);
     if (e.boss) this.maybeEnterBossP2(e);
     if (e.hp <= 0) this.killEnemy(e, opt?.src);
   }
@@ -3555,8 +3575,7 @@ export class Game {
     }
     const B = BOSSES[kind];
     const hpMul = heatMods(this.run.heat).bossHp;
-    const endlessBoss = this.run.wave >= CAMPAIGN ? scaleHp(this.run.wave) / Math.max(0.001, scaleHp(CAMPAIGN - 1)) : 1;
-    const hp = THREAT.bossHp[kind] * (this.run.wave < CAMPAIGN ? B.hp : 40000 * Math.pow(1.25, Math.floor((this.run.wave - CAMPAIGN) / 5))) * hpMul * (this.run.wave >= CAMPAIGN ? Math.max(1, endlessBoss * 0.35) : 1);
+    const { main: hp, shield, twin: twinHp } = bossHealthPool(this.run.wave, kind, hpMul);
     const e: Enemy = {
       id: this.run.uid++,
       type: "boss",
@@ -3592,15 +3611,15 @@ export class Game {
     if (mode === "dual") {
       e.affix = "elite_frenzy";
       e.affix2 = "elite_shield";
-      e.hp *= 1.18;
-      e.maxHp = e.hp;
+      // 盾占总耐久的一部分。只给首领一次，不参与普通护盾精英的自动回充。
+      e.shieldHp = e.shieldMax = shield;
     }
     this.enemies.push(e);
     this.spawnBossParts(e);
     if (mode === "twin") {
-      const twin: Enemy = { ...e, twinBoss: true, id: this.run.uid++, x: e.x - 80, y: e.y + 120, hp: e.hp * 0.72, maxHp: e.maxHp * 0.72, clone: false };
+      const twin: Enemy = { ...e, twinBoss: true, id: this.run.uid++, x: e.x - 80, y: e.y + 120, hp: twinHp, maxHp: twinHp, clone: false };
       if (e.segs) {
-        twin.segs = e.segs.map(s => ({ ...s, x: s.x + twin.x - e.x, y: s.y + twin.y - e.y }));
+        twin.segs = e.segs.map(s => ({ ...s, x: s.x + twin.x - e.x, y: s.y + twin.y - e.y, hp: twinHp / 18, maxHp: twinHp / 18 }));
         twin.trail = [];
       }
       this.enemies.push(twin);
@@ -3700,7 +3719,7 @@ export class Game {
   /** 蓝色零件兼作经验球。先结算原始生长值，再加经验和排队选卡。 */
   collectGem(value: number): number {
     const r = this.run!;
-    const gain = value * (1 + 0.1 * this.save.meta("xp") + 0.15 * (r.perks.scholar || 0));
+    const gain = value * (1 + 0.1 * this.save.meta("xp") + scholarPercent(r.perks.scholar) / 100);
     r.score += value;
     r.challengeScore = (r.challengeScore || 0) + gain;
     this.audio.experience();
@@ -3789,7 +3808,7 @@ export class Game {
 
   private refreshBodyDefense(): void {
     const r = this.run!;
-    syncBodyDefense(r.segs, bodyDefense(r.wave, this.save.data.meta));
+    syncBodyDefense(r.segs, bodyDefense(r.wave, this.save.data.meta), r.wave);
   }
 
   addNormal(): boolean {
@@ -4931,7 +4950,9 @@ export class Game {
       else clearMilestone(a, this.run.wave + 1);
     }
     this.save.data.stats.bestWave = Math.max(this.save.data.stats.bestWave, this.run.wave + 1);
-    if (this.run.endless || this.run.wave + 1 >= 21) {
+    if (this.run.wave >= CAMPAIGN) {
+      // 兼容旧断点。直入无尽的 wavesCleared 从零开始，主线转入的已包含二十波。
+      this.run.endlessCleared = Math.min(this.run.wavesCleared, this.run.wave + 1 - CAMPAIGN);
       this.save.data.stats.endlessBest = Math.max(this.save.data.stats.endlessBest, this.run.wave + 1);
     }
     if (!this.run.waveHurt) {
@@ -5659,8 +5680,10 @@ export class Game {
     } else {
       for (const e of [...this.enemies]) {
         if (e.dead) continue;
-        if (e.boss) this.hurtEnemy(e, e.maxHp * this.ultHit("midas"));
-        else {
+        if (e.boss) {
+          const remaining = this.damageAfterShield(e, e.maxHp * this.ultHit("midas"));
+          if (remaining !== null) this.applyResolvedHit(e, remaining, false);
+        } else {
           if (!e.noLoot) this.pickups.push({ x: e.x, y: e.y, kind: "coin", v: 1 });
           this.killEnemy(e);
         }
@@ -6166,6 +6189,7 @@ export class Game {
   addPerk(id: string): void {
     if (!this.run) return;
     if (id === "ultpower" && this.run.perks[id] >= OVERCHARGE.max) return;
+    if (id === "scholar" && this.run.perks[id] >= SCHOLAR_CAP) return;
     this.run.perks[id] = (this.run.perks[id] || 0) + 1;
     if (id === "tough") {
       this.run.segs[0].maxHp += 10;
@@ -6398,7 +6422,7 @@ export class Game {
       claimedEndless: false,
     }, winNow);
     if (clearBonus) this.run.claimedCampaign = true;
-    const baseSouls = this.run.wavesCleared * 4 + this.run.bosses * 30 + Math.floor(this.run.kills / 40) + clearBonus + this.run.endlessCleared * 10;
+    const baseSouls = waveSoulBase(this.run.wavesCleared, this.run.endlessCleared) + this.run.bosses * 30 + Math.floor(this.run.kills / 40) + clearBonus + this.run.endlessCleared * 10;
     win = winNow;
     // 先按原有热度和灵魂收割规则取整，确保相同战绩的实得奖励正好翻倍。
     const adjusted = Math.round(baseSouls * (1 + 0.2 * this.save.meta("soul")) * heatMods(this.run.heat).soulMul);
@@ -7213,7 +7237,7 @@ export class Game {
           this.fx.circle(e.x, e.y, e.r + 12).stroke({ width: 2, color: 0xff7a22, alpha: 0.45 + 0.4 * Math.abs(Math.sin(this.time * 14)) });
         }
       }
-      if (e.affix === "elite_shield" && (e.shieldHp || 0) > 0) this.fx.circle(e.x, e.y, e.r + 14).stroke({ width: 3, color: 0x4cc9f0, alpha: 0.7 });
+      if ((e.affix === "elite_shield" || e.affix2 === "elite_shield") && (e.shieldHp || 0) > 0) this.fx.circle(e.x, e.y, e.r + 14).stroke({ width: 3, color: 0x4cc9f0, alpha: 0.7 });
       if (e.affix === "elite_gravity" && (e.gravOn || 0) > 0) this.fx.circle(e.x, e.y, GRAVITY.radius).stroke({ width: 2, color: 0xc084fc, alpha: 0.45 });
       if (e.clone) this.fx.circle(e.x, e.y, e.r + 6).stroke({ width: 2, color: 0xc084fc, alpha: 0.7 });
       if (e.segs) for (const s of e.segs) {
@@ -7931,7 +7955,7 @@ export class Game {
   }
 
   bossHudHtml(boss: Enemy): string {
-    const ratio = Math.max(0, boss.hp / boss.maxHp);
+    const ratio = Math.max(0, (boss.hp + (boss.shieldHp || 0)) / (boss.maxHp + (boss.shieldMax || 0)));
     const parts = this.bossParts.filter((p) => p.parentId === boss.id || !p.parentId);
     const rows = parts
       .map((p) => {
@@ -8212,6 +8236,7 @@ export class Game {
       hp,
       maxHp: hp,
       clone: true,
+      shieldHp: 0, shieldMax: 0,
       parentId: src.id,
       trueEye: false,
       boss: false,
@@ -9250,8 +9275,9 @@ export class Game {
     this.startRun(null, true);
     if (!this.run) return;
     this.run.endless = true;
-    this.run.wave = 20;
+    this.run.wave = CAMPAIGN;
     this.refreshBodyDefense();
+    prepareEndlessKit(this);
     this.depart();
   }
 

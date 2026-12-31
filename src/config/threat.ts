@@ -1,3 +1,5 @@
+import { CAMPAIGN } from "./campaign";
+
 /** 威胁层：叠在逐波曲线之上的压力系数、刷怪导演、敌人招式和局内取舍。 */
 
 export const THREAT = {
@@ -9,9 +11,13 @@ export const THREAT = {
   hpLateFrom: 6,
   hpLate: 0.022,
   dmgBase: 1.23,
-  dmgPerWave: 0.048,
+  // 与章节系数和每波 6% 的基础成长相乘，避免后期精英连续命中时伤害重复放大。
+  dmgPerWave: 0.036,
   /** 首领血量按章节补偿玩家的成长速度 */
   bossHp: [4.6, 7, 11, 12, 12],
+  /** 只补偿普通武器对主线首领本体的伤害，随合体路线开放逐章退出。 */
+  baseGunBoss: [2, 1.3, 1.12, 1.05],
+  firstBossLv1: 2.6,
   bossDmg: 1.3,
   apples: { start: 3, cap: 4, rate: 0.095 },
   crateGap: [20, 28] as [number, number],
@@ -21,11 +27,13 @@ export const THREAT = {
 } as const;
 
 export function threatHp(wave: number): number {
-  return THREAT.hpBase + THREAT.hpPerWave * Math.max(0, wave) + THREAT.hpLate * Math.max(0, wave - THREAT.hpLateFrom) ** 2;
+  // 无尽已接续第 20 波的强度，自此只由无尽曲线增长，避免再乘主线二次项。
+  const w = Math.min(CAMPAIGN - 1, Math.max(0, wave));
+  return THREAT.hpBase + THREAT.hpPerWave * w + THREAT.hpLate * Math.max(0, w - THREAT.hpLateFrom) ** 2;
 }
 
 export function threatDmg(wave: number): number {
-  return THREAT.dmgBase + THREAT.dmgPerWave * Math.max(0, wave);
+  return THREAT.dmgBase + THREAT.dmgPerWave * Math.min(CAMPAIGN - 1, Math.max(0, wave));
 }
 
 export type BeatId = "calm" | "build" | "peak" | "relief";
@@ -124,8 +132,9 @@ export const DRAFT = {
 } as const;
 
 export function xpToLevel(level: number): number {
-  // 首章集中培养一两把，第二章开始有机会凑齐三把 Lv10。
-  return Math.round(16 + level * 3.6);
+  // 保留首波节奏。中段减缓门槛增长，满编后渐进回到原曲线，避免高击杀局连续停顿。
+  const discount = Math.max(0, Math.min((level - 8) * 0.75, 15, (58 - level) * 0.5));
+  return Math.round(16 + level * 3.6 - discount);
 }
 
 export interface PactDef {
@@ -142,7 +151,7 @@ export const PACTS = {
   hotbarrel: { name: "过热弹膛", gain: `武器射速 +${HOTBARREL_RATE}%`, cost: "加速能量回复减半" },
   blood: { name: "血价", gain: "每次击杀回复蛇头 0.6 生命", cost: "苹果回复 -70%" },
   greed: { name: "贪婪协议", gain: "拾取金币 +100%，经验 +25%", cost: "精英出现率 ×1.8" },
-  bulwark: { name: "重装甲", gain: "蛇头护甲 +5", cost: "移动速度 -14%" },
+  bulwark: { name: "重装甲", gain: "全身护甲 +5", cost: "移动速度 -14%" },
   burnrush: { name: "燃血冲刺", gain: "撞击伤害 ×2.5，加速不耗能量", cost: "加速每秒损失 5% 蛇头生命" },
   hunter: { name: "逐猎", gain: "暴击率 +20%，暴击伤害 +60%", cost: "敌人移动速度 +14%" },
   volatile: { name: "不稳定弹药", gain: "击杀有 22% 几率引发爆炸", cost: "武器射程 -22%" },

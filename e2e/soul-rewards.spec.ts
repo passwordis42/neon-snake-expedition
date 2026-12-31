@@ -29,7 +29,7 @@ test("蛇魂按原结算取整后翻倍，悬赏、每日首波与重复结算�
     const normal = settle();
     d.meta.soul = 0;
     g.startRun();
-    Object.assign(g.run!, {wavesCleared:20, bosses:4, kills:400, heat:0, campaignCleared:true, endless:true, endlessCleared:2});
+    Object.assign(g.run!, {wavesCleared:22, bosses:4, kills:400, heat:0, campaignCleared:true, endless:true, endlessCleared:2});
     const endless = settle(true);
     const daily = [1, 2].map(() => {
       g.startDailyRun();
@@ -38,13 +38,56 @@ test("蛇魂按原结算取整后翻倍，悬赏、每日首波与重复结算�
     });
     return {contract, normal, endless, daily, balance:d.souls};
   }, createBounty(1, () => 0));
-  // 5 × 1.2 × 1.4 = 8.4，按原规则取整为 8 后再乘 2。
+  // 7 × 1.2 × 1.4 = 11.76，按原规则取整为 12 后再乘 2。
   expect(result.contract).toEqual([47,30,6]);
-  expect(result.normal).toEqual([16, "+16 蛇魂"]);
-  expect(result.endless).toEqual([700, "+700 蛇魂"]);
-  expect(result.daily).toEqual([[408, "+408 蛇魂"], [8, "+8 蛇魂"]]);
-  expect(result.balance).toBe(1179);
+  expect(result.normal).toEqual([24, "+24 蛇魂"]);
+  expect(result.endless).toEqual([766, "+766 蛇魂"]);
+  expect(result.daily).toEqual([[412, "+412 蛇魂"], [12, "+12 蛇魂"]]);
+  expect(result.balance).toBe(1261);
   await page.reload();
   await page.waitForFunction(() => window.__NS?.game.engineReady);
   expect(await page.evaluate(() => window.__NS.game.save.data.souls)).toBe(result.balance);
+});
+
+test("直入无尽带临时编组，续档不重复发放，完成首波只结算一份无尽奖励", async ({page}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__NS?.game.engineReady && window.__NS.game.registry.isWorldReady());
+  const result = await page.evaluate(() => {
+    const g = window.__NS.game;
+    g.app.ticker.stop();
+    g.save.resetProgress();
+    const d = g.save.data;
+    d.stats.wins = 1;
+    d.meta.traitReserve = 2;
+    const snapshot = () => JSON.stringify([d.evos, d.unlockedWeapons, d.weaponPoints]);
+    const original = snapshot();
+    g.startEndlessHome();
+    g.flight.skip();
+    g.startWave();
+    const loadout = () => g.run!.segs.filter(s=>s.weaponId).map(s=>[s.weaponId, s.weaponLv]);
+    const start = {guns:loadout(), points:g.run!.traitPoints, ult:g.run!.ult, level:g.run!.level, wave:g.run!.wave};
+    const point = g.save.resume(true)!;
+    if (!point) throw Error("缺少无尽断点");
+    point.run.traitPoints = 1;
+    point.run.perks.allDamage = 112;
+    g.startRun(point);
+    g.startWave();
+    const r = g.run!;
+    const resume = {guns:loadout(), points:r.traitPoints, damage:r.perks.allDamage};
+    g.enemies = [];
+    g.phase = "cleanup";
+    g.endWave(false);
+    g.endWave(false);
+    const before = d.souls;
+    g.runEnd(false);
+    g.runEnd(false);
+    const delta = d.souls - before;
+    const persisted = snapshot() === original;
+    g.startRun();
+    return {start,resume,delta,persisted,count:r.endlessCleared,cleared:r.wavesCleared,normal:loadout()};
+  });
+  expect(result.start).toEqual({guns:[["blaster",8],["stormgun",1],["shotgun",8]],points:5,ult:0,level:40,wave:20});
+  expect(result.resume).toEqual({guns:result.start.guns,points:1,damage:112});
+  expect([result.delta,result.count,result.cleared,result.persisted]).toEqual([28,1,1,true]);
+  expect(result.normal).toEqual([["blaster",1]]);
 });

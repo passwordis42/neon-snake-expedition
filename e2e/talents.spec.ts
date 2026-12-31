@@ -149,7 +149,7 @@ test("机动与装甲天赋实际改变巡航、转向、回能、破墙消耗�
   expect(result.next.speed/result.base.speed).toBeCloseTo(1.1);
   expect(result.next.turn/result.base.turn).toBeCloseTo(1.06);
   expect(result.next.charge/result.base.charge).toBeCloseTo(1.3);
-  expect(result.wait).toBeCloseTo(3.7);
+  expect(result.wait).toBeCloseTo(6 - 3 * 0.15);
   expect(result.energy).toBeCloseTo(23.4);
   expect(result.wall).toBe(95);
 });

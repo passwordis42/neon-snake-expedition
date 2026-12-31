@@ -1,4 +1,5 @@
 import { OVERCHARGE, ultPowerText } from "../config/ultCharge";
+import { SCHOLAR_CAP, scholarPercent } from "../config/perks";
 import { canExpandMedic, type RepairMount } from "./support";
 import { ratePoints } from "../config/attackSpeed";
 import { DRAFT } from "../config/threat";
@@ -21,7 +22,7 @@ const effects: Record<Boost, { name: string; icon: string; values: readonly numb
   gold: { name: "战地赏金", icon: "greedy", values: [8,12,18,26], text: n => `立即获得 ${n} 金币` },
   armor: { name: "复合装甲", icon: "armor", values: [1,2,3,4], cap: 5, text: n => `蛇头与全身护甲 +${n}` },
   magnet: { name: "磁力回收", icon: "magnet", values: [1,2,3,4], cap: 4, text: n => `拾取半径 +${36*n} 像素` },
-  scholar: { name: "经验分析", icon: "scholar", values: [1,2,3,4], cap: 5, text: n => `零件经验 +${15*n}%` },
+  scholar: { name: "经验分析", icon: "scholar", values: [1,2,3,4], cap: SCHOLAR_CAP, text: n => `零件经验 +${scholarPercent(n)}%` },
   cruise: { name:"巡航调校", icon:"agile", values:DRAFT.speedBonus, cap:CRUISE_CAP, text:n=>`巡航移速 +${n}%` },
   hull: { name:"核心加固", icon:"tough", values:[4,6,9,13], cap:36, text:n=>`蛇头生命与上限 +${n}` },
   reservoir: { name:"护盾扩容", icon:"reservoir", values:[3,5,8,12], cap:30, text:n=>`蛇头护盾与上限 +${n}` },
@@ -103,6 +104,7 @@ export function applyReward(r: { segs: (DraftSeg & RepairMount & { hp: number; m
     return !!gun && applyUpgrade(gun, card);
   }
   if (card.stat === "ultpower" && (card.amount !== 1 || (r.perks.ultpower || 0) >= OVERCHARGE.max)) return false;
+  if (card.stat === "scholar" && (r.perks.scholar || 0) + card.amount > SCHOLAR_CAP) return false;
   if (card.stat === "medicTwin") {
     const unit = r.segs.find(canExpandMedic);
     if (!unit) return false;
@@ -134,7 +136,7 @@ export function rewardItems(perks: Perks) {
     const value = perks[id];
     const badge = id === "ultpower" ? "+" + value * OVERCHARGE.damage + "%"
       : id === "nanoflow" ? "+" + value/100 + "/s"
-      : id === "magnet" ? "+" + value*36 : id === "scholar" ? "+" + value*15 + "%"
+      : id === "magnet" ? "+" + value*36 : id === "scholar" ? "+" + scholarPercent(value) + "%"
       : "+" + value + (["allDamage", "allRange", "allArea", "allRate", "cruise", "repairYield", "recharge", "safety"].includes(id) ? "%" : "");
     return { id, name, icon, badge, description: text(value) };
   });

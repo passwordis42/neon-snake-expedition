@@ -18,6 +18,10 @@ export const RARITY = [
 export const LEGACY_INTERVAL = { drone: attackInterval(0.35), thunder: attackInterval(2) } as const;
 export const GALE_DRAIN_DISCOUNT = 20;
 export const LEGACY_RATE = { rapid: 4, ammo: 12 } as const;
+export const SCHOLAR_CAP = 5;
+export function scholarPercent(rank = 0): number {
+  return 15 * Math.max(0, Math.min(rank, SCHOLAR_CAP));
+}
 
 export const PERKS: Record<string, PerkDef> = {
   power: { r: 0, name: "火力强化", desc: "全部伤害 +12%" },
@@ -29,7 +33,7 @@ export const PERKS: Record<string, PerkDef> = {
   magnet: { r: 0, name: "磁铁", desc: "拾取范围 +36 px", max: 4 },
   agile: { r: 0, name: "灵敏", desc: "巡航移速 +3%，与巡航调校合计最多 +15%", max: 4 },
   crit: { r: 0, name: "致命", desc: "暴击率 +8%", max: 5 },
-  scholar: { r: 0, name: "学者", desc: "经验获取 +15%" },
+  scholar: { r: 0, name: "学者", desc: `经验获取 +${scholarPercent(1)}%，与经验分析合计最多 +${scholarPercent(SCHOLAR_CAP)}%`, max: SCHOLAR_CAP },
   greedy: { r: 0, name: "贪财", desc: "拾取金币 +15%" },
   harvest: { r: 0, name: "果农", desc: `苹果额外 +${ULT_CHARGE.appleBonus}% 大招能量，地图苹果更多`, max: 3 },
   pierce: { r: 1, name: "穿甲弹", desc: "所有子弹穿透 +1", max: 3 },

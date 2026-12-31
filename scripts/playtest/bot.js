@@ -414,5 +414,5 @@ window.__bot = (() => {
     return { ...out, sec: Math.round(sim), wave: g.run?.wave ?? -1, cleared: g.run?.wavesCleared ?? 0, dead: g.state === "dying" || !!(h && h.hp <= 0), segs: g.run?.segs.length, kills: g.run?.kills, killer: g.run?.lastHitFrom };
   }
 
-  return { play };
+  return { play, steer };
 })();

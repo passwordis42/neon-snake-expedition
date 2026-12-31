@@ -80,7 +80,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   missile: { id: "missile", name: "追踪导弹", tag: "blast", school: "blast", fx: "blast", dmg: 30, cd: attackInterval(1.45), range: 480, desc: "自动锁敌命中溅射", color: "#ff9a3c", rear: true },
   tesla: { id: "tesla", name: "特斯拉线圈", tag: "element", school: "element", fx: "lightning", dmg: 15, cd: attackInterval(1.0), range: 280, desc: "命中后跳跃连锁", color: "#8af6ff" },
   // 喷火器每次同时发出双股火流，基础频率单独下调 20%。
-  flamer: { id: "flamer", name: "火焰喷射器", tag: "melee", school: "melee", fx: "fire", dmg: 4.2, cd: 0.15 / 0.8, range: 165, desc: "双股火流向外扩张，穿透灼烧", color: "#ff6a1a", melee: true },
+  flamer: { id: "flamer", name: "火焰喷射器", tag: "melee", school: "melee", fx: "fire", dmg: 3.8, cd: 0.15 / 0.8, range: 165, desc: "双股火流向外扩张，穿透灼烧", color: "#ff6a1a", melee: true },
   frost: { id: "frost", name: "冰霜射线", tag: "element", school: "element", fx: "frost", dmg: 17, cd: attackInterval(0.88), range: 350, desc: "冰锥贯穿，每层减速 12%，叠满 4 层冻结 0.3 秒", color: "#b8f4ff" },
   blade: { id: "blade", name: "回旋刃", tag: "melee", school: "melee", fx: "orbit", dmg: 12, cd: 0, range: 78, desc: "绕本节旋转切割，每两级 +1 刃。外环扩径可使外圈直径翻倍", color: "#c9a0ff", melee: true },
   mine: { id: "mine", name: "地雷", tag: "blast", school: "blast", fx: "trap", dmg: 48, cd: MINE_FIELD.interval, range: 0, desc: `蛇尾布雷，保留 ${MINE_FIELD.lifetime} 秒，最多 ${MINE_FIELD.capacity} 颗`, color: "#ff5d78", rear: true },
@@ -95,7 +95,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   valkyrie: { id: "valkyrie", name: "御刃天枢", tag: "melee", school: "melee", fx: "orbit", dmg: 210, cd: attackInterval(0.72), range: 450, desc: "贴敌复制尾武，追加三段裂空连斩，末击横扫周围敌人。甩尾时同步追击", color: "#ffdc60", airborne: true, evo: true, melee: true },
   kestrel: { id: "kestrel", name: "隼翼截击机", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 7, cd: attackInterval(0.58), range: 390, desc: "自主追敌免伤 · 双管机炮平行齐射", color: "#55f5ce", airborne: true },
   harrier: { id: "harrier", name: "鹞式轰炸机", tag: "blast", school: "blast", fx: "blast", dmg: 34, cd: attackInterval(1.4), range: 420, desc: "追击敌群 · 飞到目标上空投弹，返航后装填", color: "#ffc359", airborne: true },
-  kite: { id: "kite", name: "风筝电磁机", tag: "element", school: "element", fx: "lightning", dmg: 12, cd: attackInterval(1), range: 335, desc: "优先密集敌群 · 电磁脉冲连跳两次", color: "#9bafff", airborne: true },
+  kite: { id: "kite", name: "风筝电磁机", tag: "element", school: "element", fx: "lightning", dmg: 15, cd: attackInterval(1), range: 335, desc: "优先密集敌群 · 电磁脉冲连跳两次", color: "#9bafff", airborne: true },
   carrier: { id: "carrier", name: "天穹母舰", tag: "blast", school: "blast", fx: "blast", dmg: 128, cd: attackInterval(1), range: 510, desc: "自主追敌免伤 · 贯穿双炮、电网与重型空袭协同打击", color: "#fff086", airborne: true, evo: true },
   stormgun: { id: "stormgun", name: "风暴加特林", tag: "kinetic", school: "kinetic", fx: "kinetic", dmg: 49, cd: attackInterval(0.12), range: 480, desc: "双管高速齐射，穿透弹命中后连锁电击 2 个目标", color: "#c8fbff", evo: true },
   dragon: { id: "dragon", name: "龙息炮", tag: "melee", school: "melee", fx: "fire", dmg: 136.8, cd: attackInterval(1.36), range: 330, desc: "扇形喷出 6 枚爆裂火球，落点留下燃烧带", color: "#ff8a2a", evo: true, melee: true },
