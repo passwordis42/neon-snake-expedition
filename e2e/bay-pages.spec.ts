@@ -53,7 +53,7 @@ async function returnToMenu(page: Page) {
 }
 
 for (const { name, group, tabs } of [
-  { name: "个人档案", group: "record", tabs: [["codex", ".codex-panel"], ["achs", ".ach-panel"]] },
+  { name: "个人战绩", group: "record", tabs: [["codex", ".codex-panel"], ["achs", ".ach-panel"]] },
   { name: "远征模式", group: "mode", tabs: [["heatModal", ".heat-modal"], ["daily", ".daily-panel"]] },
 ] as const) {
   test(`机库二级页 · ${name}切换复用顶栏，转屏后能直接返回且不开局`, async ({ page }) => {

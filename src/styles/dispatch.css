@@ -72,12 +72,12 @@ html.touch-ui #battleDispatch b { margin-right:6px; white-space:nowrap }
   html.touch-ui #battleDispatch .dispatch { font-size:12px }
 }
 
-/* 九号线档案入口与清场回执 */
+/* 档案馆入口与清场回执 */
 .line-count:not(:empty) {
   background:#ffcf65; color:#091323; font:700 12px/18px var(--font-num);
   text-align:center; min-width:18px; padding:0 4px; border-radius:9px; letter-spacing:0;
 }
-.menu-panel .bay-nav .line-entry { color:#83f9ff; gap:7px }
+.menu-panel .bay-nav .line-entry { min-height:44px; color:#83f9ff; gap:7px }
 .menu-panel .bay-nav .line-entry .bay-icon { color:inherit }
 .line-win .line-entry,.pause-extra .line-entry,.wave-reward .line-gain {
   display:inline-flex; align-items:center; gap:8px; margin:4px auto; min-height:34px; padding:6px 14px;
@@ -93,9 +93,6 @@ html.touch-ui #battleDispatch b { margin-right:6px; white-space:nowrap }
   .wave-reward .dispatch { font-size:13px; margin:3px auto }
   .wave-reward .line-gain { margin:1px auto; font-size:12px }
   .wave-reward .transmission { padding:3px 6px }
-}
-.bay-content .bay-nav button .line-count:not(:empty) {
-  color:#091323; font:700 12px/18px var(--font-num); text-align:center;
 }
 .line-prologue {
   color:#d3e5ed; max-width:42em; font:500 15px/1.6 system-ui; margin:8px auto;

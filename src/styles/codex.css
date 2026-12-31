@@ -270,7 +270,7 @@
 .cx-grades[open] summary { color:var(--acid); }
 .cx-strip details[open] summary { position:sticky; top:0; background:var(--ink-0); padding-block:10px; }
 
-/* 个人档案的共用顶栏留在首行；分类、进度与目录使用余下高度。 */
+/* 个人战绩的共用顶栏留在首行，分类、进度与目录使用余下高度。 */
 #overlay > .bay-page.codex-panel {
   --rail:35%; display:grid; grid-template:auto minmax(0,1fr) / minmax(0,1fr); overflow:hidden;
 }

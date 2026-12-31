@@ -154,6 +154,7 @@
     transform:translateX(3px); color:white; background:linear-gradient(90deg,#c4cfff16,transparent);
   }
   .menu-actions .bay-nav button .bay-icon { color:var(--iris); }
+  .menu-actions .bay-nav [data-act="codex"] { gap:6px; }
   .menu-actions .bay-nav .research-entry .bay-icon { color:var(--acid); }
   .menu-actions .bay-nav .tail-entry { display:flex; }
   .menu-actions .bay-nav .tail-entry small { display:none; }
@@ -228,6 +229,26 @@
   .protocol-kicker-short { display:inline; }
   .menu-foot { margin-top:15px; padding-top:9px; }
   .menu-foot .stats { gap:9px; }
+}
+/* 矮桌面窗口也要给协议、续局和已解锁的远征入口留出空间。 */
+@media (min-width:961px) and (min-height:541px) and (orientation:landscape) and (hover:hover) and (pointer:fine) and (max-height:930px) {
+  .menu-panel { --y:2.8vh; padding-bottom:1.9vh; }
+  .menu-panel .title-row { width:min(100%,43vh); margin-bottom:12px; }
+  .menu-panel h1 small { font-size:min(4.5vh,clamp(22px,2.3vw,42px)); }
+  .hangar-brand { margin-bottom:5px; }
+  .menu-foot { margin-top:15px; padding-top:10px; }
+  @media (max-height:690px) {
+    .hangar-brand { display:none; }
+    .menu-panel .title-row { width:38vh; }
+    .bay-protocol { margin-bottom:8px; }
+    .menu-panel .heat-capsule { height:31px; }
+    .menu-panel .start-btn { min-height:54px; font-size:22px; }
+    .menu-foot { margin-top:9px; padding-top:7px; }
+  }
+  @media (max-height:590px) {
+    .menu-panel .title-row { width:34vh; margin-bottom:8px; }
+    .menu-actions .bay-nav button { min-height:31px; }
+  }
 }
 @media (prefers-reduced-motion:reduce) {
   .menu-panel *, .menu-panel *::before, .menu-panel *::after { transition:none !important; animation:none !important; }

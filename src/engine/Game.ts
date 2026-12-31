@@ -1,5 +1,4 @@
 import { FOE_SKIN } from "../config/foeSkin";
-import { storyIntro } from "../ui/lineArtwork";
 import { archiveOf, clearMilestone, launch, register, unreadCount } from "../gameplay/archive";
 import { openArchive } from "../ui/lineArchive";
 import { waveOpen, waveAfter, bossAfter } from "../gameplay/lineRadio";
@@ -925,13 +924,16 @@ export class Game {
     if (this.recordsEnabled() && register(archiveOf(this.save.data), "enemy:" + type, killed)) this.save.persist();
   }
 
-  private archiveButton(): string {
+  private archiveButton(shortcut = false): string {
     if (this.trial || this.range) return "";
     const count = unreadCount(archiveOf(this.save.data));
-    return `<button type="button" class="line-entry" data-act="archive" aria-haspopup="dialog">${bayIcon("archive")}九号线档案<small class="line-count">${count || ""}</small></button>`;
+    const badge = shortcut
+      ? (count ? `<i class="bay-unread line-dot" aria-label="${count} 份未读档案"></i>` : "")
+      : `<small class="line-count">${count || ""}</small>`;
+    return `<button type="button" class="${shortcut ? "bay-toggle" : "line-entry"}" data-act="archive" aria-haspopup="dialog">${bayIcon("library")}档案馆${badge}</button>`;
   }
 
-  private showArchive(fromHomeStory = false): void {
+  private showArchive(): void {
     if (this.trial || this.range || !document.querySelector(".menu-panel,.pause-panel,.settle-panel,.wave-reward,.line-win")) return;
     const state = () => archiveOf(this.save.data);
     openArchive(state, id => {
@@ -945,8 +947,8 @@ export class Game {
       const dot = document.querySelector(".line-dot");
       if (!count) dot?.remove();
       else dot?.setAttribute("aria-label", count + " 份未读档案");
-      document.querySelectorAll(".line-gain").forEach(el => el.textContent = "九号线档案　›");
-    }, fromHomeStory ? ["story1"] : document.querySelector(".line-gain") ? state().unlocked.slice(this.archiveBefore) : []);
+      document.querySelectorAll(".line-gain").forEach(el => el.textContent = "档案馆　›");
+    }, document.querySelector(".line-gain") ? state().unlocked.slice(this.archiveBefore) : []);
   }
 
   private dispatch = new Dispatch(mulberry32(Date.now()));
@@ -5990,7 +5992,7 @@ export class Game {
     const known = this.unlockedWeapons();
     const recipes = EVOS.filter(ev => ingredients(ev).every(id => known.includes(id))).length;
     const endlessOpen = !!endless || st.wins > 0 || st.bestWave >= 20;
-    $("overlay").innerHTML = `<div class="panel menu-panel${this.trial ? "" : " with-story"}" data-resume-char="${point?.run.char || ""}">
+    $("overlay").innerHTML = `<div class="panel menu-panel" data-resume-char="${point?.run.char || ""}">
       ${launchStage()}
       <div class="hangar-tools">
         <div class="bay-funds" title="蛇魂">${svgIcon("soul",21)}<span></span></div>
@@ -5998,13 +6000,12 @@ export class Game {
         <button data-act="settings" type="button" aria-label="设置">${bayIcon("settings")}设置</button>
       </div>
       ${launchLogo()}
-      ${this.trial ? "" : storyIntro()}
       <section class="menu-file" aria-label="机体档案">
         <div class="snake-summary" id="snakeSummary" aria-live="polite"></div>
         ${roster()}
       </section>
       <div class="menu-actions">
-        ${bayShortcuts(this.save.data.chipUnread.length, this.trial ? 0 : unreadCount(archiveOf(this.save.data)))}
+        ${bayShortcuts(this.save.data.chipUnread.length, this.archiveButton(true))}
         <div class="bay-protocol">${this.protocolBarHtml()}
           <div class="protocol-brief" id="protocolBrief">${protocolBriefOf(this.save.data.selectedProtocol)}</div>
         </div>
@@ -6016,15 +6017,15 @@ export class Game {
         <nav class="bay-nav" aria-label="远征整备">
           <button class="range-entry" data-act="range">${svgIcon("ctrl-radar")}武器测试场</button>
           <button class="research-entry" data-act="labTab" data-arg="weapons">${bayIcon("weapons")}武器研发<span>${this.save.data.weaponPoints} 点</span></button>
-          ${developerModeEnabled() && !this.trial ? '<button class="trial-entry" data-act="trial">'+svgIcon("fuse",18)+'全解锁远征</button>' : ""}
-          ${endlessOpen ? `<button class="endless-btn" data-act="endlessHome">${svgIcon("portal")}${endless ? "继续无尽 · " + (endless.run.wave - CAMPAIGN + 1) : "无尽远征"}</button>` : ""}
           <button data-act="meta">${bayIcon("meta")}进化树</button>
+          ${this.archiveButton()}
           <button class="tail-entry" data-act="labTab" data-arg="tails">${bayIcon("tails")}近战研发<small>${point ? "下局 " : ""}${TAILS[this.save.data.equippedTail].name}</small></button>
           <button data-act="labTab" data-arg="chips">${bayIcon("chips")}芯片背包${this.save.data.chipUnread.length ? " · " + this.save.data.chipUnread.length : ""}</button>
-          <button class="daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
           <button data-act="codex" aria-label="进化图鉴 · 基础武器 ${known.length}/${BASE_WEAPON_IDS.length} · 已开放配方 ${recipes}/${EVOS.length}">${bayIcon("codex")}进化图鉴<span class="arsenal-count" aria-hidden="true">${known.length}/${BASE_WEAPON_IDS.length} + ${recipes}/${EVOS.length}</span></button>
+          <button class="daily-entry" data-act="daily"><img class="daily-medal-ico" alt="" src="${assetUrl("webp/medals/medal_daily.webp")}" width="18" height="18" />每日挑战</button>
+          ${endlessOpen ? `<button class="endless-btn" data-act="endlessHome">${svgIcon("portal")}${endless ? "继续无尽 · " + (endless.run.wave - CAMPAIGN + 1) : "无尽远征"}</button>` : ""}
+          ${developerModeEnabled() && !this.trial ? '<button class="trial-entry" data-act="trial">'+svgIcon("fuse",18)+'全解锁远征</button>' : ""}
           <button data-act="achs">${bayIcon("achs")}成就勋章</button>
-          ${this.archiveButton()}
         </nav>
       </div>
       <div class="menu-foot">
@@ -6635,8 +6636,8 @@ export class Game {
       }
       return;
     }
-    if (act === "archive" || act === "storyIntro") {
-      this.showArchive(act === "storyIntro");
+    if (act === "archive") {
+      this.showArchive();
       return;
     }
     if (act === "ost") {

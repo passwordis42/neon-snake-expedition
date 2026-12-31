@@ -11,7 +11,10 @@ async function checkHome(page: Page) {
   const menu = page.locator(".menu-panel");
   await expect(menu.locator(".bay-loadout")).toBeHidden();
   await expect(menu.locator("button:visible")).toHaveCount(13);
-  await expect(menu.locator(".bay-shortcuts button")).toHaveText(["机库整备", "远征模式", "个人档案"]);
+  const shortcuts = menu.locator(".bay-shortcuts > button:visible");
+  await expect(shortcuts).toHaveText(["机库整备", "远征模式", "个人战绩", /^档案馆\s*\d*$/]);
+  await expect(shortcuts.nth(3)).toHaveAttribute("data-act", "archive");
+  await expect(shortcuts.nth(2).locator(".line-dot,.line-count")).toHaveCount(0);
   await expect(menu.locator(".save-actions button:visible")).toHaveCount(1);
   await expect(menu.locator(".start-btn")).toBeVisible();
   await expect.poll(() => menu.evaluate(el => {
@@ -30,6 +33,7 @@ test("手机首屏选角、技能、分组与出击无需滚动，桌面沿用�
   if (!isMobile) {
     await expect(page.locator(".bay-shortcuts")).toBeHidden();
     await expect(page.locator(".menu-panel .bay-nav")).toBeVisible();
+    await expect(page.locator(".menu-panel .bay-nav > button:visible").nth(3)).toHaveAttribute("data-act", "archive");
     await expect(page.locator("#protocolBar")).toBeVisible();
     await expect(page.locator(".spec-line").first()).toBeVisible();
     const loadout = page.locator(".bay-loadout");
@@ -108,6 +112,8 @@ test("跨分组和转屏保留协议，点击空白关闭，数字键不会误�
   await page.touchscreen.tap(5,5);
   await expect(page.locator(".bay-sheet")).toHaveCount(0);
   await openGroup(page,"record");
+  await expect(page.locator('.bay-sheet [data-section="record"]')).toHaveText("个人战绩");
+  await expect(page.locator(".bay-sheet [data-act=archive]")).toHaveCount(0);
   await expect(page.locator(".bay-sheet [data-act=achs]")).toBeVisible();
   await expect(page.locator(".bay-sheet [data-act=codex]")).toBeVisible();
   await expect(page.locator(".bay-sheet [data-act=newGame]")).toBeVisible();
